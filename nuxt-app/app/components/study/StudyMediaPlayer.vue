@@ -885,8 +885,15 @@ onBeforeUnmount(() => {
   }
 });
 
+// Read straight from the element: the reactive currentTime only moves on timeupdate.
+function getMediaTime(): { currentTime: number; duration: number | null } | null {
+  const el = activeEl.value;
+  if (!el) return null;
+  return { currentTime: el.currentTime, duration: Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null };
+}
+
 defineExpose({ prepare: prepareManaged, play: playManaged, pause: pausePlayback, stop: stopPlayback,
-  getSnapshot: () => managedSnapshot.value, playIfPaused,
+  getSnapshot: () => managedSnapshot.value, playIfPaused, getMediaTime,
   prepareGain, rampGain, holdGain: () => fadeEnvelope?.hold(),
   resumeGain: () => fadeEnvelope?.resume(), getGainSnapshot: () => fadeEnvelope?.getSnapshot() ?? null });
 

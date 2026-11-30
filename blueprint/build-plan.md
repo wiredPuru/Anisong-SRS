@@ -1526,7 +1526,7 @@ cleaned-up checkbox version before generating the project overview.
     table (one row per song, including "checked, none found"), a timed-lyrics
     parser, a scorer that ranks versions by script and length, romaji
     conversion, and `GET /api/lyrics?songId=`. Online only to fetch. No UI.
-  - [ ] 129b. **Karaoke panel on Listen** - the Lyrics toggle in Listen's
+  - [x] 129b. **Karaoke panel on Listen** - the Lyrics toggle in Listen's
     Display menu, the synced panel that follows the song in front during a Mix
     overlap and works with random start and the play-length setting, Japanese
     and romaji switches, and Hide Info.

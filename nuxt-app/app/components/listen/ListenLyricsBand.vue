@@ -1,0 +1,229 @@
+<script setup lang="ts">
+import {
+  canRetryLyrics,
+  lyricWindow,
+  lyricsBandMessage,
+  type LyricsBandState,
+  type LyricsLanguages,
+  type LyricsLine,
+} from "~/utils/listenLyrics";
+
+const props = defineProps<{
+  state: LyricsBandState;
+  activeIndex: number;
+  languages: LyricsLanguages;
+  // Hide Info: lyrics can give the song away, so they blur with the answer.
+  hidden: boolean;
+}>();
+const emit = defineEmits<{ retry: [] }>();
+
+const message = computed(() => lyricsBandMessage(props.state));
+const lines = computed(() => (props.state.kind === "reply" ? props.state.reply.lines : []));
+const view = computed(() => lyricWindow(lines.value, props.activeIndex));
+
+const plain = computed(() => props.state.kind === "reply" && props.state.reply.status === "plain");
+
+// The chosen language first, the other only when this line lacks it.
+function rows(line: LyricsLine | null): { japanese: string | null; romaji: string | null } {
+  if (!line) return { japanese: null, romaji: null };
+  const japanese = props.languages.japanese ? line.japanese : null;
+  const romaji = props.languages.romaji ? line.romaji : null;
+  if (japanese || romaji) return { japanese, romaji };
+  return { japanese: line.japanese, romaji: line.romaji };
+}
+
+function sideText(line: LyricsLine | null): string {
+  const shown = rows(line);
+  return shown.japanese ?? shown.romaji ?? "";
+}
+
+const current = computed(() => rows(view.value.current));
+</script>
+
+<template>
+  <section class="lyrics-band on-picture" aria-label="Lyrics">
+    <p v-if="message" class="lyrics-message">
+      {{ message }}
+      <button v-if="canRetryLyrics(state)" type="button" class="lyrics-retry" @click="emit('retry')">Retry</button>
+    </p>
+    <div v-else-if="plain" class="lyrics-plain" :class="{ blurred: hidden }" :inert="hidden">
+      <p class="lyrics-plain-label">Not timed</p>
+      <ol class="lyrics-plain-lines">
+        <li v-for="(line, index) in lines" :key="index" :class="{ gap: !line.japanese && !line.romaji }">
+          <span v-if="rows(line).japanese" class="lyrics-plain-ja" lang="ja">{{ rows(line).japanese }}</span>
+          <span v-if="rows(line).romaji" class="lyrics-plain-romaji">{{ rows(line).romaji }}</span>
+        </li>
+      </ol>
+    </div>
+    <div v-else class="lyrics-sync" :class="{ blurred: hidden }" :inert="hidden">
+      <p class="lyrics-side" :lang="rows(view.previous).japanese ? 'ja' : undefined">{{ sideText(view.previous) }}</p>
+      <template v-if="view.current">
+        <p v-if="current.japanese" class="lyrics-ja" lang="ja">{{ current.japanese }}</p>
+        <p v-if="current.romaji" :class="current.japanese ? 'lyrics-romaji' : 'lyrics-romaji-main'">{{ current.romaji }}</p>
+      </template>
+      <p v-else class="lyrics-waiting" aria-hidden="true">&#9834;</p>
+      <p class="lyrics-side" :lang="rows(view.upcoming).japanese ? 'ja' : undefined">{{ sideText(view.upcoming) }}</p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.lyrics-band {
+  flex: none;
+  align-self: center;
+  width: max(min(100%, 820px), var(--frame-w, 100%));
+  max-width: 100%;
+  height: 8.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  text-align: center;
+}
+
+.lyrics-message {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+
+.lyrics-retry {
+  padding: 4px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.lyrics-retry:hover {
+  border-color: var(--accent);
+}
+
+/* Fixed rows so a long or missing line never moves the others. */
+.lyrics-sync {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 1.3em auto auto 1.3em;
+  align-content: center;
+  gap: 2px;
+}
+
+.lyrics-sync p {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lyrics-side {
+  font-size: 0.85rem;
+  color: var(--faint);
+}
+
+.lyrics-ja {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.lyrics-romaji {
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.lyrics-romaji-main {
+  font-size: 1.3rem;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.blurred {
+  filter: blur(9px);
+  user-select: none;
+}
+
+.lyrics-plain {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.lyrics-plain.blurred {
+  overflow: hidden;
+}
+
+.lyrics-plain-label {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.lyrics-plain-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lyrics-plain-lines li {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+}
+
+.lyrics-plain-lines li.gap {
+  height: 0.8em;
+}
+
+.lyrics-plain-ja {
+  font-size: 1rem;
+}
+
+.lyrics-plain-romaji {
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
+@media (max-width: 820px) {
+  .lyrics-band {
+    height: 7rem;
+    padding: 8px 12px;
+    border-radius: 16px;
+  }
+
+  .lyrics-ja,
+  .lyrics-waiting {
+    font-size: 1.15rem;
+  }
+
+  .lyrics-romaji-main {
+    font-size: 1.05rem;
+  }
+
+  .lyrics-romaji {
+    font-size: 0.85rem;
+  }
+
+  .lyrics-side {
+    font-size: 0.78rem;
+  }
+}
+
+.lyrics-waiting {
+  font-size: 1.45rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+</style>

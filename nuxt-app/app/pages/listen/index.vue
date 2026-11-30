@@ -4,6 +4,7 @@ import type { CardWithDetails, StudyScope } from "~/composables/useStudySession"
 import { buildSourceLinks } from "~/utils/sourceLinks";
 import { scopeToQuery, type ScopePick } from "~/utils/scopePick";
 import type { HotkeyActionId } from "~/utils/hotkeys";
+import type { ListenMediaTime } from "~/composables/useListenLyrics";
 import { listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
 
 const route = useRoute();
@@ -76,7 +77,7 @@ const songSearchTrigger = ref<HTMLButtonElement | null>(null);
 const queueTrigger = ref<HTMLButtonElement | null>(null);
 const focusQueue = ref(false);
 const requestNotice = ref<string | null>(null);
-const listenPlayer = ref<{ pause(): void } | null>(null);
+const listenPlayer = ref<{ pause(): void; mediaTime(cardId: number): ListenMediaTime | null } | null>(null);
 
 const {
   currentCard,
@@ -380,6 +381,23 @@ watch(showDetails, (open) => {
 // time, and it only exists when its Settings toggle is on.
 const showJapanese = ref(false);
 const japaneseOpen = computed(() => showJapanese.value && japaneseBreakdown.value);
+
+const LYRICS_LANGUAGE_OPTIONS = [
+  { key: "japanese", label: "Japanese" },
+  { key: "romaji", label: "Romaji" },
+] as const;
+function lyricsLanguageLocked(key: "japanese" | "romaji") {
+  const languages = lyrics.languages.value;
+  return languages[key] && !(key === "japanese" ? languages.romaji : languages.japanese);
+}
+
+const lyrics = useListenLyrics({
+  cardId: computed(() => currentCard.value?.id ?? null),
+  songId: computed(() => currentLibraryCard.value?.songId ?? null),
+  presentationKey,
+  clock: (cardId) => listenPlayer.value?.mediaTime(cardId) ?? null,
+  covered: computed(() => showDetails.value || japaneseOpen.value),
+});
 watch(showDetails, (open) => {
   if (open) showJapanese.value = false;
 });
@@ -507,6 +525,31 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             >
               Shuffle
             </button>
+            <button
+              type="button"
+              class="menu-toggle"
+              :class="{ on: lyrics.enabled.value }"
+              :aria-pressed="lyrics.enabled.value"
+              title="Show the song's lyrics under the picture"
+              @click="lyrics.toggle()"
+            >
+              Lyrics
+            </button>
+            <div v-if="lyrics.enabled.value" class="menu-sub" role="group" aria-label="Lyrics languages">
+              <button
+                v-for="option in LYRICS_LANGUAGE_OPTIONS"
+                :key="option.key"
+                type="button"
+                class="menu-toggle"
+                :class="{ on: lyrics.languages.value[option.key] }"
+                :aria-pressed="lyrics.languages.value[option.key]"
+                :disabled="lyricsLanguageLocked(option.key)"
+                :title="lyricsLanguageLocked(option.key) ? 'Keep at least one language on' : undefined"
+                @click="lyrics.toggleLanguage(option.key)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
             <button
               type="button"
               class="menu-toggle"
@@ -705,6 +748,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             />
           </StudyDetailsCard>
         </div>
+        <ListenLyricsBand
+          v-if="lyrics.enabled.value && !showDetails && !japaneseOpen"
+          :state="lyrics.state.value"
+          :active-index="lyrics.activeIndex.value"
+          :languages="lyrics.languages.value"
+          :hidden="infoHidden"
+          @retry="lyrics.retry()"
+        />
         <div class="np-wrap">
           <StudyNowPlaying
             class="on-picture"
@@ -789,6 +840,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 <style scoped>
 .catalog-source, .request-label { font-size: 0.75rem; color: var(--muted); }
+.menu-sub {
+  display: flex;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.menu-sub .menu-toggle {
+  flex: 1;
+}
+
 .menu-note {
   margin: 0;
   padding: 0 4px;

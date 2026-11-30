@@ -1,6 +1,6 @@
 # GAQ SRS - Project Overview
 
-<!-- blueprint:source-hash 90928bbe49b6f863258e3ac77f96eb2f0e3970c142c42ddee3b1b26d84cd9623 -->
+<!-- blueprint:source-hash 34ea6ba3d25ba2a4bf416ea9df2b452654abf3eefaf53f241a065fc8ca18d87a -->
 
 > A personal, local-only Anki/Migaku-style spaced-repetition flashcard app for
 > memorizing anime opening/ending songs, titles, and artists (AMQ trivia
@@ -3110,9 +3110,19 @@ Japanese and locally generated romaji, karaoke-style. It amended
       lines: { timeMs, japanese, romaji }[] }`. Romaji from `toRomaji` in
       `furigana.ts`; offline and outages are statuses, never cached. The clip
       length only matters on a song's first fetch. No UI.
-    - **129b. Karaoke panel on Listen** - the Display-menu toggle and synced
-      panel, following the foreground song during a Mix overlap, with random
-      start and play length, Japanese and romaji switches, and Hide Info.
+    - **129b. Karaoke panel on Listen** - done 2026-11-29. A Lyrics toggle in
+      Listen's Display menu (`gaqSrs:listenLyrics`) with Japanese and Romaji
+      switches (`gaqSrs:listenLyricsLang`, the last one on locks) shows
+      `ListenLyricsBand.vue` between the picture and the Now playing bar:
+      previous, current (Japanese and romaji), and next line. `useListenLyrics`
+      fetches once the clip knows its length (10s fallback without one), keeps
+      found and not-found replies per visit, and runs a rAF loop only while
+      the band shows, reading `ListenMediaPlayer.mediaTime(cardId)` (the plain
+      player or the non-tail Mix slot) over `StudyMediaPlayer.getMediaTime()`.
+      Pure rules in `app/utils/listenLyrics.ts`. Hide Info blurs and inerts the
+      lines; Details and the Japanese breakdown hide the band; untimed lyrics
+      show a "Not timed" scroll box; failures offer Retry. Below 820px Listen
+      already scrolls and the band scrolls with it.
     - **129c. Fix a bad match** - pick another LRCLIB version, shift the
       timing in 0.5s steps with a reset, saved per song.
 
@@ -3605,7 +3615,7 @@ itself with new params without remounting it.
 Routes:
 
 - `/listen` - feature 101's deck player, with feature 115-117 Mix controls
-  and (feature 129, planned) a synced lyrics panel.
+  and (feature 129b) a synced lyrics band.
   Feature 122 adds song search, Play now / Play next, and a
   temporary request queue that returns to the original deck; catalog
   playback does not import cards.
