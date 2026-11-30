@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
+  canFixLyrics,
   canRetryLyrics,
+  isSlimLyricsState,
   lyricWindow,
   lyricsBandMessage,
   type LyricsBandState,
@@ -15,9 +17,13 @@ const props = defineProps<{
   // Hide Info: lyrics can give the song away, so they blur with the answer.
   hidden: boolean;
 }>();
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{ retry: []; fix: [] }>();
+
+// The version list names the song, so it stays shut while the answer is hidden.
+const showFix = computed(() => !props.hidden && canFixLyrics(props.state));
 
 const message = computed(() => lyricsBandMessage(props.state));
+const slim = computed(() => isSlimLyricsState(props.state));
 const lines = computed(() => (props.state.kind === "reply" ? props.state.reply.lines : []));
 const view = computed(() => lyricWindow(lines.value, props.activeIndex));
 
@@ -41,10 +47,22 @@ const current = computed(() => rows(view.value.current));
 </script>
 
 <template>
-  <section class="lyrics-band on-picture" aria-label="Lyrics">
+  <section class="lyrics-band on-picture" :class="{ slim }" aria-label="Lyrics">
+    <button
+      v-if="showFix && !slim"
+      type="button"
+      class="lyrics-fix"
+      title="Wrong lyrics or timing? Fix them"
+      @click="emit('fix')"
+    >
+      Fix
+    </button>
     <p v-if="message" class="lyrics-message">
       {{ message }}
       <button v-if="canRetryLyrics(state)" type="button" class="lyrics-retry" @click="emit('retry')">Retry</button>
+      <button v-if="showFix && slim" type="button" class="lyrics-retry" title="Pick a version from LRCLIB" @click="emit('fix')">
+        Fix
+      </button>
     </p>
     <div v-else-if="plain" class="lyrics-plain" :class="{ blurred: hidden }" :inert="hidden">
       <p class="lyrics-plain-label">Not timed</p>
@@ -69,6 +87,7 @@ const current = computed(() => rows(view.value.current));
 
 <style scoped>
 .lyrics-band {
+  position: relative;
   flex: none;
   align-self: center;
   width: max(min(100%, 820px), var(--frame-w, 100%));
@@ -83,6 +102,43 @@ const current = computed(() => rows(view.value.current));
   background: var(--surface);
   overflow: hidden;
   text-align: center;
+}
+
+.lyrics-band.slim {
+  height: auto;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+}
+
+.lyrics-band.slim .lyrics-retry {
+  padding: 1px 10px;
+  font-size: 0.75rem;
+}
+
+.lyrics-fix {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.lyrics-band:hover .lyrics-fix,
+.lyrics-fix:focus-visible {
+  opacity: 1;
+}
+
+.lyrics-fix:hover {
+  border-color: var(--accent);
+  color: var(--text);
 }
 
 .lyrics-message {
@@ -197,7 +253,7 @@ const current = computed(() => rows(view.value.current));
 }
 
 @media (max-width: 820px) {
-  .lyrics-band {
+  .lyrics-band:not(.slim) {
     height: 7rem;
     padding: 8px 12px;
     border-radius: 16px;

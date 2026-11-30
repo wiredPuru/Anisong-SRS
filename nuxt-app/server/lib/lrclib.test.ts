@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderUnavailableError } from "./graphql.ts";
-import { lrclibSearchUrl, searchLrclib, searchSongLyrics } from "./lrclib.ts";
+import { getLrclibRecord, lrclibSearchUrl, searchLrclib, searchSongLyrics } from "./lrclib.ts";
 
 vi.mock("../utils/networkMode.ts", () => ({ assertOnline: () => {} }));
 
@@ -86,5 +86,25 @@ describe("searchSongLyrics", () => {
   it("makes no request without a usable title", async () => {
     await expect(searchSongLyrics(["", "  "], "LiSA")).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getLrclibRecord", () => {
+  it("fetches one version by id", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(record(42)));
+    await expect(getLrclibRecord(42)).resolves.toEqual(record(42));
+    expect(fetchMock.mock.calls[0]![0]).toBe("https://lrclib.net/api/get/42");
+  });
+
+  it("returns null for an unknown id or a malformed body", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 404 }));
+    await expect(getLrclibRecord(1)).resolves.toBeNull();
+    fetchMock.mockResolvedValueOnce(Response.json({ message: "?" }));
+    await expect(getLrclibRecord(1)).resolves.toBeNull();
+  });
+
+  it("reports server errors as unavailable", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 500 }));
+    await expect(getLrclibRecord(1)).rejects.toBeInstanceOf(ProviderUnavailableError);
   });
 });

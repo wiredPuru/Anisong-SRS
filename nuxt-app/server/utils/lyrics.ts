@@ -71,29 +71,49 @@ function lyricText(candidate: LyricsCandidate): string {
   return (isSynced(candidate) ? candidate.syncedLyrics : candidate.plainLyrics) ?? "";
 }
 
-export function pickLyricsVersion(
-  candidates: LyricsCandidate[],
+export interface RankedLyricsVersion<T extends LyricsCandidate = LyricsCandidate> {
+  candidate: T;
+  titleMatch: boolean;
+  synced: boolean;
+  japanese: boolean;
+}
+
+// Every usable version in pick order; a title mismatch is kept, last, because a
+// strict title match is one reason a song gets a bad match or none at all.
+export function rankLyricsVersions<T extends LyricsCandidate>(
+  candidates: T[],
   titles: string[],
   clipDurationSec?: number,
-): LyricsCandidate | null {
+): RankedLyricsVersion<T>[] {
   const usable = candidates
-    .filter((c) => !c.instrumental && titleMatches(c.trackName, titles))
+    .filter((c) => !c.instrumental)
     .filter((c) => isSynced(c) || (c.plainLyrics ?? "").trim() !== "")
     .map((candidate, order) => ({
       candidate,
       order,
+      titleMatch: titleMatches(candidate.trackName, titles),
       synced: isSynced(candidate),
       japanese: hasJapanese(lyricText(candidate)),
     }));
   const clip = clipDurationSec !== undefined && clipDurationSec > 0 ? clipDurationSec : null;
   usable.sort(
     (a, b) =>
+      Number(b.titleMatch) - Number(a.titleMatch) ||
       Number(b.synced) - Number(a.synced) ||
       Number(b.japanese) - Number(a.japanese) ||
       (clip === null ? 0 : Math.abs(a.candidate.duration - clip) - Math.abs(b.candidate.duration - clip)) ||
       a.order - b.order,
   );
-  return usable[0]?.candidate ?? null;
+  return usable.map(({ candidate, titleMatch, synced, japanese }) => ({ candidate, titleMatch, synced, japanese }));
+}
+
+export function pickLyricsVersion<T extends LyricsCandidate>(
+  candidates: T[],
+  titles: string[],
+  clipDurationSec?: number,
+): T | null {
+  const best = rankLyricsVersions(candidates, titles, clipDurationSec)[0];
+  return best?.titleMatch ? best.candidate : null;
 }
 
 function trimBlankEnds<T extends { text: string }>(lines: T[]): T[] {

@@ -398,6 +398,17 @@ const lyrics = useListenLyrics({
   clock: (cardId) => listenPlayer.value?.mediaTime(cardId) ?? null,
   covered: computed(() => showDetails.value || japaneseOpen.value),
 });
+const fixingLyrics = ref(false);
+const fixClipDuration = ref<number | null>(null);
+function openLyricsFix() {
+  const cardId = currentCard.value?.id;
+  fixClipDuration.value = cardId === undefined ? null : (listenPlayer.value?.mediaTime(cardId)?.duration ?? null);
+  fixingLyrics.value = true;
+}
+// A save landing after the playlist moved on must not touch the next song's band.
+watch([presentationKey, () => lyrics.reply.value === null], () => {
+  fixingLyrics.value = false;
+});
 watch(showDetails, (open) => {
   if (open) showJapanese.value = false;
 });
@@ -433,7 +444,7 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
 };
 
 function onKeydown(event: KeyboardEvent) {
-  if (editingCard.value || showSongSearch.value) return;
+  if (editingCard.value || showSongSearch.value || fixingLyrics.value) return;
   if (isTypingTarget(event)) return;
   const action = hotkeys.actionFor("listen", event);
   const run = action && PAGE_ACTIONS[action];
@@ -755,6 +766,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           :languages="lyrics.languages.value"
           :hidden="infoHidden"
           @retry="lyrics.retry()"
+          @fix="openLyricsFix"
         />
         <div class="np-wrap">
           <StudyNowPlaying
@@ -826,6 +838,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       edit-only
       @updated="onCardEdited"
       @close="closeEditor"
+    />
+    <ListenLyricsFixModal
+      v-if="fixingLyrics && lyrics.reply.value && currentCard"
+      :reply="lyrics.reply.value"
+      :song-title="currentCard.songTitle"
+      :clip-duration-sec="fixClipDuration"
+      @update="lyrics.setReply"
+      @close="fixingLyrics = false"
     />
     <StudyFiltersModal
       :open="showFilters"

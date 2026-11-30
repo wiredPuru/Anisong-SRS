@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   activeLyricIndex,
+  canFixLyrics,
   canRetryLyrics,
+  formatLyricsLength,
+  formatLyricsOffset,
+  isSlimLyricsState,
+  stepLyricsOffset,
   lyricWindow,
   lyricsBandMessage,
   lyricsFetchLength,
@@ -125,5 +130,55 @@ describe("lyrics fetching rules", () => {
     expect(lyricsFetchLength(null, 9_999)).toBe("wait");
     expect(lyricsFetchLength(0, 2_000)).toBe("wait");
     expect(lyricsFetchLength(null, 10_000)).toBeNull();
+  });
+});
+
+describe("fixing a match", () => {
+  it("offers a fix only for a stored answer", () => {
+    expect(canFixLyrics({ kind: "reply", reply: reply("synced") })).toBe(true);
+    expect(canFixLyrics({ kind: "reply", reply: reply("plain") })).toBe(true);
+    expect(canFixLyrics({ kind: "reply", reply: reply("none") })).toBe(true);
+    expect(canFixLyrics({ kind: "reply", reply: reply("offline") })).toBe(false);
+    expect(canFixLyrics({ kind: "reply", reply: reply("unavailable") })).toBe(false);
+    expect(canFixLyrics({ kind: "loading" })).toBe(false);
+    expect(canFixLyrics({ kind: "catalog" })).toBe(false);
+    expect(canFixLyrics({ kind: "failed" })).toBe(false);
+  });
+
+  it("formats a version's length as m:ss", () => {
+    expect(formatLyricsLength(90)).toBe("1:30");
+    expect(formatLyricsLength(238.586667)).toBe("3:59");
+    expect(formatLyricsLength(5)).toBe("0:05");
+    expect(formatLyricsLength(-3)).toBe("0:00");
+  });
+});
+
+describe("lyrics timing shift", () => {
+  it("steps half a second either way within 30 seconds", () => {
+    expect(stepLyricsOffset(0, 1)).toBe(500);
+    expect(stepLyricsOffset(500, -1)).toBe(0);
+    expect(stepLyricsOffset(-29_500, -1)).toBe(-30_000);
+    expect(stepLyricsOffset(-30_000, -1)).toBe(-30_000);
+    expect(stepLyricsOffset(30_000, 1)).toBe(30_000);
+  });
+
+  it("labels the shift with a sign and one decimal", () => {
+    expect(formatLyricsOffset(0)).toBe("0.0s");
+    expect(formatLyricsOffset(1000)).toBe("+1.0s");
+    expect(formatLyricsOffset(-500)).toBe("-0.5s");
+    expect(formatLyricsOffset(12_500)).toBe("+12.5s");
+  });
+});
+
+describe("isSlimLyricsState", () => {
+  it("slims only the states that last the whole song", () => {
+    expect(isSlimLyricsState({ kind: "reply", reply: reply("none") })).toBe(true);
+    expect(isSlimLyricsState({ kind: "reply", reply: reply("synced") })).toBe(true);
+    expect(isSlimLyricsState({ kind: "reply", reply: reply("synced", LINES) })).toBe(false);
+    expect(isSlimLyricsState({ kind: "catalog" })).toBe(true);
+    expect(isSlimLyricsState({ kind: "loading" })).toBe(false);
+    expect(isSlimLyricsState({ kind: "failed" })).toBe(false);
+    expect(isSlimLyricsState({ kind: "reply", reply: reply("offline") })).toBe(false);
+    expect(isSlimLyricsState({ kind: "reply", reply: reply("unavailable") })).toBe(false);
   });
 });

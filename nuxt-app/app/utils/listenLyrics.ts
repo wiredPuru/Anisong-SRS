@@ -13,6 +13,23 @@ export interface LyricsReply {
   lines: LyricsLine[];
 }
 
+export interface LyricsVersion {
+  lrclibId: number;
+  trackName: string;
+  artistName: string;
+  durationSec: number;
+  synced: boolean;
+  japanese: boolean;
+  titleMatch: boolean;
+}
+
+export interface LyricsVersionsReply {
+  songId: number;
+  status: "ok" | "offline" | "unavailable";
+  currentLrclibId: number | null;
+  versions: LyricsVersion[];
+}
+
 export interface LyricsLanguages {
   japanese: boolean;
   romaji: boolean;
@@ -96,8 +113,44 @@ export function lyricsBandMessage(state: LyricsBandState): string | null {
   }
 }
 
+// States that stay put for the whole song shrink to one line; loading does not,
+// so the band never jumps when lyrics arrive.
+export function isSlimLyricsState(state: LyricsBandState): boolean {
+  if (state.kind === "catalog") return true;
+  if (state.kind !== "reply") return false;
+  return state.reply.status === "none" || (state.reply.status !== "offline" && state.reply.status !== "unavailable" && state.reply.lines.length === 0);
+}
+
 export function canRetryLyrics(state: LyricsBandState): boolean {
   return state.kind === "failed" || (state.kind === "reply" && state.reply.status === "unavailable");
+}
+
+// Only a cached answer for a library song can be corrected; loading, offline and
+// outage states have nothing stored yet.
+export function canFixLyrics(state: LyricsBandState): boolean {
+  if (state.kind !== "reply") return false;
+  const { status } = state.reply;
+  return status === "synced" || status === "plain" || status === "none";
+}
+
+export function formatLyricsLength(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+export const LYRICS_OFFSET_STEP_MS = 500;
+const LYRICS_OFFSET_MAX_MS = 30_000;
+
+// Positive shows each line later, matching activeLyricIndex's timeMs + offsetMs.
+export function stepLyricsOffset(offsetMs: number, direction: 1 | -1): number {
+  const next = offsetMs + direction * LYRICS_OFFSET_STEP_MS;
+  return Math.max(-LYRICS_OFFSET_MAX_MS, Math.min(LYRICS_OFFSET_MAX_MS, next));
+}
+
+export function formatLyricsOffset(offsetMs: number): string {
+  const seconds = (Math.abs(offsetMs) / 1000).toFixed(1);
+  if (offsetMs === 0) return "0.0s";
+  return `${offsetMs > 0 ? "+" : "-"}${seconds}s`;
 }
 
 export function parseLyricsLanguages(raw: string | null): LyricsLanguages {

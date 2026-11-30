@@ -1508,7 +1508,7 @@ cleaned-up checkbox version before generating the project overview.
     the "everything else" cells use the random-song request and drop top-1000
     shows.
 
-- [ ] 129. **Listen lyrics (pseudo karaoke)** - on `/listen`, a remembered
+- [x] 129. **Listen lyrics (pseudo karaoke)** - on `/listen`, a remembered
   Lyrics toggle shows the playing song's lyrics in time with the clip: the
   current line highlighted with the lines around it, each in Japanese and
   romaji (each language can be turned off), the romaji made locally by
@@ -1530,7 +1530,7 @@ cleaned-up checkbox version before generating the project overview.
     Display menu, the synced panel that follows the song in front during a Mix
     overlap and works with random start and the play-length setting, Japanese
     and romaji switches, and Hide Info.
-  - [ ] 129c. **Fix a bad match** - pick another LRCLIB version from a list,
+  - [x] 129c. **Fix a bad match** - pick another LRCLIB version from a list,
     and shift the timing in 0.5s steps (with a reset), saved per song.
 
 ## Plan maintenance

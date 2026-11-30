@@ -433,7 +433,7 @@ score, studio, anime list, tag rank) are dropped with a note, and in-library
 endless is unchanged. No `project-plan.md` change, like feature 112.
 
 Feature 129 (Listen lyrics, in three sub-features 129a-129c) was added to
-`build-plan.md` on 2026-11-29. `/listen` gains a remembered Lyrics toggle that
+`build-plan.md` on 2026-11-29 and is built in full. `/listen` gains a remembered Lyrics toggle that
 shows the playing library song's lyrics from LRCLIB in time with the clip, in
 Japanese and locally generated romaji, karaoke-style. It amended
 `project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics bullet) and §5
@@ -3123,8 +3123,14 @@ Japanese and locally generated romaji, karaoke-style. It amended
       lines; Details and the Japanese breakdown hide the band; untimed lyrics
       show a "Not timed" scroll box; failures offer Retry. Below 820px Listen
       already scrolls and the band scrolls with it.
-    - **129c. Fix a bad match** - pick another LRCLIB version, shift the
-      timing in 0.5s steps with a reset, saved per song.
+    - **129c. Fix a bad match** - done 2026-11-29. A Fix button on the band
+      (hidden under Hide Info) opens `ListenLyricsFixModal.vue`: a live
+      version list (`GET /api/lyrics/versions`, ranked by `rankLyricsVersions`,
+      title mismatches last and flagged), `PUT /api/lyrics` `{ songId,
+      lrclibId | null }` to choose one (fetched via LRCLIB `/api/get/<id>`,
+      offset reset to 0; null stores none, online only), and Earlier / Later /
+      Reset in 0.5s steps via `PUT /api/lyrics/offset` (+-30s, works
+      offline), applied at once and saved debounced.
 
 ## Data model
 

@@ -5,6 +5,7 @@ import {
   normalizeTitle,
   parseLrc,
   pickLyricsVersion,
+  rankLyricsVersions,
   titleMatches,
   type LyricsCandidate,
 } from "./lyrics.ts";
@@ -110,6 +111,43 @@ describe("pickLyricsVersion", () => {
     expect(pickLyricsVersion([full, tv], titles, 90)?.id).toBe(2);
     expect(pickLyricsVersion([full, tv], titles)?.id).toBe(1);
     expect(pickLyricsVersion([full, tv], titles, 0)?.id).toBe(1);
+  });
+});
+
+describe("rankLyricsVersions", () => {
+  const titles = ["Gurenge", "紅蓮華"];
+
+  it("ranks title mismatches last and flags them", () => {
+    const ranked = rankLyricsVersions(
+      [
+        candidate({ id: 1, trackName: "Homura" }),
+        candidate({ id: 2, syncedLyrics: null }),
+        candidate({ id: 3 }),
+      ],
+      titles,
+    );
+    expect(ranked.map((entry) => [entry.candidate.id, entry.titleMatch, entry.synced])).toEqual([
+      [3, true, true],
+      [2, true, false],
+      [1, false, true],
+    ]);
+    expect(ranked[0]?.japanese).toBe(true);
+  });
+
+  it("drops instrumental and empty versions", () => {
+    const ranked = rankLyricsVersions(
+      [
+        candidate({ id: 1, instrumental: true }),
+        candidate({ id: 2, syncedLyrics: null, plainLyrics: "  " }),
+        candidate({ id: 3, trackName: "Other" }),
+      ],
+      titles,
+    );
+    expect(ranked.map((entry) => entry.candidate.id)).toEqual([3]);
+  });
+
+  it("leaves pickLyricsVersion empty when only mismatched titles remain", () => {
+    expect(pickLyricsVersion([candidate({ trackName: "Other" })], titles)).toBeNull();
   });
 });
 

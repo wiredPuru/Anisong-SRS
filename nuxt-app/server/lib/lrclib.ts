@@ -4,6 +4,7 @@ import { assertOnline } from "../utils/networkMode.ts";
 import type { LyricsCandidate } from "../utils/lyrics.ts";
 
 const LRCLIB_SEARCH = "https://lrclib.net/api/search";
+const LRCLIB_GET = "https://lrclib.net/api/get";
 const FETCH_TIMEOUT_MS = 10_000;
 const PROVIDER = "LRCLIB";
 
@@ -35,27 +36,36 @@ function toRecord(value: unknown): LrclibRecord | null {
   };
 }
 
-export async function searchLrclib(trackName: string, artistName: string): Promise<LrclibRecord[]> {
+// Undefined for a 404, so each caller decides what "not found" means.
+async function getJson(url: string): Promise<unknown> {
   assertOnline();
   let response: Response;
   try {
-    response = await fetch(lrclibSearchUrl(trackName, artistName), {
+    response = await fetch(url, {
       headers: { "user-agent": USER_AGENT },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
   } catch {
     throw new ProviderUnavailableError(PROVIDER);
   }
-  if (response.status === 404) return [];
+  if (response.status === 404) return undefined;
   if (!response.ok) throw new ProviderUnavailableError(PROVIDER);
-  let body: unknown;
   try {
-    body = await response.json();
+    return await response.json();
   } catch {
     throw new ProviderUnavailableError(PROVIDER);
   }
+}
+
+export async function searchLrclib(trackName: string, artistName: string): Promise<LrclibRecord[]> {
+  const body = await getJson(lrclibSearchUrl(trackName, artistName));
   if (!Array.isArray(body)) return [];
   return body.map(toRecord).filter((record): record is LrclibRecord => record !== null);
+}
+
+export async function getLrclibRecord(id: number): Promise<LrclibRecord | null> {
+  const body = await getJson(`${LRCLIB_GET}/${id}`);
+  return body === undefined ? null : toRecord(body);
 }
 
 // A romaji title and a native title each find versions the other misses.
