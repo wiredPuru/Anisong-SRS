@@ -88,6 +88,8 @@ with just a name and buzz in; the host judges each buzz.
   Catalog requests do not create library cards.
   An optional Lyrics panel shows the playing library song's lyrics in
   Japanese and romaji, kept in time with the clip, karaoke-style.
+  The lyrics can also be shown on the video, karaoke-style, with a fill
+  sweeping across each line as it is sung.
 - **Language display** - English, Romaji, and Japanese are each independently
   toggleable and can all be shown at once if desired; Furigana is a separate
   sub-toggle under Japanese (only relevant when Japanese is on). Furigana is

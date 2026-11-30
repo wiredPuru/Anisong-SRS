@@ -1533,6 +1533,23 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 129c. **Fix a bad match** - pick another LRCLIB version from a list,
     and shift the timing in 0.5s steps (with a reset), saved per song.
 
+- [x] 130. **Karaoke overlay on Listen** - an "On video" choice under Listen's
+  Lyrics toggle (remembered, off by default) that moves the lyrics from the
+  band onto the picture, karaoke-style: the current line near the bottom of the
+  frame with a colour fill sweeping across it from the line's start stamp to the
+  next line's (capped so a long instrumental gap does not crawl), and the next
+  line dimmer above or below it. Japanese and romaji rows follow the existing
+  language switches, outlined text so it reads on any picture. Uses 129's
+  line timings and per-song offset, follows the song in front during a Mix
+  overlap, sits above the player's controls, follows Hide Info, and hides
+  while Details or the Japanese breakdown is open. Plain (untimed) lyrics,
+  "no lyrics", loading and error states stay in the slim band. Fix stays
+  reachable as a small chip on the overlay. Decided at intake: line-level
+  sweep only, since LRCLIB has no per-syllable timing; true syllable karaoke
+  from kara.moe's karaoke files is not part of this and would need its own
+  licence and coverage check. Amends `project-plan.md` §3 (Listen mode
+  bullet).
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

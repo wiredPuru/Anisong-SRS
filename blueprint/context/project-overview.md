@@ -439,6 +439,17 @@ Japanese and locally generated romaji, karaoke-style. It amended
 `project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics bullet) and §5
 (LRCLIB), since it adds a new provider and stored data.
 
+Feature 130 (karaoke overlay on Listen) was added to `build-plan.md` on
+2026-11-29 and is built. An "On video" choice under Listen's Lyrics toggle moves the lyrics
+onto the picture: the current line near the bottom of the frame with a fill
+sweeping across it from its start stamp to the next line's (capped for long
+gaps), the next line dimmer, outlined text, Japanese and romaji per the
+existing switches. It reuses 129's timings and offset, follows the Mix front
+song, Hide Info, and the flip cards; untimed, none, loading and error states
+stay in the slim band, and Fix is a chip on the overlay. Line-level only:
+LRCLIB has no syllable timing, and kara.moe's files would need a licence and
+coverage check. Amended `project-plan.md` §3 (Listen mode bullet).
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external
@@ -3131,6 +3142,15 @@ Japanese and locally generated romaji, karaoke-style. It amended
       offset reset to 0; null stores none, online only), and Earlier / Later /
       Reset in 0.5s steps via `PUT /api/lyrics/offset` (+-30s, works
       offline), applied at once and saved debounced.
+
+130. **Karaoke overlay on Listen** - added to `build-plan.md` 2026-11-29,
+    done 2026-11-29. An "On video" toggle under Listen's Lyrics
+    (`gaqSrs:listenLyricsPlace`) puts timed lyrics on the picture:
+    `ListenKaraokeOverlay.vue` covers the frame via `--frame-*`, a yellow
+    (`--star`) fill sweeps each line (`lyricSweepFraction`, next stamp capped
+    at 8s, last line 5s) written as `--sweep` from its own rAF loop, and long
+    lines scale to one row. `lyricsBandMode` decides when the band still shows
+    (plain in full; none/catalog/offline/errors slim). Client only.
 
 ## Data model
 

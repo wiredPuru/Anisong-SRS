@@ -5,6 +5,7 @@ import { buildSourceLinks } from "~/utils/sourceLinks";
 import { scopeToQuery, type ScopePick } from "~/utils/scopePick";
 import type { HotkeyActionId } from "~/utils/hotkeys";
 import type { ListenMediaTime } from "~/composables/useListenLyrics";
+import { lyricsBandMode } from "~/utils/listenLyrics";
 import { listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
 
 const route = useRoute();
@@ -398,6 +399,19 @@ const lyrics = useListenLyrics({
   clock: (cardId) => listenPlayer.value?.mediaTime(cardId) ?? null,
   covered: computed(() => showDetails.value || japaneseOpen.value),
 });
+const lyricsBandShown = computed(() => lyricsBandMode(lyrics.state.value, lyrics.placement.value));
+function karaokeClock(): number | null {
+  const cardId = currentCard.value?.id;
+  return cardId === undefined ? null : (listenPlayer.value?.mediaTime(cardId)?.currentTime ?? null);
+}
+const karaokeShown = computed(
+  () =>
+    lyrics.enabled.value &&
+    lyrics.placement.value === "video" &&
+    lyricsBandShown.value === "none" &&
+    !showDetails.value &&
+    !japaneseOpen.value,
+);
 const fixingLyrics = ref(false);
 const fixClipDuration = ref<number | null>(null);
 function openLyricsFix() {
@@ -559,6 +573,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 @click="lyrics.toggleLanguage(option.key)"
               >
                 {{ option.label }}
+              </button>
+            </div>
+            <div v-if="lyrics.enabled.value" class="menu-sub" role="group" aria-label="Lyrics placement">
+              <button
+                type="button"
+                class="menu-toggle"
+                :class="{ on: lyrics.placement.value === 'video' }"
+                :aria-pressed="lyrics.placement.value === 'video'"
+                title="Show timed lyrics on the picture, karaoke-style"
+                @click="lyrics.setPlacement(lyrics.placement.value === 'video' ? 'band' : 'video')"
+              >
+                On video
               </button>
             </div>
             <button
@@ -758,10 +784,20 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               :source-card-id="currentCard.libraryCardId ?? undefined"
             />
           </StudyDetailsCard>
+          <ListenKaraokeOverlay
+            v-if="karaokeShown"
+            :state="lyrics.state.value"
+            :active-index="lyrics.activeIndex.value"
+            :languages="lyrics.languages.value"
+            :hidden="infoHidden"
+            :clock="karaokeClock"
+            @fix="openLyricsFix"
+          />
         </div>
         <ListenLyricsBand
-          v-if="lyrics.enabled.value && !showDetails && !japaneseOpen"
+          v-if="lyrics.enabled.value && !showDetails && !japaneseOpen && lyricsBandShown !== 'none'"
           :state="lyrics.state.value"
+          :mode="lyricsBandShown"
           :active-index="lyrics.activeIndex.value"
           :languages="lyrics.languages.value"
           :hidden="infoHidden"

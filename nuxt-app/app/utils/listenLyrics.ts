@@ -185,3 +185,37 @@ export function lyricsFetchLength(duration: number | null, waitedMs: number): nu
   if (duration !== null && duration > 0) return duration;
   return waitedMs >= LYRICS_LENGTH_WAIT_MS ? null : "wait";
 }
+
+export type LyricsPlacement = "band" | "video";
+export type LyricsBandMode = "full" | "slim" | "none";
+
+export function parseLyricsPlacement(raw: string | null): LyricsPlacement {
+  return raw === "video" ? "video" : "band";
+}
+
+// With lyrics on the picture the band keeps only what the overlay cannot show:
+// untimed text in full, and one-line notes for songs with nothing to sing along to.
+export function lyricsBandMode(state: LyricsBandState, placement: LyricsPlacement): LyricsBandMode {
+  if (placement === "band") return isSlimLyricsState(state) ? "slim" : "full";
+  if (state.kind === "loading") return "none";
+  if (state.kind !== "reply") return "slim";
+  const { status, lines } = state.reply;
+  if ((status === "synced" || status === "plain") && lines.length > 0) return status === "synced" ? "none" : "full";
+  return "slim";
+}
+
+export const LYRIC_SWEEP_CAP_MS = 8_000;
+export const LYRIC_SWEEP_LAST_MS = 5_000;
+
+// A line is sung from its stamp to the next one (a gap line included), but a long
+// instrumental after it should not stretch the fill, hence the cap.
+export function lyricSweepFraction(lines: LyricsLine[], index: number, timeMs: number, offsetMs: number): number {
+  const stamp = index >= 0 ? lines[index]?.timeMs : null;
+  if (stamp === null || stamp === undefined) return 0;
+  const start = stamp + offsetMs;
+  if (timeMs < start) return 0;
+  const next = lines[index + 1]?.timeMs;
+  const end = next === null || next === undefined ? start + LYRIC_SWEEP_LAST_MS : Math.min(next + offsetMs, start + LYRIC_SWEEP_CAP_MS);
+  if (end <= start) return 1;
+  return Math.min(1, (timeMs - start) / (end - start));
+}

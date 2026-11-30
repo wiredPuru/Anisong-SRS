@@ -3,10 +3,12 @@ import {
   activeLyricIndex,
   lyricsFetchLength,
   parseLyricsLanguages,
+  parseLyricsPlacement,
   shouldKeepLyrics,
   toggleLyricsLanguage,
   type LyricsBandState,
   type LyricsLanguages,
+  type LyricsPlacement,
   type LyricsReply,
 } from "~/utils/listenLyrics";
 
@@ -14,6 +16,7 @@ export type ListenMediaTime = { currentTime: number; duration: number | null };
 
 const ENABLED_KEY = "gaqSrs:listenLyrics";
 const LANGUAGES_KEY = "gaqSrs:listenLyricsLang";
+const PLACEMENT_KEY = "gaqSrs:listenLyricsPlace";
 const LENGTH_POLL_MS = 250;
 
 interface ListenLyricsOptions {
@@ -36,6 +39,7 @@ function store(key: string, value: string) {
 export function useListenLyrics(options: ListenLyricsOptions) {
   const enabled = ref(false);
   const languages = ref<LyricsLanguages>(parseLyricsLanguages(null));
+  const placement = ref<LyricsPlacement>("band");
   const state = shallowRef<LyricsBandState>({ kind: "loading" });
   // One answer per song per visit, so going back to a song does not ask again.
   const kept = new Map<number, LyricsReply>();
@@ -46,6 +50,7 @@ export function useListenLyrics(options: ListenLyricsOptions) {
     try {
       enabled.value = localStorage.getItem(ENABLED_KEY) === "1";
       languages.value = parseLyricsLanguages(localStorage.getItem(LANGUAGES_KEY));
+      placement.value = parseLyricsPlacement(localStorage.getItem(PLACEMENT_KEY));
     } catch {
       // Defaults for this visit.
     }
@@ -113,6 +118,11 @@ export function useListenLyrics(options: ListenLyricsOptions) {
     store(LANGUAGES_KEY, JSON.stringify(languages.value));
   }
 
+  function setPlacement(next: LyricsPlacement) {
+    placement.value = next;
+    store(PLACEMENT_KEY, next);
+  }
+
   const reply = computed(() => (state.value.kind === "reply" ? state.value.reply : null));
 
   const activeIndex = ref(-1);
@@ -164,5 +174,17 @@ export function useListenLyrics(options: ListenLyricsOptions) {
     if (next.songId === options.songId.value) state.value = { kind: "reply", reply: next };
   }
 
-  return { enabled, languages, state, reply, activeIndex, toggle, toggleLanguage, setReply, retry: () => load(true) };
+  return {
+    enabled,
+    languages,
+    placement,
+    state,
+    reply,
+    activeIndex,
+    toggle,
+    toggleLanguage,
+    setPlacement,
+    setReply,
+    retry: () => load(true),
+  };
 }

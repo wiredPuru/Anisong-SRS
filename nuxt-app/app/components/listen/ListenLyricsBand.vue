@@ -2,9 +2,9 @@
 import {
   canFixLyrics,
   canRetryLyrics,
-  isSlimLyricsState,
   lyricWindow,
   lyricsBandMessage,
+  type LyricsBandMode,
   type LyricsBandState,
   type LyricsLanguages,
   type LyricsLine,
@@ -12,6 +12,8 @@ import {
 
 const props = defineProps<{
   state: LyricsBandState;
+  // "none" is the page's call (it leaves the band out); here it only reads slim or full.
+  mode: Exclude<LyricsBandMode, "none">;
   activeIndex: number;
   languages: LyricsLanguages;
   // Hide Info: lyrics can give the song away, so they blur with the answer.
@@ -23,7 +25,7 @@ const emit = defineEmits<{ retry: []; fix: [] }>();
 const showFix = computed(() => !props.hidden && canFixLyrics(props.state));
 
 const message = computed(() => lyricsBandMessage(props.state));
-const slim = computed(() => isSlimLyricsState(props.state));
+const slim = computed(() => props.mode === "slim");
 const lines = computed(() => (props.state.kind === "reply" ? props.state.reply.lines : []));
 const view = computed(() => lyricWindow(lines.value, props.activeIndex));
 

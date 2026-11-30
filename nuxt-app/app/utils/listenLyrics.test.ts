@@ -10,6 +10,9 @@ import {
   lyricWindow,
   lyricsBandMessage,
   lyricsFetchLength,
+  lyricSweepFraction,
+  lyricsBandMode,
+  parseLyricsPlacement,
   parseLyricsLanguages,
   shouldKeepLyrics,
   toggleLyricsLanguage,
@@ -180,5 +183,76 @@ describe("isSlimLyricsState", () => {
     expect(isSlimLyricsState({ kind: "failed" })).toBe(false);
     expect(isSlimLyricsState({ kind: "reply", reply: reply("offline") })).toBe(false);
     expect(isSlimLyricsState({ kind: "reply", reply: reply("unavailable") })).toBe(false);
+  });
+});
+
+describe("lyricSweepFraction", () => {
+  const timed = [line(1000, "a"), line(3000, "b"), line(4000, null), line(20_000, "c"), line(40_000, "d")];
+
+  it("is 0 at the exact start and before it, and for index -1", () => {
+    expect(lyricSweepFraction(timed, 0, 1000, 0)).toBe(0);
+    expect(lyricSweepFraction(timed, 0, 500, 0)).toBe(0);
+    expect(lyricSweepFraction(timed, -1, 5000, 0)).toBe(0);
+  });
+
+  it("runs to the next stamp mid-line and holds at 1 past the window", () => {
+    expect(lyricSweepFraction(timed, 0, 2000, 0)).toBe(0.5);
+    expect(lyricSweepFraction(timed, 0, 3000, 0)).toBe(1);
+    expect(lyricSweepFraction(timed, 0, 9000, 0)).toBe(1);
+  });
+
+  it("ends the window at a following gap line", () => {
+    expect(lyricSweepFraction(timed, 1, 3500, 0)).toBe(0.5);
+  });
+
+  it("caps a long window at 8 seconds", () => {
+    expect(lyricSweepFraction(timed, 3, 24_000, 0)).toBe(0.5);
+    expect(lyricSweepFraction(timed, 3, 28_000, 0)).toBe(1);
+  });
+
+  it("sweeps the last line over 5 seconds", () => {
+    expect(lyricSweepFraction(timed, 4, 42_500, 0)).toBe(0.5);
+    expect(lyricSweepFraction(timed, 4, 50_000, 0)).toBe(1);
+  });
+
+  it("shifts by a positive or negative offset", () => {
+    expect(lyricSweepFraction(timed, 0, 2500, 500)).toBe(0.5);
+    expect(lyricSweepFraction(timed, 0, 1000, 500)).toBe(0);
+    expect(lyricSweepFraction(timed, 0, 1500, -500)).toBe(0.5);
+  });
+
+  it("is 0 for an untimed line and 1 once past a zero-length window", () => {
+    expect(lyricSweepFraction([line(null, "a")], 0, 5000, 0)).toBe(0);
+    expect(lyricSweepFraction([line(1000, "a"), line(1000, "b")], 0, 1000, 0)).toBe(1);
+  });
+});
+
+describe("parseLyricsPlacement", () => {
+  it("reads video and treats anything else as band", () => {
+    expect(parseLyricsPlacement("video")).toBe("video");
+    expect(parseLyricsPlacement("band")).toBe("band");
+    expect(parseLyricsPlacement(null)).toBe("band");
+    expect(parseLyricsPlacement("Video")).toBe("band");
+    expect(parseLyricsPlacement("{}")).toBe("band");
+  });
+});
+
+describe("lyricsBandMode", () => {
+  const sung = [line(1000, "a")];
+  const cases: [string, Parameters<typeof lyricsBandMode>[0], string, string][] = [
+    ["synced", { kind: "reply", reply: reply("synced", sung) }, "full", "none"],
+    ["plain", { kind: "reply", reply: reply("plain", [line(null, "a")]) }, "full", "full"],
+    ["loading", { kind: "loading" }, "full", "none"],
+    ["none", { kind: "reply", reply: reply("none") }, "slim", "slim"],
+    ["synced with no lines", { kind: "reply", reply: reply("synced") }, "slim", "slim"],
+    ["catalog", { kind: "catalog" }, "slim", "slim"],
+    ["offline", { kind: "reply", reply: reply("offline") }, "full", "slim"],
+    ["unavailable", { kind: "reply", reply: reply("unavailable") }, "full", "slim"],
+    ["failed", { kind: "failed" }, "full", "slim"],
+  ];
+
+  it.each(cases)("%s", (_name, state, band, video) => {
+    expect(lyricsBandMode(state, "band")).toBe(band);
+    expect(lyricsBandMode(state, "video")).toBe(video);
   });
 });
