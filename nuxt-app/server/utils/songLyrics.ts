@@ -1,17 +1,25 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { artist, song, songLyrics } from "../db/schema.ts";
+import { anime, artist, song, songLyrics } from "../db/schema.ts";
+import { downloadKaramoeAss, searchKaramoeTitles, type KaramoeRecord } from "../lib/karamoe.ts";
 import { getLrclibRecord, searchSongLyrics, type LrclibRecord } from "../lib/lrclib.ts";
 import { toRomaji } from "./furigana.ts";
+import { karaokeLyricsLines, parseKaraokeAss } from "./karaokeAss.ts";
+import { pickKaraoke } from "./karaokeMatch.ts";
 import { buildLyricsLines, pickLyricsVersion, rankLyricsVersions, type LyricsLine } from "./lyrics.ts";
 import { OfflineModeError } from "./networkMode.ts";
+import { themeSlotType } from "./themeSlot.ts";
 
 export type LyricsStatus = "synced" | "plain" | "none" | "offline" | "unavailable";
+
+export type LyricsSource = "lrclib" | "karamoe";
 
 export interface LyricsReply {
   songId: number;
   status: LyricsStatus;
+  source: LyricsSource;
   lrclibId: number | null;
+  karamoeKid: string | null;
   durationSec: number | null;
   offsetMs: number;
   lines: LyricsLine[];
@@ -85,7 +93,7 @@ export function parseLyricsOffsetBody(body: unknown): { songId: number; offsetMs
 }
 
 function emptyReply(songId: number, status: LyricsStatus): LyricsReply {
-  return { songId, status, lrclibId: null, durationSec: null, offsetMs: 0, lines: [] };
+  return { songId, status, source: "lrclib", lrclibId: null, karamoeKid: null, durationSec: null, offsetMs: 0, lines: [] };
 }
 
 // A converter failure should cost the romaji line, not the lyrics.
@@ -97,7 +105,22 @@ async function safeRomaji(text: string): Promise<string | null> {
   }
 }
 
+function karaokeReply(row: SongLyricsRow): LyricsReply {
+  const lines = karaokeLyricsLines(parseKaraokeAss(row.karaokeAss ?? ""));
+  return {
+    songId: row.songId,
+    status: lines.length ? "synced" : "none",
+    source: "karamoe",
+    lrclibId: null,
+    karamoeKid: row.karamoeKid,
+    durationSec: row.duration,
+    offsetMs: row.offsetMs,
+    lines,
+  };
+}
+
 async function replyFromRow(row: SongLyricsRow): Promise<LyricsReply> {
+  if (row.source === "karamoe") return karaokeReply(row);
   if (row.syncedLyrics === null && row.plainLyrics === null) {
     return { ...emptyReply(row.songId, "none"), offsetMs: row.offsetMs };
   }
@@ -105,7 +128,9 @@ async function replyFromRow(row: SongLyricsRow): Promise<LyricsReply> {
   return {
     songId: row.songId,
     status: built.synced ? "synced" : "plain",
+    source: "lrclib",
     lrclibId: row.lrclibId,
+    karamoeKid: null,
     durationSec: row.duration,
     offsetMs: row.offsetMs,
     lines: built.lines,
@@ -116,36 +141,115 @@ function readRow(songId: number): SongLyricsRow | undefined {
   return db.select().from(songLyrics).where(eq(songLyrics.songId, songId)).get();
 }
 
-function readSongMeta(songId: number) {
+interface SongMeta {
+  titles: string[];
+  artistName: string;
+  aniListId: number;
+  themeSlot: string;
+}
+
+function readSongMeta(songId: number): SongMeta | null {
   const meta = db
-    .select({ title: song.title, titleNative: song.titleNative, artistName: artist.name })
+    .select({
+      title: song.title,
+      titleNative: song.titleNative,
+      themeSlot: song.themeSlot,
+      artistName: artist.name,
+      aniListId: anime.aniListId,
+    })
     .from(song)
     .innerJoin(artist, eq(song.artistId, artist.id))
+    .innerJoin(anime, eq(song.animeId, anime.id))
     .where(eq(song.id, songId))
     .get();
-  return meta ? { titles: [meta.title, meta.titleNative ?? ""], artistName: meta.artistName } : null;
+  return meta
+    ? { titles: [meta.title, meta.titleNative ?? ""], artistName: meta.artistName, aniListId: meta.aniListId, themeSlot: meta.themeSlot }
+    : null;
 }
 
 function isOfflineFailure(failure: unknown): boolean {
   return failure instanceof OfflineModeError || (failure as { statusCode?: number }).statusCode === 409;
 }
 
-function storedValues(picked: LrclibRecord | null) {
+// Each writer replaces every content column, so a row never mixes two sources.
+export function storedValues(picked: LrclibRecord | null) {
   return {
+    source: "lrclib" as const,
     lrclibId: picked?.id ?? null,
     syncedLyrics: picked?.syncedLyrics ?? null,
     plainLyrics: picked?.plainLyrics ?? null,
     duration: picked?.duration ?? null,
+    karamoeKid: null,
+    karaokeAss: null,
   };
 }
 
-// Null means the song does not exist. Offline and provider trouble are statuses,
-// left uncached so a later play tries again.
+// Another source's offset belonged to other timing, so it starts again at 0.
+export function karaokeStoredValues(record: KaramoeRecord, ass: string, checkedAt: Date) {
+  return {
+    source: "karamoe" as const,
+    lrclibId: null,
+    syncedLyrics: null,
+    plainLyrics: null,
+    duration: record.durationSec,
+    karamoeKid: record.kid,
+    karaokeAss: ass,
+    offsetMs: 0,
+    karamoeCheckedAt: checkedAt,
+  };
+}
+
+export function karamoeCheckedStamp(checkedAt: Date) {
+  return { karamoeCheckedAt: checkedAt };
+}
+
+type KaraokeLookup = { kind: "found"; record: KaramoeRecord; ass: string } | { kind: "none" } | { kind: "failed" };
+
+// Any kara.moe trouble is "failed": the caller falls back to LRCLIB and leaves
+// the song unstamped, so a later play asks kara.moe again.
+async function findKaraoke(meta: SongMeta, clipDurationSec?: number): Promise<KaraokeLookup> {
+  try {
+    const records = await searchKaramoeTitles(meta.titles);
+    const picked = pickKaraoke(records, {
+      aniListId: meta.aniListId,
+      slotType: themeSlotType(meta.themeSlot),
+      titles: meta.titles,
+      clipDurationSec,
+    });
+    if (!picked?.lyricsFile) return { kind: "none" };
+    const ass = await downloadKaramoeAss(picked.lyricsFile);
+    if (ass === null || karaokeLyricsLines(parseKaraokeAss(ass)).length === 0) return { kind: "none" };
+    return { kind: "found", record: picked, ass };
+  } catch {
+    return { kind: "failed" };
+  }
+}
+
+function storeKaraoke(songId: number, record: KaramoeRecord, ass: string): void {
+  const now = new Date();
+  const values = { ...karaokeStoredValues(record, ass, now), fetchedAt: now };
+  db.insert(songLyrics).values({ songId, ...values }).onConflictDoUpdate({ target: songLyrics.songId, set: values }).run();
+}
+
+// Null means the song does not exist. kara.moe is asked first, once per song,
+// including songs cached from LRCLIB before it was a source. Offline and
+// provider trouble are statuses, left uncached so a later play tries again.
 export async function getSongLyrics(songId: number, clipDurationSec?: number): Promise<LyricsReply | null> {
   const cached = readRow(songId);
-  if (cached) return replyFromRow(cached);
+  if (cached && cached.karamoeCheckedAt !== null) return replyFromRow(cached);
   const meta = readSongMeta(songId);
-  if (!meta) return null;
+  if (!meta) return cached ? replyFromRow(cached) : null;
+  const karaoke = await findKaraoke(meta, clipDurationSec);
+  if (karaoke.kind === "found") {
+    storeKaraoke(songId, karaoke.record, karaoke.ass);
+    const stored = readRow(songId);
+    return stored ? replyFromRow(stored) : emptyReply(songId, "unavailable");
+  }
+  const stamp = karaoke.kind === "none" ? karamoeCheckedStamp(new Date()) : {};
+  if (cached) {
+    if (karaoke.kind === "none") db.update(songLyrics).set(stamp).where(eq(songLyrics.songId, songId)).run();
+    return replyFromRow(cached);
+  }
   let records: LrclibRecord[];
   try {
     records = await searchSongLyrics(meta.titles, meta.artistName);
@@ -153,7 +257,7 @@ export async function getSongLyrics(songId: number, clipDurationSec?: number): P
     return emptyReply(songId, isOfflineFailure(failure) ? "offline" : "unavailable");
   }
   const picked = pickLyricsVersion(records, meta.titles, clipDurationSec);
-  db.insert(songLyrics).values({ songId, ...storedValues(picked) }).onConflictDoNothing().run();
+  db.insert(songLyrics).values({ songId, ...storedValues(picked), ...stamp }).onConflictDoNothing().run();
   const stored = readRow(songId);
   return stored ? replyFromRow(stored) : emptyReply(songId, "unavailable");
 }
@@ -182,7 +286,8 @@ export async function listLyricsVersions(songId: number, clipDurationSec?: numbe
 }
 
 // Another version has its own timing, so the offset starts again at 0. A null id
-// records that no version fits.
+// records that no version fits. The kara.moe stamp keeps a song the user moved to
+// LRCLIB there.
 export async function chooseLyricsVersion(songId: number, lrclibId: number | null): Promise<ChooseLyricsOutcome> {
   if (!readSongMeta(songId)) return { kind: "songNotFound" };
   let picked: LrclibRecord | null = null;
@@ -194,7 +299,8 @@ export async function chooseLyricsVersion(songId: number, lrclibId: number | nul
     }
     if (!picked) return { kind: "versionNotFound" };
   }
-  const values = { ...storedValues(picked), offsetMs: 0, fetchedAt: new Date() };
+  const now = new Date();
+  const values = { ...storedValues(picked), ...karamoeCheckedStamp(now), offsetMs: 0, fetchedAt: now };
   db.insert(songLyrics)
     .values({ songId, ...values })
     .onConflictDoUpdate({ target: songLyrics.songId, set: values })

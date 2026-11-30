@@ -1,0 +1,352 @@
+{
+ "infos": {
+  "count": 20,
+  "from": 0,
+  "to": 20
+ },
+ "content": [
+  {
+   "kid": "efc80cc2-1009-4dae-8935-2cac2194cbdd",
+   "titles": {
+    "eng": "Shine in the Cruel Night",
+    "jpn": "残酷な夜に輝け",
+    "qro": "Zankoku na Yoru ni Kagayake"
+   },
+   "songtypes": [
+    {
+     "name": "ED"
+    }
+   ],
+   "anilist_ids": [
+    "178788"
+   ],
+   "singers": [
+    {
+     "name": "LiSA"
+    }
+   ],
+   "duration": 364,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "efc80cc2-1009-4dae-8935-2cac2194cbdd.ass"
+    }
+   ]
+  },
+  {
+   "kid": "df296796-af24-47ee-8cc6-256fcc991ea8",
+   "titles": {
+    "eng": "from the edge"
+   },
+   "songtypes": [
+    {
+     "name": "ED"
+    }
+   ],
+   "anilist_ids": [
+    "101922"
+   ],
+   "singers": [
+    {
+     "name": "LiSA"
+    }
+   ],
+   "duration": 91,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "df296796-af24-47ee-8cc6-256fcc991ea8.ass"
+    }
+   ]
+  },
+  {
+   "kid": "b0ce7974-d9f2-4865-bddc-fca268e4e24e",
+   "titles": {
+    "jpn": "竈門炭治郎のうた",
+    "qro": "Kamado Tanjirô no Uta"
+   },
+   "songtypes": [
+    {
+     "name": "ED"
+    }
+   ],
+   "anilist_ids": [
+    "101922"
+   ],
+   "singers": [
+    {
+     "name": "Nami Nakagawa"
+    }
+   ],
+   "duration": 102,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "b0ce7974-d9f2-4865-bddc-fca268e4e24e.ass"
+    }
+   ]
+  },
+  {
+   "kid": "b0a25e7f-6317-4306-aa58-6df423666b3a",
+   "titles": {
+    "jpn": "竈門炭治郎のうた",
+    "qro": "Kamado Tanjirô no Uta"
+   },
+   "songtypes": [
+    {
+     "name": "IN"
+    }
+   ],
+   "anilist_ids": [
+    "101922"
+   ],
+   "singers": [
+    {
+     "name": "Nami Nakagawa"
+    }
+   ],
+   "duration": 306,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "b0a25e7f-6317-4306-aa58-6df423666b3a.ass"
+    }
+   ]
+  },
+  {
+   "kid": "bd6c9fed-ae4a-4eef-8e7b-47e4097f45ef",
+   "titles": {
+    "jpn": "紅蓮華",
+    "qro": "Gurenge"
+   },
+   "songtypes": [
+    {
+     "name": "OP"
+    }
+   ],
+   "anilist_ids": [
+    "101922"
+   ],
+   "singers": [
+    {
+     "name": "LiSA"
+    }
+   ],
+   "duration": 91,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "bd6c9fed-ae4a-4eef-8e7b-47e4097f45ef.ass"
+    }
+   ]
+  },
+  {
+   "kid": "aec137f8-9c67-4e5b-8fdc-83120ff513e9",
+   "titles": {
+    "jpn": "永久 -トコシエ-",
+    "qro": "Tokoshie"
+   },
+   "songtypes": [
+    {
+     "name": "ED"
+    }
+   ],
+   "anilist_ids": [
+    "166240"
+   ],
+   "singers": [
+    {
+     "name": "hyde"
+    }
+   ],
+   "duration": 89,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "aec137f8-9c67-4e5b-8fdc-83120ff513e9.ass"
+    }
+   ]
+  },
+  {
+   "kid": "0d7fc26a-d9fb-4464-89da-da81996b3ce1",
+   "titles": {
+    "jpn": "夢幻",
+    "qro": "Mugen"
+   },
+   "songtypes": [
+    {
+     "name": "OP"
+    }
+   ],
+   "anilist_ids": [
+    "166240"
+   ],
+   "singers": [
+    {
+     "name": "hyde"
+    }
+   ],
+   "duration": 89,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "0d7fc26a-d9fb-4464-89da-da81996b3ce1.ass"
+    }
+   ]
+  },
+  {
+   "kid": "2bdebe1d-dd74-487e-a1b9-e256a117b4e1",
+   "titles": {
+    "jpn": "コイコガレ",
+    "qro": "Koi Kogare"
+   },
+   "songtypes": [
+    {
+     "name": "ED"
+    }
+   ],
+   "anilist_ids": [
+    "145139"
+   ],
+   "singers": [
+    {
+     "name": "milet"
+    }
+   ],
+   "duration": 89,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "2bdebe1d-dd74-487e-a1b9-e256a117b4e1.ass"
+    }
+   ]
+  },
+  {
+   "kid": "a1f06641-24fa-4ea4-993d-f82007e47b0f",
+   "titles": {
+    "jpn": "竈門禰豆子のうた",
+    "qro": "Nezuko no Uta"
+   },
+   "songtypes": [
+    {
+     "name": "IN"
+    }
+   ],
+   "anilist_ids": [
+    "145139"
+   ],
+   "singers": [
+    {
+     "name": "Nami Nakagawa"
+    }
+   ],
+   "duration": 384,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "a1f06641-24fa-4ea4-993d-f82007e47b0f.ass"
+    }
+   ]
+  },
+  {
+   "kid": "dee0c67c-8c43-46e4-acd5-c6e233d0b33a",
+   "titles": {
+    "jpn": "竈門禰豆子のうた",
+    "qro": "Nezuko no Uta"
+   },
+   "songtypes": [
+    {
+     "name": "MV"
+    }
+   ],
+   "anilist_ids": [
+    "145139"
+   ],
+   "singers": [
+    {
+     "name": "Nami Nakagawa"
+    }
+   ],
+   "duration": 426,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "dee0c67c-8c43-46e4-acd5-c6e233d0b33a.ass"
+    }
+   ]
+  },
+  {
+   "kid": "9c76233b-ae1d-4238-9425-9c44680d4884",
+   "titles": {
+    "jpn": "絆ノ奇跡",
+    "qro": "Kizuna no Kiseki"
+   },
+   "songtypes": [
+    {
+     "name": "OP"
+    }
+   ],
+   "anilist_ids": [
+    "145139"
+   ],
+   "singers": [
+    {
+     "name": "Tokyo Tanaka"
+    },
+    {
+     "name": "Jean-Ken Johnny"
+    },
+    {
+     "name": "milet"
+    }
+   ],
+   "duration": 92,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "9c76233b-ae1d-4238-9425-9c44680d4884.ass"
+    }
+   ]
+  },
+  {
+   "kid": "8feac589-f728-4ffd-9155-da6a6f875602",
+   "titles": {
+    "jpn": "Rest & Relax (フクロウ)",
+    "qro": "Rest & Relax (Fukurô)"
+   },
+   "songtypes": [
+    {
+     "name": "AMV"
+    }
+   ],
+   "anilist_ids": [
+    "101922",
+    "21399"
+   ],
+   "singers": [
+    {
+     "name": "KOKIA"
+    }
+   ],
+   "duration": 286,
+   "lyrics_infos": [
+    {
+     "default": true,
+     "version": "Default",
+     "filename": "8feac589-f728-4ffd-9155-da6a6f875602.ass"
+    }
+   ]
+  }
+ ]
+}

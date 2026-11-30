@@ -21,13 +21,13 @@ import {
 } from "./listenLyrics.ts";
 
 function line(timeMs: number | null, text: string | null): LyricsLine {
-  return { timeMs, japanese: text, romaji: text === null ? null : `r-${text}` };
+  return { timeMs, japanese: text, romaji: text === null ? null : `r-${text}`, syllables: null };
 }
 
 const LINES = [line(1000, "a"), line(5000, null), line(6000, "b"), line(9000, "c")];
 
 function reply(status: LyricsReply["status"], lines: LyricsLine[] = []): LyricsReply {
-  return { songId: 1, status, lrclibId: null, durationSec: null, offsetMs: 0, lines };
+  return { songId: 1, status, source: "lrclib", lrclibId: null, karamoeKid: null, durationSec: null, offsetMs: 0, lines };
 }
 
 describe("activeLyricIndex", () => {

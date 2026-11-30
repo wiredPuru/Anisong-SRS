@@ -1,13 +1,24 @@
+export interface LyricSyllable {
+  text: string;
+  startMs: number;
+  durationMs: number;
+}
+
 export interface LyricsLine {
   timeMs: number | null;
   japanese: string | null;
   romaji: string | null;
+  syllables: LyricSyllable[] | null;
 }
+
+export type LyricsSource = "lrclib" | "karamoe";
 
 export interface LyricsReply {
   songId: number;
   status: "synced" | "plain" | "none" | "offline" | "unavailable";
+  source: LyricsSource;
   lrclibId: number | null;
+  karamoeKid: string | null;
   durationSec: number | null;
   offsetMs: number;
   lines: LyricsLine[];

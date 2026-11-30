@@ -90,6 +90,8 @@ with just a name and buzz in; the host judges each buzz.
   Japanese and romaji, kept in time with the clip, karaoke-style.
   The lyrics can also be shown on the video, karaoke-style, with a fill
   sweeping across each line as it is sung.
+  Lyrics come from kara.moe first, timed per syllable (romaji only), with
+  LRCLIB as the fallback for songs kara.moe lacks.
 - **Language display** - English, Romaji, and Japanese are each independently
   toggleable and can all be shown at once if desired; Furigana is a separate
   sub-toggle under Japanese (only relevant when Japanese is on). Furigana is
@@ -165,6 +167,8 @@ with just a name and buzz in; the host judges each buzz.
 - Song lyrics: one cached LRCLIB result per song: the chosen version's id, its
   timed and plain text, its length, a user timing offset, and when it was
   fetched. A row with no text means LRCLIB was checked and had nothing.
+  Feature 131 adds the source (kara.moe or LRCLIB) and, for kara.moe, the
+  karaoke id and its per-syllable timing.
 - User-configured media library folder path(s).
 
 ## 5. Tech - What stack are we using?
@@ -200,6 +204,10 @@ with just a name and buzz in; the host judges each buzz.
 - LRCLIB (`lrclib.net`): free, no-key lyrics API with line-timed lyrics, used
   by feature 129. Lyrics are fetched on demand and saved locally for personal
   use, never bundled with the app.
+- kara.moe (Karaoke Mugen base, `kara.moe/api/karas/search` and
+  `kara.moe/downloads/lyrics/<kid>.ass`): community karaoke files with
+  per-syllable timing, licensed ODbL 1.0. Used by feature 131 before LRCLIB;
+  fetched on demand, cached locally, never bundled.
 - Local filesystem access (Node `fs`) for the user-configured media library.
 
 ## 6. Monetize - How will this make money?

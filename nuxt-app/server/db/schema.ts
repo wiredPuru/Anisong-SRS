@@ -255,6 +255,11 @@ export const songLyrics = sqliteTable("song_lyrics", {
   fetchedAt: integer("fetched_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
+  source: text("source", { enum: ["lrclib", "karamoe"] }).notNull().default("lrclib"),
+  karamoeKid: text("karamoe_kid"),
+  karaokeAss: text("karaoke_ass"),
+  // Null means kara.moe has not been asked yet (rows cached before 131).
+  karamoeCheckedAt: integer("karamoe_checked_at", { mode: "timestamp" }),
 });
 
 // A personal mnemonic per character (feature 110b), independent of cards.

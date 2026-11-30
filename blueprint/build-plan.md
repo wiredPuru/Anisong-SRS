@@ -1550,6 +1550,25 @@ cleaned-up checkbox version before generating the project overview.
   licence and coverage check. Amends `project-plan.md` §3 (Listen mode
   bullet).
 
+- [ ] 131. **kara.moe karaoke lyrics** - Listen's lyrics come first from
+  kara.moe (the Karaoke Mugen base, ODbL 1.0), whose `.ass` files time every
+  syllable, with LRCLIB (feature 129) kept as the fallback. A song is matched
+  by AniList id plus OP/ED type and title, preferring the length closest to the
+  clip (kara.moe karaokes are usually TV size). Decided at intake: kara.moe
+  files are romaji only, so with kara.moe the Japanese switch has nothing to
+  show and only romaji is swept; Fix can switch a song back to LRCLIB for
+  Japanese. Fetched on demand and cached per song, never bundled; online only
+  to fetch. Amends `project-plan.md` §3 (Listen mode bullet), §4 (Song
+  lyrics) and §5 (kara.moe).
+  - [x] 131a. **Fetch, parse and cache** - server only: kara.moe search and
+    `.ass` download, a parser for the `karaoke` timing lines (skipping
+    generated effect lines), the source and per-syllable timing stored with
+    the song's cached lyrics, kara.moe tried before LRCLIB. No UI change.
+  - [ ] 131b. **Syllable sweep** - the overlay (130) and band (129b) sweep
+    kara.moe lines syllable by syllable; LRCLIB lines keep 130's line sweep.
+  - [ ] 131c. **Fix lists both sources** - the Fix window (129c) lists
+    kara.moe and LRCLIB versions, and the timing shift applies to either.
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

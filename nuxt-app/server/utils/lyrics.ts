@@ -12,10 +12,17 @@ export interface LrcLine {
   text: string;
 }
 
+export interface LyricSyllable {
+  text: string;
+  startMs: number;
+  durationMs: number;
+}
+
 export interface LyricsLine {
   timeMs: number | null;
   japanese: string | null;
   romaji: string | null;
+  syllables: LyricSyllable[] | null;
 }
 
 const STAMP = /^\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/;
@@ -138,11 +145,11 @@ export async function buildLyricsLines(
   const lines: LyricsLine[] = [];
   for (const line of source) {
     if (line.text === "") {
-      lines.push({ timeMs: line.timeMs, japanese: null, romaji: null });
+      lines.push({ timeMs: line.timeMs, japanese: null, romaji: null, syllables: null });
     } else if (japanese) {
-      lines.push({ timeMs: line.timeMs, japanese: line.text, romaji: await toRomaji(line.text) });
+      lines.push({ timeMs: line.timeMs, japanese: line.text, romaji: await toRomaji(line.text), syllables: null });
     } else {
-      lines.push({ timeMs: line.timeMs, japanese: null, romaji: line.text });
+      lines.push({ timeMs: line.timeMs, japanese: null, romaji: line.text, syllables: null });
     }
   }
   return { synced, lines };

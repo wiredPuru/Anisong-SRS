@@ -162,16 +162,16 @@ describe("buildLyricsLines", () => {
     expect(result).toEqual({
       synced: true,
       lines: [
-        { timeMs: 1000, japanese: "紅蓮", romaji: "r(紅蓮)" },
-        { timeMs: 5000, japanese: null, romaji: null },
-        { timeMs: 6000, japanese: "Oh yeah", romaji: "r(Oh yeah)" },
+        { timeMs: 1000, japanese: "紅蓮", romaji: "r(紅蓮)", syllables: null },
+        { timeMs: 5000, japanese: null, romaji: null, syllables: null },
+        { timeMs: 6000, japanese: "Oh yeah", romaji: "r(Oh yeah)", syllables: null },
       ],
     });
   });
 
   it("shows a romaji-only version as sent", async () => {
     const result = await buildLyricsLines({ syncedLyrics: "[00:01.00] Tsuyoku", plainLyrics: null }, romaji);
-    expect(result.lines).toEqual([{ timeMs: 1000, japanese: null, romaji: "Tsuyoku" }]);
+    expect(result.lines).toEqual([{ timeMs: 1000, japanese: null, romaji: "Tsuyoku", syllables: null }]);
   });
 
   it("falls back to plain lines with no times and trims blank ends", async () => {
@@ -179,9 +179,9 @@ describe("buildLyricsLines", () => {
     expect(result).toEqual({
       synced: false,
       lines: [
-        { timeMs: null, japanese: "紅蓮", romaji: "r(紅蓮)" },
-        { timeMs: null, japanese: null, romaji: null },
-        { timeMs: null, japanese: "Oh", romaji: "r(Oh)" },
+        { timeMs: null, japanese: "紅蓮", romaji: "r(紅蓮)", syllables: null },
+        { timeMs: null, japanese: null, romaji: null, syllables: null },
+        { timeMs: null, japanese: "Oh", romaji: "r(Oh)", syllables: null },
       ],
     });
   });

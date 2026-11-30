@@ -450,6 +450,19 @@ stay in the slim band, and Fix is a chip on the overlay. Line-level only:
 LRCLIB has no syllable timing, and kara.moe's files would need a licence and
 coverage check. Amended `project-plan.md` §3 (Listen mode bullet).
 
+Feature 131 (kara.moe karaoke lyrics, in three sub-features 131a-131c) was
+added to `build-plan.md` on 2026-11-29. Listen's lyrics come first from
+kara.moe (the Karaoke Mugen base, ODbL 1.0), whose `.ass` files time every
+syllable, with LRCLIB kept as the fallback. Checked at intake:
+`kara.moe/api/karas/search?filter=` is public and returns `anilist_ids`, OP/ED
+type, title, singers and duration (紅蓮華: AniList 101922, OP, 91s), and
+`kara.moe/downloads/lyrics/<kid>.ass` needs no login; the raw syllable timing
+sits in `Comment` lines with Effect `karaoke`, the `Dialogue` lines are
+generated effects. Decided at intake: kara.moe files are romaji only, so with
+kara.moe the Japanese switch has nothing to show; Fix can switch a song back
+to LRCLIB. Amended `project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics)
+and §5 (kara.moe).
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external
@@ -3152,6 +3165,21 @@ coverage check. Amended `project-plan.md` §3 (Listen mode bullet).
     lines scale to one row. `lyricsBandMode` decides when the band still shows
     (plain in full; none/catalog/offline/errors slim). Client only.
 
+131. **kara.moe karaoke lyrics** - added to `build-plan.md` 2026-11-29, in
+    three sub-features; see the Features paragraph above.
+    - **131a. Fetch, parse and cache** - done 2026-11-29. Server only:
+      `server/lib/karamoe.ts` (search, `.ass` download), `parseKaraokeAss` /
+      `karaokeLyricsLines` (`server/utils/karaokeAss.ts`, gap lines after >2s
+      breaks), `pickKaraoke` (`karaokeMatch.ts`: AniList id, OP/ED/IN type,
+      folded title, closest length). `getSongLyrics` asks kara.moe once per
+      song (`karamoe_checked_at`, migration `0048`), stores a match as
+      `source: "karamoe"` with the raw `.ass`, and falls back to LRCLIB;
+      choosing an LRCLIB version in Fix keeps the song there. Replies gain
+      `source`, `karamoeKid` and per-line `syllables`.
+    - **131b. Syllable sweep** - overlay and band sweep kara.moe lines per
+      syllable; LRCLIB keeps the line sweep.
+    - **131c. Fix lists both sources** - versions from both, one timing shift.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3379,6 +3407,9 @@ Feature 129a (built, migration `0047`). One cached LRCLIB result per song.
 - `fetchedAt` (datetime)
 
 Both text columns null means LRCLIB was checked and had nothing.
+Feature 131a (built, migration `0048`) adds `source` (`lrclib` or `karamoe`,
+default `lrclib`), `karamoeKid`, `karaokeAss` (the raw file, parsed per reply),
+and `karamoeCheckedAt` (null means kara.moe not yet asked).
 
 ### MediaLibrarySettings
 
@@ -3551,6 +3582,10 @@ already pure and takes box/streak as arguments, so it is reused unchanged.
 - **LRCLIB** (`lrclib.net`) - feature 129. Free, no-key lyrics API with
   line-timed (LRC) lyrics, searched by track and artist. Fetched on demand,
   cached in `song_lyrics`, never bundled.
+- **kara.moe** (Karaoke Mugen base) - feature 131. Public search
+  (`kara.moe/api/karas/search?filter=`) and `.ass` downloads
+  (`kara.moe/downloads/lyrics/<kid>.ass`), syllable-timed romaji, ODbL 1.0.
+  Fetched on demand before LRCLIB, cached locally, never bundled.
 - **Node `fs`** - reads the user-configured local media library and writes
   files downloaded by feature 8, and removes files feature 17 cleans up
 - **Vitest** - added 2026-09-04 alongside feature 54. Run with
