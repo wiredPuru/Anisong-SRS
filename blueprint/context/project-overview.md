@@ -451,7 +451,7 @@ LRCLIB has no syllable timing, and kara.moe's files would need a licence and
 coverage check. Amended `project-plan.md` §3 (Listen mode bullet).
 
 Feature 131 (kara.moe karaoke lyrics, in three sub-features 131a-131c) was
-added to `build-plan.md` on 2026-11-29. Listen's lyrics come first from
+added to `build-plan.md` on 2026-11-29 and is built in full. Listen's lyrics come first from
 kara.moe (the Karaoke Mugen base, ODbL 1.0), whose `.ass` files time every
 syllable, with LRCLIB kept as the fallback. Checked at intake:
 `kara.moe/api/karas/search?filter=` is public and returns `anilist_ids`, OP/ED
@@ -3182,7 +3182,13 @@ and §5 (kara.moe).
       `karaokeSweepFraction` in `app/utils/listenLyrics.ts`); the frame loop
       moved into `useLyricSweep`. LRCLIB keeps the overlay's line sweep and no
       fill in the band.
-    - **131c. Fix lists both sources** - versions from both, one timing shift.
+    - **131c. Fix lists both sources** - done 2026-11-30. The Fix window lists
+      kara.moe karaokes filed under the song's anime (`rankKaraokeVersions`,
+      mismatches last and flagged) above LRCLIB's versions, each source failing
+      on its own (`lrclibStatus`/`karamoeStatus`). `PUT /api/lyrics` also takes
+      `{ songId, karamoeKid }`, looked up in the song's own kara.moe search
+      (`chooseKaraokeVersion`, offset reset to 0). The timing shift already
+      applied to either source.
 
 ## Data model
 

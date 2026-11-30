@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { toKaramoeRecord, type KaramoeRecord } from "../lib/karamoe.ts";
-import { foldTitle, pickKaraoke } from "./karaokeMatch.ts";
+import { foldTitle, pickKaraoke, rankKaraokeVersions } from "./karaokeMatch.ts";
 
 const reply = JSON.parse(readFileSync(fileURLToPath(new URL("../lib/fixtures/karamoe-search.json", import.meta.url)), "utf8"));
 const records = (reply.content as unknown[]).map(toKaramoeRecord).filter((record): record is KaramoeRecord => record !== null);
@@ -61,5 +61,41 @@ describe("pickKaraoke", () => {
     expect(pickKaraoke(list, { ...target, clipDurationSec: 90 })?.kid).toBe("tv");
     expect(pickKaraoke(list, { ...target, clipDurationSec: 230 })?.kid).toBe("full");
     expect(pickKaraoke(list, target)?.kid).toBe("full");
+  });
+});
+
+describe("rankKaraokeVersions", () => {
+  const target = { aniListId: 101922, slotType: "OP" as const, titles: ["Gurenge"] };
+  const kids = (list: ReturnType<typeof rankKaraokeVersions>) => list.map((entry) => entry.record.kid);
+
+  it("lists only the song's anime and only records with a lyrics file", () => {
+    const list = [record("other", { aniListIds: [1] }), record("nofile", { lyricsFile: null }), record("ok")];
+    expect(kids(rankKaraokeVersions(list, target))).toEqual(["ok"]);
+  });
+
+  it("keeps a type or title mismatch, flagged and last", () => {
+    const list = [record("ed", { songTypes: ["ED"] }), record("homura", { titles: ["Homura"] }), record("ok")];
+    const ranked = rankKaraokeVersions(list, target);
+    expect(kids(ranked)).toEqual(["ok", "ed", "homura"]);
+    expect(ranked.map((entry) => entry.titleMatch)).toEqual([true, false, false]);
+  });
+
+  it("puts the closest length first and an unknown length after known ones", () => {
+    const list = [record("none", { durationSec: null }), record("full", { durationSec: 240 }), record("tv", { durationSec: 89 })];
+    expect(kids(rankKaraokeVersions(list, { ...target, clipDurationSec: 90 }))).toEqual(["tv", "full", "none"]);
+  });
+
+  it("keeps kara.moe's order without a clip length", () => {
+    const list = [record("none", { durationSec: null }), record("full", { durationSec: 240 }), record("tv", { durationSec: 89 })];
+    expect(kids(rankKaraokeVersions(list, target))).toEqual(["none", "full", "tv"]);
+  });
+
+  it("flags nothing as a title match without a slot type or titles", () => {
+    expect(rankKaraokeVersions([record("a")], { ...target, slotType: null }).map((entry) => entry.titleMatch)).toEqual([false]);
+    expect(rankKaraokeVersions([record("a")], { ...target, titles: [""] }).map((entry) => entry.titleMatch)).toEqual([false]);
+  });
+
+  it("ranks the saved search reply with 紅蓮華 first", () => {
+    expect(rankKaraokeVersions(records, target)[0]).toMatchObject({ record: { kid: "bd6c9fed-ae4a-4eef-8e7b-47e4097f45ef" }, titleMatch: true });
   });
 });

@@ -5,7 +5,7 @@ import { downloadKaramoeAss, searchKaramoeTitles, type KaramoeRecord } from "../
 import { getLrclibRecord, searchSongLyrics, type LrclibRecord } from "../lib/lrclib.ts";
 import { toRomaji } from "./furigana.ts";
 import { karaokeLyricsLines, parseKaraokeAss } from "./karaokeAss.ts";
-import { pickKaraoke } from "./karaokeMatch.ts";
+import { pickKaraoke, rankKaraokeVersions, type KaraokeTarget } from "./karaokeMatch.ts";
 import { buildLyricsLines, pickLyricsVersion, rankLyricsVersions, type LyricsLine } from "./lyrics.ts";
 import { OfflineModeError } from "./networkMode.ts";
 import { themeSlotType } from "./themeSlot.ts";
@@ -25,20 +25,35 @@ export interface LyricsReply {
   lines: LyricsLine[];
 }
 
-export interface LyricsVersion {
-  lrclibId: number;
-  trackName: string;
-  artistName: string;
-  durationSec: number;
-  synced: boolean;
-  japanese: boolean;
-  titleMatch: boolean;
-}
+export type VersionsStatus = "ok" | "offline" | "unavailable";
+
+export type LyricsVersion =
+  | {
+      source: "lrclib";
+      lrclibId: number;
+      trackName: string;
+      artistName: string;
+      durationSec: number;
+      synced: boolean;
+      japanese: boolean;
+      titleMatch: boolean;
+    }
+  | {
+      source: "karamoe";
+      karamoeKid: string;
+      trackName: string;
+      artistName: string;
+      durationSec: number | null;
+      titleMatch: boolean;
+    };
 
 export interface LyricsVersionsReply {
   songId: number;
-  status: "ok" | "offline" | "unavailable";
+  lrclibStatus: VersionsStatus;
+  karamoeStatus: VersionsStatus;
+  currentSource: LyricsSource | null;
   currentLrclibId: number | null;
+  currentKaramoeKid: string | null;
   versions: LyricsVersion[];
 }
 
@@ -76,9 +91,21 @@ function bodyRecord(body: unknown): Record<string, unknown> {
   return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
 }
 
-export function parseLyricsVersionBody(body: unknown): { songId: number; lrclibId: number | null } | { error: string } {
-  const { songId, lrclibId } = bodyRecord(body);
+export type LyricsVersionChoice = { songId: number; lrclibId: number | null } | { songId: number; karamoeKid: string };
+
+const MAX_KID_LENGTH = 64;
+
+export function parseLyricsVersionBody(body: unknown): LyricsVersionChoice | { error: string } {
+  const record = bodyRecord(body);
+  const { songId, lrclibId, karamoeKid } = record;
   if (!positiveInteger(songId)) return { error: "songId must be a positive integer." };
+  if ("lrclibId" in record && "karamoeKid" in record) return { error: "Send lrclibId or karamoeKid, not both." };
+  if ("karamoeKid" in record) {
+    if (typeof karamoeKid !== "string" || karamoeKid.trim() === "" || karamoeKid.length > MAX_KID_LENGTH) {
+      return { error: "karamoeKid must be a non-empty string of at most 64 characters." };
+    }
+    return { songId, karamoeKid };
+  }
   if (lrclibId !== null && !positiveInteger(lrclibId)) return { error: "lrclibId must be a positive integer or null." };
   return { songId, lrclibId };
 }
@@ -210,12 +237,7 @@ type KaraokeLookup = { kind: "found"; record: KaramoeRecord; ass: string } | { k
 async function findKaraoke(meta: SongMeta, clipDurationSec?: number): Promise<KaraokeLookup> {
   try {
     const records = await searchKaramoeTitles(meta.titles);
-    const picked = pickKaraoke(records, {
-      aniListId: meta.aniListId,
-      slotType: themeSlotType(meta.themeSlot),
-      titles: meta.titles,
-      clipDurationSec,
-    });
+    const picked = pickKaraoke(records, karaokeTarget(meta, clipDurationSec));
     if (!picked?.lyricsFile) return { kind: "none" };
     const ass = await downloadKaramoeAss(picked.lyricsFile);
     if (ass === null || karaokeLyricsLines(parseKaraokeAss(ass)).length === 0) return { kind: "none" };
@@ -262,27 +284,72 @@ export async function getSongLyrics(songId: number, clipDurationSec?: number): P
   return stored ? replyFromRow(stored) : emptyReply(songId, "unavailable");
 }
 
-// A live search every time: the list exists to find a better version than the cached one.
-export async function listLyricsVersions(songId: number, clipDurationSec?: number): Promise<LyricsVersionsReply | null> {
-  const meta = readSongMeta(songId);
-  if (!meta) return null;
-  const currentLrclibId = readRow(songId)?.lrclibId ?? null;
+function karaokeTarget(meta: SongMeta, clipDurationSec?: number): KaraokeTarget {
+  return { aniListId: meta.aniListId, slotType: themeSlotType(meta.themeSlot), titles: meta.titles, clipDurationSec };
+}
+
+function failureStatus(failure: unknown): VersionsStatus {
+  return isOfflineFailure(failure) ? "offline" : "unavailable";
+}
+
+async function lrclibVersions(meta: SongMeta, clipDurationSec?: number): Promise<{ status: VersionsStatus; versions: LyricsVersion[] }> {
   let records: LrclibRecord[];
   try {
     records = await searchSongLyrics(meta.titles, meta.artistName);
   } catch (failure) {
-    return { songId, status: isOfflineFailure(failure) ? "offline" : "unavailable", currentLrclibId, versions: [] };
+    return { status: failureStatus(failure), versions: [] };
   }
-  const versions = rankLyricsVersions(records, meta.titles, clipDurationSec).map(({ candidate, titleMatch, synced, japanese }) => ({
-    lrclibId: candidate.id,
-    trackName: candidate.trackName,
-    artistName: candidate.artistName,
-    durationSec: candidate.duration,
-    synced,
-    japanese,
-    titleMatch,
-  }));
-  return { songId, status: "ok", currentLrclibId, versions };
+  const versions = rankLyricsVersions(records, meta.titles, clipDurationSec).map(
+    ({ candidate, titleMatch, synced, japanese }): LyricsVersion => ({
+      source: "lrclib",
+      lrclibId: candidate.id,
+      trackName: candidate.trackName,
+      artistName: candidate.artistName,
+      durationSec: candidate.duration,
+      synced,
+      japanese,
+      titleMatch,
+    }),
+  );
+  return { status: "ok", versions };
+}
+
+async function karamoeVersions(meta: SongMeta, clipDurationSec?: number): Promise<{ status: VersionsStatus; versions: LyricsVersion[] }> {
+  let records: KaramoeRecord[];
+  try {
+    records = await searchKaramoeTitles(meta.titles);
+  } catch (failure) {
+    return { status: failureStatus(failure), versions: [] };
+  }
+  const versions = rankKaraokeVersions(records, karaokeTarget(meta, clipDurationSec)).map(
+    ({ record, titleMatch }): LyricsVersion => ({
+      source: "karamoe",
+      karamoeKid: record.kid,
+      trackName: record.titles[0] ?? meta.titles[0] ?? "",
+      artistName: record.singers.join(", "),
+      durationSec: record.durationSec,
+      titleMatch,
+    }),
+  );
+  return { status: "ok", versions };
+}
+
+// A live search every time: the list exists to find a better version than the
+// cached one. Each source fails on its own, so one outage never hides the other.
+export async function listLyricsVersions(songId: number, clipDurationSec?: number): Promise<LyricsVersionsReply | null> {
+  const meta = readSongMeta(songId);
+  if (!meta) return null;
+  const row = readRow(songId);
+  const [karamoe, lrclib] = await Promise.all([karamoeVersions(meta, clipDurationSec), lrclibVersions(meta, clipDurationSec)]);
+  return {
+    songId,
+    lrclibStatus: lrclib.status,
+    karamoeStatus: karamoe.status,
+    currentSource: row?.source ?? null,
+    currentLrclibId: row?.lrclibId ?? null,
+    currentKaramoeKid: row?.karamoeKid ?? null,
+    versions: [...karamoe.versions, ...lrclib.versions],
+  };
 }
 
 // Another version has its own timing, so the offset starts again at 0. A null id
@@ -305,6 +372,27 @@ export async function chooseLyricsVersion(songId: number, lrclibId: number | nul
     .values({ songId, ...values })
     .onConflictDoUpdate({ target: songLyrics.songId, set: values })
     .run();
+  const stored = readRow(songId);
+  return stored ? { kind: "ok", reply: await replyFromRow(stored) } : { kind: "unavailable" };
+}
+
+// The kid is looked up in the song's own search results rather than trusted, so
+// only a karaoke the Fix list could offer can be stored.
+export async function chooseKaraokeVersion(songId: number, karamoeKid: string): Promise<ChooseLyricsOutcome> {
+  const meta = readSongMeta(songId);
+  if (!meta) return { kind: "songNotFound" };
+  let ass: string | null;
+  let record: KaramoeRecord | undefined;
+  try {
+    const records = await searchKaramoeTitles(meta.titles);
+    record = rankKaraokeVersions(records, karaokeTarget(meta)).find((entry) => entry.record.kid === karamoeKid)?.record;
+    if (!record?.lyricsFile) return { kind: "versionNotFound" };
+    ass = await downloadKaramoeAss(record.lyricsFile);
+  } catch (failure) {
+    return { kind: isOfflineFailure(failure) ? "offline" : "unavailable" };
+  }
+  if (ass === null || karaokeLyricsLines(parseKaraokeAss(ass)).length === 0) return { kind: "versionNotFound" };
+  storeKaraoke(songId, record, ass);
   const stored = readRow(songId);
   return stored ? { kind: "ok", reply: await replyFromRow(stored) } : { kind: "unavailable" };
 }

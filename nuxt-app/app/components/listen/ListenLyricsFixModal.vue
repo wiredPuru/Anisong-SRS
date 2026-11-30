@@ -4,6 +4,7 @@ import {
   formatLyricsOffset,
   stepLyricsOffset,
   type LyricsReply,
+  type LyricsVersion,
   type LyricsVersionsReply,
 } from "~/utils/listenLyrics";
 
@@ -17,7 +18,7 @@ const emit = defineEmits<{ close: []; update: [LyricsReply] }>();
 const versions = shallowRef<LyricsVersionsReply | null>(null);
 const listLoading = ref(true);
 const listFailed = ref(false);
-const saving = ref<number | "none" | null>(null);
+const saving = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 
 async function loadVersions() {
@@ -34,14 +35,23 @@ async function loadVersions() {
   }
 }
 
-async function choose(lrclibId: number | null) {
+type LrclibVersion = Extract<LyricsVersion, { source: "lrclib" }>;
+type KaramoeVersion = Extract<LyricsVersion, { source: "karamoe" }>;
+type Choice = { lrclibId: number | null } | { karamoeKid: string };
+
+function choiceKey(choice: Choice): string {
+  if ("karamoeKid" in choice) return `karamoe:${choice.karamoeKid}`;
+  return choice.lrclibId === null ? "none" : `lrclib:${choice.lrclibId}`;
+}
+
+async function choose(choice: Choice) {
   if (saving.value !== null) return;
-  saving.value = lrclibId ?? "none";
+  saving.value = choiceKey(choice);
   saveError.value = null;
   try {
     const next = await $fetch<LyricsReply>("/api/lyrics", {
       method: "PUT",
-      body: { songId: props.reply.songId, lrclibId },
+      body: { songId: props.reply.songId, ...choice },
     });
     emit("update", next);
   } catch (err) {
@@ -51,14 +61,34 @@ async function choose(lrclibId: number | null) {
   }
 }
 
-const listMessage = computed(() => {
-  if (listLoading.value) return null;
-  if (listFailed.value || versions.value?.status === "unavailable") return "Couldn't reach LRCLIB.";
-  if (versions.value?.status === "offline") return "Choosing a version needs online mode.";
-  if (versions.value && versions.value.versions.length === 0) return "LRCLIB has no other versions.";
+const karamoeVersions = computed(() =>
+  (versions.value?.versions ?? []).filter((version): version is KaramoeVersion => version.source === "karamoe"),
+);
+const lrclibVersions = computed(() =>
+  (versions.value?.versions ?? []).filter((version): version is LrclibVersion => version.source === "lrclib"),
+);
+
+function isKaramoeInUse(version: KaramoeVersion): boolean {
+  return props.reply.source === "karamoe" && version.karamoeKid === props.reply.karamoeKid;
+}
+function isLrclibInUse(version: LrclibVersion): boolean {
+  return props.reply.source === "lrclib" && version.lrclibId === props.reply.lrclibId;
+}
+
+const bothOffline = computed(() => versions.value?.karamoeStatus === "offline" && versions.value.lrclibStatus === "offline");
+
+function groupMessage(source: "karamoe" | "lrclib"): string | null {
+  const reply = versions.value;
+  if (!reply || bothOffline.value) return null;
+  const status = source === "karamoe" ? reply.karamoeStatus : reply.lrclibStatus;
+  if (status === "unavailable") return source === "karamoe" ? "Couldn't reach kara.moe." : "Couldn't reach LRCLIB.";
+  if (status === "offline") return "Choosing a version needs online mode.";
+  const empty = source === "karamoe" ? karamoeVersions.value.length === 0 : lrclibVersions.value.length === 0;
+  if (empty) return source === "karamoe" ? "kara.moe has no karaoke for this show." : "LRCLIB has no other versions.";
   return null;
-});
-const canRetryList = computed(() => listFailed.value || versions.value?.status === "unavailable");
+}
+const karamoeMessage = computed(() => groupMessage("karamoe"));
+const lrclibMessage = computed(() => groupMessage("lrclib"));
 
 const OFFSET_SAVE_DELAY_MS = 400;
 const savedOffset = ref(props.reply.offsetMs);
@@ -66,7 +96,7 @@ const offsetError = ref<string | null>(null);
 let offsetTimer: ReturnType<typeof setTimeout> | null = null;
 // Choosing a version resets its timing on the server, so the saved value follows it.
 watch(
-  () => props.reply.lrclibId,
+  [() => props.reply.source, () => props.reply.lrclibId, () => props.reply.karamoeKid],
   () => {
     savedOffset.value = props.reply.offsetMs;
   },
@@ -135,41 +165,84 @@ onUnmounted(() => {
 
         <section class="versions" aria-label="Versions">
           <h3 class="section-title">Versions</h3>
-          <ActivityStatus v-if="listLoading" label="Searching LRCLIB" />
-          <p v-else-if="listMessage" class="list-message">
-            {{ listMessage }}
-            <button v-if="canRetryList" type="button" class="small-btn" @click="loadVersions">Retry</button>
+          <ActivityStatus v-if="listLoading" label="Searching lyrics" />
+          <p v-else-if="listFailed" class="list-message">
+            Couldn't load versions.
+            <button type="button" class="small-btn" @click="loadVersions">Retry</button>
           </p>
-          <ol v-else-if="versions" class="version-list">
-            <li v-for="version in versions.versions" :key="version.lrclibId">
-              <button
-                type="button"
-                class="version"
-                :class="{ current: version.lrclibId === reply.lrclibId }"
-                :aria-pressed="version.lrclibId === reply.lrclibId"
-                :disabled="saving !== null"
-                @click="choose(version.lrclibId)"
-              >
-                <span class="version-name">
-                  <span class="track" lang="ja">{{ version.trackName }}</span>
-                  <span class="artist">{{ version.artistName }}</span>
-                </span>
-                <span class="tags">
-                  <span class="tag">{{ formatLyricsLength(version.durationSec) }}</span>
-                  <span class="tag">{{ version.synced ? "Synced" : "Plain" }}</span>
-                  <span class="tag">{{ version.japanese ? "Japanese" : "Romaji only" }}</span>
-                  <span v-if="!version.titleMatch" class="tag warn">Title differs</span>
-                  <span v-if="version.lrclibId === reply.lrclibId" class="tag in-use">In use</span>
-                  <span v-else-if="saving === version.lrclibId" class="tag">Saving...</span>
-                </span>
-              </button>
-            </li>
-          </ol>
+          <p v-else-if="bothOffline" class="list-message">Choosing a version needs online mode.</p>
+          <div v-else-if="versions" class="version-groups">
+            <div class="group">
+              <h4 class="group-title">Karaoke (kara.moe)</h4>
+              <p class="credit">Karaoke Mugen base, ODbL 1.0</p>
+              <p v-if="karamoeMessage" class="list-message">
+                {{ karamoeMessage }}
+                <button v-if="versions.karamoeStatus === 'unavailable'" type="button" class="small-btn" @click="loadVersions">Retry</button>
+              </p>
+              <ol v-else class="version-list">
+                <li v-for="version in karamoeVersions" :key="version.karamoeKid">
+                  <button
+                    type="button"
+                    class="version"
+                    :class="{ current: isKaramoeInUse(version) }"
+                    :aria-pressed="isKaramoeInUse(version)"
+                    :disabled="saving !== null"
+                    @click="choose({ karamoeKid: version.karamoeKid })"
+                  >
+                    <span class="version-name">
+                      <span class="track" lang="ja">{{ version.trackName }}</span>
+                      <span v-if="version.artistName" class="artist">{{ version.artistName }}</span>
+                    </span>
+                    <span class="tags">
+                      <span class="tag">{{ formatLyricsLength(version.durationSec) }}</span>
+                      <span class="tag">Syllable timed</span>
+                      <span class="tag">Romaji only</span>
+                      <span v-if="!version.titleMatch" class="tag warn">Title differs</span>
+                      <span v-if="isKaramoeInUse(version)" class="tag in-use">In use</span>
+                      <span v-else-if="saving === `karamoe:${version.karamoeKid}`" class="tag">Saving...</span>
+                    </span>
+                  </button>
+                </li>
+              </ol>
+            </div>
+            <div class="group">
+              <h4 class="group-title">LRCLIB</h4>
+              <p v-if="lrclibMessage" class="list-message">
+                {{ lrclibMessage }}
+                <button v-if="versions.lrclibStatus === 'unavailable'" type="button" class="small-btn" @click="loadVersions">Retry</button>
+              </p>
+              <ol v-else class="version-list">
+                <li v-for="version in lrclibVersions" :key="version.lrclibId">
+                  <button
+                    type="button"
+                    class="version"
+                    :class="{ current: isLrclibInUse(version) }"
+                    :aria-pressed="isLrclibInUse(version)"
+                    :disabled="saving !== null"
+                    @click="choose({ lrclibId: version.lrclibId })"
+                  >
+                    <span class="version-name">
+                      <span class="track" lang="ja">{{ version.trackName }}</span>
+                      <span class="artist">{{ version.artistName }}</span>
+                    </span>
+                    <span class="tags">
+                      <span class="tag">{{ formatLyricsLength(version.durationSec) }}</span>
+                      <span class="tag">{{ version.synced ? "Synced" : "Plain" }}</span>
+                      <span class="tag">{{ version.japanese ? "Japanese" : "Romaji only" }}</span>
+                      <span v-if="!version.titleMatch" class="tag warn">Title differs</span>
+                      <span v-if="isLrclibInUse(version)" class="tag in-use">In use</span>
+                      <span v-else-if="saving === `lrclib:${version.lrclibId}`" class="tag">Saving...</span>
+                    </span>
+                  </button>
+                </li>
+              </ol>
+            </div>
+          </div>
           <button
             type="button"
             class="small-btn none-btn"
             :disabled="saving !== null || reply.status === 'none'"
-            @click="choose(null)"
+            @click="choose({ lrclibId: null })"
           >
             {{ reply.status === "none" ? "No lyrics in use" : "No lyrics for this song" }}
           </button>
@@ -278,6 +351,34 @@ onUnmounted(() => {
   min-height: 0;
 }
 
+.version-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  max-height: 46vh;
+  min-height: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.group-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.credit {
+  margin: -4px 0 0;
+  font-size: 0.72rem;
+  color: var(--faint);
+}
+
 .version-list {
   margin: 0;
   padding: 0;
@@ -285,8 +386,6 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow-y: auto;
-  max-height: 46vh;
 }
 
 .version {

@@ -24,20 +24,35 @@ export interface LyricsReply {
   lines: LyricsLine[];
 }
 
-export interface LyricsVersion {
-  lrclibId: number;
-  trackName: string;
-  artistName: string;
-  durationSec: number;
-  synced: boolean;
-  japanese: boolean;
-  titleMatch: boolean;
-}
+export type VersionsStatus = "ok" | "offline" | "unavailable";
+
+export type LyricsVersion =
+  | {
+      source: "lrclib";
+      lrclibId: number;
+      trackName: string;
+      artistName: string;
+      durationSec: number;
+      synced: boolean;
+      japanese: boolean;
+      titleMatch: boolean;
+    }
+  | {
+      source: "karamoe";
+      karamoeKid: string;
+      trackName: string;
+      artistName: string;
+      durationSec: number | null;
+      titleMatch: boolean;
+    };
 
 export interface LyricsVersionsReply {
   songId: number;
-  status: "ok" | "offline" | "unavailable";
+  lrclibStatus: VersionsStatus;
+  karamoeStatus: VersionsStatus;
+  currentSource: LyricsSource | null;
   currentLrclibId: number | null;
+  currentKaramoeKid: string | null;
   versions: LyricsVersion[];
 }
 
@@ -144,7 +159,8 @@ export function canFixLyrics(state: LyricsBandState): boolean {
   return status === "synced" || status === "plain" || status === "none";
 }
 
-export function formatLyricsLength(seconds: number): string {
+export function formatLyricsLength(seconds: number | null): string {
+  if (seconds === null) return "-:--";
   const whole = Math.max(0, Math.round(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }

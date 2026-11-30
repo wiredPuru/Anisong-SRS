@@ -8,6 +8,7 @@ import { downloadKaramoeAss, searchKaramoeTitles, type KaramoeRecord } from "../
 import { toRomaji } from "./furigana.ts";
 import { OfflineModeError } from "./networkMode.ts";
 import {
+  chooseKaraokeVersion,
   chooseLyricsVersion,
   getSongLyrics,
   karamoeCheckedStamp,
@@ -109,6 +110,15 @@ describe("parseLyricsVersionBody", () => {
     expect(parseLyricsVersionBody({ songId: 7, lrclibId: 0 })).toHaveProperty("error");
     expect(parseLyricsVersionBody({ songId: 7, lrclibId: 1.5 })).toHaveProperty("error");
   });
+
+  it("accepts a kara.moe kid instead, but never both or a bad kid", () => {
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: "bd6c9fed" })).toEqual({ songId: 7, karamoeKid: "bd6c9fed" });
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: "a", lrclibId: 1 })).toHaveProperty("error");
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: "" })).toHaveProperty("error");
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: "  " })).toHaveProperty("error");
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: 5 })).toHaveProperty("error");
+    expect(parseLyricsVersionBody({ songId: 7, karamoeKid: "x".repeat(65) })).toHaveProperty("error");
+  });
 });
 
 describe("parseLyricsOffsetBody", () => {
@@ -196,7 +206,7 @@ describe("listLyricsVersions", () => {
     await expect(listLyricsVersions(songId + 100)).resolves.toBeNull();
   });
 
-  it("ranks every usable version and names the one in use", async () => {
+  it("ranks every usable LRCLIB version and names the one in use", async () => {
     searchMock.mockResolvedValue([
       version({ id: 1, trackName: "Homura" }),
       version({ id: 2, duration: 90 }),
@@ -204,19 +214,73 @@ describe("listLyricsVersions", () => {
     ]);
     await getSongLyrics(songId, 90);
     const listed = await listLyricsVersions(songId, 90);
-    expect(listed?.status).toBe("ok");
-    expect(listed?.currentLrclibId).toBe(2);
+    expect(listed).toMatchObject({
+      lrclibStatus: "ok",
+      karamoeStatus: "ok",
+      currentSource: "lrclib",
+      currentLrclibId: 2,
+      currentKaramoeKid: null,
+    });
     expect(listed?.versions).toEqual([
-      { lrclibId: 2, trackName: "紅蓮華", artistName: "LiSA", durationSec: 90, synced: true, japanese: true, titleMatch: true },
-      { lrclibId: 1, trackName: "Homura", artistName: "LiSA", durationSec: 238, synced: true, japanese: true, titleMatch: false },
+      { source: "lrclib", lrclibId: 2, trackName: "紅蓮華", artistName: "LiSA", durationSec: 90, synced: true, japanese: true, titleMatch: true },
+      { source: "lrclib", lrclibId: 1, trackName: "Homura", artistName: "LiSA", durationSec: 238, synced: true, japanese: true, titleMatch: false },
     ]);
   });
 
-  it("reports offline and provider failures as statuses", async () => {
-    searchMock.mockRejectedValueOnce(new OfflineModeError());
-    await expect(listLyricsVersions(songId)).resolves.toMatchObject({ status: "offline", versions: [] });
+  it("lists kara.moe karaokes for the song's anime first and names one in use", async () => {
+    karaSearchMock.mockResolvedValue([
+      karaokeRecord({ kid: "other", aniListIds: [999] }),
+      karaokeRecord({ kid: "homura", titles: ["Homura"], durationSec: null }),
+      karaokeRecord({ kid: "kid-1", singers: ["LiSA", "Guest"] }),
+    ]);
+    karaDownloadMock.mockResolvedValue(KARAOKE_ASS);
+    searchMock.mockResolvedValue([version({ id: 2 })]);
+    await getSongLyrics(songId, 90);
+    const listed = await listLyricsVersions(songId, 90);
+    expect(listed).toMatchObject({ currentSource: "karamoe", currentLrclibId: null, currentKaramoeKid: "kid-1" });
+    expect(listed?.versions.map((entry) => entry.source)).toEqual(["karamoe", "karamoe", "lrclib"]);
+    expect(listed?.versions[0]).toEqual({
+      source: "karamoe",
+      karamoeKid: "kid-1",
+      trackName: "Gurenge",
+      artistName: "LiSA, Guest",
+      durationSec: 91,
+      titleMatch: true,
+    });
+    expect(listed?.versions[1]).toMatchObject({ karamoeKid: "homura", durationSec: null, titleMatch: false });
+  });
+
+  it("names nothing in use for a song with no row", async () => {
+    searchMock.mockResolvedValue([]);
+    await expect(listLyricsVersions(songId)).resolves.toMatchObject({
+      currentSource: null,
+      currentLrclibId: null,
+      currentKaramoeKid: null,
+      versions: [],
+    });
+  });
+
+  it("keeps one source's list when the other fails", async () => {
+    karaSearchMock.mockRejectedValueOnce(new ProviderUnavailableError("kara.moe"));
+    searchMock.mockResolvedValueOnce([version({ id: 2 })]);
+    await expect(listLyricsVersions(songId)).resolves.toMatchObject({
+      karamoeStatus: "unavailable",
+      lrclibStatus: "ok",
+      versions: [{ source: "lrclib", lrclibId: 2 }],
+    });
+    karaSearchMock.mockResolvedValueOnce([karaokeRecord({ kid: "kid-1" })]);
     searchMock.mockRejectedValueOnce(new ProviderUnavailableError("LRCLIB"));
-    await expect(listLyricsVersions(songId)).resolves.toMatchObject({ status: "unavailable", currentLrclibId: null });
+    await expect(listLyricsVersions(songId)).resolves.toMatchObject({
+      karamoeStatus: "ok",
+      lrclibStatus: "unavailable",
+      versions: [{ source: "karamoe", karamoeKid: "kid-1" }],
+    });
+  });
+
+  it("reports offline for both sources", async () => {
+    karaSearchMock.mockRejectedValueOnce(new OfflineModeError());
+    searchMock.mockRejectedValueOnce(new OfflineModeError());
+    await expect(listLyricsVersions(songId)).resolves.toMatchObject({ karamoeStatus: "offline", lrclibStatus: "offline", versions: [] });
   });
 });
 
@@ -261,6 +325,52 @@ describe("chooseLyricsVersion", () => {
 
   it("refuses an unknown song", async () => {
     await expect(chooseLyricsVersion(songId + 100, 20)).resolves.toEqual({ kind: "songNotFound" });
+  });
+});
+
+describe("chooseKaraokeVersion", () => {
+  beforeEach(async () => {
+    searchMock.mockResolvedValue([version({ id: 10 })]);
+    await getSongLyrics(songId);
+    await setLyricsOffset(songId, 1500);
+    karaSearchMock.mockReset().mockResolvedValue([karaokeRecord(), karaokeRecord({ kid: "other-show", aniListIds: [999] })]);
+  });
+
+  it("moves an LRCLIB song to kara.moe with the offset reset", async () => {
+    karaDownloadMock.mockResolvedValueOnce(KARAOKE_ASS);
+    const outcome = await chooseKaraokeVersion(songId, "bd6c9fed");
+    expect(karaDownloadMock).toHaveBeenCalledWith("bd6c9fed.ass");
+    expect(outcome).toMatchObject({ kind: "ok", reply: { source: "karamoe", karamoeKid: "bd6c9fed", lrclibId: null, offsetMs: 0, status: "synced" } });
+    expect(outcome.kind === "ok" && outcome.reply.lines[0]?.syllables?.[0]).toEqual({ text: "tsu", startMs: 1160, durationMs: 360 });
+    expect(storedRow()).toMatchObject({ source: "karamoe", lrclibId: null, syncedLyrics: null, offsetMs: 0 });
+    expect(storedRow()?.karamoeCheckedAt).not.toBeNull();
+  });
+
+  it("refuses a kid outside the song's anime or one kara.moe did not return", async () => {
+    await expect(chooseKaraokeVersion(songId, "other-show")).resolves.toEqual({ kind: "versionNotFound" });
+    await expect(chooseKaraokeVersion(songId, "missing")).resolves.toEqual({ kind: "versionNotFound" });
+    expect(karaDownloadMock).not.toHaveBeenCalled();
+    expect(storedRow()).toMatchObject({ source: "lrclib", lrclibId: 10, offsetMs: 1500 });
+  });
+
+  it("refuses a file that is gone or has no karaoke lines", async () => {
+    karaDownloadMock.mockResolvedValueOnce(null);
+    await expect(chooseKaraokeVersion(songId, "bd6c9fed")).resolves.toEqual({ kind: "versionNotFound" });
+    karaDownloadMock.mockResolvedValueOnce("[Events]\n");
+    await expect(chooseKaraokeVersion(songId, "bd6c9fed")).resolves.toEqual({ kind: "versionNotFound" });
+    expect(storedRow()).toMatchObject({ source: "lrclib", lrclibId: 10 });
+  });
+
+  it("leaves the row alone offline or in an outage", async () => {
+    karaSearchMock.mockRejectedValueOnce(new OfflineModeError());
+    await expect(chooseKaraokeVersion(songId, "bd6c9fed")).resolves.toEqual({ kind: "offline" });
+    karaDownloadMock.mockRejectedValueOnce(new ProviderUnavailableError("kara.moe"));
+    await expect(chooseKaraokeVersion(songId, "bd6c9fed")).resolves.toEqual({ kind: "unavailable" });
+    expect(storedRow()).toMatchObject({ source: "lrclib", lrclibId: 10, offsetMs: 1500 });
+  });
+
+  it("refuses an unknown song", async () => {
+    await expect(chooseKaraokeVersion(songId + 100, "bd6c9fed")).resolves.toEqual({ kind: "songNotFound" });
   });
 });
 

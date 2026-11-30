@@ -157,6 +157,7 @@ describe("fixing a match", () => {
     expect(formatLyricsLength(238.586667)).toBe("3:59");
     expect(formatLyricsLength(5)).toBe("0:05");
     expect(formatLyricsLength(-3)).toBe("0:00");
+    expect(formatLyricsLength(null)).toBe("-:--");
   });
 });
 
