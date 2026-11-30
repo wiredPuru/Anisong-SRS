@@ -1,6 +1,6 @@
 # GAQ SRS - Project Overview
 
-<!-- blueprint:source-hash aea68b45069dfef7aa67fc381e8adfd6e435af73a650d209f0cd809b0a06e1ba -->
+<!-- blueprint:source-hash 90928bbe49b6f863258e3ac77f96eb2f0e3970c142c42ddee3b1b26d84cd9623 -->
 
 > A personal, local-only Anki/Migaku-style spaced-repetition flashcard app for
 > memorizing anime opening/ending songs, titles, and artists (AMQ trivia
@@ -431,6 +431,13 @@ tier for top-500 shows at 50+. Catalog songs arrive in chunks of 5. Very easy
 is offered only outside the library, filters AnisongDB cannot apply (AniList
 score, studio, anime list, tag rank) are dropped with a note, and in-library
 endless is unchanged. No `project-plan.md` change, like feature 112.
+
+Feature 129 (Listen lyrics, in three sub-features 129a-129c) was added to
+`build-plan.md` on 2026-11-29. `/listen` gains a remembered Lyrics toggle that
+shows the playing library song's lyrics from LRCLIB in time with the clip, in
+Japanese and locally generated romaji, karaoke-style. It amended
+`project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics bullet) and §5
+(LRCLIB), since it adds a new provider and stored data.
 
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
@@ -3077,6 +3084,38 @@ endless is unchanged. No `project-plan.md` change, like feature 112.
       `mal_ids_request` with the cell's difficulty range and 128a's filters;
       "rest" cells use `get_n_random_songs` and drop top-1000 shows.
 
+129. **Listen lyrics (pseudo karaoke)** - added to `build-plan.md` 2026-11-29,
+    in three sub-features. A remembered Lyrics toggle on `/listen` shows the
+    playing song's lyrics in time with the clip: the current line highlighted
+    with the lines around it, each in Japanese and romaji (each switchable),
+    the romaji generated locally by kuroshiro (`server/utils/furigana.ts`'s
+    instance). Lyrics come from LRCLIB (`lrclib.net`, free, no key), fetched
+    when a song first plays and cached in SQLite, so a song played before
+    works offline; fetching is online only. Anime clips are usually TV size
+    (about 90s) while most LRCLIB entries are timed to the full song, so the
+    version closest to the clip's length is preferred, a wrong match can be
+    swapped for another version, and the timing shifted, both saved per song.
+    Entries without timestamps show as plain text. Library songs only:
+    feature 122's catalog requests have no `Song` row and show none. Follows
+    Hide Info. Decided at intake: Listen only (Study would give answers
+    away), no furigana over lyrics at first, cached like feature 118's
+    default stories rather than bundled.
+    - **129a. Lyrics fetch and cache** - done 2026-11-29. `server/lib/lrclib.ts`
+      searches by romaji and native title, merged by id; `pickLyricsVersion`
+      (`server/utils/lyrics.ts`) prefers synced, then Japanese script, then the
+      length closest to the clip; `getSongLyrics` (`songLyrics.ts`) caches the
+      pick in `song_lyrics` (migration `0047`), and `GET
+      /api/lyrics?songId=&duration=` returns `LyricsReply { songId, status
+      (synced|plain|none|offline|unavailable), lrclibId, durationSec, offsetMs,
+      lines: { timeMs, japanese, romaji }[] }`. Romaji from `toRomaji` in
+      `furigana.ts`; offline and outages are statuses, never cached. The clip
+      length only matters on a song's first fetch. No UI.
+    - **129b. Karaoke panel on Listen** - the Display-menu toggle and synced
+      panel, following the foreground song during a Mix overlap, with random
+      start and play length, Japanese and romaji switches, and Hide Info.
+    - **129c. Fix a bad match** - pick another LRCLIB version, shift the
+      timing in 0.5s steps with a reset, saved per song.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3291,6 +3330,20 @@ Feature 118a (built, migration `0043`). A fetched, cached default story; never e
 - `author` (text, nullable)
 - `fetchedAt` (datetime)
 
+### SongLyrics
+
+Feature 129a (built, migration `0047`). One cached LRCLIB result per song.
+
+- `songId` (FK -> Song, PK, cascades on delete)
+- `lrclibId` (integer, nullable) - the chosen LRCLIB version
+- `syncedLyrics` (text, nullable) - LRC text with `[mm:ss.xx]` line stamps
+- `plainLyrics` (text, nullable)
+- `duration` (real, nullable) - the version's length in seconds
+- `offsetMs` (integer, default `0`) - user timing shift (129c)
+- `fetchedAt` (datetime)
+
+Both text columns null means LRCLIB was checked and had nothing.
+
 ### MediaLibrarySettings
 
 Singleton row (`id` always `1`).
@@ -3459,6 +3512,9 @@ already pure and takes box/streak as arguments, so it is reused unchanged.
   feature 6c for furigana generation
 - **KANJIDIC2 + KRADFILE** (EDRDG, CC BY-SA) - planned for feature 109,
   bundled locally for kanji keywords, readings and component parts.
+- **LRCLIB** (`lrclib.net`) - feature 129. Free, no-key lyrics API with
+  line-timed (LRC) lyrics, searched by track and artist. Fetched on demand,
+  cached in `song_lyrics`, never bundled.
 - **Node `fs`** - reads the user-configured local media library and writes
   files downloaded by feature 8, and removes files feature 17 cleans up
 - **Vitest** - added 2026-09-04 alongside feature 54. Run with
@@ -3548,7 +3604,8 @@ itself with new params without remounting it.
 
 Routes:
 
-- `/listen` - feature 101's deck player, with feature 115-117 Mix controls.
+- `/listen` - feature 101's deck player, with feature 115-117 Mix controls
+  and (feature 129, planned) a synced lyrics panel.
   Feature 122 adds song search, Play now / Play next, and a
   temporary request queue that returns to the original deck; catalog
   playback does not import cards.

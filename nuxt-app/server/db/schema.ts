@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
@@ -237,6 +237,21 @@ export const kanjiDefaultStory = sqliteTable("kanji_default_story", {
   char: text("char").primaryKey(),
   text: text("text"),
   author: text("author"),
+  fetchedAt: integer("fetched_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+});
+
+// One cached LRCLIB result per song (feature 129a); both texts null means LRCLIB had nothing.
+export const songLyrics = sqliteTable("song_lyrics", {
+  songId: integer("song_id")
+    .primaryKey()
+    .references(() => song.id, { onDelete: "cascade" }),
+  lrclibId: integer("lrclib_id"),
+  syncedLyrics: text("synced_lyrics"),
+  plainLyrics: text("plain_lyrics"),
+  duration: real("duration"),
+  offsetMs: integer("offset_ms").notNull().default(0),
   fetchedAt: integer("fetched_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isKanaTarget, shiftKana, toKanaText } from "./furigana.ts";
+import { isKanaTarget, shiftKana, tidyRomaji, toKanaText, toRomaji } from "./furigana.ts";
 
 describe("isKanaTarget", () => {
   it("accepts only the two kana scripts", () => {
@@ -32,3 +32,15 @@ describe("toKanaText", () => {
     expect(await toKanaText("Song カタカナ", "hiragana")).toBe("Song かたかな");
   });
 }, 60_000);
+
+describe("tidyRomaji", () => {
+  it("collapses padded spaces and reattaches punctuation", () => {
+    expect(tidyRomaji(" shitta   boku o tsure te ? ")).toBe("shitta boku o tsure te?");
+  });
+});
+
+describe("toRomaji", () => {
+  it("romanizes a lyric line with single spaces", async () => {
+    expect(await toRomaji("僕の中に誰がいるの？")).toBe("boku no naka ni dare ga iru no?");
+  });
+});

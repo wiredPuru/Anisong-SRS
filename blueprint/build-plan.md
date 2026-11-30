@@ -1508,6 +1508,31 @@ cleaned-up checkbox version before generating the project overview.
     the "everything else" cells use the random-song request and drop top-1000
     shows.
 
+- [ ] 129. **Listen lyrics (pseudo karaoke)** - on `/listen`, a remembered
+  Lyrics toggle shows the playing song's lyrics in time with the clip: the
+  current line highlighted with the lines around it, each in Japanese and
+  romaji (each language can be turned off), the romaji made locally by
+  kuroshiro. Lyrics come from LRCLIB (lrclib.net, free, no key), are fetched
+  when a song first plays and saved in SQLite, so a song played before works
+  offline. The version whose length is closest to the clip is preferred (TV
+  size over full size). A wrong match can be swapped for another version and
+  the timing shifted, both saved per song. Lyrics without timestamps show as
+  plain scrolling text. Library songs only: catalog requests (122) show none.
+  Follows Hide Info, since lyrics can give the song away. Decided at intake:
+  Listen only (Study would give answers away), no furigana over lyrics at
+  first, cached like 118's default stories. Amends `project-plan.md` §3
+  (Listen mode bullet), §4 (Song lyrics bullet) and §5 (LRCLIB).
+  - [x] 129a. **Lyrics fetch and cache** - an LRCLIB client, a `song_lyrics`
+    table (one row per song, including "checked, none found"), a timed-lyrics
+    parser, a scorer that ranks versions by script and length, romaji
+    conversion, and `GET /api/lyrics?songId=`. Online only to fetch. No UI.
+  - [ ] 129b. **Karaoke panel on Listen** - the Lyrics toggle in Listen's
+    Display menu, the synced panel that follows the song in front during a Mix
+    overlap and works with random start and the play-length setting, Japanese
+    and romaji switches, and Hide Info.
+  - [ ] 129c. **Fix a bad match** - pick another LRCLIB version from a list,
+    and shift the timing in 0.5s steps (with a reset), saved per song.
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

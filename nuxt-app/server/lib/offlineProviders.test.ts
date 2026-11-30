@@ -150,6 +150,13 @@ describe("offline metadata provider enforcement", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("blocks LRCLIB lyric searches before any request", async () => {
+    settings.setOfflineMode(true);
+    const { searchSongLyrics } = await import("./lrclib.ts");
+    await expect(searchSongLyrics(["Song"], "Artist")).rejects.toBeInstanceOf(policy.OfflineModeError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("blocks the first MAL page without relabeling it as an outage", async () => {
     settings.setOfflineMode(true);
     const onPage = vi.fn();

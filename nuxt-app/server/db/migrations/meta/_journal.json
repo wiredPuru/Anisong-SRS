@@ -330,6 +330,13 @@
       "when": 1795383780148,
       "tag": "0046_drop_party_censor",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796010568076,
+      "tag": "0047_easy_jack_power",
+      "breakpoints": true
     }
   ]
 }
