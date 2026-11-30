@@ -1564,7 +1564,7 @@ cleaned-up checkbox version before generating the project overview.
     `.ass` download, a parser for the `karaoke` timing lines (skipping
     generated effect lines), the source and per-syllable timing stored with
     the song's cached lyrics, kara.moe tried before LRCLIB. No UI change.
-  - [ ] 131b. **Syllable sweep** - the overlay (130) and band (129b) sweep
+  - [x] 131b. **Syllable sweep** - the overlay (130) and band (129b) sweep
     kara.moe lines syllable by syllable; LRCLIB lines keep 130's line sweep.
   - [ ] 131c. **Fix lists both sources** - the Fix window (129c) lists
     kara.moe and LRCLIB versions, and the timing shift applies to either.

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   activeLyricIndex,
   canFixLyrics,
+  characterEdges,
+  karaokeSweepFraction,
   canRetryLyrics,
   formatLyricsLength,
   formatLyricsOffset,
@@ -15,7 +17,9 @@ import {
   parseLyricsPlacement,
   parseLyricsLanguages,
   shouldKeepLyrics,
+  syllableSweepFraction,
   toggleLyricsLanguage,
+  type LyricSyllable,
   type LyricsLine,
   type LyricsReply,
 } from "./listenLyrics.ts";
@@ -254,5 +258,92 @@ describe("lyricsBandMode", () => {
   it.each(cases)("%s", (_name, state, band, video) => {
     expect(lyricsBandMode(state, "band")).toBe(band);
     expect(lyricsBandMode(state, "video")).toBe(video);
+  });
+});
+
+const SYL: LyricSyllable[] = [
+  { text: "tsu", startMs: 1000, durationMs: 400 },
+  { text: "yo", startMs: 1400, durationMs: 400 },
+  { text: "ku", startMs: 2000, durationMs: 1000 },
+];
+const EDGES = [
+  { start: 0, end: 0.4 },
+  { start: 0.4, end: 0.6 },
+  { start: 0.6, end: 1 },
+];
+
+describe("syllableSweepFraction", () => {
+  it("is 0 before the first syllable and for no syllables", () => {
+    expect(syllableSweepFraction(SYL, EDGES, 999, 0)).toBe(0);
+    expect(syllableSweepFraction([], [], 5000, 0)).toBe(0);
+  });
+
+  it("moves across a syllable's own edges", () => {
+    expect(syllableSweepFraction(SYL, EDGES, 1200, 0)).toBeCloseTo(0.2);
+    expect(syllableSweepFraction(SYL, EDGES, 2400, 0)).toBeCloseTo(0.76);
+  });
+
+  it("starts a syllable at its start edge", () => {
+    expect(syllableSweepFraction(SYL, EDGES, 1400, 0)).toBeCloseTo(0.4);
+  });
+
+  it("holds the end of the last syllable sung between syllables", () => {
+    expect(syllableSweepFraction(SYL, EDGES, 1900, 0)).toBeCloseTo(0.6);
+  });
+
+  it("is 1 after the last syllable", () => {
+    expect(syllableSweepFraction(SYL, [{ start: 0, end: 0.3 }, { start: 0.3, end: 0.5 }, { start: 0.5, end: 0.9 }], 3000, 0)).toBe(1);
+  });
+
+  it("shifts with the offset like the line stamps", () => {
+    expect(syllableSweepFraction(SYL, EDGES, 1700, 500)).toBeCloseTo(0.2);
+    expect(syllableSweepFraction(SYL, EDGES, 700, -500)).toBeCloseTo(0.2);
+    expect(syllableSweepFraction(SYL, EDGES, 1200, 500)).toBe(0);
+  });
+
+  it("counts a zero-length syllable as sung once reached", () => {
+    const syllables = [
+      { text: "a", startMs: 0, durationMs: 0 },
+      { text: "b", startMs: 500, durationMs: 500 },
+    ];
+    expect(syllableSweepFraction(syllables, [{ start: 0, end: 0.5 }, { start: 0.5, end: 1 }], 0, 0)).toBe(0.5);
+  });
+
+  it("falls back to character edges when edges are short", () => {
+    expect(syllableSweepFraction(SYL, EDGES.slice(0, 1), 1800, 0)).toBeCloseTo(5 / 7);
+  });
+});
+
+describe("characterEdges", () => {
+  it("splits by character count", () => {
+    const edges = characterEdges([
+      { text: "tsu", startMs: 0, durationMs: 1 },
+      { text: "yo", startMs: 1, durationMs: 1 },
+      { text: "ku", startMs: 2, durationMs: 1 },
+    ]);
+    expect(edges.map((edge) => edge.end - edge.start)).toEqual([3 / 7, 2 / 7, 2 / 7].map((value) => expect.closeTo(value)));
+    expect(edges[2]!.end).toBe(1);
+  });
+
+  it("counts the space between words", () => {
+    const edges = characterEdges([
+      { text: "ku ", startMs: 0, durationMs: 1 },
+      { text: "na", startMs: 1, durationMs: 1 },
+    ]);
+    expect(edges[0]!.start).toBe(0);
+    expect(edges[0]!.end).toBeCloseTo(2 / 5);
+    expect(edges[1]!.start).toBeCloseTo(3 / 5);
+    expect(edges[1]!.end).toBe(1);
+  });
+});
+
+describe("karaokeSweepFraction", () => {
+  it("uses syllables when the line has them", () => {
+    const lines: LyricsLine[] = [{ timeMs: 1000, japanese: null, romaji: "tsuyoku", syllables: SYL }];
+    expect(karaokeSweepFraction(lines, 0, 1200, 0, EDGES)).toBeCloseTo(0.2);
+  });
+
+  it("sweeps the whole line otherwise", () => {
+    expect(karaokeSweepFraction(LINES, 0, 3000, 0, [])).toBe(lyricSweepFraction(LINES, 0, 3000, 0));
   });
 });

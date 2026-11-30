@@ -3176,8 +3176,12 @@ and §5 (kara.moe).
       `source: "karamoe"` with the raw `.ass`, and falls back to LRCLIB;
       choosing an LRCLIB version in Fix keeps the song there. Replies gain
       `source`, `karamoeKid` and per-line `syllables`.
-    - **131b. Syllable sweep** - overlay and band sweep kara.moe lines per
-      syllable; LRCLIB keeps the line sweep.
+    - **131b. Syllable sweep** - done 2026-11-29. The overlay and band sweep
+      kara.moe lines per syllable against measured syllable spans
+      (`syllableSweepFraction`, `characterEdges` as the pre-measure fallback,
+      `karaokeSweepFraction` in `app/utils/listenLyrics.ts`); the frame loop
+      moved into `useLyricSweep`. LRCLIB keeps the overlay's line sweep and no
+      fill in the band.
     - **131c. Fix lists both sources** - versions from both, one timing shift.
 
 ## Data model

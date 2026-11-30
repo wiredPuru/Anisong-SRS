@@ -801,6 +801,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           :active-index="lyrics.activeIndex.value"
           :languages="lyrics.languages.value"
           :hidden="infoHidden"
+          :clock="karaokeClock"
           @retry="lyrics.retry()"
           @fix="openLyricsFix"
         />

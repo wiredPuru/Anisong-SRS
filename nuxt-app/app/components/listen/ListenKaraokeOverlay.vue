@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import {
-  activeLyricIndex,
   canFixLyrics,
-  lyricSweepFraction,
+  karaokeSweepFraction,
   lyricWindow,
+  syllableDisplayText,
+  syllableSpaceAfter,
   type LyricsBandState,
   type LyricsLanguages,
   type LyricsLine,
+  type SyllableEdge,
 } from "~/utils/listenLyrics";
 
 const props = defineProps<{
@@ -36,6 +38,14 @@ function rows(line: LyricsLine | null): { japanese: string | null; romaji: strin
 }
 
 const current = computed(() => rows(view.value.current));
+
+// One span per syllable so the fill can be measured against the letters; the
+// space after a word sits outside the spans, so it is jumped rather than swept.
+const syllables = computed(() => {
+  const list = view.value.current?.syllables;
+  if (!list?.length || !current.value.romaji) return null;
+  return list.map((syllable, index) => ({ text: syllableDisplayText(syllable), space: syllableSpaceAfter(list, index) }));
+});
 const upcoming = computed(() => {
   const shown = rows(view.value.upcoming);
   return { text: shown.japanese ?? shown.romaji ?? "", japanese: shown.japanese !== null };
@@ -55,69 +65,42 @@ function scaleFor(el: HTMLElement | null, room: number): number {
   return natural > room ? room / natural : 1;
 }
 
+// Edges belong to one line index; any other line falls back to character edges.
+let measured: { index: number; edges: SyllableEdge[] } = { index: -1, edges: [] };
+
+function measureSyllables() {
+  const edges = syllables.value ? measureSyllableEdges(romajiRef.value) : [];
+  measured = { index: edges.length ? props.activeIndex : -1, edges };
+}
+
 function measure() {
   const room = overlayRef.value?.querySelector<HTMLElement>(".karaoke-lines")?.clientWidth ?? 0;
   fit.ja = scaleFor(jaRef.value, room);
   fit.romaji = scaleFor(romajiRef.value, room);
   fit.next = scaleFor(nextRef.value, room);
+  measureSyllables();
 }
 
 watch([current, upcoming], () => nextTick(measure), { immediate: true });
 
 const reply = computed(() => (props.state.kind === "reply" && props.state.reply.status === "synced" ? props.state.reply : null));
 
-// Written straight to the element so the fill moves every frame without a re-render.
-function writeSweep(): boolean {
-  const el = overlayRef.value;
-  const current = reply.value;
-  const seconds = props.clock();
-  if (!el || !current || seconds === null) return false;
-  const timeMs = seconds * 1000;
-  // The page's index lags a frame behind the clock; writing the old line's
-  // fraction then would flash a full fill on the incoming line.
-  if (activeLyricIndex(current.lines, timeMs, current.offsetMs) !== props.activeIndex) return false;
-  const fraction = lyricSweepFraction(current.lines, props.activeIndex, timeMs, current.offsetMs);
-  el.style.setProperty("--sweep", fraction.toFixed(4));
-  return true;
-}
-
-// Runs before the new line renders, so it never shows the last line's fill.
-watch(
-  () => props.activeIndex,
-  () => {
-    if (!writeSweep()) overlayRef.value?.style.setProperty("--sweep", "0");
-  },
-  { flush: "pre" },
-);
-
-let frame: number | null = null;
-function tick() {
-  frame = null;
-  writeSweep();
-  frame = requestAnimationFrame(tick);
-}
-function stopTicking() {
-  if (frame !== null) cancelAnimationFrame(frame);
-  frame = null;
-}
-function syncTicking() {
-  const run = reply.value !== null && !document.hidden;
-  if (run && frame === null) frame = requestAnimationFrame(tick);
-  if (!run) stopTicking();
-}
-watch(reply, syncTicking);
+useLyricSweep({
+  el: overlayRef,
+  clock: () => props.clock(),
+  reply,
+  activeIndex: () => props.activeIndex,
+  fraction: (current, index, timeMs) =>
+    karaokeSweepFraction(current.lines, index, timeMs, current.offsetMs, measured.index === index ? measured.edges : []),
+});
 
 let observer: ResizeObserver | null = null;
 onMounted(() => {
-  syncTicking();
-  document.addEventListener("visibilitychange", syncTicking);
   if (typeof ResizeObserver === "undefined" || !overlayRef.value) return;
   observer = new ResizeObserver(() => measure());
   observer.observe(overlayRef.value);
 });
 onUnmounted(() => {
-  stopTicking();
-  document.removeEventListener("visibilitychange", syncTicking);
   observer?.disconnect();
 });
 </script>
@@ -138,7 +121,7 @@ onUnmounted(() => {
             class="karaoke-line"
             :class="current.japanese ? 'karaoke-romaji' : 'karaoke-romaji-main'"
             :style="{ '--fit': fit.romaji }"
-          >{{ current.romaji }}<span class="karaoke-fill" aria-hidden="true">{{ current.romaji }}</span></span
+          ><template v-if="syllables"><template v-for="(syllable, index) in syllables" :key="index"><span class="karaoke-syl">{{ syllable.text }}</span>{{ syllable.space ? " " : "" }}</template></template><template v-else>{{ current.romaji }}</template><span class="karaoke-fill" aria-hidden="true">{{ current.romaji }}</span></span
           >
         </p>
       </template>

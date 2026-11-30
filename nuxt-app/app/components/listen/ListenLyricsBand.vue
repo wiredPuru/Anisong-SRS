@@ -2,12 +2,16 @@
 import {
   canFixLyrics,
   canRetryLyrics,
+  karaokeSweepFraction,
   lyricWindow,
   lyricsBandMessage,
+  syllableDisplayText,
+  syllableSpaceAfter,
   type LyricsBandMode,
   type LyricsBandState,
   type LyricsLanguages,
   type LyricsLine,
+  type SyllableEdge,
 } from "~/utils/listenLyrics";
 
 const props = defineProps<{
@@ -18,6 +22,8 @@ const props = defineProps<{
   languages: LyricsLanguages;
   // Hide Info: lyrics can give the song away, so they blur with the answer.
   hidden: boolean;
+  // Seconds into the song on screen, or null while it has no clock.
+  clock: () => number | null;
 }>();
 const emit = defineEmits<{ retry: []; fix: [] }>();
 
@@ -46,10 +52,53 @@ function sideText(line: LyricsLine | null): string {
 }
 
 const current = computed(() => rows(view.value.current));
+
+// Only kara.moe lines sweep here; LRCLIB lines in the band never had a fill.
+const syllables = computed(() => {
+  const list = view.value.current?.syllables;
+  if (!list?.length || !current.value.romaji) return null;
+  return list.map((syllable, index) => ({ text: syllableDisplayText(syllable), space: syllableSpaceAfter(list, index) }));
+});
+
+const bandRef = ref<HTMLElement | null>(null);
+const romajiRef = ref<HTMLElement | null>(null);
+let measured: { index: number; edges: SyllableEdge[] } = { index: -1, edges: [] };
+
+function measure() {
+  const edges = syllables.value ? measureSyllableEdges(romajiRef.value) : [];
+  measured = { index: edges.length ? props.activeIndex : -1, edges };
+}
+
+watch(syllables, () => nextTick(measure), { immediate: true });
+
+const sweepReply = computed(() =>
+  props.state.kind === "reply" && props.state.reply.status === "synced" && props.state.reply.source === "karamoe"
+    ? props.state.reply
+    : null,
+);
+
+useLyricSweep({
+  el: bandRef,
+  clock: () => props.clock(),
+  reply: sweepReply,
+  activeIndex: () => props.activeIndex,
+  fraction: (reply, index, timeMs) =>
+    karaokeSweepFraction(reply.lines, index, timeMs, reply.offsetMs, measured.index === index ? measured.edges : []),
+});
+
+let observer: ResizeObserver | null = null;
+onMounted(() => {
+  if (typeof ResizeObserver === "undefined" || !bandRef.value) return;
+  observer = new ResizeObserver(() => measure());
+  observer.observe(bandRef.value);
+});
+onUnmounted(() => {
+  observer?.disconnect();
+});
 </script>
 
 <template>
-  <section class="lyrics-band on-picture" :class="{ slim }" aria-label="Lyrics">
+  <section ref="bandRef" class="lyrics-band on-picture" :class="{ slim }" aria-label="Lyrics">
     <button
       v-if="showFix && !slim"
       type="button"
@@ -79,7 +128,12 @@ const current = computed(() => rows(view.value.current));
       <p class="lyrics-side" :lang="rows(view.previous).japanese ? 'ja' : undefined">{{ sideText(view.previous) }}</p>
       <template v-if="view.current">
         <p v-if="current.japanese" class="lyrics-ja" lang="ja">{{ current.japanese }}</p>
-        <p v-if="current.romaji" :class="current.japanese ? 'lyrics-romaji' : 'lyrics-romaji-main'">{{ current.romaji }}</p>
+        <p v-if="current.romaji" :class="current.japanese ? 'lyrics-romaji' : 'lyrics-romaji-main'">
+          <span v-if="syllables" ref="romajiRef" class="lyrics-sweep-line"
+            ><template v-for="(syllable, index) in syllables" :key="index"><span class="karaoke-syl">{{ syllable.text }}</span>{{ syllable.space ? " " : "" }}</template
+            ><span class="lyrics-fill" aria-hidden="true">{{ current.romaji }}</span></span
+          ><template v-else>{{ current.romaji }}</template>
+        </p>
       </template>
       <p v-else class="lyrics-waiting" aria-hidden="true">&#9834;</p>
       <p class="lyrics-side" :lang="rows(view.upcoming).japanese ? 'ja' : undefined">{{ sideText(view.upcoming) }}</p>
@@ -203,6 +257,23 @@ const current = computed(() => rows(view.value.current));
   font-size: 1.3rem;
   line-height: 1.35;
   color: var(--text);
+}
+
+/* The offset parent the syllable spans are measured against. */
+.lyrics-sweep-line {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* The sung part: a --star copy over the line, cut back to --sweep. */
+.lyrics-fill {
+  position: absolute;
+  inset: 0;
+  color: var(--star);
+  user-select: none;
+  pointer-events: none;
+  clip-path: inset(0 calc(100% - var(--sweep, 0) * 100%) 0 0);
 }
 
 .blurred {

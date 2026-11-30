@@ -230,3 +230,64 @@ export function lyricSweepFraction(lines: LyricsLine[], index: number, timeMs: n
   if (end <= start) return 1;
   return Math.min(1, (timeMs - start) / (end - start));
 }
+
+// Fractions of the line's rendered width (0-1) that a syllable covers.
+export interface SyllableEdge {
+  start: number;
+  end: number;
+}
+
+// Syllables render trimmed with one space between them where the source had
+// whitespace, the same text the line's romaji collapses to.
+export function syllableSpaceAfter(syllables: LyricSyllable[], index: number): boolean {
+  const next = syllables[index + 1];
+  if (!next) return false;
+  return /\s$/.test(syllables[index]!.text) || /^\s/.test(next.text);
+}
+
+export function syllableDisplayText(syllable: LyricSyllable): string {
+  return syllable.text.trim().replace(/\s+/g, " ");
+}
+
+// A stand-in until the spans are measured, so a line's first frame is never
+// blank or full.
+export function characterEdges(syllables: LyricSyllable[]): SyllableEdge[] {
+  const widths = syllables.map((syllable) => syllableDisplayText(syllable).length);
+  const spaces = syllables.map((_, index) => (syllableSpaceAfter(syllables, index) ? 1 : 0));
+  const total = widths.reduce((sum, width, index) => sum + width + spaces[index]!, 0);
+  if (total === 0) return syllables.map(() => ({ start: 0, end: 0 }));
+  const edges: SyllableEdge[] = [];
+  let at = 0;
+  syllables.forEach((_, index) => {
+    const start = at / total;
+    at += widths[index]!;
+    edges.push({ start, end: index === syllables.length - 1 ? 1 : at / total });
+    at += spaces[index]!;
+  });
+  return edges;
+}
+
+// Between syllables the fill holds at the end of the last one sung; a space is
+// jumped, never swept.
+export function syllableSweepFraction(syllables: LyricSyllable[], edges: SyllableEdge[], timeMs: number, offsetMs: number): number {
+  if (syllables.length === 0) return 0;
+  const bounds = edges.length >= syllables.length ? edges : characterEdges(syllables);
+  const t = timeMs - offsetMs;
+  for (let i = syllables.length - 1; i >= 0; i--) {
+    const syllable = syllables[i]!;
+    if (t < syllable.startMs) continue;
+    const end = syllable.startMs + syllable.durationMs;
+    if (t >= end) return i === syllables.length - 1 ? 1 : bounds[i]!.end;
+    const edge = bounds[i]!;
+    return edge.start + ((t - syllable.startMs) / syllable.durationMs) * (edge.end - edge.start);
+  }
+  return 0;
+}
+
+// kara.moe lines sweep by syllable against their measured edges; LRCLIB lines
+// sweep the whole line.
+export function karaokeSweepFraction(lines: LyricsLine[], index: number, timeMs: number, offsetMs: number, edges: SyllableEdge[]): number {
+  const syllables = index >= 0 ? lines[index]?.syllables : null;
+  if (!syllables?.length) return lyricSweepFraction(lines, index, timeMs, offsetMs);
+  return syllableSweepFraction(syllables, edges, timeMs, offsetMs);
+}
