@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatThemeSlotLabel } from "~/utils/themeSlotAnswer";
 import type { ClipSource } from "~/utils/clipSource";
-import { listenCard, listenTrackUnavailableReason, type ListenQueueEntry, type ListenTrack } from "~/utils/listenRequests";
+import { libraryListenTrack, listenCard, listenTrackUnavailableReason, type ListenQueueEntry, type ListenTrack } from "~/utils/listenRequests";
 
 const props = defineProps<{
   queueKey: number;
@@ -12,6 +12,8 @@ const props = defineProps<{
   currentKey?: string;
   notice: string | null;
   disabled?: boolean;
+  hasDefaultDownloadFolder: boolean;
+  audioOnly: boolean;
 }>();
 const emit = defineEmits<{
   close: [];
@@ -22,6 +24,7 @@ const emit = defineEmits<{
 const openedQueue = props.queueKey;
 const { offlineMode } = useNetworkMode();
 const search = useListenSongSearch(offlineMode);
+const downloads = useListenSongDownload(toRef(props, "audioOnly"), toRef(props, "clipSource"));
 const input = ref<HTMLInputElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const queueSection = ref<HTMLElement | null>(null);
@@ -30,7 +33,21 @@ const groups = computed(() => [
   { id: "catalog", title: "Online catalog", tracks: search.catalog.value, loading: search.catalogLoading.value, error: search.catalogError.value },
 ].map((group) => ({ ...group, rows: group.tracks.map((track) => ({
   track, card: listenCard({ entryId: 1, origin: "request", track }), reason: listenTrackUnavailableReason(track, props.clipSource),
+  download: downloadOffer(track),
 })) })));
+
+function downloadOffer(track: ListenTrack) {
+  if (!props.hasDefaultDownloadFolder) return null;
+  if (track.kind === "catalog" && offlineMode.value !== false) return null;
+  return downloads.state(track);
+}
+async function downloadRow(track: ListenTrack) {
+  const card = await downloads.download(track);
+  if (!card) return;
+  const error = downloads.downloadError[track.key] ?? null;
+  search.adoptCard(track.key, card);
+  downloads.downloadError[libraryListenTrack(card).key] = error;
+}
 
 function onKeydown(event: KeyboardEvent) {
   event.stopPropagation();
@@ -77,8 +94,8 @@ onUnmounted(() => window.removeEventListener("keydown", onWindowKeydown, true));
           </div>
           <button type="button" class="close-btn" aria-label="Close song search" @click="emit('close')">&times;</button>
         </header>
-        <label class="search-label" for="listen-song-query">Song title</label>
-        <input id="listen-song-query" ref="input" v-model="search.query.value" type="search" autocomplete="off" placeholder="Find a song to play" aria-describedby="listen-search-hint">
+        <label class="search-label" for="listen-song-query">Song or anime title</label>
+        <input id="listen-song-query" ref="input" v-model="search.query.value" type="search" autocomplete="off" placeholder="Find a song or show to play" aria-describedby="listen-search-hint">
         <p id="listen-search-hint" class="hint">Enter at least two characters. Searching keeps the music playing.</p>
         <p class="notice" role="status" aria-live="polite">{{ notice }}</p>
         <div class="search-results">
@@ -102,8 +119,25 @@ onUnmounted(() => window.removeEventListener("keydown", onWindowKeydown, true));
                     <span>{{ row.card.animeTitleRomaji }} &middot; {{ formatThemeSlotLabel(row.card.themeSlot) }}</span>
                     <span v-if="row.reason" class="unavailable">{{ row.reason }}</span>
                     <span v-else-if="currentKey === row.track.key" class="playing">Playing</span>
+                    <span v-if="row.download === 'downloaded'" class="downloaded">Downloaded</span>
+                    <DownloadProgress
+                      v-else-if="downloads.busy(row.track)"
+                      :label="downloads.preparing[row.track.key] ? 'Adding to your library' : 'Downloading'"
+                      :request-key="downloads.progressKey(row.track) ?? row.track.key"
+                      :progress="downloads.downloadProgress[downloads.progressKey(row.track) ?? '']"
+                    />
+                    <span v-if="downloads.downloadError[row.track.key]" class="unavailable" role="alert">{{ downloads.downloadError[row.track.key] }}</span>
                   </div>
                   <div class="song-actions">
+                    <button
+                      v-if="row.download && row.download !== 'downloaded'"
+                      type="button"
+                      :disabled="downloads.busy(row.track)"
+                      :aria-label="`Download ${row.download.kind} of ${row.card.songTitle}`"
+                      @click="downloadRow(row.track)"
+                    >
+                      Download
+                    </button>
                     <button type="button" :disabled="disabled || Boolean(row.reason)" @click="choose(row.track, 'now')">Play now</button>
                     <button type="button" class="primary" :disabled="disabled || Boolean(row.reason) || pendingKeys.includes(row.track.key)" @click="choose(row.track, 'next')">
                       {{ pendingKeys.includes(row.track.key) ? 'Queued' : 'Play next' }}
@@ -150,7 +184,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .close-btn { font-size: 1.2rem; line-height: 1; }
 .load-more { margin-top: 0.5rem; }
 .error, .song-copy .unavailable { color: var(--fail); }
-.song-copy .playing { color: var(--pass); }
+.song-copy .playing, .song-copy .downloaded { color: var(--pass); }
 a { color: var(--accent); }
 @media (max-width: 540px) {
   .search-panel { padding: 1rem; }

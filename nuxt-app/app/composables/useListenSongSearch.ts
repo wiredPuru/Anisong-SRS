@@ -18,7 +18,7 @@ interface SearchRequests {
 export function useListenSongSearch(offlineMode: Ref<NetworkMode>, requests?: SearchRequests) {
   const run = requests ?? {
     library: (q: string, page: number) => $fetch<LibraryReply>("/api/cards", { query: { q, page } }),
-    catalog: (q: string) => $fetch<{ results: ListenCatalogSong[] }>("/api/lookup/song-search", { query: { q } }),
+    catalog: (q: string) => $fetch<{ results: ListenCatalogSong[] }>("/api/lookup/song-search", { query: { q, anime: "1" } }),
   };
   const query = ref("");
   const library = shallowRef<ListenTrack[]>([]);
@@ -112,9 +112,19 @@ export function useListenSongSearch(offlineMode: Ref<NetworkMode>, requests?: Se
   function retryCatalog() {
     if (hasQuery.value && !catalogLoading.value) return loadCatalog(epoch, query.value.trim());
   }
+  // A card just added or downloaded from a result replaces that row, under My
+  // library, so the row shows its new local state.
+  function adoptCard(fromKey: string, card: CardWithDetails) {
+    const track = libraryListenTrack(card);
+    catalog.value = catalog.value.filter((entry) => entry.key !== fromKey);
+    const matches = (entry: ListenTrack) => entry.key === track.key || entry.key === fromKey;
+    library.value = library.value.some(matches)
+      ? library.value.map((entry) => (matches(entry) ? track : entry))
+      : [track, ...library.value];
+  }
   watch([query, offlineMode], schedule, { flush: "sync" });
   onScopeDispose(() => { disposed = true; epoch += 1; if (timer !== null) clearTimeout(timer); });
 
   return { query, library, catalog, libraryLoading, catalogLoading, libraryError, catalogError,
-    hasQuery, hasMore, total, onlineOnly, loadMore, retryLibrary, retryCatalog };
+    hasQuery, hasMore, total, onlineOnly, loadMore, retryLibrary, retryCatalog, adoptCard };
 }

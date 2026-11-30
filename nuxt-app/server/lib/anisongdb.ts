@@ -360,6 +360,39 @@ export async function searchSongs(query: string, options: ThemeOptions = {}): Pr
     .slice(0, MAX_SEARCH_RESULTS);
 }
 
+// A show can have a dozen or more themes, so an anime search keeps more rows
+// than a song search before the dropdown gets unwieldy.
+const MAX_ANIME_SEARCH_RESULTS = 30;
+
+function slotOrder(slot: string): [number, number] {
+  const match = /^(OP|ED)(\d+)/.exec(slot);
+  if (!match) return [2, 0];
+  return [match[1] === "OP" ? 0 : 1, Number(match[2])];
+}
+
+export function compareSlots(a: string, b: string): number {
+  const [kindA, numA] = slotOrder(a);
+  const [kindB, numB] = slotOrder(b);
+  return kindA - kindB || numA - numB;
+}
+
+// Every theme of the shows whose title matches, best-matching show first and
+// each show's openings before its endings.
+export async function searchSongsByAnime(query: string, options: ThemeOptions = {}): Promise<AnisongSongResult[]> {
+  const entries = await postJson("search_request", {
+    anime_search_filter: { search: query, partial_match: true },
+    filters: songTypes(options),
+    ignore_duplicate: true,
+  });
+
+  return collectSongResults(entries, options)
+    .sort((a, b) => relevance(a.animeTitleRomaji, query) - relevance(b.animeTitleRomaji, query)
+      || a.animeAniListId - b.animeAniListId
+      || compareSlots(a.themeSlot, b.themeSlot)
+      || a.annSongId - b.annSongId)
+    .slice(0, MAX_ANIME_SEARCH_RESULTS);
+}
+
 // Deliberately uncapped: this is one artist's whole catalog, the thing the bulk
 // import exists to walk, not a dropdown.
 export async function fetchArtistCatalog(artistId: number, options: ThemeOptions = {}): Promise<AnisongSongResult[]> {

@@ -9,6 +9,7 @@ import {
   relevance,
   searchArtists,
   searchSongs,
+  searchSongsByAnime,
   toThemeSlot,
 } from "./anisongdb.ts";
 
@@ -500,5 +501,21 @@ describe("parseUnknownLabels", () => {
     expect(parseUnknownLabels("n must be at most 500")).toBeNull();
     expect(parseUnknownLabels(undefined)).toBeNull();
     expect(parseUnknownLabels({ detail: "Unknown tag(s): 'a'." })).toBeNull();
+  });
+});
+
+describe("AnisongDB anime search", () => {
+  it("sends an anime filter and lists the best-matching show first, openings before endings", async () => {
+    respond([
+      songEntry({ annSongId: 1, songType: "Ending 1", animeJPName: "Claymore", linked_ids: { anilist: 1818 } }),
+      songEntry({ annSongId: 2, songType: "Opening 1", animeJPName: "Claymore", linked_ids: { anilist: 1818 } }),
+      songEntry({ annSongId: 3, songType: "Opening 1", animeJPName: "Some Claymore Spinoff", linked_ids: { anilist: 5 } }),
+    ]);
+    expect((await searchSongsByAnime("claymore")).map((r) => r.annSongId)).toEqual([2, 1, 3]);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({
+      anime_search_filter: { search: "claymore", partial_match: true },
+      filters: { song_types: ["opening", "ending"] },
+      ignore_duplicate: true,
+    });
   });
 });

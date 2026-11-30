@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CardWithDetails } from "../composables/useStudySession";
-import { catalogListenTrack, libraryListenTrack, listenCard, listenTrackUnavailableReason, mediaLibraryCardId, type ListenCatalogSong } from "./listenRequests";
+import { catalogListenTrack, libraryListenTrack, listenCard, listenDownloadState, listenTrackUnavailableReason, mediaLibraryCardId, type ListenCatalogSong } from "./listenRequests";
 
 const remote = "https://naedist.animemusicquiz.com/song.webm";
 export const catalogSong = (patch: Partial<ListenCatalogSong> = {}): ListenCatalogSong => ({
@@ -53,5 +53,32 @@ describe("Listen track projections", () => {
     expect(mediaLibraryCardId({ id: 7 }, true)).toBeNull();
     expect(mediaLibraryCardId({ id: 7, libraryCardId: null })).toBeNull();
     expect(mediaLibraryCardId({ id: 7 })).toBe(7);
+  });
+});
+
+describe("Listen download choice", () => {
+  const audio = "https://naedist.animemusicquiz.com/song.mp3";
+  const libraryCard = (patch: Partial<CardWithDetails>) => libraryListenTrack({
+    id: 3, localVideoPath: null, localAudioPath: null, animethemesVideoUrl: remote, animethemesAudioUrl: audio, ...patch,
+  } as CardWithDetails);
+
+  it("saves the video under Auto and the audio under Audio only", () => {
+    expect(listenDownloadState(catalogListenTrack(catalogSong({ audioUrl: audio })), false, "anisongdb")).toEqual({ kind: "video" });
+    expect(listenDownloadState(catalogListenTrack(catalogSong({ audioUrl: audio })), true, "anisongdb")).toEqual({ kind: "audio" });
+  });
+
+  it("falls back to audio when there is no usable video", () => {
+    expect(listenDownloadState(catalogListenTrack(catalogSong({ videoUrl: null, audioUrl: audio })), false, "anisongdb")).toEqual({ kind: "audio" });
+    expect(listenDownloadState(libraryCard({ animethemesVideoUrl: "https://v.animethemes.moe/x.webm" }), false, "anisongdb")).toEqual({ kind: "audio" });
+  });
+
+  it("reports a file that is already local", () => {
+    expect(listenDownloadState(libraryCard({ localVideoPath: "/lib/a.webm" }), false, "anisongdb")).toBe("downloaded");
+    expect(listenDownloadState(libraryCard({ localAudioPath: "/lib/a.mp3" }), true, "anisongdb")).toBe("downloaded");
+  });
+
+  it("offers nothing when no allowed remote clip exists", () => {
+    expect(listenDownloadState(catalogListenTrack(catalogSong()), true, "anisongdb")).toBeNull();
+    expect(listenDownloadState(catalogListenTrack(catalogSong()), false, "animethemes")).toBeNull();
   });
 });
