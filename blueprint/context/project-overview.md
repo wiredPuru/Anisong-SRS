@@ -463,6 +463,12 @@ kara.moe the Japanese switch has nothing to show; Fix can switch a song back
 to LRCLIB. Amended `project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics)
 and §5 (kara.moe).
 
+Feature 132 (mobile layout) was built ad hoc in chat on 2026-12-15 and added to
+`build-plan.md` afterwards, as 39 and 40 were. At 820px wide and below the
+main app gets a bottom tab bar, one scrolling page per route, and bottom-sheet
+pop-ups, and videos play inline on iPhone. Party mode is unchanged. It amended
+`project-plan.md` §7's App layout bullet, the same bullet feature 57 amended.
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external
@@ -3190,6 +3196,29 @@ and §5 (kara.moe).
       (`chooseKaraokeVersion`, offset reset to 0). The timing shift already
       applied to either source.
 
+132. **Mobile layout** - done 2026-12-15, built ad hoc and logged afterwards.
+    The main app (not party mode) on a phone, presentation only.
+    - **Breakpoints:** `max-width: 820px` for the phone layout (extending
+      feature 50h), `max-width: 640px` for bottom sheets, `(min-width: 821px)
+      and (max-height: 560px)` for a phone on its side, and `hover: none` /
+      `pointer: coarse` for touch (keyboard hints hidden, 16px inputs).
+    - **Shell:** `viewport-fit=cover`; tokens `--tabbar-height`,
+      `--tabbar-surface`, `--safe-bottom`, `--tabbar-space`. `NavBar` becomes a
+      bottom tab bar (Home, Study, Listen, Cards, Decks, More for Kanji, Stats
+      and Settings), and `.app-content` scrolls with its page.
+    - **Player:** `playsinline` stops iPhone's automatic fullscreen; pointer
+      scrubbing, tap to wake the controls, and the volume slider hidden where
+      `volume` is read-only. Also fixed a feature 125 bug where a Pixelate
+      audio-first card played its audio twice.
+    - **Pages:** Cards and Decks open the inspector as a full-screen sheet
+      with Back; Settings' sections become a pinned sideways strip; Study and
+      Listen scroll on a short window so the picture fills it.
+    - **Pop-ups:** bottom sheets on a phone; Browse by filters and Add cards
+      from filters pin Add in a `.sheet-footer` (`display: contents` above
+      820px).
+    - **Desktop:** the Cards header's side columns keep their content width,
+      so the search box no longer covers the title below about 1320px.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3648,7 +3677,8 @@ full window width instead of a centered single column. Past roughly 2560px
 of viewport width, the main content column caps and centers itself instead
 of continuing to stretch (feature 57) - full-bleed below that
 width is unchanged; the cap only prevents unbounded dead space on
-ultrawide/super-ultrawide monitors. Japanese text renders
+ultrawide/super-ultrawide monitors. On a phone (820px wide and below, feature
+132) the rail becomes a bottom tab bar instead. Japanese text renders
 as real, selectable DOM text (never baked into an image or video) so the
 Migaku browser extension can attach to it. Theme tokens (colors, fonts,
 radii) live in `nuxt-app/app/assets/css/main.css`.

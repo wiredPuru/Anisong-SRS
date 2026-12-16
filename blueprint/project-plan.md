@@ -239,7 +239,10 @@ Non-profit. No monetization planned.
   Past roughly 2560px of viewport width, the main content column caps and
   centers itself instead of continuing to stretch - full-bleed below that
   width is unchanged; the cap only prevents unbounded dead space on
-  ultrawide/super-ultrawide monitors (build 57).
+  ultrawide/super-ultrawide monitors (build 57). On a phone (820px wide and
+  below) the rail becomes a bottom tab bar, each page scrolls as one column,
+  pop-ups open as bottom sheets, and videos play in the page rather than
+  fullscreen (build 132).
 - Study layout: video centered, song/title info panel on the right. Unchanged
   by build 50 - the redesign keeps this arrangement and only collapses the
   display-toggle row into a single icon strip.

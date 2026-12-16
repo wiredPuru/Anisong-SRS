@@ -410,6 +410,8 @@ kbd { padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--result-ink) 4
   .quiz-result { grid-template-columns: 1fr; }
   .result-kai { justify-content: flex-start; }
   button { width: 100%; }
+  /* Undo and Next share their own row rather than taking one each. */
+  .result-bar .bar-btn { flex: 1 1 120px; width: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

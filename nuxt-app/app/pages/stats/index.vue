@@ -2166,8 +2166,77 @@ function setType(type: StatsType) {
     flex-wrap: wrap;
   }
 
+  .stats-header {
+    gap: 10px;
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .header-controls {
+    gap: 8px;
+  }
+
+  /* The document scrolls on a phone, not this body. */
+  .stats-body {
+    overflow: visible;
+    gap: 14px;
+    padding: 14px 12px 20px;
+  }
+
+  /* Three small tiles on one row, rather than three full-width rows before
+     anything else on the page. */
   .kpi-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kpi-tile {
+    padding: 12px;
+  }
+
+  .kpi-label {
+    font-size: 10px;
+    letter-spacing: 0.3px;
+  }
+
+  .kpi-value {
+    font-size: 22px;
+  }
+
+  .chart-panel {
+    padding: 16px;
+  }
+
+  /* A panel's tabs take a row of their own, so their labels stay on one
+     line. */
+  .chart-header {
+    flex-wrap: wrap;
+  }
+
+  .chart-header .tab-seg {
+    flex: 1 1 100%;
+  }
+
+  .chart-header .tab-seg-btn {
+    flex: 1;
+    padding: 8px 10px;
+  }
+
+  .breakdown-tools {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  .breakdown-search {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .breakdown-sort {
+    flex: none;
+    max-width: 50%;
   }
 
   .health-figures {

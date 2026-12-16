@@ -1403,25 +1403,67 @@ function seekToClientX(clientX: number, rect: DOMRect) {
 
 let stopDrag: (() => void) | null = null;
 
-function onScrubMouseDown(event: MouseEvent) {
+// Pointer events rather than mouse events, so a finger can drag the bar as a
+// mouse does: touch screens only fake a mousedown after the finger lifts.
+function onScrubPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return;
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   isDragging.value = true;
   seekToClientX(event.clientX, rect);
 
-  function onMouseMove(e: MouseEvent) {
-    seekToClientX(e.clientX, rect);
+  function onPointerMove(e: PointerEvent) {
+    if (e.pointerId === event.pointerId) seekToClientX(e.clientX, rect);
   }
-  function onMouseUp() {
+  function onPointerUp(e?: PointerEvent) {
+    if (e && e.pointerId !== event.pointerId) return;
     isDragging.value = false;
-    window.removeEventListener("mousemove", onMouseMove);
-    window.removeEventListener("mouseup", onMouseUp);
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
     stopDrag = null;
   }
 
-  window.addEventListener("mousemove", onMouseMove);
-  window.addEventListener("mouseup", onMouseUp);
-  stopDrag = onMouseUp;
+  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
+  stopDrag = onPointerUp;
 }
+
+// A touch screen has no hover to bring resting controls back, so a tap does:
+// it wakes them for a few seconds, and only a tap while they show pauses, as
+// in most phone video players.
+const controlsAwake = ref(false);
+let controlsSleepTimer: ReturnType<typeof setTimeout> | null = null;
+let tapWokeControls = false;
+
+function onFramePointerDown(event: PointerEvent) {
+  if (event.pointerType === "mouse") return;
+  tapWokeControls = isPlaying.value && !controlsAwake.value;
+  controlsAwake.value = true;
+  if (controlsSleepTimer) clearTimeout(controlsSleepTimer);
+  controlsSleepTimer = setTimeout(() => (controlsAwake.value = false), 3000);
+}
+
+function onVideoClick() {
+  if (tapWokeControls) {
+    tapWokeControls = false;
+    return;
+  }
+  togglePlay();
+}
+
+onUnmounted(() => {
+  if (controlsSleepTimer) clearTimeout(controlsSleepTimer);
+});
+
+// iPhones leave volume to the hardware buttons: the property reads 1 whatever
+// a page sets, so a slider there would move and change nothing.
+const volumeAdjustable = ref(true);
+onMounted(() => {
+  const probe = document.createElement("audio");
+  probe.volume = 0.5;
+  volumeAdjustable.value = probe.volume !== 1;
+});
 
 onUnmounted(() => stopDrag?.());
 </script>
@@ -1440,7 +1482,8 @@ onUnmounted(() => stopDrag?.());
   >
     <div
       class="player-frame"
-      :class="{ 'ambient-glass': ambient, 'controls-rest': isPlaying && !isDragging }"
+      :class="{ 'ambient-glass': ambient, 'controls-rest': isPlaying && !isDragging, 'controls-awake': controlsAwake }"
+      @pointerdown="onFramePointerDown"
       @mousemove="onPlayerPointerMove"
       @mouseleave="resetPlayerParallax"
     >
@@ -1456,10 +1499,14 @@ onUnmounted(() => stopDrag?.());
         <span v-if="hotkeyHint('expand')" class="tooltip">Hotkey: {{ hotkeyHint("expand") }}</span>
       </button>
 
+      <!-- playsinline: without it an iPhone takes any playing video
+           fullscreen, out of the page and away from the answer controls. -->
       <video
         v-if="mediaKind === 'video' && src"
         ref="videoRef"
         class="media-el"
+        playsinline
+        webkit-playsinline
         :class="{ 'obscure-blur': obscureActive === 'blur', 'obscure-under-canvas': obscureActive === 'pixelate' }"
         :style="videoObscureStyle"
         :src="src"
@@ -1478,9 +1525,11 @@ onUnmounted(() => stopDrag?.());
         @suspend="settleBuffering"
         @seeked="onSeeked"
         @error="onError"
-        @click="togglePlay"
+        @click="onVideoClick"
       />
-      <StudyPixelCanvas v-if="obscureActive === 'pixelate'" :source="videoRef" />
+      <!-- The <audio> must follow the <video> directly so its v-else-if pairs
+           with it: chained to the canvas instead, it mounted beside every
+           video card too and loaded the same clip a second time. -->
       <audio
         v-else-if="src"
         ref="audioRef"
@@ -1501,6 +1550,7 @@ onUnmounted(() => stopDrag?.());
         @suspend="settleBuffering"
         @error="onError"
       />
+      <StudyPixelCanvas v-if="obscureActive === 'pixelate'" :source="videoRef" />
 
       <div
         v-if="showCoverArt"
@@ -1640,11 +1690,11 @@ onUnmounted(() => stopDrag?.());
           </svg>
           <span v-if="hotkeyHint('playPause')" class="tooltip">Hotkey: {{ hotkeyHint("playPause") }}</span>
         </button>
-        <div class="scrub" :class="{ dragging: isDragging }" @mousedown="onScrubMouseDown">
+        <div class="scrub" :class="{ dragging: isDragging }" @pointerdown="onScrubPointerDown">
           <span :style="{ width: progressPercent + '%' }" />
         </div>
         <span class="time">{{ formatTime(currentTime) }} / {{ formatTime(duration) }}</span>
-        <div class="volume-control">
+        <div v-if="volumeAdjustable" class="volume-control">
           <svg class="volume-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path class="volume-body" d="M4 9.5h3.2L12 5.5v13l-4.8-4H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z" />
             <path class="volume-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
@@ -2166,10 +2216,11 @@ onUnmounted(() => stopDrag?.());
   height: clamp(3px, 0.3cqw, 6px);
 }
 
-/* Only where there is a pointer to bring the controls back; a touch screen
-   keeps them on screen. They stay up while the pointer is over the frame, while
-   keyboard focus is inside, and while the volume slider is held (a scrub drag
-   already lifts .controls-rest). */
+/* While a clip plays the controls rest and a thin progress line stands in.
+   With a pointer they stay up while it is over the frame, while keyboard focus
+   is inside, and while the volume slider is held (a scrub drag already lifts
+   .controls-rest). A touch screen has no hover, so a tap on the frame wakes
+   them for a few seconds instead (.controls-awake). */
 @media (hover: hover) {
   .player-frame.controls-rest:not(:hover, :has(:focus-visible), :has(.volume-slider:active)) .player-controls {
     opacity: 0;
@@ -2177,6 +2228,17 @@ onUnmounted(() => stopDrag?.());
   }
 
   .player-frame.controls-rest:not(:hover, :has(:focus-visible), :has(.volume-slider:active)) .mini-progress {
+    opacity: 1;
+  }
+}
+
+@media (hover: none) {
+  .player-frame.controls-rest:not(.controls-awake, :has(:focus-visible)) .player-controls {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .player-frame.controls-rest:not(.controls-awake, :has(:focus-visible)) .mini-progress {
     opacity: 1;
   }
 }
@@ -2262,14 +2324,25 @@ onUnmounted(() => stopDrag?.());
   visibility: visible;
 }
 
+/* The fill rounds its own ends, so the track needs no overflow clip, which
+   leaves room for a taller invisible hit area: a 6px bar is a hard target for
+   a finger. touch-action: none keeps a sideways drag on the bar from
+   scrolling the page. */
 .scrub {
+  position: relative;
   flex: 1;
   height: 6px;
   border-radius: var(--radius-pill);
   background: rgba(255, 255, 255, 0.14);
-  overflow: hidden;
   cursor: pointer;
+  touch-action: none;
   transition: height 0.15s ease;
+}
+
+.scrub::before {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
 }
 
 .scrub:hover,
@@ -2346,5 +2419,63 @@ onUnmounted(() => stopDrag?.());
 }
 .player-card[hidden] {
   display: none;
+}
+
+/* Phones: a tighter control pill and a short volume slider, so the seek bar
+   keeps most of the width. Last in the file so it wins over the rules above
+   at equal specificity. */
+@media (max-width: 640px) {
+  .player-controls {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    gap: 10px;
+    padding: 4px 14px 4px 4px;
+  }
+
+  .play-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .time {
+    min-width: 0;
+    font-size: 12px;
+  }
+
+  .volume-control {
+    gap: 6px;
+  }
+
+  .volume-slider {
+    width: 56px;
+  }
+
+  /* A failed clip has nothing to play, and on a phone's short frame its
+     message and actions need all of it, so the bar steps aside and Kai
+     sits on the frame's edge instead of on the bar. A clip slow to start
+     gets the same while it offers Try again: the tap that woke the bar
+     would otherwise land on the bar instead of the button under it. */
+  .player-frame:has(.error-veil, .failure-actions) .player-controls,
+  .player-frame:has(.error-veil, .failure-actions) .mini-progress {
+    display: none;
+  }
+
+  .error-veil,
+  .veil:has(.failure-actions) {
+    justify-content: safe center;
+    gap: 8px;
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  .error-veil {
+    --bar-top: calc(var(--kai-sink) + 8px);
+  }
+
+  .error-veil > p {
+    padding: 0 8px;
+    font-size: 14px;
+  }
 }
 </style>

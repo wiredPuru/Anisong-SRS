@@ -390,4 +390,50 @@ function monthCellTitle(cell: MonthHeatmapCell): string | undefined {
   padding: 24px 28px;
   color: var(--muted);
 }
+
+/* Phones: the title keeps its own line with the count and Month/Year
+   toggle beneath it, and the three summary tiles sit side by side under
+   the calendar instead of stacking three full-width slabs. */
+@media (max-width: 640px) {
+  .heatmap-panel {
+    padding: 18px;
+  }
+
+  .panel-header {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .heatmap-header-right {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .month-heatmap {
+    max-width: none;
+  }
+
+  .month-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 0;
+  }
+
+  .month-stat {
+    padding: 10px 12px;
+  }
+
+  .month-stat dt {
+    font-size: 10px;
+  }
+
+  .month-stat dd {
+    font-size: 20px;
+  }
+
+  .month-stat-unit {
+    display: block;
+    font-size: 11px;
+  }
+}
 </style>

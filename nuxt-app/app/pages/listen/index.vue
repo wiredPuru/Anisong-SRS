@@ -1182,13 +1182,75 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   cursor: pointer;
 }
 
+/* The phone header: its two groups dissolve so the pieces sit in rows of
+   their own. The scope chip takes what the round buttons leave on the first
+   row, Search, Queue and Edit card share the second (the zero-height
+   ::before forces the break between them), then any labels and notes. */
 @media (max-width: 820px) {
-  .header-left {
-    flex-wrap: wrap;
+  .listen-header {
+    gap: 5px 6px;
+    padding: 10px 12px 6px;
+  }
+
+  .listen-header::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .header-left,
+  .header-right {
+    display: contents;
+  }
+
+  .listen-header :deep(.scope-picker) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .listen-header :deep(.scope-picker .chip) {
+    max-width: 100%;
+  }
+
+  .listen-header .transport-btn {
+    order: 2;
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .request-label,
+  .catalog-source {
+    order: 3;
+  }
+
+  .header-note {
+    order: 4;
   }
 
   .stage {
-    padding: 4px 14px 16px;
+    padding: 4px 12px 14px;
+  }
+}
+
+/* A short window, such as a phone on its side: fitted to the window, the
+   header, lyrics and Now playing bar leave the picture a sliver, so the page
+   scrolls instead and the picture takes nearly the window's height. */
+@media (min-width: 821px) and (max-height: 560px) {
+  .listen {
+    overflow-y: auto;
+  }
+
+  .stage,
+  .player-pane {
+    flex: none;
+  }
+
+  .player-pane :deep(.player-card:not(.expanded) .player-frame) {
+    max-height: calc(100dvh - 32px);
   }
 }
 

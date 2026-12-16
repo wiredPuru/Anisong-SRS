@@ -653,20 +653,22 @@ watch(
           class="search-input"
           @input="onSearchInput"
         />
-        <button type="button" class="browse-btn" @click="browseOpen = true">Browse by filters</button>
-        <button
-          type="button"
-          class="filter-toggle"
-          :class="{ active: missingAnimeThemesMatch }"
-          :aria-pressed="missingAnimeThemesMatch"
-          @click="missingAnimeThemesMatch = !missingAnimeThemesMatch"
-        >
-          No AnimeThemes match
-        </button>
-        <select v-model="statusFilter" class="status-select" :class="{ active: statusFilter }" aria-label="Filter by status">
-          <option value="">All statuses</option>
-          <option v-for="status in CARD_STATUSES" :key="status" :value="status">{{ CARD_STATUS_LABELS[status] }}</option>
-        </select>
+        <div class="search-chips">
+          <button type="button" class="browse-btn" @click="browseOpen = true">Browse by filters</button>
+          <button
+            type="button"
+            class="filter-toggle"
+            :class="{ active: missingAnimeThemesMatch }"
+            :aria-pressed="missingAnimeThemesMatch"
+            @click="missingAnimeThemesMatch = !missingAnimeThemesMatch"
+          >
+            No AnimeThemes match
+          </button>
+          <select v-model="statusFilter" class="status-select" :class="{ active: statusFilter }" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option v-for="status in CARD_STATUSES" :key="status" :value="status">{{ CARD_STATUS_LABELS[status] }}</option>
+          </select>
+        </div>
         <span v-if="libraryActive" class="library-chip">
           Library filter: {{ libraryDescription }}
           <button type="button" class="library-chip-clear" aria-label="Clear library filter" @click="clearLibraryFilter">&times;</button>
@@ -735,7 +737,7 @@ watch(
     <div
       ref="cardsBodyRef"
       class="cards-body"
-      :class="{ resizing: inspectorDragging }"
+      :class="{ resizing: inspectorDragging, 'has-selection': selectedCard !== null }"
       :style="{ '--inspector-width': `${inspectorWidth}px` }"
     >
       <div ref="listPaneRef" class="list-pane">
@@ -766,7 +768,7 @@ watch(
         <template v-else>
           <div
             v-if="(searchQuery || missingAnimeThemesMatch || statusFilter || libraryActive) && totalCards > 0 && !checkedIds.size && !bulkDeleteError"
-            class="selection-bar"
+            class="selection-bar selection-bar-matching"
           >
             <span class="selection-count">{{ totalCards }} matching</span>
             <button
@@ -824,7 +826,7 @@ watch(
           </div>
           <div v-if="checkedIds.size || bulkDeleteError || bulkFlagError" class="selection-bar">
             <span class="selection-count">{{ checkedIds.size }} selected</span>
-            <template v-if="!confirmingBulkDelete">
+            <div v-if="!confirmingBulkDelete" class="selection-actions">
               <template v-if="manualDecks.length">
                 <select
                   v-model="addToDeckId"
@@ -921,7 +923,7 @@ watch(
               >
                 Delete
               </button>
-            </template>
+            </div>
             <template v-else>
               <span class="confirm-label">
                 Delete {{ checkedIds.size }} {{ checkedIds.size === 1 ? "card" : "cards" }}? This also removes their
@@ -1021,6 +1023,12 @@ watch(
       />
 
       <aside class="inspector">
+        <button v-if="selectedCard" type="button" class="inspector-back" @click="selectedId = null">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Cards
+        </button>
         <CardInspector
           :card="selectedCard"
           :audio-only="audioOnly"
@@ -1051,10 +1059,13 @@ watch(
   flex-direction: column;
 }
 
+/* The side columns never go below their content: a plain 1fr let the
+   search column take everything under about 1320px of window, sliding the
+   search box over the title. */
 .cards-header {
   flex: none;
   display: grid;
-  grid-template-columns: 1fr minmax(0, 900px) 1fr;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 900px) minmax(max-content, 1fr);
   align-items: center;
   gap: 20px;
   min-height: var(--header-height);
@@ -1280,6 +1291,17 @@ h1 {
   box-shadow: var(--shadow-accent);
 }
 
+/* Groups that only become boxes on a phone, where each turns into a strip
+   that scrolls sideways. */
+.search-chips,
+.selection-actions {
+  display: contents;
+}
+
+.inspector-back {
+  display: none;
+}
+
 .browse-btn,
 .filter-toggle {
   flex: none;
@@ -1491,11 +1513,58 @@ h1 {
    rules above. */
 @media (max-width: 820px) {
   .cards-header {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    min-height: 0;
+    padding: 12px 12px 10px;
   }
 
   .import-toggle {
-    justify-self: start;
+    grid-column: 2;
+    grid-row: 1;
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+
+  .search-area {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .search-input {
+    flex-basis: 100%;
+  }
+
+  /* Bleeds to the screen edges so the chips scroll out from under them. */
+  .search-chips {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 -12px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .search-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .browse-btn,
+  .filter-toggle,
+  .status-select {
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  .library-chip {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .import-panel {
+    margin: 12px;
   }
 
   .cards-body {
@@ -1506,9 +1575,101 @@ h1 {
     display: none;
   }
 
+  /* The document scrolls on a phone. A pane that kept its own overflow
+     would still be the scroller a sticky bar measures against, and since it
+     never scrolls, the bar would never stick. */
+  .list-pane {
+    overflow: visible;
+    padding: 12px 12px 20px;
+  }
+
+  .selection-bar {
+    top: env(safe-area-inset-top, 0px);
+    gap: 8px;
+    margin: -12px -12px 10px;
+    padding: 8px 12px;
+  }
+
+  .selection-bar-matching {
+    position: static;
+  }
+
+  .selection-bar button,
+  .selection-bar select {
+    font-size: 12px;
+  }
+
+  /* The selected bar stays one row tall however many actions it holds. */
+  .selection-actions {
+    display: flex;
+    flex: 1 1 0;
+    gap: 6px;
+    min-width: 0;
+    margin-right: -12px;
+    padding-right: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .selection-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .selection-actions > * {
+    flex: none;
+  }
+
+  /* A select is as wide as its longest option, here a deck name. */
+  .selection-actions .deck-select {
+    max-width: 150px;
+  }
+
+  .selection-count {
+    margin-right: 0;
+    white-space: nowrap;
+  }
+
+  /* A selected card opens as a full page over the list, above everything
+     but the tab bar, and Back returns to the list where it was left. */
   .inspector {
+    display: none;
     border-left: none;
-    border-top: 1px solid var(--border);
+  }
+
+  .cards-body.has-selection .inspector {
+    position: fixed;
+    inset: 0 0 var(--tabbar-space);
+    z-index: calc(var(--z-chrome) - 1);
+    display: block;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: var(--bg);
+    overscroll-behavior: contain;
+  }
+
+  /* An expanded player covers the whole screen, tab bar included, which it
+     cannot do from inside a sheet that sits below the bar. */
+  .cards-body.has-selection .inspector:has(.player-card.expanded) {
+    z-index: var(--z-immersive);
+  }
+
+  .inspector-back {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
   }
 }
 </style>

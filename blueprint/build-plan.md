@@ -1569,6 +1569,18 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 131c. **Fix lists both sources** - the Fix window (129c) lists
     kara.moe and LRCLIB versions, and the timing shift applies to either.
 
+- [x] 132. **Mobile layout** - the main app (not party mode) is usable on a
+  phone. At 820px wide and below the rail becomes a bottom tab bar (Home,
+  Study, Listen, Cards, Decks, and a More menu for Kanji, Stats and Settings)
+  clear of the iPhone's home indicator, each page scrolls as one page instead
+  of fitted panes, and pop-ups open as bottom sheets with their main buttons
+  pinned. Videos play in the page instead of going fullscreen on iPhone
+  (`playsinline`), scrubbing follows a finger, and the volume slider hides
+  where the browser ignores it. A phone on its side scrolls Study and Listen so
+  the picture takes nearly the window. Built ad hoc in chat on 2026-12-15 and
+  logged here afterwards, as 39 and 40 were. Presentation only: no data, route
+  or server change. Amends `project-plan.md` §7 (App layout bullet).
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

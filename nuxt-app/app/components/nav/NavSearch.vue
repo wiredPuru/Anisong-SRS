@@ -401,4 +401,16 @@ onUnmounted(() => {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* On a phone the search runs the width of the screen, so the dropdown hangs
+   from its left edge and takes the same width, instead of a fixed 320px
+   panel that would hang off the left side. */
+@media (max-width: 820px) {
+  .search-dropdown {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: min(420px, 60dvh);
+  }
+}
 </style>

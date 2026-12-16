@@ -17,6 +17,7 @@ const backdropTint = ref<Record<string, string> | null>(null);
   display: flex;
   align-items: flex-start;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* min-width: 0 so the content column can shrink below its content's
@@ -42,20 +43,27 @@ const backdropTint = ref<Record<string, string> | null>(null);
   flex: 1;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* a phone on its side with the notch on the right; 0 everywhere else */
+  padding-right: env(safe-area-inset-right, 0px);
 }
 
-/* Below /study's own stacking breakpoint the split panes sit one above the
-   other, and holding them both in one window leaves each too short to be
-   worth showing (the player drops to about a third of its width). Scrolling
-   is the better trade there, so the column goes back to growing. 50h is the
-   real narrow-window pass. */
+/* The phone layout. Holding split panes in one window leaves each too short
+   to be worth showing, so the column grows and the page scrolls instead.
+   The rail is a tab bar fixed along the bottom edge here, so the column keeps
+   its height clear of it: border-box sizing puts that padding inside the
+   min-height, and a page that fills the window (flex: 1) ends just above the
+   bar. */
 @media (max-width: 820px) {
   .app-content {
     height: auto;
     min-height: 100vh;
+    min-height: 100dvh;
+    padding-bottom: var(--tabbar-space);
+    padding-left: env(safe-area-inset-left, 0px);
   }
 }
 

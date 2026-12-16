@@ -282,15 +282,4 @@ small { display: block; font-size: 11px; color: var(--muted); }
 }
 
 .primary-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* On narrow Study layouts the answer stack is pinned to the top of the
-   clipped player frame. Keep primary suggestions below the input, inside that
-   frame, instead of positioning them above the frame where they are hidden. */
-@media (max-width: 600px) {
-  .song-answer.primary ul {
-    top: 48px;
-    bottom: auto;
-    max-height: min(46px, 9vh);
-  }
-}
 </style>
