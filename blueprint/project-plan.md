@@ -86,6 +86,12 @@ with just a name and buzz in; the host judges each buzz.
   with Play now or Play next. A temporary request queue plays ahead of
   the remaining deck, then resumes it without changing its order.
   Catalog requests do not create library cards.
+  An optional Lyrics panel shows the playing library song's lyrics in
+  Japanese and romaji, kept in time with the clip, karaoke-style.
+  The lyrics can also be shown on the video, karaoke-style, with a fill
+  sweeping across each line as it is sung.
+  Lyrics come from kara.moe first, timed per syllable (romaji only), with
+  LRCLIB as the fallback for songs kara.moe lacks.
 - **Language display** - English, Romaji, and Japanese are each independently
   toggleable and can all be shown at once if desired; Furigana is a separate
   sub-toggle under Japanese (only relevant when Japanese is on). Furigana is
@@ -158,6 +164,11 @@ with just a name and buzz in; the host judges each buzz.
 - Kanji cards: one row per added character with its Leitner box, streak,
   due date and the card it was added from (optional), independent of cards,
   tracks and review history.
+- Song lyrics: one cached LRCLIB result per song: the chosen version's id, its
+  timed and plain text, its length, a user timing offset, and when it was
+  fetched. A row with no text means LRCLIB was checked and had nothing.
+  Feature 131 adds the source (kara.moe or LRCLIB) and, for kara.moe, the
+  karaoke id and its per-syllable timing.
 - User-configured media library folder path(s).
 
 ## 5. Tech - What stack are we using?
@@ -190,6 +201,13 @@ with just a name and buzz in; the host judges each buzz.
 - KANJIDIC2 and KRADFILE (Electronic Dictionary Research and Development
   Group, CC BY-SA), bundled locally for feature 109's kanji keywords, readings
   and component parts. Not Heisig's RTK keyword list, which is copyrighted.
+- LRCLIB (`lrclib.net`): free, no-key lyrics API with line-timed lyrics, used
+  by feature 129. Lyrics are fetched on demand and saved locally for personal
+  use, never bundled with the app.
+- kara.moe (Karaoke Mugen base, `kara.moe/api/karas/search` and
+  `kara.moe/downloads/lyrics/<kid>.ass`): community karaoke files with
+  per-syllable timing, licensed ODbL 1.0. Used by feature 131 before LRCLIB;
+  fetched on demand, cached locally, never bundled.
 - Local filesystem access (Node `fs`) for the user-configured media library.
 
 ## 6. Monetize - How will this make money?
@@ -221,7 +239,10 @@ Non-profit. No monetization planned.
   Past roughly 2560px of viewport width, the main content column caps and
   centers itself instead of continuing to stretch - full-bleed below that
   width is unchanged; the cap only prevents unbounded dead space on
-  ultrawide/super-ultrawide monitors (build 57).
+  ultrawide/super-ultrawide monitors (build 57). On a phone (820px wide and
+  below) the rail becomes a bottom tab bar, each page scrolls as one column,
+  pop-ups open as bottom sheets, and videos play in the page rather than
+  fullscreen (build 132).
 - Study layout: video centered, song/title info panel on the right. Unchanged
   by build 50 - the redesign keeps this arrangement and only collapses the
   display-toggle row into a single icon strip.

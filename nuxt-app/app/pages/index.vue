@@ -678,17 +678,65 @@ h1 {
   color: var(--fail);
 }
 
-/* 50h: hero-panel already spans both columns (grid-column: 1 / -1), so
-   collapsing to one column just stacks the stats card above weakest-decks
-   in document order - no other change needed. Placed last so it wins the
-   source-order tiebreak over the earlier same-specificity base rules. */
+/* The phone layout. hero-panel already spans both columns (grid-column:
+   1 / -1), so collapsing to one column just stacks the stats card above
+   weakest-decks in document order. The search takes the whole row beside Add
+   card, and the hero art narrows and fades further so the headline and both
+   buttons sit on plain ground rather than over Kai. Placed last so it wins
+   the source-order tiebreak over the earlier same-specificity base rules. */
 @media (max-width: 820px) {
   .home-header {
     flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .header-controls {
+    flex: 1 1 100%;
+  }
+
+  .header-controls :deep(.nav-search) {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .home-body {
+    padding: 16px 16px 24px;
   }
 
   .dashboard-grid {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .hero-panel {
+    min-height: 0;
+    gap: 16px;
+    padding: 22px 20px;
+  }
+
+  .hero-art {
+    width: 60%;
+    mask-image: linear-gradient(to right, transparent, currentColor 80%);
+  }
+
+  .hero-headline {
+    font-size: 24px;
+  }
+
+  .hero-actions {
+    flex-wrap: wrap;
+  }
+
+  .hero-cta-outline {
+    background: var(--glass-surface-panel);
+  }
+
+  .activity-panel,
+  .side-panel {
+    min-height: 0;
+    padding: 18px;
   }
 }
 </style>

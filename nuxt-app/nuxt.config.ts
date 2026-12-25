@@ -30,6 +30,13 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
+      // viewport-fit=cover lets the phone layout's bottom tab bar reach the
+      // screen edge and pad itself clear of the home indicator with
+      // env(safe-area-inset-bottom), which reads 0 without it.
+      viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
+      meta: [
+        { name: 'theme-color', content: '#0b0b0d' }
+      ],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
         { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' }

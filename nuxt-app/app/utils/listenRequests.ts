@@ -1,5 +1,5 @@
 import type { CardWithDetails } from "../composables/useStudySession";
-import type { ClipSource } from "./clipSource";
+import { isRemoteUrlAllowed, type ClipSource } from "./clipSource";
 import { isPlayableCard } from "./listenQueue";
 
 export interface ListenCatalogSong {
@@ -85,4 +85,18 @@ export function listenTrackUnavailableReason(track: ListenTrack, clipSource: Cli
   if (track.kind === "catalog" && track.song.clipBlocked) return "Blocked by your Clip source setting.";
   return isPlayableCard(listenCard({ entryId: 1, origin: "request", track }), clipSource)
     ? null : "No playable clip with your Clip source setting.";
+}
+
+export type ListenDownloadState = { kind: "video" | "audio" } | "downloaded" | null;
+
+// Which file Download saves for a search result: video under Auto when the
+// song has a usable one, otherwise audio (feature 59's choice). "downloaded"
+// means that file is already local; null means there is nothing to save.
+export function listenDownloadState(track: ListenTrack, audioOnly: boolean, clipSource: ClipSource): ListenDownloadState {
+  const card = listenCard({ entryId: 1, origin: "request", track });
+  const video = !audioOnly && Boolean(card.localVideoPath || isRemoteUrlAllowed(card.animethemesVideoUrl, clipSource));
+  const local = video ? card.localVideoPath : card.localAudioPath;
+  if (local) return "downloaded";
+  const remote = video ? card.animethemesVideoUrl : card.animethemesAudioUrl;
+  return isRemoteUrlAllowed(remote, clipSource) ? { kind: video ? "video" : "audio" } : null;
 }

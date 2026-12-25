@@ -103,4 +103,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .reveal:hover:not(:disabled) {
   background: #e9e9ee;
 }
+
+/* Phones: the buttons split the bar's width between them, so each is a large
+   target under the thumb rather than a pill tucked into one corner. */
+@media (max-width: 820px) {
+  .answer-bar {
+    flex: 1;
+  }
+
+  .grade-btn {
+    flex: 1;
+    height: 52px;
+    padding: 0 16px;
+  }
+}
 </style>

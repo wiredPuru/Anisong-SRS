@@ -96,7 +96,7 @@ const headerCheckState = computed(() =>
         <CoverArt :src="c.animeCoverImageUrl" :label="c.animeTitleRomaji" :seed="c.animeId" class="cover-thumb" />
         <span class="cell-song">
           <span class="song-title" :title="c.songTitle">
-            {{ c.songTitle }}
+            <span class="song-name">{{ c.songTitle }}</span>
             <CardStatusChip :status="c.status" class="row-status" />
             <CardAudioFirstBadge v-if="c.audioFirst" class="row-status" :hide-style="c.audioFirstStyle" />
           </span>
@@ -285,5 +285,79 @@ const headerCheckState = computed(() =>
 
 .row-status {
   margin-left: 6px;
+}
+
+/* Phones: one column of text beside the cover, so a song title gets the
+   row's whole width and two lines before it is cut, its status chip always
+   in view. The Anime heading and the column resizer have nothing to do. */
+@media (max-width: 640px) {
+  .card-table.selectable .row-line {
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .row-check {
+    align-self: stretch;
+    align-items: center;
+  }
+
+  .row-check input {
+    width: 18px;
+    height: 18px;
+  }
+
+  .table-head {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 12px;
+    padding: 0 12px 6px;
+  }
+
+  .col-anime {
+    display: none;
+  }
+
+  .card-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-areas:
+      "cover song"
+      "cover anime";
+    gap: 4px 12px;
+    padding: 10px 12px;
+  }
+
+  .cover-thumb {
+    grid-area: cover;
+  }
+
+  .cell-song {
+    grid-area: song;
+  }
+
+  .cell-anime {
+    grid-area: anime;
+  }
+
+  .song-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    white-space: normal;
+  }
+
+  .song-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+
+  .row-status {
+    flex: none;
+    margin-left: 0;
+  }
 }
 </style>

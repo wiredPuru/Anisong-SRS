@@ -87,6 +87,20 @@ function setSection(section: SettingsSection) {
   router.push({ query: { section } });
 }
 
+const sectionRail = ref<HTMLElement | null>(null);
+
+// On a phone the rail is a sideways strip, and a link such as
+// ?section=about would otherwise open with its own chip out of sight.
+function revealActiveSection(behavior: ScrollBehavior = "auto") {
+  const rail = sectionRail.value;
+  const item = rail?.querySelector<HTMLElement>(".section-rail-item.active");
+  if (!rail || !item || rail.scrollWidth <= rail.clientWidth) return;
+  rail.scrollTo({ left: item.offsetLeft - (rail.clientWidth - item.offsetWidth) / 2, behavior });
+}
+
+onMounted(() => revealActiveSection());
+watch(activeSection, () => nextTick(() => revealActiveSection("smooth")));
+
 const newPath = ref("");
 const addError = ref<string | null>(null);
 const isAdding = ref(false);
@@ -165,7 +179,7 @@ async function importDeck() {
 
 <template>
   <main class="settings">
-    <nav class="section-rail" aria-label="Settings sections">
+    <nav ref="sectionRail" class="section-rail" aria-label="Settings sections">
       <button
         v-for="section in SECTIONS"
         :key="section"
@@ -846,22 +860,77 @@ async function importDeck() {
     flex-direction: column;
   }
 
+  /* The page scrolls as a whole on a phone, so the strip stays pinned to
+     switch sections from anywhere in a long one such as Playback. */
   .section-rail {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 2;
     width: 100%;
     flex-direction: row;
+    gap: 6px;
     overflow-x: auto;
+    scrollbar-width: none;
     border-right: none;
     border-bottom: 1px solid var(--border);
-    padding: 12px 14px;
+    padding: 10px 12px;
+  }
+
+  .section-rail::-webkit-scrollbar {
+    display: none;
   }
 
   .section-rail-item {
     flex: none;
+    padding: 7px 12px;
+    font-size: 13px;
     white-space: nowrap;
+  }
+
+  .settings-header {
+    min-height: 0;
+    padding: 12px 14px;
+  }
+
+  .settings-body {
+    overflow: visible;
+    padding: 14px 12px 20px;
   }
 
   .section-panels {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .folder-row {
+    padding: 10px 12px;
+  }
+
+  .add-form {
+    flex-wrap: wrap;
+  }
+
+  .path-input {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .add-btn {
+    flex: 1 1 auto;
+  }
+
+  .version-check-btn {
+    flex: none;
   }
 }
 </style>

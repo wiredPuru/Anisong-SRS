@@ -273,14 +273,4 @@ li.active {
 }
 
 .primary-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
-
-/* Same narrow-layout fix as StudySongAnswer: the stack is pinned to the top of
-   the clipped player frame, so an upward list would be hidden. */
-@media (max-width: 600px) {
-  .artist-answer.primary ul {
-    top: 48px;
-    bottom: auto;
-    max-height: min(46px, 9vh);
-  }
-}
 </style>

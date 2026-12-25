@@ -304,9 +304,5 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
     white-space: nowrap;
     border: 0;
   }
-
-  .overlay ul {
-    max-height: 46px;
-  }
 }
 </style>

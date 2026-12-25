@@ -853,7 +853,7 @@ function backToDecks() {
 <template>
   <main class="decks">
     <template v-if="selectedId === null">
-      <header class="decks-header">
+      <header class="decks-header decks-header-grid">
         <h1>Decks</h1>
         <div class="header-center">
           <input
@@ -1036,7 +1036,7 @@ function backToDecks() {
     </template>
 
     <template v-else>
-      <header class="decks-header">
+      <header class="decks-header decks-header-detail">
         <div class="header-title">
           <button type="button" class="back-btn" @click="backToDecks">&larr; Back to decks</button>
         </div>
@@ -1070,7 +1070,7 @@ function backToDecks() {
       <div
         ref="deckBodyRef"
         class="deck-detail-body"
-        :class="{ resizing: inspectorDragging }"
+        :class="{ resizing: inspectorDragging, 'has-selection': selectedCard !== null }"
         :style="{ '--inspector-width': `${inspectorWidth}px` }"
       >
         <div class="list-pane">
@@ -1254,6 +1254,12 @@ function backToDecks() {
         />
 
         <aside class="inspector">
+          <button v-if="selectedCard" type="button" class="inspector-back" @click="selectedCardId = null">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            {{ deckLabel || "Deck" }}
+          </button>
           <CardInspector
             :card="selectedCard"
             :audio-only="audioOnly"
@@ -2057,17 +2063,19 @@ h2 {
   font-weight: 700;
 }
 
-/* 50h: same breakpoint as .study-grid. The poster grid (repeat(auto-fill,
-   minmax(150px, 1fr))) already reflows on its own - only the headers (list
-   and detail share .decks-header/.header-controls) need to wrap here.
-   Placed last so it wins the source-order tiebreak. */
+.inspector-back {
+  display: none;
+}
+
+/* 50h: same breakpoint as .study-grid. Placed last so it wins the
+   source-order tiebreak. On a phone the document scrolls rather than the
+   panes, and a selected card opens as a full page over the list, as on
+   /cards. */
 @media (max-width: 820px) {
   .decks-header {
-    grid-template-columns: 1fr;
-  }
-
-  .header-center {
-    flex-wrap: wrap;
+    gap: 10px;
+    min-height: 0;
+    padding: 12px 12px 10px;
   }
 
   .header-spacer {
@@ -2075,12 +2083,86 @@ h2 {
   }
 
   .decks-header .search-input {
-    flex-basis: 100%;
+    width: 100%;
     max-width: none;
   }
 
-  .header-controls {
+  /* The list: the title shares its row with Study all and Listen all, then
+     the search, then the three tabs across the full width. */
+  .decks-header-grid {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .decks-header-grid .header-center,
+  .decks-header-grid .header-controls {
+    display: contents;
+  }
+
+  .decks-header-grid h1 {
+    grid-area: 1 / 1;
+  }
+
+  .decks-header-grid .study-all-btn,
+  .decks-header-grid .study-theme-btn {
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+
+  .decks-header-grid .study-all-btn {
+    grid-area: 1 / 2;
+  }
+
+  .decks-header-grid .study-theme-btn {
+    grid-area: 1 / 3;
+  }
+
+  .decks-header-grid .search-input {
+    grid-column: 1 / -1;
+  }
+
+  .decks-header-grid .tab-seg {
+    grid-column: 1 / -1;
+  }
+
+  .decks-header-grid .tab-seg-btn {
+    flex: 1;
+  }
+
+  /* A deck: Back, the search, then its study links in a strip that scrolls
+     sideways out from under the screen edges. */
+  .decks-header-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .decks-header-detail .header-center {
     flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .decks-header-detail .header-controls {
+    flex: 1 1 100%;
+    gap: 6px;
+    min-width: 0;
+    margin: 0 -12px;
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .decks-header-detail .header-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .decks-header-detail .study-all-btn,
+  .decks-header-detail .study-theme-btn {
+    padding: 6px 14px;
+    font-size: 12px;
+  }
+
+  .decks-body,
+  .list-pane {
+    overflow: visible;
+    padding: 14px 12px 20px;
   }
 
   .deck-detail-body {
@@ -2092,8 +2174,119 @@ h2 {
   }
 
   .inspector {
+    display: none;
     border-left: none;
-    border-top: 1px solid var(--border);
+  }
+
+  .deck-detail-body.has-selection .inspector {
+    position: fixed;
+    inset: 0 0 var(--tabbar-space);
+    z-index: calc(var(--z-chrome) - 1);
+    display: block;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+    background: var(--bg);
+    overscroll-behavior: contain;
+  }
+
+  .deck-detail-body.has-selection .inspector:has(.player-card.expanded) {
+    z-index: var(--z-immersive);
+  }
+
+  .inspector-back {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--accent);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 700;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .path-input {
+    min-width: 0;
+  }
+
+  .add-card-block .path-input {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
+
+/* Phones: three posters a row rather than two, so a screen shows more than
+   a couple of decks, with names allowed a second line. */
+@media (max-width: 640px) {
+  .deck-grid {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 16px 10px;
+  }
+
+  .deck-tile {
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .deck-tile-monogram-letter {
+    font-size: 34px;
+  }
+
+  .deck-tile-due {
+    top: 6px;
+    right: 6px;
+    padding: 1px 7px;
+    font-size: 10px;
+  }
+
+  .deck-tile-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: 13px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .deck-tile-count,
+  .deck-tile-criterion {
+    font-size: 11px;
+  }
+
+  .deck-tile-actions {
+    gap: 4px;
+  }
+
+  .deck-tile-actions button,
+  .deck-rename-form button {
+    flex: 1 1 auto;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  /* Creating a deck needs room the poster's column cannot give. */
+  .deck-tile-new-wrap:has(.deck-tile-new-form) {
+    grid-column: 1 / -1;
+  }
+
+  .deck-tile-new-wrap .deck-tile-cover-empty {
+    display: none;
+  }
+
+  .deck-tile-new {
+    font-size: 12px;
   }
 }
 </style>

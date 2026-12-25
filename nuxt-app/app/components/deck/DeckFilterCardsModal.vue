@@ -419,24 +419,26 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-if="submitting && importProgress" class="run-progress" role="status">
-        <span>
-          Importing {{ importProgress.done + 1 }} of {{ importProgress.total }}<span v-if="importProgress.current"> &middot; {{ importProgress.current }}</span>
-        </span>
-        <progress class="run-bar" :value="importProgress.done" :max="importProgress.total" />
-        <button type="button" class="cancel-btn" :disabled="stopRun" @click="stopRun = true">{{ stopRun ? "Stopping..." : "Stop" }}</button>
-      </div>
-      <p v-if="summary" class="summary">{{ summary }}</p>
-      <p v-if="error" class="inline-error">{{ error }}</p>
+      <div class="sheet-footer">
+        <div v-if="submitting && importProgress" class="run-progress" role="status">
+          <span>
+            Importing {{ importProgress.done + 1 }} of {{ importProgress.total }}<span v-if="importProgress.current"> &middot; {{ importProgress.current }}</span>
+          </span>
+          <progress class="run-bar" :value="importProgress.done" :max="importProgress.total" />
+          <button type="button" class="cancel-btn" :disabled="stopRun" @click="stopRun = true">{{ stopRun ? "Stopping..." : "Stop" }}</button>
+        </div>
+        <p v-if="summary" class="summary">{{ summary }}</p>
+        <p v-if="error" class="inline-error">{{ error }}</p>
 
-      <div class="modal-actions">
-        <span v-if="footerNote" class="picked-note">{{ footerNote }}</span>
-        <button type="button" class="cancel-btn" :disabled="submitting" @click="close">
-          {{ summary ? "Done" : "Cancel" }}
-        </button>
-        <button type="button" class="done-btn" :disabled="!canAdd" @click="add">
-          {{ submitting ? (importProgress ? "Importing..." : "Adding...") : create && createdDeckId === null ? "Create and add" : "Add" }}
-        </button>
+        <div class="modal-actions">
+          <span v-if="footerNote" class="picked-note">{{ footerNote }}</span>
+          <button type="button" class="cancel-btn" :disabled="submitting" @click="close">
+            {{ summary ? "Done" : "Cancel" }}
+          </button>
+          <button type="button" class="done-btn" :disabled="!canAdd" @click="add">
+            {{ submitting ? (importProgress ? "Importing..." : "Adding...") : create && createdDeckId === null ? "Create and add" : "Add" }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -544,6 +546,11 @@ h2 {
 
 .sentinel {
   height: 1px;
+}
+
+/* A box only on a narrow screen, where it is pinned to the sheet's bottom. */
+.sheet-footer {
+  display: contents;
 }
 
 .name-input {
@@ -742,6 +749,33 @@ h2 {
   .filters-col,
   .results-col {
     overflow-y: visible;
+  }
+
+  /* One column scrolls as a whole here, and with no filter the library list
+     alone can run to a thousand rows, so Add and the import progress stay
+     pinned to the bottom instead of waiting below all of it.
+     The negative margin and offset take in the panel's bottom padding,
+     which a pinned box otherwise stops short of, so the footer sits flush
+     with the sheet's edge whether pinned or at rest. */
+  .sheet-footer {
+    position: sticky;
+    bottom: -20px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: -20px;
+    padding: 12px 0 20px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet-footer {
+    bottom: calc(-20px - var(--safe-bottom));
+    margin-bottom: calc(-20px - var(--safe-bottom));
+    padding-bottom: calc(20px + var(--safe-bottom));
   }
 }
 </style>

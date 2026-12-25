@@ -120,3 +120,23 @@ describe("Listen library and catalog search", () => {
     expect(catalog).toHaveBeenCalledOnce();
   });
 });
+
+describe("Listen search adopting a saved card", () => {
+  it("moves a catalog row under My library", async () => {
+    const { state } = setup();
+    state.query.value = "song"; await vi.advanceTimersByTimeAsync(250);
+    state.adoptCard("catalog:adb:10:1:OP1", card(7));
+    expect(state.catalog.value).toEqual([]);
+    expect(state.library.value.map((track) => track.key)).toEqual(["card:7", "card:1"]);
+  });
+
+  it("replaces a library row in place, and does not duplicate a card already listed", async () => {
+    const { state } = setup();
+    state.query.value = "song"; await vi.advanceTimersByTimeAsync(250);
+    const updated = { id: 1, localVideoPath: "/lib/a.webm" } as CardWithDetails;
+    state.adoptCard("catalog:adb:10:1:OP1", updated);
+    expect(state.catalog.value).toEqual([]);
+    expect(state.library.value).toHaveLength(1);
+    expect(state.library.value[0]).toMatchObject({ key: "card:1", card: { localVideoPath: "/lib/a.webm" } });
+  });
+});

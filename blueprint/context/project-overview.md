@@ -1,6 +1,6 @@
 # GAQ SRS - Project Overview
 
-<!-- blueprint:source-hash aea68b45069dfef7aa67fc381e8adfd6e435af73a650d209f0cd809b0a06e1ba -->
+<!-- blueprint:source-hash 34ea6ba3d25ba2a4bf416ea9df2b452654abf3eefaf53f241a065fc8ca18d87a -->
 
 > A personal, local-only Anki/Migaku-style spaced-repetition flashcard app for
 > memorizing anime opening/ending songs, titles, and artists (AMQ trivia
@@ -431,6 +431,43 @@ tier for top-500 shows at 50+. Catalog songs arrive in chunks of 5. Very easy
 is offered only outside the library, filters AnisongDB cannot apply (AniList
 score, studio, anime list, tag rank) are dropped with a note, and in-library
 endless is unchanged. No `project-plan.md` change, like feature 112.
+
+Feature 129 (Listen lyrics, in three sub-features 129a-129c) was added to
+`build-plan.md` on 2026-11-29 and is built in full. `/listen` gains a remembered Lyrics toggle that
+shows the playing library song's lyrics from LRCLIB in time with the clip, in
+Japanese and locally generated romaji, karaoke-style. It amended
+`project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics bullet) and §5
+(LRCLIB), since it adds a new provider and stored data.
+
+Feature 130 (karaoke overlay on Listen) was added to `build-plan.md` on
+2026-11-29 and is built. An "On video" choice under Listen's Lyrics toggle moves the lyrics
+onto the picture: the current line near the bottom of the frame with a fill
+sweeping across it from its start stamp to the next line's (capped for long
+gaps), the next line dimmer, outlined text, Japanese and romaji per the
+existing switches. It reuses 129's timings and offset, follows the Mix front
+song, Hide Info, and the flip cards; untimed, none, loading and error states
+stay in the slim band, and Fix is a chip on the overlay. Line-level only:
+LRCLIB has no syllable timing, and kara.moe's files would need a licence and
+coverage check. Amended `project-plan.md` §3 (Listen mode bullet).
+
+Feature 131 (kara.moe karaoke lyrics, in three sub-features 131a-131c) was
+added to `build-plan.md` on 2026-11-29 and is built in full. Listen's lyrics come first from
+kara.moe (the Karaoke Mugen base, ODbL 1.0), whose `.ass` files time every
+syllable, with LRCLIB kept as the fallback. Checked at intake:
+`kara.moe/api/karas/search?filter=` is public and returns `anilist_ids`, OP/ED
+type, title, singers and duration (紅蓮華: AniList 101922, OP, 91s), and
+`kara.moe/downloads/lyrics/<kid>.ass` needs no login; the raw syllable timing
+sits in `Comment` lines with Effect `karaoke`, the `Dialogue` lines are
+generated effects. Decided at intake: kara.moe files are romaji only, so with
+kara.moe the Japanese switch has nothing to show; Fix can switch a song back
+to LRCLIB. Amended `project-plan.md` §3 (Listen mode bullet), §4 (Song lyrics)
+and §5 (kara.moe).
+
+Feature 132 (mobile layout) was built ad hoc in chat on 2026-12-15 and added to
+`build-plan.md` afterwards, as 39 and 40 were. At 820px wide and below the
+main app gets a bottom tab bar, one scrolling page per route, and bottom-sheet
+pop-ups, and videos play inline on iPhone. Party mode is unchanged. It amended
+`project-plan.md` §7's App layout bullet, the same bullet feature 57 amended.
 
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
@@ -3077,6 +3114,111 @@ endless is unchanged. No `project-plan.md` change, like feature 112.
       `mal_ids_request` with the cell's difficulty range and 128a's filters;
       "rest" cells use `get_n_random_songs` and drop top-1000 shows.
 
+129. **Listen lyrics (pseudo karaoke)** - added to `build-plan.md` 2026-11-29,
+    in three sub-features. A remembered Lyrics toggle on `/listen` shows the
+    playing song's lyrics in time with the clip: the current line highlighted
+    with the lines around it, each in Japanese and romaji (each switchable),
+    the romaji generated locally by kuroshiro (`server/utils/furigana.ts`'s
+    instance). Lyrics come from LRCLIB (`lrclib.net`, free, no key), fetched
+    when a song first plays and cached in SQLite, so a song played before
+    works offline; fetching is online only. Anime clips are usually TV size
+    (about 90s) while most LRCLIB entries are timed to the full song, so the
+    version closest to the clip's length is preferred, a wrong match can be
+    swapped for another version, and the timing shifted, both saved per song.
+    Entries without timestamps show as plain text. Library songs only:
+    feature 122's catalog requests have no `Song` row and show none. Follows
+    Hide Info. Decided at intake: Listen only (Study would give answers
+    away), no furigana over lyrics at first, cached like feature 118's
+    default stories rather than bundled.
+    - **129a. Lyrics fetch and cache** - done 2026-11-29. `server/lib/lrclib.ts`
+      searches by romaji and native title, merged by id; `pickLyricsVersion`
+      (`server/utils/lyrics.ts`) prefers synced, then Japanese script, then the
+      length closest to the clip; `getSongLyrics` (`songLyrics.ts`) caches the
+      pick in `song_lyrics` (migration `0047`), and `GET
+      /api/lyrics?songId=&duration=` returns `LyricsReply { songId, status
+      (synced|plain|none|offline|unavailable), lrclibId, durationSec, offsetMs,
+      lines: { timeMs, japanese, romaji }[] }`. Romaji from `toRomaji` in
+      `furigana.ts`; offline and outages are statuses, never cached. The clip
+      length only matters on a song's first fetch. No UI.
+    - **129b. Karaoke panel on Listen** - done 2026-11-29. A Lyrics toggle in
+      Listen's Display menu (`gaqSrs:listenLyrics`) with Japanese and Romaji
+      switches (`gaqSrs:listenLyricsLang`, the last one on locks) shows
+      `ListenLyricsBand.vue` between the picture and the Now playing bar:
+      previous, current (Japanese and romaji), and next line. `useListenLyrics`
+      fetches once the clip knows its length (10s fallback without one), keeps
+      found and not-found replies per visit, and runs a rAF loop only while
+      the band shows, reading `ListenMediaPlayer.mediaTime(cardId)` (the plain
+      player or the non-tail Mix slot) over `StudyMediaPlayer.getMediaTime()`.
+      Pure rules in `app/utils/listenLyrics.ts`. Hide Info blurs and inerts the
+      lines; Details and the Japanese breakdown hide the band; untimed lyrics
+      show a "Not timed" scroll box; failures offer Retry. Below 820px Listen
+      already scrolls and the band scrolls with it.
+    - **129c. Fix a bad match** - done 2026-11-29. A Fix button on the band
+      (hidden under Hide Info) opens `ListenLyricsFixModal.vue`: a live
+      version list (`GET /api/lyrics/versions`, ranked by `rankLyricsVersions`,
+      title mismatches last and flagged), `PUT /api/lyrics` `{ songId,
+      lrclibId | null }` to choose one (fetched via LRCLIB `/api/get/<id>`,
+      offset reset to 0; null stores none, online only), and Earlier / Later /
+      Reset in 0.5s steps via `PUT /api/lyrics/offset` (+-30s, works
+      offline), applied at once and saved debounced.
+
+130. **Karaoke overlay on Listen** - added to `build-plan.md` 2026-11-29,
+    done 2026-11-29. An "On video" toggle under Listen's Lyrics
+    (`gaqSrs:listenLyricsPlace`) puts timed lyrics on the picture:
+    `ListenKaraokeOverlay.vue` covers the frame via `--frame-*`, a yellow
+    (`--star`) fill sweeps each line (`lyricSweepFraction`, next stamp capped
+    at 8s, last line 5s) written as `--sweep` from its own rAF loop, and long
+    lines scale to one row. `lyricsBandMode` decides when the band still shows
+    (plain in full; none/catalog/offline/errors slim). Client only.
+
+131. **kara.moe karaoke lyrics** - added to `build-plan.md` 2026-11-29, in
+    three sub-features; see the Features paragraph above.
+    - **131a. Fetch, parse and cache** - done 2026-11-29. Server only:
+      `server/lib/karamoe.ts` (search, `.ass` download), `parseKaraokeAss` /
+      `karaokeLyricsLines` (`server/utils/karaokeAss.ts`, gap lines after >2s
+      breaks), `pickKaraoke` (`karaokeMatch.ts`: AniList id, OP/ED/IN type,
+      folded title, closest length). `getSongLyrics` asks kara.moe once per
+      song (`karamoe_checked_at`, migration `0048`), stores a match as
+      `source: "karamoe"` with the raw `.ass`, and falls back to LRCLIB;
+      choosing an LRCLIB version in Fix keeps the song there. Replies gain
+      `source`, `karamoeKid` and per-line `syllables`.
+    - **131b. Syllable sweep** - done 2026-11-29. The overlay and band sweep
+      kara.moe lines per syllable against measured syllable spans
+      (`syllableSweepFraction`, `characterEdges` as the pre-measure fallback,
+      `karaokeSweepFraction` in `app/utils/listenLyrics.ts`); the frame loop
+      moved into `useLyricSweep`. LRCLIB keeps the overlay's line sweep and no
+      fill in the band.
+    - **131c. Fix lists both sources** - done 2026-11-30. The Fix window lists
+      kara.moe karaokes filed under the song's anime (`rankKaraokeVersions`,
+      mismatches last and flagged) above LRCLIB's versions, each source failing
+      on its own (`lrclibStatus`/`karamoeStatus`). `PUT /api/lyrics` also takes
+      `{ songId, karamoeKid }`, looked up in the song's own kara.moe search
+      (`chooseKaraokeVersion`, offset reset to 0). The timing shift already
+      applied to either source.
+
+132. **Mobile layout** - done 2026-12-15, built ad hoc and logged afterwards.
+    The main app (not party mode) on a phone, presentation only.
+    - **Breakpoints:** `max-width: 820px` for the phone layout (extending
+      feature 50h), `max-width: 640px` for bottom sheets, `(min-width: 821px)
+      and (max-height: 560px)` for a phone on its side, and `hover: none` /
+      `pointer: coarse` for touch (keyboard hints hidden, 16px inputs).
+    - **Shell:** `viewport-fit=cover`; tokens `--tabbar-height`,
+      `--tabbar-surface`, `--safe-bottom`, `--tabbar-space`. `NavBar` becomes a
+      bottom tab bar (Home, Study, Listen, Cards, Decks, More for Kanji, Stats
+      and Settings), and `.app-content` scrolls with its page.
+    - **Player:** `playsinline` stops iPhone's automatic fullscreen; pointer
+      scrubbing, tap to wake the controls, and the volume slider hidden where
+      `volume` is read-only. Also fixed a feature 125 bug where a Pixelate
+      audio-first card played its audio twice.
+    - **Pages:** Cards and Decks open the inspector as a full-screen sheet
+      with Back; Settings' sections become a pinned sideways strip; Study and
+      Listen scroll on a short window so the picture fills it.
+    - **Pop-ups:** bottom sheets on a phone; Browse by filters and Add cards
+      from filters pin Add in a `.sheet-footer` (`display: contents` above
+      820px).
+    - **Desktop:** the Cards header's side columns keep their content width,
+      so the search box no longer covers the title below about 1320px.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3291,6 +3433,23 @@ Feature 118a (built, migration `0043`). A fetched, cached default story; never e
 - `author` (text, nullable)
 - `fetchedAt` (datetime)
 
+### SongLyrics
+
+Feature 129a (built, migration `0047`). One cached LRCLIB result per song.
+
+- `songId` (FK -> Song, PK, cascades on delete)
+- `lrclibId` (integer, nullable) - the chosen LRCLIB version
+- `syncedLyrics` (text, nullable) - LRC text with `[mm:ss.xx]` line stamps
+- `plainLyrics` (text, nullable)
+- `duration` (real, nullable) - the version's length in seconds
+- `offsetMs` (integer, default `0`) - user timing shift (129c)
+- `fetchedAt` (datetime)
+
+Both text columns null means LRCLIB was checked and had nothing.
+Feature 131a (built, migration `0048`) adds `source` (`lrclib` or `karamoe`,
+default `lrclib`), `karamoeKid`, `karaokeAss` (the raw file, parsed per reply),
+and `karamoeCheckedAt` (null means kara.moe not yet asked).
+
 ### MediaLibrarySettings
 
 Singleton row (`id` always `1`).
@@ -3459,6 +3618,13 @@ already pure and takes box/streak as arguments, so it is reused unchanged.
   feature 6c for furigana generation
 - **KANJIDIC2 + KRADFILE** (EDRDG, CC BY-SA) - planned for feature 109,
   bundled locally for kanji keywords, readings and component parts.
+- **LRCLIB** (`lrclib.net`) - feature 129. Free, no-key lyrics API with
+  line-timed (LRC) lyrics, searched by track and artist. Fetched on demand,
+  cached in `song_lyrics`, never bundled.
+- **kara.moe** (Karaoke Mugen base) - feature 131. Public search
+  (`kara.moe/api/karas/search?filter=`) and `.ass` downloads
+  (`kara.moe/downloads/lyrics/<kid>.ass`), syllable-timed romaji, ODbL 1.0.
+  Fetched on demand before LRCLIB, cached locally, never bundled.
 - **Node `fs`** - reads the user-configured local media library and writes
   files downloaded by feature 8, and removes files feature 17 cleans up
 - **Vitest** - added 2026-09-04 alongside feature 54. Run with
@@ -3511,7 +3677,8 @@ full window width instead of a centered single column. Past roughly 2560px
 of viewport width, the main content column caps and centers itself instead
 of continuing to stretch (feature 57) - full-bleed below that
 width is unchanged; the cap only prevents unbounded dead space on
-ultrawide/super-ultrawide monitors. Japanese text renders
+ultrawide/super-ultrawide monitors. On a phone (820px wide and below, feature
+132) the rail becomes a bottom tab bar instead. Japanese text renders
 as real, selectable DOM text (never baked into an image or video) so the
 Migaku browser extension can attach to it. Theme tokens (colors, fonts,
 radii) live in `nuxt-app/app/assets/css/main.css`.
@@ -3548,7 +3715,8 @@ itself with new params without remounting it.
 
 Routes:
 
-- `/listen` - feature 101's deck player, with feature 115-117 Mix controls.
+- `/listen` - feature 101's deck player, with feature 115-117 Mix controls
+  and (feature 129b) a synced lyrics band.
   Feature 122 adds song search, Play now / Play next, and a
   temporary request queue that returns to the original deck; catalog
   playback does not import cards.

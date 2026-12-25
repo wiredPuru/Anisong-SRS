@@ -1508,6 +1508,79 @@ cleaned-up checkbox version before generating the project overview.
     the "everything else" cells use the random-song request and drop top-1000
     shows.
 
+- [x] 129. **Listen lyrics (pseudo karaoke)** - on `/listen`, a remembered
+  Lyrics toggle shows the playing song's lyrics in time with the clip: the
+  current line highlighted with the lines around it, each in Japanese and
+  romaji (each language can be turned off), the romaji made locally by
+  kuroshiro. Lyrics come from LRCLIB (lrclib.net, free, no key), are fetched
+  when a song first plays and saved in SQLite, so a song played before works
+  offline. The version whose length is closest to the clip is preferred (TV
+  size over full size). A wrong match can be swapped for another version and
+  the timing shifted, both saved per song. Lyrics without timestamps show as
+  plain scrolling text. Library songs only: catalog requests (122) show none.
+  Follows Hide Info, since lyrics can give the song away. Decided at intake:
+  Listen only (Study would give answers away), no furigana over lyrics at
+  first, cached like 118's default stories. Amends `project-plan.md` §3
+  (Listen mode bullet), §4 (Song lyrics bullet) and §5 (LRCLIB).
+  - [x] 129a. **Lyrics fetch and cache** - an LRCLIB client, a `song_lyrics`
+    table (one row per song, including "checked, none found"), a timed-lyrics
+    parser, a scorer that ranks versions by script and length, romaji
+    conversion, and `GET /api/lyrics?songId=`. Online only to fetch. No UI.
+  - [x] 129b. **Karaoke panel on Listen** - the Lyrics toggle in Listen's
+    Display menu, the synced panel that follows the song in front during a Mix
+    overlap and works with random start and the play-length setting, Japanese
+    and romaji switches, and Hide Info.
+  - [x] 129c. **Fix a bad match** - pick another LRCLIB version from a list,
+    and shift the timing in 0.5s steps (with a reset), saved per song.
+
+- [x] 130. **Karaoke overlay on Listen** - an "On video" choice under Listen's
+  Lyrics toggle (remembered, off by default) that moves the lyrics from the
+  band onto the picture, karaoke-style: the current line near the bottom of the
+  frame with a colour fill sweeping across it from the line's start stamp to the
+  next line's (capped so a long instrumental gap does not crawl), and the next
+  line dimmer above or below it. Japanese and romaji rows follow the existing
+  language switches, outlined text so it reads on any picture. Uses 129's
+  line timings and per-song offset, follows the song in front during a Mix
+  overlap, sits above the player's controls, follows Hide Info, and hides
+  while Details or the Japanese breakdown is open. Plain (untimed) lyrics,
+  "no lyrics", loading and error states stay in the slim band. Fix stays
+  reachable as a small chip on the overlay. Decided at intake: line-level
+  sweep only, since LRCLIB has no per-syllable timing; true syllable karaoke
+  from kara.moe's karaoke files is not part of this and would need its own
+  licence and coverage check. Amends `project-plan.md` §3 (Listen mode
+  bullet).
+
+- [x] 131. **kara.moe karaoke lyrics** - Listen's lyrics come first from
+  kara.moe (the Karaoke Mugen base, ODbL 1.0), whose `.ass` files time every
+  syllable, with LRCLIB (feature 129) kept as the fallback. A song is matched
+  by AniList id plus OP/ED type and title, preferring the length closest to the
+  clip (kara.moe karaokes are usually TV size). Decided at intake: kara.moe
+  files are romaji only, so with kara.moe the Japanese switch has nothing to
+  show and only romaji is swept; Fix can switch a song back to LRCLIB for
+  Japanese. Fetched on demand and cached per song, never bundled; online only
+  to fetch. Amends `project-plan.md` §3 (Listen mode bullet), §4 (Song
+  lyrics) and §5 (kara.moe).
+  - [x] 131a. **Fetch, parse and cache** - server only: kara.moe search and
+    `.ass` download, a parser for the `karaoke` timing lines (skipping
+    generated effect lines), the source and per-syllable timing stored with
+    the song's cached lyrics, kara.moe tried before LRCLIB. No UI change.
+  - [x] 131b. **Syllable sweep** - the overlay (130) and band (129b) sweep
+    kara.moe lines syllable by syllable; LRCLIB lines keep 130's line sweep.
+  - [x] 131c. **Fix lists both sources** - the Fix window (129c) lists
+    kara.moe and LRCLIB versions, and the timing shift applies to either.
+
+- [x] 132. **Mobile layout** - the main app (not party mode) is usable on a
+  phone. At 820px wide and below the rail becomes a bottom tab bar (Home,
+  Study, Listen, Cards, Decks, and a More menu for Kanji, Stats and Settings)
+  clear of the iPhone's home indicator, each page scrolls as one page instead
+  of fitted panes, and pop-ups open as bottom sheets with their main buttons
+  pinned. Videos play in the page instead of going fullscreen on iPhone
+  (`playsinline`), scrubbing follows a finger, and the volume slider hides
+  where the browser ignores it. A phone on its side scrolls Study and Listen so
+  the picture takes nearly the window. Built ad hoc in chat on 2026-12-15 and
+  logged here afterwards, as 39 and 40 were. Presentation only: no data, route
+  or server change. Amends `project-plan.md` §7 (App layout bullet).
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

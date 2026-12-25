@@ -727,4 +727,17 @@ watch(
   color: var(--fail);
   font-size: 13px;
 }
+
+/* Phones: the sheet is already the card, so the player drops its own slab
+   and gets the sheet's full width, starting below the close and ambient
+   buttons so they never sit on its Expand button. */
+@media (max-width: 640px) {
+  .panel > :deep(.player-card:not(.expanded)) {
+    margin-top: 34px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
 </style>

@@ -39,14 +39,32 @@ onMounted(() => {
   }
 });
 
+type MediaTime = { currentTime: number; duration: number | null };
+type ClockSource = { getMediaTime(): MediaTime | null };
+
+const slotClocks = new Map<number, ClockSource>();
 function bindPort(slot: ListenSlot, instance: unknown) {
-  if (instance) emit("attach", slot.id, instance as ListenPlayerPort);
+  if (!instance) {
+    slotClocks.delete(slot.id);
+    return;
+  }
+  slotClocks.set(slot.id, instance as ClockSource);
+  emit("attach", slot.id, instance as ListenPlayerPort);
 }
 
 // The outgoing slot keeps the veil state it had when it left the foreground.
 const attrs = useAttrs();
-const plainPlayer = ref<{ pause(): void } | null>(null);
-defineExpose({ pause: () => plainPlayer.value?.pause() });
+const plainPlayer = ref<({ pause(): void } & ClockSource) | null>(null);
+
+// The outgoing Mix slot is never asked, so lyrics cannot run on the other song's clock.
+function mediaTime(cardId: number): MediaTime | null {
+  if (!props.managedMode) return props.card.id === cardId ? (plainPlayer.value?.getMediaTime() ?? null) : null;
+  const matching = props.slots.filter((candidate) => candidate.card.id === cardId && candidate.role !== "tail");
+  const slot = matching.find((candidate) => candidate.role === "foreground") ?? matching[0];
+  return slot ? (slotClocks.get(slot.id)?.getMediaTime() ?? null) : null;
+}
+
+defineExpose({ pause: () => plainPlayer.value?.pause(), mediaTime });
 function veil(slot: ListenSlot, name: "hideVideo" | "hideCover") {
   if (slot.role === "tail") return name === "hideVideo" ? props.tailHideVideo : props.tailHideCover;
   const kebab = name === "hideVideo" ? "hide-video" : "hide-cover";

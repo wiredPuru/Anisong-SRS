@@ -2377,13 +2377,131 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 12px;
 }
 
+/* The phone layout: the header's two groups each take a full row (scope and
+   counts, then the tools), the stage runs nearly edge to edge, and the grade
+   buttons share the bar's whole width so they are easy to hit with a thumb.
+   Flipped to details, the card takes its own height in the page instead of
+   the picture's box, which on a phone holds a third of the card's text: the
+   player steps out of the flow behind it (still playing), the page scrolls,
+   and the Now playing bar with the grade buttons stays pinned above the tab
+   bar so grading never needs a scroll. */
 @media (max-width: 820px) {
+  .study-header {
+    gap: 8px;
+    padding: 10px 12px 6px;
+  }
+
   .header-left {
+    position: relative;
+    flex: 1 1 100%;
     flex-wrap: wrap;
+    gap: 6px 12px;
+    min-width: 0;
+  }
+
+  /* The new-card chip ends the row near the right edge, so its popover
+     hangs from the whole row instead of from the chip. */
+  .new-card-chip-wrap {
+    position: static;
+  }
+
+  .new-card-limit-popover {
+    width: min(300px, 100%);
+  }
+
+  /* One toolbar row: the round buttons share whatever the Typed Answers pill
+     leaves, down to 28px on the narrowest phones, rather than wrapping one or
+     two of them onto a row of their own. */
+  .header-right {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .header-right > .icon-btn,
+  .header-right > :deep(.display-menu) {
+    flex: 0 1 36px;
+    min-width: 28px;
+  }
+
+  .header-right > .icon-btn,
+  .header-right > :deep(.display-menu) .icon-btn {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  .header-right :deep(.typed-controls) {
+    gap: 4px;
+  }
+
+  .header-right :deep(.typed-controls > .toggle-btn) {
+    padding: 7px 10px;
+    font-size: 12px;
   }
 
   .stage {
-    padding: 4px 14px 16px;
+    gap: 12px;
+    padding: 4px 12px 12px;
+  }
+
+  .grade-slot {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+
+  .grade-slot .criterion-prompt {
+    flex-basis: 100%;
+  }
+
+  .stage.flipped .player-pane :deep(.player-card) {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+  }
+
+  .player-pane :deep(.details-card) {
+    position: relative;
+    top: auto;
+    left: auto;
+    flex: 1 0 auto;
+    width: 100%;
+    height: auto;
+  }
+
+  .player-pane :deep(.details-card.flip-leave-active) {
+    position: absolute;
+    inset: 0;
+    height: auto;
+  }
+
+  .stage.flipped .np-wrap {
+    position: sticky;
+    bottom: calc(var(--tabbar-space) + 8px);
+    z-index: 9;
+  }
+
+  .stage.flipped .np-wrap :deep(.now-playing) {
+    background: var(--bg);
+  }
+}
+
+/* A short window, such as a phone on its side: fitted to the window, the
+   header and the Now playing bar leave the picture a sliver, so the page
+   scrolls instead and the picture takes nearly the window's height. */
+@media (min-width: 821px) and (max-height: 560px) {
+  .study {
+    overflow-y: auto;
+  }
+
+  .stage,
+  .player-pane {
+    flex: none;
+  }
+
+  .player-pane :deep(.player-card:not(.expanded) .player-frame) {
+    max-height: calc(100dvh - 32px);
   }
 }
 
@@ -2507,6 +2625,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-family: inherit;
   text-align: center;
   color: var(--muted);
+}
+
+/* Keycaps for keys a touch screen does not have. After the rules above so
+   it wins over their display. */
+@media (hover: none) and (pointer: coarse) {
+  .hotkey-legend {
+    display: none;
+  }
 }
 
 .jp-glyph {

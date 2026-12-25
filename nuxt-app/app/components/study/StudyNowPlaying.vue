@@ -275,4 +275,28 @@ const native = computed(() =>
     grid-column: 1 / -1;
   }
 }
+
+@media (max-width: 640px) {
+  .now-playing {
+    gap: 12px 14px;
+    min-height: 0;
+    padding: 12px;
+    border-radius: 20px;
+  }
+
+  .np-art {
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    font-size: 24px;
+  }
+
+  .np-title {
+    font-size: 17px;
+  }
+
+  .np-sub {
+    font-size: 13px;
+  }
+}
 </style>

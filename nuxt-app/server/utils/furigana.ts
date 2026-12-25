@@ -109,6 +109,16 @@ export async function toKanaText(text: string, to: KanaTarget): Promise<string> 
   return shiftKana(await kuroshiro.convert(text, { mode: "normal", to }), to);
 }
 
+export async function toRomaji(text: string): Promise<string> {
+  const kuroshiro = await getKuroshiro();
+  return tidyRomaji(await kuroshiro.convert(text, { mode: "spaced", to: "romaji" }));
+}
+
+// Spaced mode pads an existing space into three and splits punctuation off its word.
+export function tidyRomaji(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/ ([?!.,])/g, "$1").trim();
+}
+
 // Kuroshiro leaves kana of the other script untouched when a title has no kanji
 // to read, so the remaining kana are shifted here. The long-vowel mark and the
 // middle dot belong to both scripts and stay.

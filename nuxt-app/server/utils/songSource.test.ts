@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderRequestError, ProviderUnavailableError } from "../lib/graphql.ts";
 import { searchSongsOnAnimeThemes } from "../lib/animethemes.ts";
-import { searchSongs } from "../lib/anisongdb.ts";
+import { searchSongs, searchSongsByAnime } from "../lib/anisongdb.ts";
 import { getClipSource } from "./mediaLibrary.ts";
 import { searchSongEntries } from "./songSource.ts";
 
 vi.mock("../lib/animethemes.ts", () => ({ searchSongsOnAnimeThemes: vi.fn() }));
-vi.mock("../lib/anisongdb.ts", () => ({ searchSongs: vi.fn() }));
+vi.mock("../lib/anisongdb.ts", () => ({ searchSongs: vi.fn(), searchSongsByAnime: vi.fn() }));
 vi.mock("./mediaLibrary.ts", () => ({ getClipSource: vi.fn() }));
 
 const fromAnimeThemes = vi.mocked(searchSongsOnAnimeThemes);
 const fromAnisong = vi.mocked(searchSongs);
+const fromAnisongAnime = vi.mocked(searchSongsByAnime);
 const clipSource = vi.mocked(getClipSource);
 
 const anisongResult = (overrides = {}) => ({
@@ -115,5 +116,22 @@ describe("song search source clip filtering", () => {
     clipSource.mockReturnValue("anisongdb");
     const [result] = await searchSongEntries("Gurenge");
     expect(result).toMatchObject({ videoUrl: null, audioUrl: null, clipBlocked: true });
+  });
+});
+
+describe("song search with anime matches", () => {
+  it("skips the anime search unless asked", async () => {
+    await searchSongEntries("Claymore");
+    expect(fromAnisongAnime).not.toHaveBeenCalled();
+  });
+
+  it("lists song-name matches first, then the show's themes, without duplicates", async () => {
+    fromAnisongAnime.mockReset();
+    fromAnisongAnime.mockResolvedValue([
+      anisongResult({ annSongId: 31487 }),
+      anisongResult({ annSongId: 8290, songTitle: "Raison d'etre" }),
+    ]);
+    const results = await searchSongEntries("Claymore", { includeAnime: true });
+    expect(results.map((r) => r.resultKey)).toEqual(["adb:31487", "adb:8290"]);
   });
 });

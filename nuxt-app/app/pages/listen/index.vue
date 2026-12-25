@@ -4,6 +4,8 @@ import type { CardWithDetails, StudyScope } from "~/composables/useStudySession"
 import { buildSourceLinks } from "~/utils/sourceLinks";
 import { scopeToQuery, type ScopePick } from "~/utils/scopePick";
 import type { HotkeyActionId } from "~/utils/hotkeys";
+import type { ListenMediaTime } from "~/composables/useListenLyrics";
+import { lyricsBandMode } from "~/utils/listenLyrics";
 import { listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
 
 const route = useRoute();
@@ -76,7 +78,7 @@ const songSearchTrigger = ref<HTMLButtonElement | null>(null);
 const queueTrigger = ref<HTMLButtonElement | null>(null);
 const focusQueue = ref(false);
 const requestNotice = ref<string | null>(null);
-const listenPlayer = ref<{ pause(): void } | null>(null);
+const listenPlayer = ref<{ pause(): void; mediaTime(cardId: number): ListenMediaTime | null } | null>(null);
 
 const {
   currentCard,
@@ -380,6 +382,47 @@ watch(showDetails, (open) => {
 // time, and it only exists when its Settings toggle is on.
 const showJapanese = ref(false);
 const japaneseOpen = computed(() => showJapanese.value && japaneseBreakdown.value);
+
+const LYRICS_LANGUAGE_OPTIONS = [
+  { key: "japanese", label: "Japanese" },
+  { key: "romaji", label: "Romaji" },
+] as const;
+function lyricsLanguageLocked(key: "japanese" | "romaji") {
+  const languages = lyrics.languages.value;
+  return languages[key] && !(key === "japanese" ? languages.romaji : languages.japanese);
+}
+
+const lyrics = useListenLyrics({
+  cardId: computed(() => currentCard.value?.id ?? null),
+  songId: computed(() => currentLibraryCard.value?.songId ?? null),
+  presentationKey,
+  clock: (cardId) => listenPlayer.value?.mediaTime(cardId) ?? null,
+  covered: computed(() => showDetails.value || japaneseOpen.value),
+});
+const lyricsBandShown = computed(() => lyricsBandMode(lyrics.state.value, lyrics.placement.value));
+function karaokeClock(): number | null {
+  const cardId = currentCard.value?.id;
+  return cardId === undefined ? null : (listenPlayer.value?.mediaTime(cardId)?.currentTime ?? null);
+}
+const karaokeShown = computed(
+  () =>
+    lyrics.enabled.value &&
+    lyrics.placement.value === "video" &&
+    lyricsBandShown.value === "none" &&
+    !showDetails.value &&
+    !japaneseOpen.value,
+);
+const fixingLyrics = ref(false);
+const fixClipDuration = ref<number | null>(null);
+function openLyricsFix() {
+  const cardId = currentCard.value?.id;
+  fixClipDuration.value = cardId === undefined ? null : (listenPlayer.value?.mediaTime(cardId)?.duration ?? null);
+  fixingLyrics.value = true;
+}
+// A save landing after the playlist moved on must not touch the next song's band.
+watch([presentationKey, () => lyrics.reply.value === null], () => {
+  fixingLyrics.value = false;
+});
 watch(showDetails, (open) => {
   if (open) showJapanese.value = false;
 });
@@ -415,7 +458,7 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
 };
 
 function onKeydown(event: KeyboardEvent) {
-  if (editingCard.value || showSongSearch.value) return;
+  if (editingCard.value || showSongSearch.value || fixingLyrics.value) return;
   if (isTypingTarget(event)) return;
   const action = hotkeys.actionFor("listen", event);
   const run = action && PAGE_ACTIONS[action];
@@ -507,6 +550,43 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             >
               Shuffle
             </button>
+            <button
+              type="button"
+              class="menu-toggle"
+              :class="{ on: lyrics.enabled.value }"
+              :aria-pressed="lyrics.enabled.value"
+              title="Show the song's lyrics under the picture"
+              @click="lyrics.toggle()"
+            >
+              Lyrics
+            </button>
+            <div v-if="lyrics.enabled.value" class="menu-sub" role="group" aria-label="Lyrics languages">
+              <button
+                v-for="option in LYRICS_LANGUAGE_OPTIONS"
+                :key="option.key"
+                type="button"
+                class="menu-toggle"
+                :class="{ on: lyrics.languages.value[option.key] }"
+                :aria-pressed="lyrics.languages.value[option.key]"
+                :disabled="lyricsLanguageLocked(option.key)"
+                :title="lyricsLanguageLocked(option.key) ? 'Keep at least one language on' : undefined"
+                @click="lyrics.toggleLanguage(option.key)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+            <div v-if="lyrics.enabled.value" class="menu-sub" role="group" aria-label="Lyrics placement">
+              <button
+                type="button"
+                class="menu-toggle"
+                :class="{ on: lyrics.placement.value === 'video' }"
+                :aria-pressed="lyrics.placement.value === 'video'"
+                title="Show timed lyrics on the picture, karaoke-style"
+                @click="lyrics.setPlacement(lyrics.placement.value === 'video' ? 'band' : 'video')"
+              >
+                On video
+              </button>
+            </div>
             <button
               type="button"
               class="menu-toggle"
@@ -704,7 +784,27 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               :source-card-id="currentCard.libraryCardId ?? undefined"
             />
           </StudyDetailsCard>
+          <ListenKaraokeOverlay
+            v-if="karaokeShown"
+            :state="lyrics.state.value"
+            :active-index="lyrics.activeIndex.value"
+            :languages="lyrics.languages.value"
+            :hidden="infoHidden"
+            :clock="karaokeClock"
+            @fix="openLyricsFix"
+          />
         </div>
+        <ListenLyricsBand
+          v-if="lyrics.enabled.value && !showDetails && !japaneseOpen && lyricsBandShown !== 'none'"
+          :state="lyrics.state.value"
+          :mode="lyricsBandShown"
+          :active-index="lyrics.activeIndex.value"
+          :languages="lyrics.languages.value"
+          :hidden="infoHidden"
+          :clock="karaokeClock"
+          @retry="lyrics.retry()"
+          @fix="openLyricsFix"
+        />
         <div class="np-wrap">
           <StudyNowPlaying
             class="on-picture"
@@ -762,6 +862,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       :current-key="currentEntry?.track.key"
       :notice="requestNotice"
       :disabled="loading"
+      :has-default-download-folder="hasDefaultDownloadFolder"
+      :audio-only="audioOnly"
       @request="requestSong"
       @remove="removeSongRequest"
       @clear="clearSongRequests"
@@ -776,6 +878,14 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       @updated="onCardEdited"
       @close="closeEditor"
     />
+    <ListenLyricsFixModal
+      v-if="fixingLyrics && lyrics.reply.value && currentCard"
+      :reply="lyrics.reply.value"
+      :song-title="currentCard.songTitle"
+      :clip-duration-sec="fixClipDuration"
+      @update="lyrics.setReply"
+      @close="fixingLyrics = false"
+    />
     <StudyFiltersModal
       :open="showFilters"
       :filters="filters"
@@ -789,6 +899,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 <style scoped>
 .catalog-source, .request-label { font-size: 0.75rem; color: var(--muted); }
+.menu-sub {
+  display: flex;
+  gap: 6px;
+  padding-left: 12px;
+}
+
+.menu-sub .menu-toggle {
+  flex: 1;
+}
+
 .menu-note {
   margin: 0;
   padding: 0 4px;
@@ -1062,13 +1182,75 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   cursor: pointer;
 }
 
+/* The phone header: its two groups dissolve so the pieces sit in rows of
+   their own. The scope chip takes what the round buttons leave on the first
+   row, Search, Queue and Edit card share the second (the zero-height
+   ::before forces the break between them), then any labels and notes. */
 @media (max-width: 820px) {
-  .header-left {
-    flex-wrap: wrap;
+  .listen-header {
+    gap: 5px 6px;
+    padding: 10px 12px 6px;
+  }
+
+  .listen-header::before {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .header-left,
+  .header-right {
+    display: contents;
+  }
+
+  .listen-header :deep(.scope-picker) {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .listen-header :deep(.scope-picker .chip) {
+    max-width: 100%;
+  }
+
+  .listen-header .transport-btn {
+    order: 2;
+    flex: 1 1 auto;
+    justify-content: center;
+    height: 40px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .request-label,
+  .catalog-source {
+    order: 3;
+  }
+
+  .header-note {
+    order: 4;
   }
 
   .stage {
-    padding: 4px 14px 16px;
+    padding: 4px 12px 14px;
+  }
+}
+
+/* A short window, such as a phone on its side: fitted to the window, the
+   header, lyrics and Now playing bar leave the picture a sliver, so the page
+   scrolls instead and the picture takes nearly the window's height. */
+@media (min-width: 821px) and (max-height: 560px) {
+  .listen {
+    overflow-y: auto;
+  }
+
+  .stage,
+  .player-pane {
+    flex: none;
+  }
+
+  .player-pane :deep(.player-card:not(.expanded) .player-frame) {
+    max-height: calc(100dvh - 32px);
   }
 }
 

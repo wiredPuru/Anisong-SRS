@@ -9,6 +9,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "q is required" });
   }
 
-  const results = await searchSongEntries(q, { includeInserts: getIncludeInsertSongs() });
+  const results = await searchSongEntries(q, {
+    includeInserts: getIncludeInsertSongs(),
+    includeAnime: query.anime === "1",
+  });
   return { results };
 });

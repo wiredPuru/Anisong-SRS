@@ -329,24 +329,26 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-if="running" class="run-progress" role="status">
-          <span>Importing {{ (progress?.done ?? 0) + 1 }} of {{ progress?.total ?? run.ids.length }}<span v-if="progress?.current"> &middot; {{ progress.current }}</span></span>
-          <progress class="run-bar" :value="progress?.done ?? 0" :max="progress?.total ?? run.ids.length" />
-          <button type="button" class="cancel-btn" :disabled="stopRun" @click="stopRun = true">{{ stopRun ? "Stopping..." : "Cancel" }}</button>
-        </div>
-        <p v-if="summary" class="summary">{{ summaryText(summary) }}</p>
-        <p v-if="runError" class="inline-error">{{ runError }}</p>
-        <p v-if="run.truncated" class="picked-note">Only the first {{ MAX_BROWSE_IMPORT }} ticked shows are added per run.</p>
+        <div class="sheet-footer">
+          <div v-if="running" class="run-progress" role="status">
+            <span>Importing {{ (progress?.done ?? 0) + 1 }} of {{ progress?.total ?? run.ids.length }}<span v-if="progress?.current"> &middot; {{ progress.current }}</span></span>
+            <progress class="run-bar" :value="progress?.done ?? 0" :max="progress?.total ?? run.ids.length" />
+            <button type="button" class="cancel-btn" :disabled="stopRun" @click="stopRun = true">{{ stopRun ? "Stopping..." : "Cancel" }}</button>
+          </div>
+          <p v-if="summary" class="summary">{{ summaryText(summary) }}</p>
+          <p v-if="runError" class="inline-error">{{ runError }}</p>
+          <p v-if="run.truncated" class="picked-note">Only the first {{ MAX_BROWSE_IMPORT }} ticked shows are added per run.</p>
 
-        <DeckTargetPicker v-model="deckTarget" :disabled="running" />
-        <p v-if="targetProblem" class="picked-note">{{ targetProblem }}</p>
+          <DeckTargetPicker v-model="deckTarget" :disabled="running" />
+          <p v-if="targetProblem" class="picked-note">{{ targetProblem }}</p>
 
-        <div class="modal-actions">
-          <span v-if="run.ids.length" class="picked-note">{{ plural(run.ids.length, "show") }} ticked</span>
-          <button type="button" class="cancel-btn" :disabled="running" @click="close">{{ summary ? "Done" : "Cancel" }}</button>
-          <button type="button" class="done-btn" :disabled="!canAdd" @click="add">
-            {{ running ? "Adding..." : `Add ${plural(run.ids.length, "show")}` }}
-          </button>
+          <div class="modal-actions">
+            <span v-if="run.ids.length" class="picked-note">{{ plural(run.ids.length, "show") }} ticked</span>
+            <button type="button" class="cancel-btn" :disabled="running" @click="close">{{ summary ? "Done" : "Cancel" }}</button>
+            <button type="button" class="done-btn" :disabled="!canAdd" @click="add">
+              {{ running ? "Adding..." : `Add ${plural(run.ids.length, "show")}` }}
+            </button>
+          </div>
         </div>
       </template>
 
@@ -371,11 +373,13 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="modal-actions">
-          <button type="button" class="cancel-btn" @click="close">Close</button>
-          <button type="button" class="done-btn" :disabled="!canShow" @click="showInLibrary">
-            {{ matchCount !== null && libraryActive ? `Show ${plural(matchCount, "card")}` : "Show cards" }}
-          </button>
+        <div class="sheet-footer">
+          <div class="modal-actions">
+            <button type="button" class="cancel-btn" @click="close">Close</button>
+            <button type="button" class="done-btn" :disabled="!canShow" @click="showInLibrary">
+              {{ matchCount !== null && libraryActive ? `Show ${plural(matchCount, "card")}` : "Show cards" }}
+            </button>
+          </div>
         </div>
       </template>
     </div>
@@ -679,6 +683,11 @@ h2 {
   cursor: not-allowed;
 }
 
+/* A box only on a narrow screen, where it is pinned to the sheet's bottom. */
+.sheet-footer {
+  display: contents;
+}
+
 @media (max-width: 820px) {
   .panel {
     padding: 20px;
@@ -693,6 +702,33 @@ h2 {
   .filters-col,
   .results-col {
     overflow-y: visible;
+  }
+
+  /* One column scrolls as a whole here, and the list keeps loading as its
+     end comes into view, so the deck picker and Add stay pinned to the
+     bottom instead of being pushed down with every page.
+     The negative margin and offset take in the panel's bottom padding,
+     which a pinned box otherwise stops short of, so the footer sits flush
+     with the sheet's edge whether pinned or at rest. */
+  .sheet-footer {
+    position: sticky;
+    bottom: -20px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: -20px;
+    padding: 12px 0 20px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+  }
+}
+
+@media (max-width: 640px) {
+  .sheet-footer {
+    bottom: calc(-20px - var(--safe-bottom));
+    margin-bottom: calc(-20px - var(--safe-bottom));
+    padding-bottom: calc(20px + var(--safe-bottom));
   }
 }
 

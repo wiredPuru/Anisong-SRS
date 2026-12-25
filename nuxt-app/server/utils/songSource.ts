@@ -1,5 +1,5 @@
 import { searchSongsOnAnimeThemes, type SongSearchEntry } from "../lib/animethemes.ts";
-import { searchSongs, type ThemeOptions } from "../lib/anisongdb.ts";
+import { searchSongs, searchSongsByAnime, type AnisongSongResult, type ThemeOptions } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { filterClipUrls } from "./clipSource.ts";
 import { getClipSource } from "./mediaLibrary.ts";
@@ -8,15 +8,27 @@ export interface FilteredSongSearchEntry extends SongSearchEntry {
   clipBlocked: boolean;
 }
 
+export interface SongSearchOptions extends ThemeOptions {
+  // Also return the themes of shows whose title matches, after the song-name
+  // matches. AnisongDB only; the AnimeThemes fallback stays song-name only.
+  includeAnime?: boolean;
+}
+
+async function searchAnisong(query: string, options: SongSearchOptions): Promise<AnisongSongResult[]> {
+  if (!options.includeAnime) return searchSongs(query, options);
+  const [bySong, byAnime] = await Promise.all([searchSongs(query, options), searchSongsByAnime(query, options)]);
+  return [...new Map([...bySong, ...byAnime].map((result) => [result.annSongId, result])).values()];
+}
+
 // AnisongDB answers a song search in roughly a third of the time AnimeThemes
 // takes, and its clip URLs come from AMQ's own hosts, so it is asked first.
 // Unlike the per-anime import (see themeSource.ts) there is nothing to merge:
 // a search result is a picking aid, and the import that follows re-resolves
 // everything from the AniList id anyway.
-export async function searchSongEntries(query: string, options: ThemeOptions = {}): Promise<FilteredSongSearchEntry[]> {
+export async function searchSongEntries(query: string, options: SongSearchOptions = {}): Promise<FilteredSongSearchEntry[]> {
   let entries: SongSearchEntry[];
   try {
-    entries = (await searchSongs(query, options)).map((result) => ({
+    entries = (await searchAnisong(query, options)).map((result) => ({
       resultKey: `adb:${result.annSongId}`,
       animethemesThemeId: null,
       themeSlot: result.themeSlot,

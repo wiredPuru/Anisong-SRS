@@ -139,4 +139,30 @@ defineExpose({ close: () => (open.value = false) });
 .menu-link:focus-visible {
   text-decoration: underline;
 }
+
+/* On a phone the button sits mid-toolbar, too far left for a panel hung from
+   its right edge, so the panel becomes a sheet across the screen just above
+   the tab bar. Solid rather than glass, since it lands on the video, and its
+   left-opening tooltips would leave the screen. */
+@media (max-width: 820px) {
+  .menu-panel {
+    position: fixed;
+    top: auto;
+    right: max(12px, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--tabbar-space) + 12px);
+    left: max(12px, env(safe-area-inset-left, 0px));
+    width: auto;
+    max-height: calc(100dvh - var(--tabbar-space) - 24px - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+  }
+
+  .menu-panel :deep(.display-toggles .tooltip) {
+    display: none;
+  }
+}
 </style>
