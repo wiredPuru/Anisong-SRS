@@ -1,9 +1,11 @@
 import type { AnimeSeason } from "../lib/anilist.ts";
 import { fetchShowPage } from "../lib/anilistShows.ts";
 import { fetchRandomSongs, fetchSongsByMalIds, type AnisongRandomSong } from "../lib/anisongdb.ts";
+import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { matchesSeasons, typeOfSongType, type AnisongSongFilterOptions } from "./partyCatalogFilters.ts";
 import { bandMalIds, columnRange, drawMixed, rankBand, rankIndex, TIER_CELLS, type GridCell, type RankedAnime } from "./partyCatalogGrid.ts";
 import { catalogDifficultyRange, type EndlessDifficulty } from "./partyEndless.ts";
+import { lazyShowIds } from "./partyShowIds.ts";
 import { createShowPool, hasShowFilters, ShowSourceError, type ShowPool } from "./partyShowPool.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { rankingWithin } from "./popularityRanking.ts";
@@ -17,6 +19,7 @@ const LOW_POOL = 20;
 /** Loads tried before a wide search that keeps finding nothing gives up for now. */
 const EMPTY_POOL_LOADS = 2;
 const ANILIST_RETRY_MS = 60 * 1000;
+const RECOVERY_WAIT_MS = 1500;
 const MAX_MAL_IDS = 500;
 
 export interface CatalogPickRequest {
@@ -94,14 +97,33 @@ async function fetchPoolSongs(malIds: number[], options: AnisongSongFilterOption
   return songs;
 }
 
+// After an outage the AniList client lets one request through and turns away
+// any made beside it, so a band loading in parallel waits that one out.
+async function throughRecovery<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof ProviderUnavailableError) || error.retryAfterMs > 0) throw error;
+    await new Promise((resolve) => setTimeout(resolve, RECOVERY_WAIT_MS));
+    return run();
+  }
+}
+
+/** Long enough for AniList's own cooldown, which starts when the request fails, to be over. */
+function retryDelay(error: ShowSourceError): number {
+  const asked = error.cause instanceof ProviderUnavailableError ? error.cause.retryAfterMs : 0;
+  return Math.max(ANILIST_RETRY_MS, asked) + 1000;
+}
+
 function poolFor(request: CatalogPickRequest, filters: StudyFilters): ShowPool {
   const key = JSON.stringify([request.tier, request.options.song_types, filters]);
   if (showPool?.key !== key) {
+    const showIds = lazyShowIds(filters);
     const pool = createShowPool({
       filters,
       tier: request.tier,
       cutoffs: popularityCutoffs(),
-      fetchPage: (bounds, page) => fetchShowPage(filters, bounds, page),
+      fetchPage: (bounds, page) => throughRecovery(async () => fetchShowPage(filters, bounds, page, await showIds())),
       fetchSongs: (malIds) => fetchPoolSongs(malIds, request.options),
       random: request.random,
     });
@@ -143,7 +165,7 @@ export async function pickCatalogSongs(request: CatalogPickRequest, now = Date.n
       return await pickFromShowPool(request, request.filters);
     } catch (error) {
       if (!(error instanceof ShowSourceError)) throw error;
-      aniListRetryAt = now + ANILIST_RETRY_MS;
+      aniListRetryAt = now + retryDelay(error);
     }
   }
   return { ...(await pickFromGrid(request, now)), usedShowPool: false, matching: null, usedUp: false };

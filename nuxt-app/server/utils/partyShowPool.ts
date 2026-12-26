@@ -24,8 +24,9 @@ export function bandBounds(band: PoolBand, cutoffs: PopularityCutoffs): Populari
 
 export function hasShowFilters(filters: StudyFilters | null): filters is StudyFilters {
   if (!filters) return false;
+  if (filters.listSource !== null) return true;
   return [filters.yearMin, filters.yearMax, filters.scoreMin, filters.scoreMax].some((bound) => bound !== null)
-    || [filters.seasons, filters.formats, filters.genresInclude, filters.genresExclude, filters.tagsInclude, filters.tagsExclude].some((list) => list.length > 0);
+    || [filters.seasons, filters.formats, filters.studios, filters.genresInclude, filters.genresExclude, filters.tagsInclude, filters.tagsExclude].some((list) => list.length > 0);
 }
 
 function within(value: number | null, min: number | null, max: number | null): boolean {
@@ -33,7 +34,7 @@ function within(value: number | null, min: number | null, max: number | null): b
   return value !== null && (min === null || value >= min) && (max === null || value <= max);
 }
 
-/** Study's filter rules on an AniList show: an unknown value never passes an active filter. */
+/** Study's filter rules on an AniList show, except studio and list, which the ids asked for already cover: an unknown value never passes an active filter. */
 export function showMatches(show: CatalogShow, filters: StudyFilters): boolean {
   const hasTag = (name: string) => show.tags.some((tag) => tag.name === name && tag.rank >= filters.tagMinRank);
   return within(show.year, filters.yearMin, filters.yearMax)

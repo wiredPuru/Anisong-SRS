@@ -1581,7 +1581,7 @@ cleaned-up checkbox version before generating the project overview.
   logged here afterwards, as 39 and 40 were. Presentation only: no data, route
   or server change. Amends `project-plan.md` §7 (App layout bullet).
 
-- [ ] 133. **Party endless filter pools** - party's outside-library endless queue
+- [x] 133. **Party endless filter pools** - party's outside-library endless queue
   (112, 128) obeys the filter window. AniList picks random shows matching the
   show filters (year, season, score, format, genres, tags with their minimum
   relevance) within the difficulty's popularity bands, AnisongDB returns all of
@@ -1596,7 +1596,7 @@ cleaned-up checkbox version before generating the project overview.
   128.
   - [x] 133a. **Show pool and theme mix** - the pool with every AniList show
     filter, the mix in both endless modes, and the notes on the host panel.
-  - [ ] 133b. **Studio and anime list** - apply both to outside songs. The anime
+  - [x] 133b. **Studio and anime list** - apply both to outside songs. The anime
     list filter keeps only library shows today, so it must keep the whole list.
 
 - [ ] 134. **Party library browser** - browse the library from the party host the

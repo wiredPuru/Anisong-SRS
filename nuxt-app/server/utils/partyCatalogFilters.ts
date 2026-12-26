@@ -24,9 +24,7 @@ export interface CatalogSongFilters {
   options: AnisongSongFilterOptions;
   /** Seasons to check after fetching; null when the season range covers them. */
   seasons: AnimeSeason[] | null;
-  /** Set filters no outside-library song is checked against. */
-  notApplied: string[];
-  /** The same when AniList is down and AnisongDB does the filtering alone. */
+  /** Set filters that go unchecked when AniList is down and AnisongDB does the filtering alone. */
   notAppliedWithoutAniList: string[];
 }
 
@@ -78,24 +76,19 @@ function seasonRange(filters: StudyFilters): { range: AnisongSongFilterOptions["
   };
 }
 
-function notAppliedNames(filters: StudyFilters): string[] {
-  const names: string[] = [];
-  if (filters.studios.length) names.push("Studio");
-  if (filters.listAniListIds !== null) names.push("Anime list");
-  return names;
-}
-
 function aniListOnlyNames(filters: StudyFilters): string[] {
   const names: string[] = [];
   if (filters.scoreMin !== null || filters.scoreMax !== null) names.push("AniList score");
   if (filters.tagsInclude.length || filters.tagsExclude.length) names.push("Tag relevance");
+  if (filters.studios.length) names.push("Studio");
+  if (filters.listSource !== null) names.push("Anime list");
   return names;
 }
 
 /** The endless queue's Study filters as AnisongDB song filters. */
 export function catalogSongFilters(filters: StudyFilters | null, includeInserts: boolean): CatalogSongFilters {
   const defaultTypes: SongType[] = includeInserts ? ["opening", "ending", "insert"] : ["opening", "ending"];
-  if (!filters) return { options: { song_types: defaultTypes }, seasons: null, notApplied: [], notAppliedWithoutAniList: [] };
+  if (!filters) return { options: { song_types: defaultTypes }, seasons: null, notAppliedWithoutAniList: [] };
 
   const songTypes = effectiveThemeTypes(filters.themeTypes, filters.themeMix).map((type) => SONG_TYPE[type]);
   // Inserts cannot be queued while the Settings toggle is off, so they must not take a share of the mix.
@@ -114,8 +107,7 @@ export function catalogSongFilters(filters: StudyFilters | null, includeInserts:
       ...(tags ? { tags } : {}),
     },
     seasons: postCheck,
-    notApplied: notAppliedNames(filters),
-    notAppliedWithoutAniList: [...aniListOnlyNames(filters), ...notAppliedNames(filters)],
+    notAppliedWithoutAniList: aniListOnlyNames(filters),
   };
 }
 

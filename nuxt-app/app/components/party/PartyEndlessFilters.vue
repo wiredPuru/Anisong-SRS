@@ -9,7 +9,7 @@ const filtersOpen = ref(false);
 const catalogNote = computed(() => (props.endless.outsideLibrary ? (props.endless.catalogNote ?? null) : null));
 const hint = computed(() =>
   props.endless.outsideLibrary
-    ? "Songs added from now on match every filter except Studio and Anime list, which only work for songs in your library. Songs you added by hand stay."
+    ? "Songs added from now on match every filter. Anime list uses your whole list, not just the shows in your library. Songs you added by hand stay."
     : "Songs added from now on match every filter. Songs you added by hand stay.",
 );
 const activeCount = computed(() => countActiveFilters(filters.value));

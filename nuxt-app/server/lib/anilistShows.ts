@@ -22,6 +22,12 @@ export interface PopularityBounds {
   max: number | null;
 }
 
+/** Shows the filters narrow to, by either id; null leaves that id open. */
+export interface ShowIds {
+  aniListIds: number[] | null;
+  malIds: number[] | null;
+}
+
 export interface ShowPage {
   shows: CatalogShow[];
   hasNextPage: boolean;
@@ -33,7 +39,7 @@ const QUERY = `
     $startDateGreater: FuzzyDateInt, $startDateLesser: FuzzyDateInt,
     $scoreGreater: Int, $scoreLesser: Int, $formatIn: [MediaFormat],
     $genreIn: [String], $genreNotIn: [String], $tagIn: [String], $tagNotIn: [String], $minimumTagRank: Int,
-    $popularityGreater: Int, $popularityLesser: Int
+    $popularityGreater: Int, $popularityLesser: Int, $idIn: [Int], $idMalIn: [Int]
   ) {
     Page(page: $page, perPage: $perPage) {
       pageInfo { hasNextPage }
@@ -43,7 +49,8 @@ const QUERY = `
         averageScore_greater: $scoreGreater, averageScore_lesser: $scoreLesser, format_in: $formatIn,
         genre_in: $genreIn, genre_not_in: $genreNotIn, tag_in: $tagIn, tag_not_in: $tagNotIn,
         minimumTagRank: $minimumTagRank,
-        popularity_greater: $popularityGreater, popularity_lesser: $popularityLesser
+        popularity_greater: $popularityGreater, popularity_lesser: $popularityLesser,
+        id_in: $idIn, idMal_in: $idMalIn
       ) {
         id
         idMal
@@ -89,12 +96,15 @@ export function parseShowPage(data: Record<string, unknown> | null): ShowPage {
   };
 }
 
-/** One page of AniList shows matching the filters inside a popularity band. */
-export function fetchShowPage(filters: BrowseFilters, bounds: PopularityBounds, page: number): Promise<ShowPage> {
+/** One page of AniList shows matching the filters inside a popularity band and the allowed ids. */
+export async function fetchShowPage(filters: BrowseFilters, bounds: PopularityBounds, page: number, ids: ShowIds): Promise<ShowPage> {
+  if (ids.aniListIds?.length === 0 || ids.malIds?.length === 0) return { shows: [], hasNextPage: false };
   // AniList takes one season per query; several are checked show by show instead.
   const season = filters.seasons.length === 1 ? filters.seasons[0]! : null;
   const variables = buildBrowseVariables(filters, page, season);
   if (bounds.min !== null) variables.popularityGreater = bounds.min - 1;
   if (bounds.max !== null) variables.popularityLesser = bounds.max + 1;
+  if (ids.aniListIds) variables.idIn = ids.aniListIds;
+  if (ids.malIds) variables.idMalIn = ids.malIds;
   return requestAniList(QUERY, variables, parseShowPage, false, DAY_MS);
 }

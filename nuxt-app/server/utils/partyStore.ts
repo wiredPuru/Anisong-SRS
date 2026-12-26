@@ -326,7 +326,7 @@ interface CatalogBatch {
 async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
   const tier = state.endless?.difficulty ?? "random";
   const filters = endlessFilters;
-  const { options, seasons, notApplied, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
+  const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
   let note: Partial<PartyCatalogNote> = {};
   for (let attempt = 0; attempt < CATALOG_ATTEMPTS; attempt++) {
     const queued = queuedAnnSongIds();
@@ -339,7 +339,7 @@ async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
       continue;
     }
     note = {
-      notApplied: pick.usedShowPool ? notApplied : notAppliedWithoutAniList,
+      notApplied: pick.usedShowPool ? [] : notAppliedWithoutAniList,
       rankingUnavailable: !pick.usedRanking && tier !== "random",
       matching: pick.matching,
       usedUp: pick.usedUp,
@@ -607,9 +607,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
       : null;
     const keepUpcoming = key !== null && key === endlessKey;
     endlessKey = key;
-    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary
-      ? { ...EMPTY_CATALOG_NOTE, notApplied: catalogSongFilters(endlessFilters, false).notApplied }
-      : null;
+    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary ? { ...EMPTY_CATALOG_NOTE } : null;
     commit(applyPartyCommand(state, { ...plain, config: config ? { ...config, catalogNote } : null }, { keepUpcoming }));
     return {};
   }

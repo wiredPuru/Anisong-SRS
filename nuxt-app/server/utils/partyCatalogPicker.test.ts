@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ProviderUnavailableError } from "../lib/graphql.ts";
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
 import type { RankedAnime } from "./partyCatalogGrid.ts";
 import type { StudyFilters } from "./studyFilters.ts";
@@ -10,6 +11,8 @@ let ranking: RankedAnime[] | null = null;
 vi.mock("../lib/anisongdb.ts", () => ({ fetchRandomSongs: (...args: unknown[]) => fetchRandomSongs(...args), fetchSongsByMalIds: (...args: unknown[]) => fetchSongsByMalIds(...args) }));
 const fetchShowPage = vi.fn();
 vi.mock("../lib/anilistShows.ts", () => ({ fetchShowPage: (...args: unknown[]) => fetchShowPage(...args) }));
+const resolveIds = vi.fn();
+vi.mock("./partyShowIds.ts", () => ({ lazyShowIds: () => resolveIds }));
 vi.mock("./popularityCutoffs.ts", () => ({ popularityCutoffs: () => ({ top500: 1000, top1000: 500 }) }));
 vi.mock("./popularityRanking.ts", () => ({ rankingWithin: async () => ranking }));
 
@@ -37,6 +40,7 @@ beforeEach(() => {
   fetchRandomSongs.mockReset();
   fetchSongsByMalIds.mockReset();
   fetchShowPage.mockReset();
+  resolveIds.mockReset().mockResolvedValue({ aniListIds: null, malIds: null });
   ranking = fullRanking;
   resetCatalogPicker();
 });
@@ -165,11 +169,46 @@ describe("pickCatalogSongs with show filters", () => {
     expect(fetchShowPage).toHaveBeenCalledTimes(2);
   });
 
+  it("narrows the pages to a studio's shows, and falls back when that lookup fails", async () => {
+    const byStudio = { filters: { ...EMPTY, studios: ["Shaft"] } };
+    resolveIds.mockResolvedValue({ aniListIds: [1], malIds: null });
+    fetchShowPage.mockResolvedValue({ shows: [show(1)], hasNextPage: false });
+    fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
+    expect(await pickCatalogSongs(request(byStudio), 20_000_000)).toMatchObject({ usedShowPool: true, matching: 1 });
+    expect(fetchShowPage.mock.calls[0]![3]).toEqual({ aniListIds: [1], malIds: null });
+    resetCatalogPicker();
+    resolveIds.mockRejectedValue(new Error("down"));
+    expect(await pickCatalogSongs(request(byStudio), 20_000_000)).toMatchObject({ usedShowPool: false });
+  });
+
+  it("waits out another request's recovery instead of giving up AniList", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchShowPage.mockRejectedValueOnce(new ProviderUnavailableError("AniList")).mockResolvedValue({ shows: [show(1)], hasNextPage: false });
+      fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
+      const pick = pickCatalogSongs(scored(), 30_000_000);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await pick).toMatchObject({ usedShowPool: true, matching: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves AniList alone for as long as it asked", async () => {
+    fetchShowPage.mockRejectedValue(new ProviderUnavailableError("AniList", 120_000));
+    fetchSongsByMalIds.mockResolvedValue([song(1, 10)]);
+    await pickCatalogSongs(scored(), 35_000_000);
+    await pickCatalogSongs(scored(), 35_100_000);
+    expect(fetchShowPage).toHaveBeenCalledTimes(1);
+    await pickCatalogSongs(scored(), 35_121_000);
+    expect(fetchShowPage).toHaveBeenCalledTimes(2);
+  });
+
   it("lets an AnisongDB failure through rather than blaming AniList", async () => {
     fetchShowPage.mockResolvedValue({ shows: [show(1)], hasNextPage: false });
     fetchSongsByMalIds.mockRejectedValue(new Error("anisongdb down"));
-    await expect(pickCatalogSongs(scored(), 10_000_000)).rejects.toThrow("anisongdb down");
+    await expect(pickCatalogSongs(scored(), 40_000_000)).rejects.toThrow("anisongdb down");
     fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
-    expect((await pickCatalogSongs(scored(), 10_000_000)).songs).toHaveLength(1);
+    expect((await pickCatalogSongs(scored(), 40_000_000)).songs).toHaveLength(1);
   });
 });

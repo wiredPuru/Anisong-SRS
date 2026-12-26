@@ -132,9 +132,6 @@ function setOutside(value: boolean) {
       <p v-if="outsideLibrary && notApplied.length" class="endless-hint">
         Not applied to songs outside your library: {{ notApplied.join(", ") }}.
       </p>
-      <p v-else-if="outsideLibrary && !catalogNote" class="endless-hint">
-        Studio and Anime list can't be applied to songs outside your library.
-      </p>
     </template>
     <p v-if="catalogNote?.unknownLabels.length" class="endless-hint">
       AnisongDB doesn't know {{ catalogNote.unknownLabels.join(", ") }}, so {{ catalogNote.unknownLabels.length === 1 ? "it was" : "they were" }} left out.

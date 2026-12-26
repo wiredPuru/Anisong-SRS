@@ -12,8 +12,8 @@ const filters = (over: Partial<StudyFilters>): StudyFilters => ({ ...EMPTY, ...o
 
 describe("catalogSongFilters", () => {
   it("sends only OP and ED with no filters, and inserts when the setting is on", () => {
-    expect(catalogSongFilters(null, false)).toEqual({ options: { song_types: ["opening", "ending"] }, seasons: null, notApplied: [], notAppliedWithoutAniList: [] });
-    expect(catalogSongFilters(EMPTY, true)).toEqual({ options: { song_types: ["opening", "ending", "insert"] }, seasons: null, notApplied: [], notAppliedWithoutAniList: [] });
+    expect(catalogSongFilters(null, false)).toEqual({ options: { song_types: ["opening", "ending"] }, seasons: null, notAppliedWithoutAniList: [] });
+    expect(catalogSongFilters(EMPTY, true)).toEqual({ options: { song_types: ["opening", "ending", "insert"] }, seasons: null, notAppliedWithoutAniList: [] });
   });
 
   it("maps theme types and formats, merging TV and TV short", () => {
@@ -58,15 +58,14 @@ describe("catalogSongFilters", () => {
     expect(types({ themeMix: { OP: 70, ED: 20, IN: 10 } }, true)).toEqual(["opening", "ending", "insert"]);
   });
 
-  it("names only the set filters that go unchecked, with and without AniList", () => {
-    expect(catalogSongFilters(filters({ genresInclude: ["Comedy"], yearMin: 2000 }), false)).toMatchObject({ notApplied: [], notAppliedWithoutAniList: [] });
+  it("names only the set filters that go unchecked without AniList", () => {
+    expect(catalogSongFilters(filters({ genresInclude: ["Comedy"], yearMin: 2000 }), false)).toMatchObject({ notAppliedWithoutAniList: [] });
     expect(
       catalogSongFilters(
-        filters({ scoreMin: 70, studios: ["Kyoto Animation"], listAniListIds: [1], tagsInclude: ["Iyashikei"], themeMix: { OP: 70, ED: 30, IN: 0 } }),
+        filters({ scoreMin: 70, studios: ["Kyoto Animation"], listAniListIds: [1], listSource: { site: "mal", username: "u", fetchedAt: "t" }, tagsInclude: ["Iyashikei"], themeMix: { OP: 70, ED: 30, IN: 0 } }),
         false,
       ),
     ).toMatchObject({
-      notApplied: ["Studio", "Anime list"],
       notAppliedWithoutAniList: ["AniList score", "Tag relevance", "Studio", "Anime list"],
     });
   });

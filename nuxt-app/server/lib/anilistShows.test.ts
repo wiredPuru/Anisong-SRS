@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseShowPage } from "./anilistShows.ts";
+import { fetchShowPage, parseShowPage } from "./anilistShows.ts";
 
 describe("parseShowPage", () => {
   it("reads a show, falling back to the start year, and skips malformed entries", () => {
@@ -16,5 +16,14 @@ describe("parseShowPage", () => {
   it("rejects an answer that is not a page", () => {
     expect(() => parseShowPage(null)).toThrow();
     expect(() => parseShowPage({ Page: {} })).toThrow();
+  });
+});
+
+describe("fetchShowPage", () => {
+  it("answers an empty id set without asking AniList", async () => {
+    const filters = {} as Parameters<typeof fetchShowPage>[0];
+    const bounds = { min: null, max: null };
+    expect(await fetchShowPage(filters, bounds, 1, { aniListIds: [], malIds: null })).toEqual({ shows: [], hasNextPage: false });
+    expect(await fetchShowPage(filters, bounds, 1, { aniListIds: null, malIds: [] })).toEqual({ shows: [], hasNextPage: false });
   });
 });

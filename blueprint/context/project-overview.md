@@ -469,7 +469,7 @@ main app gets a bottom tab bar, one scrolling page per route, and bottom-sheet
 pop-ups, and videos play inline on iPhone. Party mode is unchanged. It amended
 `project-plan.md` §7's App layout bullet, the same bullet feature 57 amended.
 
-Feature 133 (party endless filter pools, in two sub-features 133a-133b) was
+Feature 133 (party endless filter pools, in two sub-features 133a-133b, both built) was
 added to `build-plan.md` on 2026-12-25. Party's outside-library endless queue
 draws from an in-memory pool: AniList picks random shows matching the show
 filters inside the difficulty's popularity bands, and AnisongDB returns their
@@ -3237,7 +3237,10 @@ queue. No `project-plan.md` change, like features 108 and 127.
     - **133a. Show pool and theme mix** - done 2026-12-25. AniList picks shows by every show
       filter, AnisongDB returns their songs, songs are drawn from that pool, and
       the theme mix is rolled per song in and outside the library.
-    - **133b. Studio and anime list** - applies both to outside songs.
+    - **133b. Studio and anime list** - done 2026-12-25. Both become a set of show
+      ids (`partyShowIds.ts`) that narrows the AniList page query, using the user's
+      whole Completed list. When AniList is unreachable the old picker runs and the
+      host panel names the filters it skipped.
 
 134. **Party library browser** - added to `build-plan.md` 2026-12-25, in two
     sub-features. Decided at intake: a large pop-up on `/party/host`, with both

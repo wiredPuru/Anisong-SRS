@@ -28,6 +28,8 @@ describe("hasShowFilters", () => {
     expect(hasShowFilters({ ...EMPTY, themeTypes: ["OP"], themeMix: { OP: 70, ED: 30, IN: 0 } })).toBe(false);
     expect(hasShowFilters({ ...EMPTY, scoreMin: 0 })).toBe(true);
     expect(hasShowFilters({ ...EMPTY, tagsExclude: ["Gore"] })).toBe(true);
+    expect(hasShowFilters({ ...EMPTY, studios: ["Shaft"] })).toBe(true);
+    expect(hasShowFilters({ ...EMPTY, listAniListIds: [], listSource: { site: "anilist", username: "u", fetchedAt: "t" } })).toBe(true);
   });
 });
 
