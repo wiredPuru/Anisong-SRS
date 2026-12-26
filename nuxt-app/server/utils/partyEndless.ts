@@ -1,3 +1,6 @@
+import { pickMixedType, type ThemeMix } from "./themeMix.ts";
+import { THEME_TYPES, type ThemeType } from "./studyFilters.ts";
+
 export const ENDLESS_DIFFICULTIES = ["veryEasy", "easy", "medium", "hard", "random"] as const;
 export type EndlessDifficulty = (typeof ENDLESS_DIFFICULTIES)[number];
 
@@ -41,6 +44,8 @@ export interface EndlessCandidate {
   popularity: number | null;
   /** Has a local video or audio file. */
   downloaded: boolean;
+  /** Only read when a theme mix is set. */
+  themeType?: ThemeType | null;
 }
 
 /**
@@ -69,7 +74,9 @@ function shuffled<T>(items: T[], random: () => number): T[] {
  * library for Random, or when that band is empty), never a song already queued, and no show
  * that appeared in the last stretch of the queue. The stretch is most of the
  * band's shows, so a show waits a good while before coming back, and a small
- * band simply gets a shorter wait. At most one song per show per batch.
+ * band simply gets a shorter wait. At most one song per show per batch. With a
+ * theme mix, each song's type is rolled first, among the types that still have
+ * a song to give.
  */
 export function pickEndlessBatch(options: {
   candidates: EndlessCandidate[];
@@ -79,6 +86,7 @@ export function pickEndlessBatch(options: {
   queue: number[];
   count: number;
   cutoffs?: PopularityCutoffs;
+  mix?: ThemeMix | null;
   random?: () => number;
 }): number[] {
   const { difficulty, queue, count } = options;
@@ -104,7 +112,14 @@ export function pickEndlessBatch(options: {
   const usable = (candidate: EndlessCandidate) => !queued.has(candidate.cardId) && !recentShows.has(candidate.animeId) && !picked.includes(candidate.cardId);
   while (picked.length < count) {
     const lists = random() < WILD_SHARE[difficulty] ? [wild, main] : [main, wild];
-    const next = lists.map((list) => list.find(usable)).find((candidate) => candidate !== undefined);
+    let wanted = usable;
+    if (options.mix) {
+      const available = new Set(THEME_TYPES.filter((type) => wild.some((candidate) => candidate.themeType === type && usable(candidate))));
+      const type = pickMixedType(options.mix, available, random);
+      if (!type) break;
+      wanted = (candidate) => candidate.themeType === type && usable(candidate);
+    }
+    const next = lists.map((list) => list.find(wanted)).find((candidate) => candidate !== undefined);
     if (!next) break;
     picked.push(next.cardId);
     recentShows.add(next.animeId);

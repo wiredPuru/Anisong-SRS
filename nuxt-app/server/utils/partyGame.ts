@@ -26,7 +26,7 @@ export interface PartyEndless {
 }
 
 export interface PartyCatalogNote {
-  /** Set filters AnisongDB cannot apply, e.g. "AniList score". */
+  /** Set filters outside-library songs are not checked against, e.g. "Studio". */
   notApplied: string[];
   /** Genres and tags AnisongDB did not know, left out of the request. */
   unknownLabels: string[];
@@ -34,6 +34,10 @@ export interface PartyCatalogNote {
   noMatch: boolean;
   /** The AniList popularity ranking was not ready, so the tier used guess rate alone. */
   rankingUnavailable: boolean;
+  /** Songs matching the filters, once every match is known; null while more may exist. */
+  matching: number | null;
+  /** Every matching song has been in the queue. */
+  usedUp: boolean;
 }
 
 /** Which parts of the answer the reveal shows. */

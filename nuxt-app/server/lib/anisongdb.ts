@@ -416,6 +416,8 @@ export interface AnisongRandomSong {
   /** AMQ's season label, e.g. "Fall 2013". */
   animeVintage: string | null;
   aniListId: number | null;
+  /** AMQ's guess rate, 0-100; null when unrated. */
+  guessRate: number | null;
   videoUrl: string | null;
   audioUrl: string | null;
 }
@@ -458,6 +460,7 @@ function parseCatalogSongs(entries: unknown[]): AnisongRandomSong[] {
       animeRomaji,
       animeVintage: text(entry.animeVintage),
       aniListId: typeof anilist === "number" ? anilist : null,
+      guessRate: typeof entry.songDifficulty === "number" ? entry.songDifficulty : null,
       videoUrl,
       audioUrl,
     });

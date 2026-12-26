@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogSongFilters, matchesSeasons, withoutLabels } from "./partyCatalogFilters.ts";
+import { catalogSongFilters, matchesSeasons, typeOfSongType, withoutLabels } from "./partyCatalogFilters.ts";
 import type { StudyFilters } from "./studyFilters.ts";
 
 const EMPTY: StudyFilters = {
@@ -12,12 +12,12 @@ const filters = (over: Partial<StudyFilters>): StudyFilters => ({ ...EMPTY, ...o
 
 describe("catalogSongFilters", () => {
   it("sends only OP and ED with no filters, and inserts when the setting is on", () => {
-    expect(catalogSongFilters(null, false)).toEqual({ options: { song_types: ["opening", "ending"] }, seasons: null, notApplied: [] });
-    expect(catalogSongFilters(EMPTY, true)).toEqual({ options: { song_types: ["opening", "ending", "insert"] }, seasons: null, notApplied: [] });
+    expect(catalogSongFilters(null, false)).toEqual({ options: { song_types: ["opening", "ending"] }, seasons: null, notApplied: [], notAppliedWithoutAniList: [] });
+    expect(catalogSongFilters(EMPTY, true)).toEqual({ options: { song_types: ["opening", "ending", "insert"] }, seasons: null, notApplied: [], notAppliedWithoutAniList: [] });
   });
 
   it("maps theme types and formats, merging TV and TV short", () => {
-    const { options } = catalogSongFilters(filters({ themeTypes: ["OP", "IN"], formats: ["TV", "TV_SHORT", "MOVIE", "MUSIC"] }), false);
+    const { options } = catalogSongFilters(filters({ themeTypes: ["OP", "IN"], formats: ["TV", "TV_SHORT", "MOVIE", "MUSIC"] }), true);
     expect(options.song_types).toEqual(["opening", "insert"]);
     expect(options.anime_types).toEqual(["tv", "movie", "other"]);
   });
@@ -51,14 +51,33 @@ describe("catalogSongFilters", () => {
     expect(noYear.seasons).toEqual(["SPRING"]);
   });
 
-  it("names only the set filters AnisongDB cannot apply", () => {
-    expect(catalogSongFilters(filters({ genresInclude: ["Comedy"], yearMin: 2000 }), false).notApplied).toEqual([]);
+  it("leaves out types the mix sets to 0, and inserts while their setting is off", () => {
+    const types = (over: Partial<StudyFilters>, inserts: boolean) => catalogSongFilters(filters(over), inserts).options.song_types;
+    expect(types({ themeMix: { OP: 70, ED: 30, IN: 0 } }, true)).toEqual(["opening", "ending"]);
+    expect(types({ themeMix: { OP: 70, ED: 20, IN: 10 } }, false)).toEqual(["opening", "ending"]);
+    expect(types({ themeMix: { OP: 70, ED: 20, IN: 10 } }, true)).toEqual(["opening", "ending", "insert"]);
+  });
+
+  it("names only the set filters that go unchecked, with and without AniList", () => {
+    expect(catalogSongFilters(filters({ genresInclude: ["Comedy"], yearMin: 2000 }), false)).toMatchObject({ notApplied: [], notAppliedWithoutAniList: [] });
     expect(
       catalogSongFilters(
         filters({ scoreMin: 70, studios: ["Kyoto Animation"], listAniListIds: [1], tagsInclude: ["Iyashikei"], themeMix: { OP: 70, ED: 30, IN: 0 } }),
         false,
-      ).notApplied,
-    ).toEqual(["AniList score", "Studio", "Anime list", "Tag relevance", "OP/ED mix"]);
+      ),
+    ).toMatchObject({
+      notApplied: ["Studio", "Anime list"],
+      notAppliedWithoutAniList: ["AniList score", "Tag relevance", "Studio", "Anime list"],
+    });
+  });
+});
+
+describe("typeOfSongType", () => {
+  it("reads AMQ's labels", () => {
+    expect(typeOfSongType("Opening 1")).toBe("OP");
+    expect(typeOfSongType("Ending 12")).toBe("ED");
+    expect(typeOfSongType("Insert Song")).toBe("IN");
+    expect(typeOfSongType("Chanting")).toBeNull();
   });
 });
 

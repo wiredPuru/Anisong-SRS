@@ -118,3 +118,22 @@ describe("catalogDifficultyRange", () => {
     expect(catalogDifficultyRange(difficulty)).toEqual(range);
   });
 });
+
+describe("pickEndlessBatch with a theme mix", () => {
+  const typed = (count: number, themeType: "OP" | "ED", from: number): EndlessCandidate[] =>
+    Array.from({ length: count }, (_, i) => ({ cardId: from + i, animeId: from + i, popularity: 500, downloaded: true, themeType }));
+  const mix = { OP: 70, ED: 30, IN: 0 };
+
+  it("rolls each song's type by the mix", () => {
+    const candidates = [...typed(300, "OP", 0), ...typed(900, "ED", 1000)];
+    const picked = pickEndlessBatch({ candidates, difficulty: "random", queue: [], count: 300, mix });
+    const openings = picked.filter((id) => id < 1000).length;
+    expect(openings).toBeGreaterThan(170);
+    expect(openings).toBeLessThan(250);
+  });
+
+  it("falls back to the other type rather than stopping", () => {
+    const candidates = [...typed(1, "OP", 0), ...typed(20, "ED", 1000)];
+    expect(pickEndlessBatch({ candidates, difficulty: "random", queue: [], count: 10, mix })).toHaveLength(10);
+  });
+});

@@ -469,6 +469,18 @@ main app gets a bottom tab bar, one scrolling page per route, and bottom-sheet
 pop-ups, and videos play inline on iPhone. Party mode is unchanged. It amended
 `project-plan.md` §7's App layout bullet, the same bullet feature 57 amended.
 
+Feature 133 (party endless filter pools, in two sub-features 133a-133b) was
+added to `build-plan.md` on 2026-12-25. Party's outside-library endless queue
+draws from an in-memory pool: AniList picks random shows matching the show
+filters inside the difficulty's popularity bands, and AnisongDB returns their
+songs in one request. "Mix themes by amount" becomes a per-song chance in both
+endless modes. No `project-plan.md` change, like features 112 and 128.
+
+Feature 134 (party library browser, in two sub-features 134a-134b) was added to
+`build-plan.md` on 2026-12-25. A large pop-up in the party host's Add songs
+browses artists, anime, decks and songs with search, and adds songs to the
+queue. No `project-plan.md` change, like features 108 and 127.
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external
@@ -3218,6 +3230,22 @@ pop-ups, and videos play inline on iPhone. Party mode is unchanged. It amended
       820px).
     - **Desktop:** the Cards header's side columns keep their content width,
       so the search box no longer covers the title below about 1320px.
+
+133. **Party endless filter pools** - added to `build-plan.md` 2026-12-25, in
+    two sub-features. AnisongDB cannot filter by AniList score or tag relevance
+    and has no theme mix, so 128 dropped those filters with a note.
+    - **133a. Show pool and theme mix** - done 2026-12-25. AniList picks shows by every show
+      filter, AnisongDB returns their songs, songs are drawn from that pool, and
+      the theme mix is rolled per song in and outside the library.
+    - **133b. Studio and anime list** - applies both to outside songs.
+
+134. **Party library browser** - added to `build-plan.md` 2026-12-25, in two
+    sub-features. Decided at intake: a large pop-up on `/party/host`, with both
+    add buttons and checkboxes. Library only; no card, deck or schedule change.
+    - **134a. Browse and add** - artists, anime, decks and songs with search,
+      opening one to see its songs, and an add button per row.
+    - **134b. Tick several and filter** - checkboxes with "Add selected", and
+      the Study filters.
 
 ## Data model
 

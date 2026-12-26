@@ -30,6 +30,10 @@ export interface PartyCatalogNote {
   unknownLabels: string[];
   noMatch: boolean;
   rankingUnavailable: boolean;
+  /** Songs matching the filters, once every match is known; null while more may exist. */
+  matching: number | null;
+  /** Every matching song has been in the queue. */
+  usedUp: boolean;
 }
 
 export interface PartyRevealFields {

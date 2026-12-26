@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
 import type { RankedAnime } from "./partyCatalogGrid.ts";
+import type { StudyFilters } from "./studyFilters.ts";
 
 const fetchRandomSongs = vi.fn();
 const fetchSongsByMalIds = vi.fn();
 let ranking: RankedAnime[] | null = null;
 
 vi.mock("../lib/anisongdb.ts", () => ({ fetchRandomSongs: (...args: unknown[]) => fetchRandomSongs(...args), fetchSongsByMalIds: (...args: unknown[]) => fetchSongsByMalIds(...args) }));
+const fetchShowPage = vi.fn();
+vi.mock("../lib/anilistShows.ts", () => ({ fetchShowPage: (...args: unknown[]) => fetchShowPage(...args) }));
+vi.mock("./popularityCutoffs.ts", () => ({ popularityCutoffs: () => ({ top500: 1000, top1000: 500 }) }));
 vi.mock("./popularityRanking.ts", () => ({ rankingWithin: async () => ranking }));
 
 const { noteCatalogShows, pickCatalogSongs, resetCatalogPicker } = await import("./partyCatalogPicker.ts");
@@ -15,6 +19,7 @@ const song = (annSongId: number, aniListId: number | null, animeVintage: string 
   annSongId,
   aniListId,
   animeVintage,
+  guessRate: 60,
   songType: "Opening 1",
   songTitle: `Song ${annSongId}`,
   artistName: "Artist",
@@ -26,11 +31,12 @@ const song = (annSongId: number, aniListId: number | null, animeVintage: string 
 
 // Ranks 1-1000 for AniList ids 1-1000, MAL id = AniList id + 5000.
 const fullRanking: RankedAnime[] = Array.from({ length: 1000 }, (_, i) => ({ aniListId: i + 1, malId: i + 5001, rank: i + 1 }));
-const request = (over = {}) => ({ tier: "veryEasy" as const, options: {}, seasons: null, queued: new Set<number>(), count: 5, ...over });
+const request = (over = {}) => ({ tier: "veryEasy" as const, options: {}, filters: null, seasons: null, queued: new Set<number>(), count: 5, ...over });
 
 beforeEach(() => {
   fetchRandomSongs.mockReset();
   fetchSongsByMalIds.mockReset();
+  fetchShowPage.mockReset();
   ranking = fullRanking;
   resetCatalogPicker();
 });
@@ -76,13 +82,13 @@ describe("pickCatalogSongs", () => {
     const pick = await pickCatalogSongs(request({ tier: "medium" }));
     expect(fetchSongsByMalIds).toHaveBeenCalledTimes(2);
     expect(fetchRandomSongs).toHaveBeenCalledTimes(1);
-    expect(pick).toEqual({ songs: [], noMatch: true, usedRanking: true });
+    expect(pick).toMatchObject({ songs: [], noMatch: true, usedRanking: true });
   });
 
   it("is not a no match when a cell had songs that were all queued", async () => {
     fetchSongsByMalIds.mockResolvedValue([song(1, 10)]);
     const pick = await pickCatalogSongs(request({ queued: new Set([1]) }));
-    expect(pick).toEqual({ songs: [], noMatch: false, usedRanking: true });
+    expect(pick).toMatchObject({ songs: [], noMatch: false, usedRanking: true });
   });
 
   it("is not a no match when a random draw landed only on top-1000 shows", async () => {
@@ -102,7 +108,7 @@ describe("pickCatalogSongs", () => {
 
   it("leaves Random to the whole catalog", async () => {
     fetchRandomSongs.mockResolvedValue([]);
-    expect(await pickCatalogSongs(request({ tier: "random" }))).toEqual({ songs: [], noMatch: true, usedRanking: false });
+    expect(await pickCatalogSongs(request({ tier: "random" }))).toMatchObject({ songs: [], noMatch: true, usedRanking: false });
     expect(fetchRandomSongs.mock.calls[0]!.slice(0, 2)).toEqual([20, null]);
   });
 
@@ -117,5 +123,53 @@ describe("pickCatalogSongs", () => {
     noteCatalogShows([song(9, 10)]);
     const pick = await pickCatalogSongs(request({ count: 1 }));
     expect(pick.songs.map((s) => s.aniListId)).toEqual([20]);
+  });
+});
+
+const EMPTY: StudyFilters = {
+  yearMin: null, yearMax: null, seasons: [], scoreMin: null, scoreMax: null, formats: [], studios: [], themeTypes: [], themeMix: null,
+  genresInclude: [], genresExclude: [], tagsInclude: [], tagsExclude: [], tagMinRank: 60,
+  listAniListIds: null, listSource: null,
+};
+const show = (aniListId: number, averageScore = 80) => ({
+  aniListId, malId: aniListId + 5000, popularity: 2000, year: 2010, season: "FALL", format: "TV", averageScore, genres: [], tags: [],
+});
+
+describe("pickCatalogSongs with show filters", () => {
+  const scored = (over = {}) => request({ filters: { ...EMPTY, scoreMin: 65 }, options: { song_types: ["opening", "ending"], genres: { exclude: ["x"] } }, ...over });
+
+  it("draws from the shows AniList matched and reports a complete pool", async () => {
+    fetchShowPage.mockResolvedValue({ shows: [show(1), show(2), show(3, 40)], hasNextPage: false });
+    fetchSongsByMalIds.mockResolvedValue([song(1, 1), song(2, 2), song(3, 3), song(4, 99)]);
+    const pick = await pickCatalogSongs(scored());
+    expect(fetchSongsByMalIds).toHaveBeenCalledWith([5001, 5002], null, { song_types: ["opening", "ending"] });
+    expect(pick.songs.map((s) => s.annSongId).sort()).toEqual([1, 2]);
+    expect(pick).toMatchObject({ usedShowPool: true, matching: 2, usedUp: false, noMatch: false });
+    expect(await pickCatalogSongs(scored({ queued: new Set([1, 2]) }))).toMatchObject({ songs: [], usedUp: true });
+    expect(fetchShowPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("says no match when AniList has no such show", async () => {
+    fetchShowPage.mockResolvedValue({ shows: [], hasNextPage: false });
+    expect(await pickCatalogSongs(scored())).toMatchObject({ noMatch: true, songs: [] });
+    expect(fetchSongsByMalIds).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the grid for a minute when AniList fails, then tries it again", async () => {
+    fetchShowPage.mockRejectedValue(new Error("down"));
+    fetchSongsByMalIds.mockResolvedValue([song(1, 10)]);
+    expect(await pickCatalogSongs(scored(), 1000)).toMatchObject({ usedShowPool: false, songs: [{ annSongId: 1 }] });
+    await pickCatalogSongs(scored(), 30_000);
+    expect(fetchShowPage).toHaveBeenCalledTimes(1);
+    await pickCatalogSongs(scored(), 62_000);
+    expect(fetchShowPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets an AnisongDB failure through rather than blaming AniList", async () => {
+    fetchShowPage.mockResolvedValue({ shows: [show(1)], hasNextPage: false });
+    fetchSongsByMalIds.mockRejectedValue(new Error("anisongdb down"));
+    await expect(pickCatalogSongs(scored(), 10_000_000)).rejects.toThrow("anisongdb down");
+    fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
+    expect((await pickCatalogSongs(scored(), 10_000_000)).songs).toHaveLength(1);
   });
 });
