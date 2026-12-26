@@ -57,3 +57,20 @@ export function lanAddresses(
   }
   return [...found];
 }
+
+function isLoopback(address: string): boolean {
+  const ip = address.trim().toLowerCase().replace(/^::ffff:/, "");
+  return ip === "::1" || ip.startsWith("127.");
+}
+
+/**
+ * The address a door reports for a request. A Cloudflare tunnel connects from
+ * this machine, so every online player would share 127.0.0.1 and one ban would
+ * remove them all; for a loopback socket only, trust the visitor address that
+ * cloudflared adds. A LAN device cannot fake it: its socket is not loopback.
+ */
+export function doorClientIp(socketAddress: string | null | undefined, cfConnectingIp: string | null | undefined): string {
+  const socket = socketAddress ?? "";
+  const forwarded = cfConnectingIp?.trim();
+  return forwarded && isLoopback(socket) ? forwarded : socket;
+}

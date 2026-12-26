@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideDoorRequest, lanAddresses } from "./partyDoors.ts";
+import { decideDoorRequest, doorClientIp, lanAddresses } from "./partyDoors.ts";
 
 describe("decideDoorRequest", () => {
   it("keeps anime metadata refresh off every party door", () => {
@@ -81,5 +81,21 @@ describe("lanAddresses", () => {
         none: undefined,
       }),
     ).toEqual(["192.168.1.20", "10.0.0.4"]);
+  });
+});
+
+describe("doorClientIp", () => {
+  it("uses the tunnel's visitor address only for a loopback socket", () => {
+    expect(doorClientIp("127.0.0.1", "203.0.113.7")).toBe("203.0.113.7");
+    expect(doorClientIp("::1", "2001:db8::5")).toBe("2001:db8::5");
+    expect(doorClientIp("::ffff:127.0.0.1", "203.0.113.7")).toBe("203.0.113.7");
+  });
+  it("ignores the header from a LAN device", () => {
+    expect(doorClientIp("192.168.1.20", "203.0.113.7")).toBe("192.168.1.20");
+  });
+  it("falls back to the socket address", () => {
+    expect(doorClientIp("127.0.0.1", null)).toBe("127.0.0.1");
+    expect(doorClientIp("127.0.0.1", "  ")).toBe("127.0.0.1");
+    expect(doorClientIp(undefined, "203.0.113.7")).toBe("");
   });
 });

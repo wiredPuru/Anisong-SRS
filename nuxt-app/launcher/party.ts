@@ -1,5 +1,5 @@
 import { homedir, networkInterfaces } from "node:os";
-import { DOOR_HOME, type Door, decideDoorRequest, lanAddresses } from "./partyDoors.ts";
+import { DOOR_HOME, type Door, decideDoorRequest, doorClientIp, lanAddresses } from "./partyDoors.ts";
 import { join } from "node:path";
 import { pickPartyDataDir } from "./partyDataDir.ts";
 import { applyServerEnv, isCompiled, openBrowser, realDir, startBuiltServer, waitForServer } from "./serverEnv.ts";
@@ -71,7 +71,7 @@ function serveDoor(door: Door, hostname: string, port: number) {
         const headers = new Headers(request.headers);
         headers.delete("host");
         headers.set("x-gaq-party-door", door);
-        headers.set("x-gaq-party-client-ip", server.requestIP(request)?.address ?? "");
+        headers.set("x-gaq-party-client-ip", doorClientIp(server.requestIP(request)?.address, request.headers.get("cf-connecting-ip")));
 
         const hasBody = request.method !== "GET" && request.method !== "HEAD";
         try {
