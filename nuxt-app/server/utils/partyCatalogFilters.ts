@@ -1,5 +1,6 @@
 import { ANIME_SEASONS, type AnimeSeason } from "../lib/anilist.ts";
-import type { StudyFilters } from "./studyFilters.ts";
+import type { StudyFilters, ThemeType } from "./studyFilters.ts";
+import { effectiveThemeTypes } from "./themeMix.ts";
 
 type SongType = "opening" | "ending" | "insert";
 type AnimeType = "tv" | "movie" | "ova" | "ona" | "special" | "other";
@@ -23,11 +24,17 @@ export interface CatalogSongFilters {
   options: AnisongSongFilterOptions;
   /** Seasons to check after fetching; null when the season range covers them. */
   seasons: AnimeSeason[] | null;
-  /** Filters that are set but that AnisongDB cannot apply. */
-  notApplied: string[];
+  /** Set filters that go unchecked when AniList is down and AnisongDB does the filtering alone. */
+  notAppliedWithoutAniList: string[];
 }
 
-const SONG_TYPE: Record<string, SongType> = { OP: "opening", ED: "ending", IN: "insert" };
+const SONG_TYPE: Record<ThemeType, SongType> = { OP: "opening", ED: "ending", IN: "insert" };
+
+/** The theme type behind AMQ's label, e.g. "Opening 1" or "Insert Song". */
+export function typeOfSongType(songType: string): ThemeType | null {
+  const label = songType.trim().toLowerCase();
+  return (Object.keys(SONG_TYPE) as ThemeType[]).find((type) => label.startsWith(SONG_TYPE[type])) ?? null;
+}
 
 const ANIME_TYPE: Record<string, AnimeType> = {
   TV: "tv",
@@ -69,22 +76,23 @@ function seasonRange(filters: StudyFilters): { range: AnisongSongFilterOptions["
   };
 }
 
-function notAppliedNames(filters: StudyFilters): string[] {
+function aniListOnlyNames(filters: StudyFilters): string[] {
   const names: string[] = [];
   if (filters.scoreMin !== null || filters.scoreMax !== null) names.push("AniList score");
-  if (filters.studios.length) names.push("Studio");
-  if (filters.listAniListIds !== null) names.push("Anime list");
   if (filters.tagsInclude.length || filters.tagsExclude.length) names.push("Tag relevance");
-  if (filters.themeMix !== null) names.push("OP/ED mix");
+  if (filters.studios.length) names.push("Studio");
+  if (filters.listSource !== null) names.push("Anime list");
   return names;
 }
 
 /** The endless queue's Study filters as AnisongDB song filters. */
 export function catalogSongFilters(filters: StudyFilters | null, includeInserts: boolean): CatalogSongFilters {
   const defaultTypes: SongType[] = includeInserts ? ["opening", "ending", "insert"] : ["opening", "ending"];
-  if (!filters) return { options: { song_types: defaultTypes }, seasons: null, notApplied: [] };
+  if (!filters) return { options: { song_types: defaultTypes }, seasons: null, notAppliedWithoutAniList: [] };
 
-  const songTypes = filters.themeTypes.map((type) => SONG_TYPE[type]).filter((type): type is SongType => type !== undefined);
+  const songTypes = effectiveThemeTypes(filters.themeTypes, filters.themeMix).map((type) => SONG_TYPE[type]);
+  // Inserts cannot be queued while the Settings toggle is off, so they must not take a share of the mix.
+  const playableTypes = includeInserts ? songTypes : songTypes.filter((type) => type !== "insert");
   const animeTypes = [...new Set(filters.formats.map((format) => ANIME_TYPE[format]).filter((type): type is AnimeType => type !== undefined))];
   const { range, postCheck } = seasonRange(filters);
   const genres = labels(filters.genresInclude, filters.genresExclude);
@@ -92,14 +100,14 @@ export function catalogSongFilters(filters: StudyFilters | null, includeInserts:
 
   return {
     options: {
-      song_types: songTypes.length ? songTypes : defaultTypes,
+      song_types: playableTypes.length ? playableTypes : songTypes.length ? songTypes : defaultTypes,
       ...(animeTypes.length ? { anime_types: animeTypes } : {}),
       ...(range ? { season: range } : {}),
       ...(genres ? { genres } : {}),
       ...(tags ? { tags } : {}),
     },
     seasons: postCheck,
-    notApplied: notAppliedNames(filters),
+    notAppliedWithoutAniList: aniListOnlyNames(filters),
   };
 }
 

@@ -6,6 +6,12 @@ const props = defineProps<{ endless: PartyEndless }>();
 
 const { sourceType, selectedDeck, filters } = usePartyNewGame();
 const filtersOpen = ref(false);
+const catalogNote = computed(() => (props.endless.outsideLibrary ? (props.endless.catalogNote ?? null) : null));
+const hint = computed(() =>
+  props.endless.outsideLibrary
+    ? "Songs added from now on match every filter. Anime list uses your whole list, not just the shows in your library. Songs you added by hand stay."
+    : "Songs added from now on match every filter. Songs you added by hand stay.",
+);
 const activeCount = computed(() => countActiveFilters(filters.value));
 const sourceLabel = computed(() => {
   if (props.endless.outsideLibrary) return "Songs outside your library";
@@ -31,13 +37,15 @@ function clear() {
       <button type="button" class="filters-btn primary" @click="filtersOpen = true">Edit filters</button>
       <button v-if="activeCount" type="button" class="filters-btn" @click="clear">Clear</button>
     </div>
+    <PartyEndlessMatches v-if="catalogNote" :note="catalogNote" />
+    <p v-if="catalogNote?.notApplied.length" class="filters-hint">Not applied: {{ catalogNote.notApplied.join(", ") }}.</p>
     <p class="filters-hint">Changes replace the songs still to come, from the next one on.</p>
     <StudyFiltersModal
       :open="filtersOpen"
       :filters="filters"
       api-base="/api/party/host"
       title="Endless filters"
-      hint="Songs added from now on match every filter. Songs you added by hand stay."
+      :hint="hint"
       @close="filtersOpen = false"
       @apply="apply"
     />

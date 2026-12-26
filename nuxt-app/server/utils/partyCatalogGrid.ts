@@ -1,3 +1,6 @@
+import { pickMixedType, type ThemeMix } from "./themeMix.ts";
+import type { ThemeType } from "./studyFilters.ts";
+
 /** AniList global popularity: the top 500, 501-1000, or everything else. */
 export type RankBand = "top500" | "top1000" | "rest";
 /** AMQ guess rate: 50+, 30-50 (plus unrated songs), under 30. */
@@ -104,6 +107,47 @@ export function drawFromPool<T extends PoolSong>(
     if (usedShows.has(show)) continue;
     const song = candidates.find((candidate) => candidate.aniListId === show);
     if (song) take(song);
+  }
+  return picked;
+}
+
+export interface GroupedSong extends PoolSong {
+  themeType: ThemeType | null;
+  /** Songs of one group are drawn as often as another's, whatever their sizes. */
+  group?: string;
+}
+
+/**
+ * Up to `count` songs, one per show, rolling each one's theme type by the mix,
+ * then its group evenly. Types and groups with no unqueued song left are passed over, and a
+ * group holding only recently used shows waits while another has a fresh one.
+ */
+export function drawMixed<T extends GroupedSong>(
+  pool: T[],
+  options: { queued: ReadonlySet<number>; recentShows: readonly number[]; count: number; mix: ThemeMix | null; random?: () => number },
+): T[] {
+  const random = options.random ?? Math.random;
+  const queued = new Set(options.queued);
+  const { recentShows } = options;
+  const recent = new Set(recentShows);
+  const usedShows = new Set<number | null>();
+  const picked: T[] = [];
+  while (picked.length < options.count) {
+    let candidates = pool.filter((song) => !queued.has(song.annSongId) && !usedShows.has(song.aniListId));
+    if (options.mix) {
+      const available = new Set(candidates.map((song) => song.themeType).filter((type): type is ThemeType => type !== null));
+      const type = pickMixedType(options.mix, available, random);
+      candidates = candidates.filter((song) => song.themeType === type && type !== null);
+    }
+    const fresh = candidates.filter((song) => song.aniListId === null || !recent.has(song.aniListId));
+    if (fresh.length) candidates = fresh;
+    const groups = [...new Set(candidates.map((song) => song.group))];
+    const group = groups[Math.floor(random() * groups.length)];
+    const [song] = drawFromPool(candidates.filter((candidate) => candidate.group === group), { queued, recentShows, count: 1, random });
+    if (!song) break;
+    picked.push(song);
+    queued.add(song.annSongId);
+    if (song.aniListId !== null) usedShows.add(song.aniListId);
   }
   return picked;
 }

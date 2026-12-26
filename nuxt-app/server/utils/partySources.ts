@@ -119,6 +119,7 @@ export function listEndlessCandidates(scope: StudyScope = { type: "all" }, filte
       cardId: card.id,
       animeId: anime.id,
       popularity: anime.popularity,
+      themeSlot: song.themeSlot,
       localVideoPath: card.localVideoPath,
       localAudioPath: card.localAudioPath,
     })
@@ -127,5 +128,9 @@ export function listEndlessCandidates(scope: StudyScope = { type: "all" }, filte
     .innerJoin(anime, eq(song.animeId, anime.id))
     .where(and(scopeFilter(scope), studyFilterCondition(filters)))
     .all()
-    .map(({ localVideoPath, localAudioPath, ...rest }) => ({ ...rest, downloaded: Boolean(localVideoPath || localAudioPath) }));
+    .map(({ localVideoPath, localAudioPath, themeSlot, ...rest }) => ({
+      ...rest,
+      downloaded: Boolean(localVideoPath || localAudioPath),
+      themeType: typeOfSlot(themeSlot),
+    }));
 }

@@ -1581,7 +1581,37 @@ cleaned-up checkbox version before generating the project overview.
   logged here afterwards, as 39 and 40 were. Presentation only: no data, route
   or server change. Amends `project-plan.md` §7 (App layout bullet).
 
-- [x] 133. **Party title card blur** - before a party song plays, the host
+- [x] 133. **Party endless filter pools** - party's outside-library endless queue
+  (112, 128) obeys the filter window. AniList picks random shows matching the
+  show filters (year, season, score, format, genres, tags with their minimum
+  relevance) within the difficulty's popularity bands, AnisongDB returns all of
+  those shows' songs in one request, and songs are drawn from that pool in
+  memory. A filter change builds a new pool; a pool running low is topped up in
+  the background; a narrow filter uses everything that matches and says how many
+  songs that is. "Mix themes by amount" becomes a chance per song (70/30 means
+  each next song is an opening 70% of the time), in and outside the library, and
+  uses the other type when one runs out. With AniList down it falls back to 128's
+  method and says which filters are not applied. Party only, online only for
+  outside songs, no schema change and no `project-plan.md` change, like 112 and
+  128.
+  - [x] 133a. **Show pool and theme mix** - the pool with every AniList show
+    filter, the mix in both endless modes, and the notes on the host panel.
+  - [x] 133b. **Studio and anime list** - apply both to outside songs. The anime
+    list filter keeps only library shows today, so it must keep the whole list.
+
+- [x] 134. **Party library browser** - browse the library from the party host the
+  way the main app does. A "Browse library" button in Add songs opens a large
+  pop-up with artists, anime, decks and songs, each searchable; opening an
+  artist, anime or deck lists its songs. Every row has add buttons and a
+  checkbox, so one song, a whole deck, or a ticked selection can join the
+  running queue. Library only, read only: it changes no cards, decks or
+  schedules. No schema change and no `project-plan.md` change, like 108 and 127.
+  - [x] 134a. **Browse and add** - the pop-up, its lists and search, opening an
+    artist, anime or deck, and an add button per row.
+  - [x] 134b. **Tick several and filter** - checkboxes with "Add selected", and
+    the Study filters narrowing the lists.
+
+- [x] 135. **Party title card blur** - before a party song plays, the host
   computer's own Claude Code looks at the first 15 seconds of its video and
   saves where the anime title, song name and artist show; the display blurs
   those areas until the reveal. Scans the current and next three songs, off

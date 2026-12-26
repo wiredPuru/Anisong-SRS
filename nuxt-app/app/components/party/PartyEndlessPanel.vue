@@ -125,23 +125,18 @@ function setOutside(value: boolean) {
       <p class="endless-hint">
         {{
           outsideLibrary
-            ? "Filters are on: OP/ED, format, year and season, genres and tags narrow the catalog."
+            ? "Filters are on: only songs from matching anime in the whole catalog are used."
             : "Filters are on: only songs from matching anime are used."
         }}
       </p>
       <p v-if="outsideLibrary && notApplied.length" class="endless-hint">
         Not applied to songs outside your library: {{ notApplied.join(", ") }}.
       </p>
-      <p v-else-if="outsideLibrary && !catalogNote" class="endless-hint">
-        AniList score, studio, anime list, tag relevance and OP/ED mix can't be applied to songs outside your library.
-      </p>
     </template>
     <p v-if="catalogNote?.unknownLabels.length" class="endless-hint">
       AnisongDB doesn't know {{ catalogNote.unknownLabels.join(", ") }}, so {{ catalogNote.unknownLabels.length === 1 ? "it was" : "they were" }} left out.
     </p>
-    <p v-if="catalogNote?.noMatch" class="endless-hint endless-warn" role="status">
-      No songs in AnisongDB match these filters. Loosen them in New game to keep the playlist going.
-    </p>
+    <PartyEndlessMatches v-if="catalogNote" :note="catalogNote" />
 
     <label class="endless-check">
       <input type="checkbox" :checked="outsideLibrary" :disabled="outsideBlocked && !outsideLibrary" @change="setOutside(($event.target as HTMLInputElement).checked)" />
@@ -238,11 +233,6 @@ function setOutside(value: boolean) {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
-}
-
-.endless-warn {
-  color: var(--fail);
-  font-weight: 700;
 }
 
 .levels,

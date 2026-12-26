@@ -1,4 +1,4 @@
-# 133. Party title card blur
+# 135. Party title card blur
 
 **Type:** Feature
 **Status:** built; not yet run against a real Claude scan

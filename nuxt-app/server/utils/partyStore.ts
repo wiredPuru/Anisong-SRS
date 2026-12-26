@@ -21,6 +21,7 @@ import { pickChoices, type ChoiceCandidate } from "./partyChoices.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessBatch } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
+import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadSavedDisplayTheme, storeCensorSettings, storeSavedDisplayTheme } from "./partySettingsStore.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
@@ -330,9 +331,12 @@ export function addCatalogSongs(annSongIds: number[], position: PartyAddPosition
 // Genres and tags AnisongDB refused for the current endless filters.
 let unknownCatalogLabels = new Set<string>();
 
+const EMPTY_CATALOG_NOTE: PartyCatalogNote = { notApplied: [], unknownLabels: [], noMatch: false, rankingUnavailable: false, matching: null, usedUp: false };
+
 function setCatalogNote(change: Partial<PartyCatalogNote>): void {
   if (!state.endless?.outsideLibrary) return;
-  const note: PartyCatalogNote = { notApplied: [], unknownLabels: [], noMatch: false, rankingUnavailable: false, ...state.endless.catalogNote, ...change };
+  const note: PartyCatalogNote = { ...EMPTY_CATALOG_NOTE, ...state.endless.catalogNote, ...change };
+  if (JSON.stringify(note) === JSON.stringify(state.endless.catalogNote)) return;
   commit({ ...state, endless: { ...state.endless, catalogNote: note } });
 }
 
@@ -347,32 +351,41 @@ function queuedAnnSongIds(): Set<number> {
 
 interface CatalogBatch {
   result: PartyQueueItem[] | "noMatch";
-  usedRanking: boolean;
+  /** What the host panel says about this batch. */
+  note: Partial<PartyCatalogNote>;
 }
 
 async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
   const tier = state.endless?.difficulty ?? "random";
-  const { options, seasons } = catalogSongFilters(endlessFilters, getIncludeInsertSongs());
-  let usedRanking = tier === "random";
+  const filters = endlessFilters;
+  const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
+  let note: Partial<PartyCatalogNote> = {};
   for (let attempt = 0; attempt < CATALOG_ATTEMPTS; attempt++) {
     const queued = queuedAnnSongIds();
     let pick;
     try {
-      pick = await pickCatalogSongs({ tier, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
+      pick = await pickCatalogSongs({ tier, filters, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
     } catch (error) {
       if (!(error instanceof AnisongUnknownLabelsError)) throw error;
       for (const label of error.labels) unknownCatalogLabels.add(label);
       continue;
     }
-    usedRanking = pick.usedRanking || tier === "random";
-    if (pick.noMatch) return { result: "noMatch", usedRanking };
+    note = {
+      notApplied: pick.usedShowPool ? [] : notAppliedWithoutAniList,
+      rankingUnavailable: !pick.usedRanking && tier !== "random",
+      matching: pick.matching,
+      usedUp: pick.usedUp,
+    };
+    if (pick.noMatch) return { result: "noMatch", note };
     const items = pick.songs.map(fromRandom).filter((item): item is PartyQueueItem => item !== null && !queued.has(-item.cardId));
     if (items.length) {
       noteCatalogShows(pick.songs);
-      return { result: items, usedRanking };
+      return { result: items, note };
     }
+    // A pool already looked further by itself; asking again would only spend AniList's rate limit.
+    if (pick.usedShowPool) break;
   }
-  return { result: [], usedRanking };
+  return { result: [], note };
 }
 
 async function topUpCatalog(hasGame: boolean): Promise<void> {
@@ -380,23 +393,15 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
   fetchingCatalog = true;
   const generation = catalogGeneration;
   try {
-    const { result, usedRanking } = await fetchCatalogBatch(ENDLESS_CATALOG_BATCH);
+    const { result, note } = await fetchCatalogBatch(ENDLESS_CATALOG_BATCH);
     // The host may have stopped endless, switched source or changed the filters while this was out.
     if (!state.endless?.outsideLibrary) return;
     if (catalogGeneration !== generation) {
       staleCatalogBatch = true;
       return;
     }
-    const unknownLabels = [...unknownCatalogLabels];
-    const rankingUnavailable = !usedRanking;
-    if (result === "noMatch") {
-      setCatalogNote({ noMatch: true, unknownLabels, rankingUnavailable });
-      return;
-    }
-    const note = state.endless.catalogNote;
-    if (unknownLabels.length !== (note?.unknownLabels.length ?? 0) || rankingUnavailable !== (note?.rankingUnavailable ?? false)) {
-      setCatalogNote({ unknownLabels, rankingUnavailable });
-    }
+    setCatalogNote({ ...note, unknownLabels: [...unknownCatalogLabels], noMatch: result === "noMatch" });
+    if (result === "noMatch") return;
     if (!result.length) return;
     const stillHasGame = state.index >= 0 && state.index < state.queue.length;
     commit(
@@ -435,8 +440,8 @@ function topUpEndless(): void {
   if (hasGame && upcoming >= ENDLESS_AHEAD) return;
   if (state.queue.length >= PARTY_LOAD_MAX) return;
   if (config.outsideLibrary) {
-    // No match waits for new filters rather than asking AnisongDB again.
-    if (!fetchingCatalog && !config.catalogNote?.noMatch) void topUpCatalog(hasGame);
+    // Nothing left to find waits for new filters rather than asking again.
+    if (!fetchingCatalog && !config.catalogNote?.noMatch && !config.catalogNote?.usedUp) void topUpCatalog(hasGame);
     return;
   }
   toppingUp = true;
@@ -449,6 +454,7 @@ function topUpEndless(): void {
       downloadedOnly: config.downloadedOnly,
       queue: state.queue.map((item) => item.cardId),
       count: ENDLESS_BATCH + 4,
+      mix: endlessFilters?.themeMix ?? null,
     });
     if (!cardIds.length) return;
     runPartyCommand({ type: "load", cardIds, append: hasGame, downloadedOnly: config.downloadedOnly }, "endless");
@@ -642,16 +648,15 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     unknownCatalogLabels = new Set();
     resetCatalogPicker();
     // Start loading the popularity ranking now, so it is usually ready by the second batch.
-    if (command.config?.outsideLibrary && command.config.difficulty !== "random") currentRanking();
+    // A show pool goes by popularity cutoffs instead, and the ranking's 20 requests would eat its AniList allowance.
+    if (command.config?.outsideLibrary && command.config.difficulty !== "random" && !hasShowFilters(endlessFilters)) currentRanking();
     const { filters, config, ...plain } = command;
     const key = config
       ? JSON.stringify([config.difficulty, config.downloadedOnly, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
       : null;
     const keepUpcoming = key !== null && key === endlessKey;
     endlessKey = key;
-    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary
-      ? { notApplied: catalogSongFilters(endlessFilters, false).notApplied, unknownLabels: [], noMatch: false, rankingUnavailable: false }
-      : null;
+    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary ? { ...EMPTY_CATALOG_NOTE } : null;
     commit(applyPartyCommand(state, { ...plain, config: config ? { ...config, catalogNote } : null }, { keepUpcoming }));
     return {};
   }
@@ -737,6 +742,7 @@ function rerollQueueItem(index: number): { loaded: number } {
     downloadedOnly,
     queue: state.queue.map((item) => item.cardId),
     count: 6,
+    mix: config ? (endlessFilters?.themeMix ?? null) : null,
   });
   const { items } = resolveQueue(cardIds, downloadedOnly);
   if (!items.length) return { loaded: 0 };

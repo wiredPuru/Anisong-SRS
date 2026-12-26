@@ -17,6 +17,11 @@ describe("network image policy", () => {
       expect(networkImageSrc("data:image/jpeg;base64,frame", mode)).toBe("data:image/jpeg;base64,frame");
     }
   });
+  it("serves the party host's library covers, local copies only when offline", () => {
+    const cover = "/api/party/host/library/cover?id=1&v=saved.png";
+    expect(networkImageSrc(cover, false)).toBe(cover);
+    expect(networkImageSrc(cover, true)).toBe(`${cover}&localOnly=1`);
+  });
   it.each(["http://remote.test/a.jpg", "javascript:alert(1)", "data:image/svg+xml,x", "broken", null])("rejects unsafe or absent input %s", (value) => {
     expect(networkImageSrc(value, false)).toBeUndefined();
   });

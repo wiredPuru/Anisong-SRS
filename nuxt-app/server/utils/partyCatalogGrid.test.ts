@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandMalIds, columnRange, drawFromPool, rankBand, rankIndex, TIER_CELLS, type RankedAnime } from "./partyCatalogGrid.ts";
+import { bandMalIds, columnRange, drawFromPool, drawMixed, rankBand, rankIndex, TIER_CELLS, type RankedAnime } from "./partyCatalogGrid.ts";
 
 const cells = (tier: keyof typeof TIER_CELLS) => TIER_CELLS[tier].map((cell) => `${cell.band}/${cell.column}`).sort();
 
@@ -88,5 +88,44 @@ describe("drawFromPool", () => {
   it("returns what it can from a small pool", () => {
     expect(drawFromPool([song(1, 100)], { queued: new Set(), recentShows: [], count: 5 })).toHaveLength(1);
     expect(drawFromPool([], { queued: new Set(), recentShows: [], count: 5 })).toEqual([]);
+  });
+});
+
+describe("drawMixed", () => {
+  const seeded = () => {
+    let seed = 7;
+    return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  };
+  const make = (count: number, themeType: "OP" | "ED" | "IN", from: number, group?: string) =>
+    Array.from({ length: count }, (_, i) => ({ annSongId: from + i, aniListId: from + i, themeType, group }));
+  const draw = (pool: ReturnType<typeof make>, over = {}) =>
+    drawMixed(pool, { queued: new Set<number>(), recentShows: [], count: 5, mix: { OP: 70, ED: 30, IN: 0 }, random: seeded(), ...over });
+
+  it("follows the mix even when the pool is mostly the other type", () => {
+    const picked = draw([...make(300, "OP", 0), ...make(900, "ED", 1000), ...make(50, "IN", 5000)], { count: 300 });
+    const openings = picked.filter((song) => song.themeType === "OP").length;
+    expect(openings).toBeGreaterThan(185);
+    expect(openings).toBeLessThan(235);
+    expect(picked.some((song) => song.themeType === "IN")).toBe(false);
+  });
+
+  it("uses the other type once one runs out", () => {
+    const picked = draw([...make(1, "OP", 0), ...make(9, "ED", 100)], { count: 6 });
+    expect(picked).toHaveLength(6);
+    expect(new Set(picked.map((song) => song.annSongId)).size).toBe(6);
+  });
+
+  it("draws small and large groups about as often", () => {
+    const picked = draw([...make(100, "OP", 0, "small"), ...make(900, "OP", 1000, "large")], { count: 100, mix: null });
+    const small = picked.filter((song) => song.group === "small").length;
+    expect(small).toBeGreaterThan(35);
+    expect(small).toBeLessThan(65);
+  });
+
+  it("skips queued songs, and recent shows while a fresh one remains", () => {
+    const pool = make(4, "OP", 1);
+    expect(draw(pool, { queued: new Set([1]), recentShows: [2, 3], count: 1 }).map((song) => song.annSongId)).toEqual([4]);
+    expect(draw(pool, { queued: new Set([1, 4]), recentShows: [2, 3], count: 1 }).map((song) => song.annSongId)).toEqual([2]);
+    expect(draw(pool, { queued: new Set([1, 2, 3, 4]) })).toEqual([]);
   });
 });
