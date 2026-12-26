@@ -14,11 +14,13 @@ const props = defineProps<{
   currentId: number | null;
   upcomingIds: Set<number>;
   downloads: Record<number, string>;
+  isTicked: (type: LibraryView, id: number) => boolean;
 }>();
 const emit = defineEmits<{
   open: [row: LibraryGroupRow];
   addGroup: [row: LibraryGroupRow, position: QueuePosition];
   addSong: [row: LibrarySongRow, position: QueuePosition];
+  tick: [type: LibraryView, id: number, label: string];
   download: [cardId: number];
   more: [];
   retry: [];
@@ -43,7 +45,8 @@ function onScroll(event: Event) {
 <template>
   <div class="list" @scroll.passive="onScroll">
     <ul v-if="!isEmpty" class="rows">
-      <li v-for="row in groups" :key="row.id" class="row">
+      <li v-for="row in groups" :key="row.id" class="row" :class="{ ticked: isTicked(view, row.id) }">
+        <input type="checkbox" class="tick" :checked="isTicked(view, row.id)" :aria-label="`Tick ${row.label}`" @change="emit('tick', view, row.id, row.label)" />
         <button type="button" class="open" @click="emit('open', row)">
           <CoverArt class="cover" :src="row.coverUrl" :label="row.label" :seed="row.id" />
           <span class="text">
@@ -56,7 +59,8 @@ function onScroll(event: Event) {
           <button type="button" class="add" :disabled="busy" :aria-label="`Add all of ${row.label}`" @click="emit('addGroup', row, 'end')">Add all</button>
         </span>
       </li>
-      <li v-for="row in songs" :key="row.cardId" class="row">
+      <li v-for="row in songs" :key="row.cardId" class="row" :class="{ ticked: isTicked('songs', row.cardId) }">
+        <input type="checkbox" class="tick" :checked="isTicked('songs', row.cardId)" :aria-label="`Tick ${row.songTitle}`" @change="emit('tick', 'songs', row.cardId, row.songTitle)" />
         <CoverArt class="cover" :src="row.coverUrl" :label="row.animeTitle" :seed="row.cardId" />
         <span class="text">
           <span class="name">{{ row.songTitle }}</span>
@@ -106,6 +110,18 @@ function onScroll(event: Event) {
   gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
+}
+
+.row.ticked {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.tick {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
 }
 
 .open {
@@ -208,7 +224,7 @@ function onScroll(event: Event) {
 
   .open,
   .text {
-    flex-basis: calc(100% - 50px);
+    flex-basis: calc(100% - 78px);
   }
 
   .open .text {
@@ -217,7 +233,7 @@ function onScroll(event: Event) {
 
   .actions,
   .queued {
-    margin-left: 50px;
+    margin-left: 78px;
   }
 
   .actions .queued {

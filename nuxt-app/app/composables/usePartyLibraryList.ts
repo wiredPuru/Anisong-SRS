@@ -31,6 +31,7 @@ export interface LibraryListQuery {
   view: LibraryView;
   group: { type: DeckScopeType; id: number } | null;
   q: string;
+  filters?: string;
 }
 
 /** One scrolling list of the party library browser: a tab, or the songs inside an opened row. */

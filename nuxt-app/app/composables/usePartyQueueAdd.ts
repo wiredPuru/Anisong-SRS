@@ -4,10 +4,11 @@ import type { DeckScopeType } from "~/utils/scopePick";
 export type QueuePosition = "next" | "end";
 type Placed = { loaded?: number; moved?: number };
 
-function placedNote(label: string, loaded: number, moved: number, position: QueuePosition): string {
+function placedNote(label: string | null, loaded: number, moved: number, position: QueuePosition): string {
   const total = loaded + moved;
   if (!total) return "Nothing to add: that's the song playing now, or it has no playable clip.";
-  const what = total === 1 ? `"${label}"` : `${total} songs from "${label}"`;
+  const songs = `${total} song${total === 1 ? "" : "s"}`;
+  const what = label === null ? songs : total === 1 ? `"${label}"` : `${songs} from "${label}"`;
   if (position === "next") return `${what} cued next.`;
   if (!loaded) return `${what} moved to the end.`;
   if (!moved) return `${what} added to the end.`;
@@ -23,15 +24,18 @@ export function usePartyQueueAdd(state: () => PartyHostState) {
   const upcomingIds = computed(() => new Set(state().queue.slice(state().index + 1).map((item) => item.cardId)));
   const currentId = computed(() => state().queue[state().index]?.cardId ?? null);
 
-  async function place(label: string, position: QueuePosition, send: () => Promise<Placed>) {
-    if (busy.value) return;
+  /** Resolves to whether the queue took the request. A null label is a mixed selection. */
+  async function place(label: string | null, position: QueuePosition, send: () => Promise<Placed>): Promise<boolean> {
+    if (busy.value) return false;
     busy.value = true;
     note.value = null;
     try {
       const res = await send();
       note.value = placedNote(label, res.loaded ?? 0, res.moved ?? 0, position);
+      return true;
     } catch {
       note.value = "That didn't go through.";
+      return false;
     } finally {
       busy.value = false;
     }
@@ -39,17 +43,17 @@ export function usePartyQueueAdd(state: () => PartyHostState) {
 
   // The server places the songs in one step, moving any already waiting.
   async function addCards(cardIds: number[], position: QueuePosition, label: string) {
-    if (!cardIds.length) return;
-    await place(label, position, () =>
+    if (!cardIds.length) return false;
+    return place(label, position, () =>
       $fetch<Placed>("/api/party/host/command", { method: "POST", body: { type: "load", cardIds, append: true, position } }),
     );
   }
 
-  async function addGroup(type: DeckScopeType, row: { id: number; label: string }, position: QueuePosition) {
+  async function addGroup(type: DeckScopeType, row: { id: number; label: string }, position: QueuePosition, filters?: string) {
     try {
       const preview = await $fetch<{ cardIds: number[] }>("/api/party/host/queue-preview", {
         method: "POST",
-        body: { scope: { type, id: row.id }, shuffle: false },
+        body: { scope: { type, id: row.id }, shuffle: false, ...(filters ? { filters } : {}) },
       });
       await addCards(preview.cardIds, position, row.label);
     } catch {

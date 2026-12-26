@@ -1599,7 +1599,7 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 133b. **Studio and anime list** - apply both to outside songs. The anime
     list filter keeps only library shows today, so it must keep the whole list.
 
-- [ ] 134. **Party library browser** - browse the library from the party host the
+- [x] 134. **Party library browser** - browse the library from the party host the
   way the main app does. A "Browse library" button in Add songs opens a large
   pop-up with artists, anime, decks and songs, each searchable; opening an
   artist, anime or deck lists its songs. Every row has add buttons and a
@@ -1608,7 +1608,7 @@ cleaned-up checkbox version before generating the project overview.
   schedules. No schema change and no `project-plan.md` change, like 108 and 127.
   - [x] 134a. **Browse and add** - the pop-up, its lists and search, opening an
     artist, anime or deck, and an add button per row.
-  - [ ] 134b. **Tick several and filter** - checkboxes with "Add selected", and
+  - [x] 134b. **Tick several and filter** - checkboxes with "Add selected", and
     the Study filters narrowing the lists.
 
 ## Plan maintenance

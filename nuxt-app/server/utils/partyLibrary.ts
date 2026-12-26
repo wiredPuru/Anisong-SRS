@@ -6,6 +6,9 @@ import { cardSearchCondition, scopeFilter } from "./cards.ts";
 import { offlinePlayableCondition } from "./offlinePlayable.ts";
 import { parsePage } from "./pagination.ts";
 import { hasLocalFile } from "./partyDownload.ts";
+import { PARTY_LOAD_MAX } from "./partyGame.ts";
+import { listPartyQueueIds } from "./partySources.ts";
+import { parseStudyFilters, studyFilterCondition, type StudyFilters } from "./studyFilters.ts";
 
 export const LIBRARY_PAGE_SIZE = 50;
 
@@ -19,7 +22,15 @@ export interface LibraryQuery {
   group: { type: LibraryGroupType; id: number } | null;
   q: string;
   page: number;
+  filters: StudyFilters | null;
 }
+
+export interface LibraryPick {
+  type: LibraryGroupType | "song";
+  id: number;
+}
+
+export const LIBRARY_PICK_MAX = 500;
 
 export interface LibraryGroupRow {
   id: number;
@@ -52,7 +63,7 @@ function isGroupType(value: unknown): value is LibraryGroupType {
 
 export function parseLibraryQuery(body: unknown): LibraryQuery | { error: string } {
   if (typeof body !== "object" || body === null) return { error: "A library query is required" };
-  const { view, group, q, page } = body as { view?: unknown; group?: unknown; q?: unknown; page?: unknown };
+  const { view, group, q, page, filters } = body as { view?: unknown; group?: unknown; q?: unknown; page?: unknown; filters?: unknown };
   if (view !== "songs" && !isGroupType(view)) return { error: "view must be 'artist', 'anime', 'created', or 'songs'" };
 
   let parsedGroup: LibraryQuery["group"] = null;
@@ -61,7 +72,9 @@ export function parseLibraryQuery(body: unknown): LibraryQuery | { error: string
     if (!isGroupType(type) || !Number.isInteger(id) || (id as number) <= 0) return { error: "group needs a type and an id" };
     parsedGroup = { type, id: id as number };
   }
-  return { view, group: parsedGroup, q: typeof q === "string" ? q.trim() : "", page: parsePage(page) };
+  const parsedFilters = parseStudyFilters(filters);
+  if ("error" in parsedFilters) return parsedFilters;
+  return { view, group: parsedGroup, q: typeof q === "string" ? q.trim() : "", page: parsePage(page), filters: parsedFilters.filters };
 }
 
 // The host door does not serve /api/anime, so a saved cover goes through its own wrapper.
@@ -100,7 +113,7 @@ function listGroups(query: LibraryQuery): LibraryPage {
     ? base.innerJoin(deckCard, eq(deckCard.cardId, card.id)).innerJoin(deck, eq(deck.id, deckCard.deckId))
     : base;
   const rows = joined
-    .where(and(query.q ? search() : undefined, offlinePlayableCondition()))
+    .where(and(query.q ? search() : undefined, studyFilterCondition(query.filters), offlinePlayableCondition()))
     .groupBy(named.id)
     .orderBy(byName(label), asc(named.id))
     .all();
@@ -115,7 +128,7 @@ function listGroups(query: LibraryQuery): LibraryPage {
 }
 
 function listSongs(query: LibraryQuery): LibraryPage {
-  const condition = and(query.group ? scopeFilter(query.group) : undefined, cardSearchCondition(query.q), offlinePlayableCondition());
+  const condition = and(query.group ? scopeFilter(query.group) : undefined, cardSearchCondition(query.q, { studyFilters: query.filters }), offlinePlayableCondition());
   const total = db
     .select({ n: count(card.id) })
     .from(card)
@@ -156,4 +169,29 @@ function listSongs(query: LibraryQuery): LibraryPage {
 /** One page of the library for the party host: artists, anime or decks with their song counts, or songs. */
 export function listLibrary(query: LibraryQuery): LibraryPage {
   return query.view === "songs" ? listSongs(query) : listGroups(query);
+}
+
+export function parseLibraryPicks(body: unknown): { picks: LibraryPick[]; filters: StudyFilters | null } | { error: string } {
+  if (typeof body !== "object" || body === null) return { error: "picks are required" };
+  const { picks, filters } = body as { picks?: unknown; filters?: unknown };
+  if (!Array.isArray(picks) || !picks.length || picks.length > LIBRARY_PICK_MAX) return { error: `picks must hold 1-${LIBRARY_PICK_MAX} entries` };
+  const parsed: LibraryPick[] = [];
+  for (const pick of picks) {
+    const { type, id } = (pick ?? {}) as { type?: unknown; id?: unknown };
+    if ((type !== "song" && !isGroupType(type)) || !Number.isInteger(id) || (id as number) <= 0) return { error: "Each pick needs a type and an id" };
+    parsed.push({ type, id: id as number });
+  }
+  const parsedFilters = parseStudyFilters(filters);
+  if ("error" in parsedFilters) return parsedFilters;
+  return { picks: parsed, filters: parsedFilters.filters };
+}
+
+/** The cards behind a mixed selection, in pick order, each once. Filters narrow the groups; a song picked by itself always counts. */
+export function resolveLibraryPicks(picks: readonly LibraryPick[], filters: StudyFilters | null): { cardIds: number[]; total: number } {
+  const ids = new Set<number>();
+  for (const { type, id } of picks) {
+    if (type === "song") ids.add(id);
+    else for (const cardId of listPartyQueueIds({ type, id }, filters, false, false).cardIds) ids.add(cardId);
+  }
+  return { cardIds: [...ids].slice(0, PARTY_LOAD_MAX), total: ids.size };
 }

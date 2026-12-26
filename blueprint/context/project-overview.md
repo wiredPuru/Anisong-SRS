@@ -476,7 +476,7 @@ filters inside the difficulty's popularity bands, and AnisongDB returns their
 songs in one request. "Mix themes by amount" becomes a per-song chance in both
 endless modes. No `project-plan.md` change, like features 112 and 128.
 
-Feature 134 (party library browser, in two sub-features 134a-134b) was added to
+Feature 134 (party library browser, in two sub-features 134a-134b, both built) was added to
 `build-plan.md` on 2026-12-25. A large pop-up in the party host's Add songs
 browses artists, anime, decks and songs with search, and adds songs to the
 queue. No `project-plan.md` change, like features 108 and 127.
@@ -3250,8 +3250,10 @@ queue. No `project-plan.md` change, like features 108 and 127.
       anime, decks and songs with search, opening one to see its songs, and Cue next
       and Add per row. `usePartyQueueAdd` holds the add logic the Add songs search
       shares.
-    - **134b. Tick several and filter** - checkboxes with "Add selected", and
-      the Study filters.
+    - **134b. Tick several and filter** - done 2026-12-25. Checkboxes whose ticks
+      survive searching and switching tabs, added in one go through `POST
+      /api/party/host/library/pick`, and a Filters window (kept until reload) that
+      narrows lists, song counts and what Add all queues.
 
 ## Data model
 
