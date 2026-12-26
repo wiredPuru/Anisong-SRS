@@ -62,13 +62,17 @@ async function fetchDecks() {
   }
 }
 
-watch(sourceType, () => {
+// Not a watcher: a saved endless setup sets the source and its deck together,
+// and a watcher would clear that deck again.
+function chooseSource(type: SourceType) {
+  if (type === sourceType.value) return;
+  sourceType.value = type;
   selectedDeck.value = null;
   deckQuery.value = "";
   decks.value = [];
   deckListOpen.value = false;
   void fetchDecks();
-});
+}
 watch(deckQuery, (text) => {
   if (selectedDeck.value && text !== selectedDeck.value.label) selectedDeck.value = null;
   if (deckTimer) clearTimeout(deckTimer);
@@ -182,7 +186,7 @@ function applyFilters(next: StudyFilters) {
         class="source-tab"
         :class="{ active: sourceType === type }"
         :aria-selected="sourceType === type"
-        @click="sourceType = type"
+        @click="chooseSource(type)"
       >
         {{ label }}
       </button>

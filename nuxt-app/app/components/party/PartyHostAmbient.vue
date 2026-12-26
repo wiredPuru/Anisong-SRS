@@ -9,6 +9,12 @@ const cover = computed(() => {
   return state && state.index >= 0 ? state.queue[state.index]?.answer.coverImageUrl ?? null : null;
 });
 const failed = ref<string | null>(null);
+// A cover asked for before the network mode is known only looks for a saved
+// copy, so that miss is forgotten once the mode arrives.
+const { offlineMode } = useNetworkMode();
+watch(offlineMode, () => {
+  failed.value = null;
+});
 const shown = computed(() => (cover.value && failed.value !== cover.value ? cover.value : null));
 </script>
 

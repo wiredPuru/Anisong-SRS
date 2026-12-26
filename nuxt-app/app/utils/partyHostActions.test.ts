@@ -11,7 +11,7 @@ import {
   type HostActionContext,
   type HostActionId,
 } from "./partyHostActions";
-import { FULL_BLUR, DEFAULT_PIXELATE } from "./partyEffectOptions";
+import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
 
 const noGame = { index: -1, queue: [] };
 
@@ -34,8 +34,8 @@ describe("HOST_ACTIONS", () => {
   it("maps each hotkey to its action, ignoring case", () => {
     expect(hostActionForKey(" ")?.id).toBe("playPause");
     expect(hostActionForKey("X")?.id).toBe("pixelate");
-    expect(hostActionForKey("ArrowRight")?.id).toBe("next");
-    expect(hostActionForKey("ArrowLeft")?.id).toBe("previous");
+    expect(hostActionForKey("ArrowRight")?.id).toBe("effectsUp");
+    expect(hostActionForKey("ArrowLeft")?.id).toBe("effectsDown");
     expect(hostActionForKey("d")).toBeNull();
     expect(hostActionForKey("?")).toBeNull();
   });
@@ -80,8 +80,8 @@ describe("buildHostAction", () => {
 
   it("toggles pixelate on at its usual strength, then off, and keeps the other effects", () => {
     const on = run("pixelate", sampleState({ effects: { ...sampleState().effects, blur: 5 } }));
-    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: DEFAULT_PIXELATE, blur: 5 } });
-    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: DEFAULT_PIXELATE } }));
+    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: FULL_PIXELATE, blur: 5 } });
+    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: FULL_PIXELATE } }));
     expect(off).toMatchObject({ effects: { pixelate: 0 } });
   });
 
@@ -115,5 +115,22 @@ describe("buildHostAction", () => {
   it("toggles the scoreboard's visibility", () => {
     const shown = sampleState({ scoreboard: { ...sampleState().scoreboard, visible: true } });
     expect(run("scoreboard", shown)).toEqual({ type: "score", op: "show", visible: false });
+  });
+});
+
+describe("effect strength arrows", () => {
+  const withEffects = (patch: Partial<PartyHostState["effects"]>) => sampleState({ effects: { ...sampleState().effects, blur: 0, pixelate: 0, ...patch } });
+
+  it("steps whichever effects are on, stopping at full", () => {
+    expect(run("effectsDown", withEffects({ pixelate: 64 }))).toMatchObject({ target: "current", effects: { pixelate: 48, blur: 0 } });
+    expect(run("effectsUp", withEffects({ pixelate: 48, blur: 100 }))).toMatchObject({ effects: { pixelate: 64, blur: 100 } });
+  });
+
+  it("does nothing with no effect on, unless the arrows just took one to off", () => {
+    const ctx = context();
+    expect(run("effectsUp", withEffects({}), ctx)).toBeNull();
+    expect(run("effectsDown", withEffects({ blur: 8 }), ctx)).toMatchObject({ effects: { blur: 0 } });
+    expect(run("effectsDown", withEffects({}), ctx)).toBeNull();
+    expect(run("effectsUp", withEffects({}), ctx)).toMatchObject({ effects: { blur: 8, pixelate: 0 } });
   });
 });

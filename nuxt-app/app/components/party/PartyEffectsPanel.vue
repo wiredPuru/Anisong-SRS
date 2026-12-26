@@ -2,7 +2,7 @@
 import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
-import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex } from "~/utils/partyEffectOptions";
+import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, stepEffects } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -53,8 +53,7 @@ function update(patch: Partial<PartyEffects>) {
 }
 
 function stepBy(row: Stepped, direction: 1 | -1) {
-  const index = levelIndex(row.levels, draft.value[row.key]) + direction;
-  update({ [row.key]: row.levels[Math.min(row.levels.length - 1, Math.max(0, index))]! });
+  update({ [row.key]: stepEffects(draft.value, [row.key], direction)[row.key] });
 }
 
 function toggle(row: Stepped) {
@@ -174,9 +173,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
 }
 
 .effects-head,

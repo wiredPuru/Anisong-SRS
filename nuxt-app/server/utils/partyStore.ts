@@ -4,6 +4,7 @@ import { db } from "../db/client.ts";
 import { anime } from "../db/schema.ts";
 import { getCardsByIds } from "./cards.ts";
 import { EMPTY_ANSWER_FACTS, parseAnimeVintage, partyAnswerFacts } from "./partyAnswerFacts.ts";
+import { animeCoverUrl } from "./animeCoverSql.ts";
 import { fetchAnimeDetailsByIds } from "../lib/anilist.ts";
 import { AnisongUnknownLabelsError, toThemeSlot, type AnisongRandomSong, type AnisongSongResult } from "../lib/anisongdb.ts";
 import { catalogSongFilters, withoutLabels } from "./partyCatalogFilters.ts";
@@ -600,6 +601,7 @@ async function lookUpSeries(aniListId: number): Promise<SeriesShow[]> {
 interface CatalogShowFacts {
   details: PartyAnimeDetails;
   studios: string[];
+  coverImageUrl: string | null;
 }
 // Facts for catalog songs' shows, kept for the session; null means AniList had none.
 const catalogShowFacts = new Map<number, CatalogShowFacts | null>();
@@ -622,17 +624,18 @@ function storedShowFacts(aniListIds: number[]): Map<number, CatalogShowFacts> {
       genres: anime.genres,
       tags: anime.tags,
       studios: anime.studios,
+      coverImageUrl: animeCoverUrl,
       checkedAt: anime.aniListDetailsCheckedAt,
     })
     .from(anime)
     .where(inArray(anime.aniListId, aniListIds))
     .all();
-  return new Map(rows.filter((row) => row.checkedAt !== null).map(({ aniListId, studios, checkedAt: _checked, ...details }) => [aniListId, { details, studios }]));
+  return new Map(rows.filter((row) => row.checkedAt !== null).map(({ aniListId, studios, coverImageUrl, checkedAt: _checked, ...details }) => [aniListId, { details, studios, coverImageUrl }]));
 }
 
 /**
  * Catalog songs arrive with only AMQ's season label. This fills in format,
- * studios, score and tags for the reveal (and lightning hints), from the
+ * studios, score, tags and the cover for the reveal (and lightning hints), from the
  * library when it has the show, else one batched AniList request.
  */
 async function fillCatalogFacts(): Promise<void> {
@@ -644,10 +647,11 @@ async function fillCatalogFacts(): Promise<void> {
     for (const [id, facts] of storedShowFacts(missing)) catalogShowFacts.set(id, facts);
     const remote = missing.filter((id) => !catalogShowFacts.has(id));
     if (remote.length && !getOfflineMode()) {
-      const fetched = await fetchAnimeDetailsByIds(remote);
+      const covers = new Map<number, string>();
+      const fetched = await fetchAnimeDetailsByIds(remote, covers);
       for (const id of remote) {
         const found = fetched.get(id);
-        catalogShowFacts.set(id, found ? { details: found, studios: found.studios } : null);
+        catalogShowFacts.set(id, found ? { details: found, studios: found.studios, coverImageUrl: covers.get(id) ?? null } : null);
       }
     }
   } catch {
@@ -671,7 +675,7 @@ function applyCatalogFacts(): void {
     return {
       ...item,
       details: found.details,
-      answer: { ...item.answer, facts: { ...facts, year: facts.year ?? year, season: facts.season ?? season } },
+      answer: { ...item.answer, coverImageUrl: found.coverImageUrl, facts: { ...facts, year: facts.year ?? year, season: facts.season ?? season } },
     };
   });
   if (changed) commit({ ...state, queue, version: state.version + 1 });

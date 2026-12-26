@@ -270,6 +270,7 @@ const DETAILS_BATCH_QUERY = `
     Page(perPage: $perPage) {
       media(id_in: $ids, type: ANIME) {
         id
+        coverImage { large }
         ${DETAILS_FIELDS}
       }
     }
@@ -278,7 +279,9 @@ const DETAILS_BATCH_QUERY = `
 
 // An id AniList does not return is simply absent from the map. Batches run
 // sequentially so a large library shares the rate-limit cooldown politely.
-export async function fetchAnimeDetailsByIds(ids: number[]): Promise<Map<number, AniListDetails>> {
+// Cover URLs go into `covers` rather than the details, which are written to the
+// library as they come.
+export async function fetchAnimeDetailsByIds(ids: number[], covers?: Map<number, string>): Promise<Map<number, AniListDetails>> {
   const found = new Map<number, AniListDetails>();
   for (let start = 0; start < ids.length; start += ANILIST_DETAILS_BATCH_SIZE) {
     const batch = ids.slice(start, start + ANILIST_DETAILS_BATCH_SIZE);
@@ -291,6 +294,7 @@ export async function fetchAnimeDetailsByIds(ids: number[]): Promise<Map<number,
       const details = toAniListDetails(entry);
       if (!details) throw new ProviderUnavailableError("AniList");
       found.set(Number(entry.id), details);
+      if (isRecord(entry.coverImage) && typeof entry.coverImage.large === "string") covers?.set(Number(entry.id), entry.coverImage.large);
     }
   }
   return found;

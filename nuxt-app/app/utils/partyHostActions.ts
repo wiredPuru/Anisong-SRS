@@ -1,6 +1,6 @@
 import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { FULL_BLUR, DEFAULT_PIXELATE } from "./partyEffectOptions";
+import { FULL_BLUR, FULL_PIXELATE, stepEffects, type SteppedEffect } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
 
@@ -13,6 +13,8 @@ export type HostActionId =
   | "mute"
   | "blur"
   | "pixelate"
+  | "effectsUp"
+  | "effectsDown"
   | "picture"
   | "blurTitles"
   | "timer"
@@ -21,6 +23,8 @@ export type HostActionId =
 export interface HostActionContext {
   /** The hiding picture V brings back; the picture action updates it. */
   lastHidingPicture: PartyPicture;
+  /** What the arrows last stepped, so a step up can bring back an effect they took to off. */
+  lastStepped?: SteppedEffect[];
 }
 
 export interface HostAction {
@@ -43,8 +47,8 @@ export function canScanTitles(state: PartyHostState, index: number): boolean {
 export const HOST_ACTIONS: readonly HostAction[] = [
   { id: "playPause", label: "Play / pause", keys: [" "], needsGame: true, build: (s) => ({ type: s.playing ? "pause" : "play" }) },
   { id: "reveal", label: "Reveal", keys: ["r"], needsGame: true, build: () => ({ type: "reveal" }) },
-  { id: "next", label: "Next song", keys: ["n", "arrowright"], needsGame: true, build: () => ({ type: "next" }) },
-  { id: "previous", label: "Previous song", keys: ["p", "arrowleft"], needsGame: true, build: () => ({ type: "previous" }) },
+  { id: "next", label: "Next song", keys: ["n"], needsGame: true, build: () => ({ type: "next" }) },
+  { id: "previous", label: "Previous song", keys: ["p"], needsGame: true, build: () => ({ type: "previous" }) },
   {
     id: "skip",
     label: "Skip to end",
@@ -77,9 +81,11 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     build: (s) => ({
       type: "effects",
       target: "current",
-      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : DEFAULT_PIXELATE },
+      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : FULL_PIXELATE },
     }),
   },
+  { id: "effectsUp", label: "Stronger effect", keys: ["arrowright"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, 1) },
+  { id: "effectsDown", label: "Weaker effect", keys: ["arrowleft"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, -1) },
   {
     id: "picture",
     label: "Hide picture",
@@ -113,6 +119,14 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     build: (s) => ({ type: "score", op: "show", visible: !s.scoreboard.visible }),
   },
 ];
+
+function stepCommand(state: PartyHostState, ctx: HostActionContext, direction: 1 | -1): PartyHostCommand | null {
+  const on = (["blur", "pixelate"] as const).filter((key) => state.effects[key] > 0);
+  const keys = on.length ? on : direction === 1 ? (ctx.lastStepped ?? []) : [];
+  if (!keys.length) return null;
+  ctx.lastStepped = [...keys];
+  return { type: "effects", target: "current", effects: stepEffects(state.effects, keys, direction) };
+}
 
 export function hostHasGame(state: PartyHostState): boolean {
   return state.index >= 0 && state.queue.length > 0;

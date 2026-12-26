@@ -227,6 +227,14 @@ describe("AniList details", () => {
     expect(JSON.parse(fetch.mock.calls[1]![1].body).variables.ids).toEqual([51]);
   });
 
+  it("collects covers apart from the details", async () => {
+    fetch.mockResolvedValueOnce(Response.json({ data: { Page: { media: [{ id: 1, coverImage: { large: "https://img/1.jpg" }, ...details }, { id: 2, coverImage: null, ...details }] } } }));
+    const covers = new Map<number, string>();
+    const found = await client.fetchAnimeDetailsByIds([1, 2], covers);
+    expect([...covers]).toEqual([[1, "https://img/1.jpg"]]);
+    expect(found.get(1)).not.toHaveProperty("coverImageUrl");
+  });
+
   it("rejects a batch entry without details", async () => {
     fetch.mockResolvedValueOnce(Response.json({ data: { Page: { media: [{ id: 1 }] } } }));
     await expect(client.fetchAnimeDetailsByIds([1])).rejects.toMatchObject({ statusCode: 503 });

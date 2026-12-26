@@ -519,7 +519,6 @@ const PICTURES: readonly PartyPicture[] = ["video", "bubbles", "music"];
 // Blur is in pixels on a 1080-line screen, scaled to the display; pixelate is the block size as drawn.
 // The client keeps matching values in app/utils/partyEffectOptions.ts.
 const BLUR_MAX = 100;
-const RANDOM_PIXELATE = 32;
 const PIXELATE_MIN = 4;
 const PIXELATE_MAX = 64;
 const DECAY_MIN_S = 5;
@@ -1223,7 +1222,7 @@ function resolveRandomEffect(effects: PartyEffects, random: () => number): Party
   const { random: _flag, ...rest } = effects;
   const pick = Math.min(2, Math.floor(random() * 3));
   if (pick === 0) return { ...rest, blur: BLUR_MAX, pixelate: 0, picture: "video" };
-  if (pick === 1) return { ...rest, blur: 0, pixelate: RANDOM_PIXELATE, picture: "video" };
+  if (pick === 1) return { ...rest, blur: 0, pixelate: PIXELATE_MAX, picture: "video" };
   return { ...rest, blur: 0, pixelate: 0, picture: "bubbles" };
 }
 

@@ -25,5 +25,9 @@ export function usePartyNewGame() {
     filters: filtersQueryValue(filters.value),
   }));
 
-  return { sourceType, deckQuery, selectedDeck, filters, shuffle, downloadedOnly, endlessSource };
+  // The source a saved setup already sent with its own settings, so the
+  // dashboard's watcher does not send it again with the old ones.
+  const sentSource = useState<string | null>("partyNewGame:sentSource", () => null);
+
+  return { sourceType, deckQuery, selectedDeck, filters, shuffle, downloadedOnly, endlessSource, sentSource };
 }

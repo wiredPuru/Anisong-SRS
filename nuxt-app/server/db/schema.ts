@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
@@ -224,6 +225,13 @@ export const partySettings = sqliteTable("party_settings", {
   censorAuto: integer("censor_auto", { mode: "boolean" }).notNull().default(false),
   censorBlur: integer("censor_blur").notNull().default(50),
   censorModel: text("censor_model").notNull().default("sonnet"),
+});
+
+// Named endless playlist setups the host can switch between.
+export const partyEndlessPreset = sqliteTable("party_endless_preset", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  settings: text("settings", { mode: "json" }).$type<EndlessPresetSettings>().notNull(),
 });
 
 // Title card scans for party videos: where the picture shows the answer, and

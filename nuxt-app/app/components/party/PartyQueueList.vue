@@ -110,6 +110,9 @@ const upNext = computed(() => {
   return item ? { index, item } : null;
 });
 
+const nowPlaying = computed(() => props.state.queue[props.state.index] ?? null);
+const playingLabel = computed(() => (props.state.playing ? "Playing now" : "Paused"));
+
 const upNextTitles = computed(() => (upNext.value ? titlesOf(upNext.value.item) : null));
 
 const armed = computed(() => props.state.nextEffects);
@@ -172,6 +175,14 @@ function endDrag() {
       Auto-scan title cards
       <span class="auto-scan-hint">next 3 songs, uses your Claude allowance</span>
     </label>
+    <div v-if="nowPlaying" class="up-next now">
+      <span class="up-next-text">
+        <span class="up-next-label">{{ playingLabel }}</span>
+        <span class="up-next-title">{{ nowPlaying.answer.animeTitleEnglish }}</span>
+        <span class="up-next-song">{{ nowPlaying.answer.songTitle }} &middot; {{ formatThemeSlotLabel(nowPlaying.answer.themeSlot) }}</span>
+      </span>
+      <span class="now-count">{{ state.index + 1 }} / {{ state.queue.length }}</span>
+    </div>
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
         <span class="up-next-label">Up next</span>
@@ -224,6 +235,7 @@ function endDrag() {
           <span class="queue-num">{{ index + 1 }}</span>
           <span class="queue-text">
             <span class="queue-anime">{{ item.answer.animeTitleEnglish }}</span>
+            <span v-if="index === state.index" class="now-chip">{{ playingLabel }}</span>
             <span class="queue-song">
               {{ item.answer.songTitle }} · {{ formatThemeSlotLabel(item.answer.themeSlot) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
@@ -314,6 +326,10 @@ function endDrag() {
   border-bottom: 1px solid var(--border);
 }
 
+.queue-row:nth-child(even) {
+  background: rgba(255, 255, 255, 0.045);
+}
+
 .up-next {
   display: flex;
   flex-wrap: wrap;
@@ -323,6 +339,22 @@ function endDrag() {
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.up-next.now {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 14%, transparent);
+}
+
+.up-next.now .up-next-label {
+  color: var(--pass);
+}
+
+.now-count {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .up-next-text {
@@ -476,8 +508,19 @@ function endDrag() {
 }
 
 .queue-item.is-current {
-  background: var(--surface-raised);
-  box-shadow: inset 4px 0 0 var(--accent);
+  background: color-mix(in srgb, var(--pass) 18%, transparent);
+  box-shadow: inset 5px 0 0 var(--pass);
+}
+
+.now-chip {
+  align-self: flex-start;
+  margin: 2px 0;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--pass);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .queue-num {

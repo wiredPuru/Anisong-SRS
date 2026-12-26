@@ -128,8 +128,8 @@ const countdown = computed(() => {
 const hints = computed(() => (props.lightning?.hints && !failed.value ? props.lightning.hints : null));
 
 // Ambient: the bars around the picture fill with a blurred, colour-sampled
-// copy of it, like Study's glow. Only while the plain clip is on screen, so a
-// peek, a blackout or a cover round never leaks through the glow.
+// copy of it, like Study's glow. Blurred and pixelated clips keep it, since the
+// glow shows less than they do; a peek, a blackout or a cover round would leak.
 const AMBIENT_SAMPLE_MS = 100;
 const AMBIENT_BLEND = 0.22;
 const glowCanvas = ref<HTMLCanvasElement | null>(null);
@@ -143,7 +143,7 @@ const censorBoxes = computed(() => {
 });
 
 const ambientOn = computed(
-  () => props.ambient && props.kind === "video" && !failed.value && picture.value === "video" && !showVeil.value && !peekClip.value && !pixelSource.value && !bubbleSource.value,
+  () => props.ambient && props.kind === "video" && !failed.value && picture.value === "video" && !showVeil.value && !peekClip.value && !bubbleSource.value,
 );
 let glowPrimed = false;
 

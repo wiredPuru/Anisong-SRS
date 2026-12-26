@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { HOST_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 const props = defineProps<{ displayUrl: string; controlUrls: string[]; playerUrls: string[]; isLoopback: boolean }>();
 // The display door only listens on the machine running GAQ Party.
@@ -8,11 +9,14 @@ const displayTitle = computed(() =>
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
 
 const { state, connected, sessionLost, commandError, send } = usePartyHost();
-const { endlessSource } = usePartyNewGame();
+const { endlessSource, sentSource } = usePartyNewGame();
 
 // While endless runs, a source or filter change from any panel applies at once,
 // with the difficulty and toggles it is already running on.
-watch(() => JSON.stringify(endlessSource.value), () => {
+watch(() => JSON.stringify(endlessSource.value), (key) => {
+  const alreadySent = key === sentSource.value;
+  sentSource.value = null;
+  if (alreadySent) return;
   const running = state.value?.endless;
   const { scope, filters } = endlessSource.value;
   if (!running || (!scope && !running.outsideLibrary)) return;
@@ -81,6 +85,13 @@ function toggleAmbient() {
 
 const columns = usePartyHostColumns();
 const { gridRef: columnsGrid } = columns;
+
+// The controls show while connecting; every other panel needs the game's state.
+function panelShows(id: HostPanelId): boolean {
+  if (id === "endless") return Boolean(state.value?.endless);
+  return state.value !== null || id === "pinned" || id === "transport" || id === "songInfo";
+}
+const layout = usePartyHostLayout(columnsGrid, panelShows);
 
 const helpOpen = ref(false);
 const { actionContext } = usePartyHotkeys(
@@ -177,94 +188,104 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
         class="link-btn"
         :title="`Where players join: ${playerUrls[0]}`"
       >Player page ↗</a>
+      <button v-if="layout.changed.value" type="button" class="link-btn" title="Put every panel back where it started" @click="layout.reset()">Reset layout</button>
       <button type="button" class="link-btn" :aria-pressed="ambientOn" @click="toggleAmbient">Ambient: {{ ambientOn ? "on" : "off" }}</button>
       <button type="button" class="link-btn" @click="commandBar.show()">Commands ({{ PALETTE_SHORTCUT_LABEL }})</button>
       <button type="button" class="link-btn" @click="helpOpen = true">Shortcuts (?)</button>
       <button type="button" class="link-btn" @click="emit('logout')">Log out</button>
     </header>
 
-    <div ref="columnsGrid" class="dashboard-grid" :class="{ resizing: columns.dragging.value !== null }" :style="columns.columnVars.value">
-      <div class="column queue-column">
-        <section v-if="state?.endless" class="panel order-queue">
-          <PartyEndlessFilters :endless="state.endless" />
-        </section>
-        <section v-if="state" class="panel order-queue" data-palette-target="add-songs">
-          <div class="add-songs-head">
-            <button type="button" class="panel-toggle" :aria-expanded="addSongsOpen" @click="addSongsOpen = !addSongsOpen">
-              <h2 class="panel-title">Add songs</h2>
-              <span class="toggle-mark" aria-hidden="true">{{ addSongsOpen ? "−" : "+" }}</span>
-            </button>
-            <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
+    <div ref="columnsGrid" class="dashboard-grid" :class="{ resizing: columns.dragging.value !== null, moving: layout.dragging.value !== null }" :style="columns.columnVars.value">
+      <template v-for="(ids, column) in layout.columns.value" :key="column">
+        <div
+          v-if="column > 0"
+          class="col-divider"
+          :class="{ dragging: columns.dragging.value === column - 1 }"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="column === 1 ? 'Resize the left and middle columns' : 'Resize the middle and right columns'"
+          title="Drag to resize, double-click for equal columns"
+          @pointerdown="columns.onPointerDown(column === 1 ? 0 : 1, $event)"
+          @dblclick="columns.reset()"
+        />
+        <div class="column" :data-host-column="column" :class="{ 'drop-end': layout.drop.value?.column === column && layout.drop.value.before === null }">
+          <div
+            v-for="id in ids"
+            :key="id"
+            class="panel-slot"
+            :class="[`slot-${id}`, { lifted: layout.dragging.value === id, 'drop-before': layout.drop.value?.column === column && layout.drop.value.before === id }]"
+            :data-host-panel="id"
+          >
+            <button
+              type="button"
+              class="panel-grip"
+              :aria-label="`Move ${HOST_PANELS[id]}: drag, or use the arrow keys`"
+              :title="`Drag to move ${HOST_PANELS[id]}`"
+              @pointerdown="layout.onGripDown(id, $event)"
+              @keydown="layout.onGripKeydown(id, $event)"
+            ><span aria-hidden="true" /></button>
+
+            <section v-if="id === 'endless' && state?.endless" class="panel">
+              <PartyEndlessFilters :endless="state.endless" />
+            </section>
+            <section v-else-if="id === 'addSongs' && state" class="panel" data-palette-target="add-songs">
+              <div class="add-songs-head">
+                <button type="button" class="panel-toggle" :aria-expanded="addSongsOpen" @click="addSongsOpen = !addSongsOpen">
+                  <h2 class="panel-title">Add songs</h2>
+                  <span class="toggle-mark" aria-hidden="true">{{ addSongsOpen ? "−" : "+" }}</span>
+                </button>
+                <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
+              </div>
+              <div v-show="addSongsOpen" class="add-songs-body">
+                <PartyQueueSearch :state="state" />
+              </div>
+            </section>
+            <template v-else-if="id === 'queue' && state">
+              <section v-if="hasGame" class="panel queue-panel" data-palette-target="queue">
+                <PartyQueueList :state="state" @jump="send({ type: 'jump', index: $event })" @command="send" />
+              </section>
+              <p v-else class="panel panel-note queue-panel">The queue shows here once a game starts.</p>
+            </template>
+            <template v-else-if="id === 'songInfo'">
+              <section v-if="state && hasGame" class="panel info-panel" aria-label="Current song">
+                <PartySongInfo :state="state" />
+              </section>
+              <!-- With no game this is where one starts; during a game New game lives in Settings. -->
+              <template v-else>
+                <section class="panel" data-palette-target="new-game">
+                  <PartyQueueBuilder :game-running="hasGame" @loaded="lastLoad = $event" />
+                </section>
+                <section v-if="state" class="panel" data-palette-target="endless"><PartyEndlessPanel :state="state" :source="endlessSource" @command="send" /></section>
+              </template>
+            </template>
+            <section v-else-if="id === 'pinned'" class="panel">
+              <PartyPinnedControls :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @more="moreOpen = true" />
+            </section>
+            <section v-else-if="id === 'transport'" class="panel" aria-label="Now playing" data-palette-target="now-playing">
+              <p v-if="!connected && !state" class="panel-note">Connecting to the party server...</p>
+              <template v-else-if="hasGame && state">
+                <PartyNowPlaying :state="state" @command="send" />
+                <p v-if="lastLoad?.skipped" class="panel-hint">
+                  {{ lastLoad.skipped }} song{{ lastLoad.skipped === 1 ? " was" : "s were" }} skipped with no playable clip.
+                </p>
+              </template>
+              <p v-else class="panel-note">No game yet. Build one under New game.</p>
+              <p v-if="commandError" class="panel-error" role="alert">{{ commandError }}</p>
+            </section>
+            <section v-else-if="id === 'scoreboard' && state" class="panel">
+              <PartyRoundJudge :state="state" @command="send" />
+              <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
+            </section>
+            <section v-else-if="id === 'rules' && state" class="panel">
+              <PartyRulesPanel :state="state" data-palette-target="rules" @command="send" />
+            </section>
+            <section v-else-if="id === 'effects' && state" class="panel">
+              <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
+            </section>
           </div>
-          <div v-show="addSongsOpen" class="add-songs-body">
-            <PartyQueueSearch :state="state" />
-          </div>
-        </section>
-        <section v-if="hasGame && state" class="panel queue-panel order-queue" data-palette-target="queue">
-          <PartyQueueList :state="state" @jump="send({ type: 'jump', index: $event })" @command="send" />
-        </section>
-        <p v-else-if="state" class="panel panel-note queue-panel order-queue">The queue shows here once a game starts.</p>
-      </div>
-
-      <div
-        class="col-divider"
-        :class="{ dragging: columns.dragging.value === 0 }"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the left and middle columns"
-        title="Drag to resize, double-click for equal columns"
-        @pointerdown="columns.onPointerDown(0, $event)"
-        @dblclick="columns.reset()"
-      />
-
-      <div class="column main-column">
-        <section v-if="state && hasGame" class="panel info-panel order-info" aria-label="Current song">
-          <PartySongInfo :state="state" />
-        </section>
-        <!-- With no game the middle column is where one starts; during a game New game lives in Settings. -->
-        <template v-else>
-          <section class="panel order-info" data-palette-target="new-game">
-            <PartyQueueBuilder :game-running="hasGame" @loaded="lastLoad = $event" />
-          </section>
-          <section v-if="state" class="panel order-info" data-palette-target="endless"><PartyEndlessPanel :state="state" :source="endlessSource" @command="send" /></section>
-        </template>
-
-        <section class="panel pinned-panel order-transport">
-          <PartyPinnedControls :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @more="moreOpen = true" />
-        </section>
-
-        <section class="panel transport-panel order-transport" aria-label="Now playing" data-palette-target="now-playing">
-          <p v-if="!connected && !state" class="panel-note">Connecting to the party server...</p>
-          <template v-else-if="hasGame && state">
-            <PartyNowPlaying :state="state" @command="send" />
-            <p v-if="lastLoad?.skipped" class="panel-hint">
-              {{ lastLoad.skipped }} song{{ lastLoad.skipped === 1 ? " was" : "s were" }} skipped with no playable clip.
-            </p>
-          </template>
-          <p v-else class="panel-note">No game yet. Build one under New game above.</p>
-          <p v-if="commandError" class="panel-error" role="alert">{{ commandError }}</p>
-        </section>
-      </div>
-
-      <div
-        class="col-divider"
-        :class="{ dragging: columns.dragging.value === 1 }"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize the middle and right columns"
-        title="Drag to resize, double-click for equal columns"
-        @pointerdown="columns.onPointerDown(1, $event)"
-        @dblclick="columns.reset()"
-      />
-
-      <div class="column side-column">
-        <section v-if="state" class="panel grow order-score">
-          <PartyRoundJudge :state="state" @command="send" />
-          <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
-          <PartyRulesPanel :state="state" data-palette-target="rules" @command="send" />
-          <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
-        </section>
-      </div>
+          <p v-if="!ids.length" class="column-empty">Drag a panel here by the grip at its top.</p>
+        </div>
+      </template>
     </div>
 
     <PartyHostDialog :open="settingsOpen" title="Settings" wide @close="settingsOpen = false">
@@ -347,6 +368,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 /* One screen, no page scroll: each column scrolls on its own if it must,
    with its scrollbar hidden. Below 1100px it stacks into one long page. */
 .dashboard {
+  /* Lifted off the app's near-black, so panels, fields and buttons stand apart. */
+  --surface: #1d2029;
+  --surface-raised: #2b2f3b;
+  --surface-sunken: #12141a;
+  --border: rgba(255, 255, 255, 0.2);
   position: relative;
   z-index: 1;
   height: 100vh;
@@ -475,31 +501,131 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   display: none;
 }
 
-/* The queue and the song info fill what is left of their columns and scroll
+.column.drop-end::after,
+.panel-slot.drop-before::before {
+  content: "";
+  flex: none;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.panel-slot.drop-before::before {
+  position: absolute;
+  top: -11px;
+  left: 0;
+  right: 0;
+}
+
+.panel-slot.drop-before:first-child::before {
+  top: 0;
+  z-index: 2;
+}
+
+.column-empty {
+  margin: 0;
+  padding: 32px 16px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  text-align: center;
+}
+
+.dashboard-grid.moving {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* Each panel has its own tone, so the eye finds one by colour. */
+.panel-slot {
+  --tone: #9aa4b8;
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.slot-endless { --tone: #b79bff; }
+.slot-addSongs { --tone: #4fd1c5; }
+.slot-queue { --tone: #6cb2ff; }
+.slot-songInfo { --tone: #ff9ec4; }
+.slot-pinned { --tone: #ffd166; }
+.slot-transport { --tone: #ffb057; }
+.slot-scoreboard { --tone: #7ee0a1; }
+.slot-rules { --tone: #c3cad8; }
+.slot-effects { --tone: #ff8f7a; }
+
+.panel-slot.lifted {
+  opacity: 0.45;
+}
+
+/* The queue and the song info fill what is left of their column and scroll
    inside their own panels, so the controls below the song info stay in view;
    on a short window the column itself scrolls instead. */
-.panel.info-panel {
+.slot-songInfo {
   flex: 1 1 0;
   min-height: 220px;
+}
+
+/* Without a game this slot holds the New game form, which is as tall as it is. */
+.slot-songInfo:not(:has(> .info-panel)) {
+  flex: none;
+}
+
+.slot-queue {
+  flex: 1 1 0;
+  min-height: 380px;
+}
+
+.panel-slot > .info-panel {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
-.panel.queue-panel {
-  flex: 1 1 0;
-  min-height: 300px;
+.panel-slot > .queue-panel {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.panel.transport-panel,
-.panel.pinned-panel {
-  flex: none;
+.panel-grip {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 18px;
+  margin-left: -44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
 }
 
-.panel.pinned-panel {
-  padding: 14px;
+.panel-grip span {
+  width: 44px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--tone);
+  opacity: 0.55;
+}
+
+.panel-grip:hover span,
+.panel-grip:focus-visible span {
+  width: 64px;
+  opacity: 1;
+}
+
+.moving .panel-grip {
+  cursor: grabbing;
 }
 
 .panel-toggle {
@@ -573,12 +699,20 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--panel-bg, var(--surface));
   box-shadow: var(--shadow-soft);
 }
 
-.panel.grow {
-  flex: 1 0 auto;
+.panel-slot > .panel {
+  --panel-bg: color-mix(in srgb, var(--tone) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--tone) 45%, transparent);
+  border-top: 3px solid var(--tone);
+}
+
+.panel-slot :deep(h2),
+.panel-slot :deep(.np-count),
+.panel-slot :deep(.rules-toggle) {
+  color: color-mix(in srgb, var(--tone) 75%, white);
 }
 
 .panel-title {
@@ -663,29 +797,39 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
     display: none;
   }
 
-  .panel.queue-panel {
+  .panel-grip,
+  .column-empty {
+    display: none;
+  }
+
+  .slot-queue {
     flex: none;
-    height: 460px;
+    height: 560px;
+    order: 4;
   }
 
-  .panel.info-panel {
+  .slot-songInfo {
     flex: none;
-    overflow: visible;
-  }
-
-  .order-transport {
-    order: 1;
-  }
-
-  .order-info {
     order: 2;
   }
 
-  .order-score {
+  .panel-slot > .info-panel {
+    overflow: visible;
+  }
+
+  .slot-pinned,
+  .slot-transport {
+    order: 1;
+  }
+
+  .slot-scoreboard,
+  .slot-rules,
+  .slot-effects {
     order: 3;
   }
 
-  .order-queue {
+  .slot-endless,
+  .slot-addSongs {
     order: 4;
   }
 
@@ -698,7 +842,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 <style scoped>
 .dashboard.ambient .panel {
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  background: color-mix(in srgb, var(--panel-bg, var(--surface)) 82%, transparent);
   backdrop-filter: blur(16px);
 }
 </style>

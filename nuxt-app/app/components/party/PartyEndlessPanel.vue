@@ -2,6 +2,8 @@
 import { dryTiersNote, DEFAULT_AMOUNT, ENDLESS_TIERS, forLibrary, parseAmount, tickedTiers, TIER_LABELS, tierShare, toggleTier, type PartyDifficulties, type PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { PartyEndless, PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import type { PartyEndlessSource } from "~/components/party/partyEndlessSource";
+import { toPresetSettings, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
+import { readStoredFilters } from "~/utils/studyFilters";
 
 const props = defineProps<{ state: PartyHostState; source: PartyEndlessSource }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -69,15 +71,15 @@ const notApplied = computed(() => catalogNote.value?.notApplied ?? []);
 const settings = computed<Settings>(() => ({ difficulties: difficulties.value, downloadedOnly: downloadedOnly.value, outsideLibrary: outsideLibrary.value }));
 const needsDeck = computed(() => !outsideLibrary.value && props.source.scope === null);
 
-function send(config: Settings | null) {
+function send(config: Settings | null, source: PartyEndlessSource = props.source) {
   if (config === null) {
     emit("command", { type: "endless", config: null });
     return;
   }
   emit("command", {
     type: "endless",
-    config: { ...config, scope: props.source.scope ?? { type: "all" }, filtered: Boolean(props.source.filters) },
-    ...(props.source.filters ? { filters: props.source.filters } : {}),
+    config: { ...config, scope: source.scope ?? { type: "all" }, filtered: Boolean(source.filters) },
+    ...(source.filters ? { filters: source.filters } : {}),
   });
 }
 
@@ -91,6 +93,32 @@ function resend() {
 function choose(next: PartyDifficulties) {
   difficulties.value = next;
   resend();
+}
+
+const { sourceType, selectedDeck, deckQuery, filters, endlessSource, sentSource } = usePartyNewGame();
+const presetSettings = computed<EndlessPresetSettings | null>(() =>
+  needsDeck.value
+    ? null
+    : toPresetSettings({
+        ...settings.value,
+        deckId: sourceType.value === "created" ? (selectedDeck.value?.id ?? null) : null,
+        filters: filters.value,
+      }),
+);
+
+/** Puts a saved setup on screen, New game's source and filters included, and on to a running playlist. */
+function applyPreset({ settings: saved, deck }: EndlessPreset) {
+  difficulties.value = saved.difficulties && { ...saved.difficulties };
+  downloadedOnly.value = saved.downloadedOnly;
+  outsideLibrary.value = saved.outsideLibrary;
+  sourceType.value = saved.deckId === null ? "all" : "created";
+  selectedDeck.value = deck && { ...deck };
+  deckQuery.value = deck?.label ?? "";
+  filters.value = structuredClone(readStoredFilters(JSON.stringify(saved.filters ?? {})));
+  if (!running.value) return;
+  // A deleted deck leaves no source to send, so the playlist keeps its old one.
+  sentSource.value = JSON.stringify(endlessSource.value);
+  if (saved.outsideLibrary || endlessSource.value.scope) send(settings.value, endlessSource.value);
 }
 
 function setAmount(tier: PartyEndlessTier, input: HTMLInputElement) {
@@ -121,6 +149,13 @@ function setOutside(value: boolean) {
       Keeps adding songs as you play, and holds a show back for a good while once it has played.
       It draws from the source and filters set above in New game.
     </p>
+    <PartyEndlessPresets
+      :current="presetSettings"
+      :current-deck="selectedDeck?.label ?? null"
+      :running="running"
+      :offline="outsideBlocked"
+      @apply="applyPreset"
+    />
     <template v-if="state.endless?.filtered || source.filters">
       <p class="endless-hint">
         {{
