@@ -31,7 +31,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     autoAdvance: false,
     displayTheme: "neutral",
     censorSettings: { auto: false, blur: 50, model: "sonnet" },
-    buzz: { playerId: null, lockedOut: [], winnerId: null },
+    buzz: { playerId: null, waiting: [], lockedOut: [], winnerId: null },
     currentAwards: [],
     summaryVisible: false,
     currentToken: "t",

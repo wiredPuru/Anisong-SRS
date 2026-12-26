@@ -7,6 +7,7 @@ const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 const nameOf = (id: number | null) =>
   id === null ? null : props.state.scoreboard.players.find((p) => p.id === id)?.name ?? null;
 const answering = computed(() => nameOf(props.state.buzz.playerId));
+const waiting = computed(() => props.state.buzz.waiting.map(nameOf).filter((name) => name !== null));
 const winner = computed(() => nameOf(props.state.buzz.winnerId));
 const lockedOut = computed(() => props.state.buzz.lockedOut.map(nameOf).filter((name) => name !== null));
 const showLog = computed(() => props.state.buzzerEnabled && Boolean(winner.value || lockedOut.value.length));
@@ -20,6 +21,7 @@ const awardPoints = (id: number) =>
   <div v-if="answering || showLog || showAward" class="round-judge">
     <div v-if="answering" class="rj-buzz" role="status">
       <p class="rj-buzz-name"><strong>{{ answering }}</strong> buzzed in</p>
+      <p v-if="waiting.length" class="rj-buzz-waiting">Next in line: {{ waiting.join(", ") }}</p>
       <div class="rj-buzz-actions">
         <button type="button" class="judge-btn judge-correct" @click="emit('command', { type: 'buzzJudge', correct: true })">Correct</button>
         <button type="button" class="judge-btn judge-wrong" @click="emit('command', { type: 'buzzJudge', correct: false })">Wrong</button>
@@ -105,6 +107,12 @@ const awardPoints = (id: number) =>
 .judge-wrong {
   border-color: var(--fail);
   color: var(--fail);
+}
+
+.rj-buzz-waiting {
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
 .rj-buzz-log {

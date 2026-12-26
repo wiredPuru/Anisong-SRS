@@ -829,10 +829,10 @@ export function partyJoinInfo(): PartyJoinInfo {
   return { urls };
 }
 
-/** A phone's buzz; true when it made that player the one answering. */
+/** A phone's buzz; true when that player is now answering or in line to. */
 export function buzzParty(playerId: number): boolean {
   commit(applyPartyCommand(state, { type: "buzz", playerId }));
-  return state.buzz.playerId === playerId;
+  return state.buzz.playerId === playerId || state.buzz.waiting.includes(playerId);
 }
 
 /** A phone's multiple-choice pick; true when it was recorded as that player's answer. */

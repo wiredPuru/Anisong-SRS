@@ -7,6 +7,7 @@ const props = defineProps<{
   banner: PartyBanner | null;
   join: PartyJoinInfo | null;
   answering: string | null;
+  waiting: string[];
   // Layout mode: empty pieces show samples so they can be placed.
   arranging?: boolean;
 }>();
@@ -67,6 +68,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
       <div class="buzz-card" role="status">
         <p class="kai-banner kai-banner-pass buzz-name">{{ buzzName }}</p>
         <p class="buzz-label">buzzed in!</p>
+        <p v-if="waiting.length" class="buzz-waiting">Next: {{ waiting.join(", ") }}</p>
       </div>
     </PartyLayoutFrame>
 
@@ -217,6 +219,16 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 .buzz-label {
   font-family: var(--font-display);
   font-size: clamp(22px, 3vw, 4.81vh);
+  color: var(--text-on-scrim);
+  text-shadow: var(--text-shadow-overlay);
+}
+
+.buzz-waiting {
+  max-width: 80vw;
+  font-size: clamp(16px, 2vw, 3.2vh);
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
   color: var(--text-on-scrim);
   text-shadow: var(--text-shadow-overlay);
 }

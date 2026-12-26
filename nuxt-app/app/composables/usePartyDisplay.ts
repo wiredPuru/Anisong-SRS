@@ -119,7 +119,7 @@ export interface PartyDisplayState {
   answer: PartyAnswer | null;
   join: PartyJoinInfo | null;
   rules: string | null;
-  buzz: { answering: string | null };
+  buzz: { answering: string | null; waiting: string[] };
   roundPoints: PartyRoundPoint[];
   summary: PartySummary | null;
 }

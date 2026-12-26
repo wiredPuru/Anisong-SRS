@@ -231,6 +231,7 @@ onBeforeUnmount(() => {
         :banner="state.banner"
         :join="state.item && !state.answer ? state.join : null"
         :answering="state.item ? state.buzz.answering : null"
+        :waiting="state.item ? state.buzz.waiting : []"
         :arranging="arranging"
       />
     </template>

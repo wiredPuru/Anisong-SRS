@@ -155,11 +155,13 @@ export interface PartyMusic {
 /** Who is answering the current song from a phone buzzer (feature 90b). */
 export interface PartyBuzz {
   playerId: number | null;
+  // Buzzed while someone was answering, in order; empty when no one is.
+  waiting: number[];
   // Buzzed and got it wrong: no second buzz on this song.
   lockedOut: number[];
   winnerId: number | null;
 }
-export const NO_BUZZ: PartyBuzz = { playerId: null, lockedOut: [], winnerId: null };
+export const NO_BUZZ: PartyBuzz = { playerId: null, waiting: [], lockedOut: [], winnerId: null };
 /** A player's net points on the current song, as the display lists them (feature 91a). */
 export interface PartyRoundPoint {
   id: number;
@@ -393,7 +395,7 @@ export interface PartyDisplayState {
   answer: PartyAnswer | null;
   join: PartyJoinInfo | null;
   rules: string | null;
-  buzz: { answering: string | null };
+  buzz: { answering: string | null; waiting: string[] };
   roundPoints: PartyRoundPoint[];
   summary: PartySummary | null;
 }
@@ -411,6 +413,8 @@ export interface PartyPlayerState {
     canBuzz: boolean;
     answering: string | null;
     answeringIsMe: boolean;
+    /** Place in line behind the player answering; 1 is next. */
+    place: number | null;
     lockedOut: boolean;
     winner: string | null;
   };
@@ -947,8 +951,9 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       if (!players.some((p) => p.id === command.id)) return state;
       const { [command.id]: _dropped, ...roundPoints } = state.roundPoints;
       const removed = { ...withPlayers(players.filter((p) => p.id !== command.id)), roundPoints };
-      // Playback stays paused: the host decides what happens next.
-      return state.buzz.playerId === command.id ? { ...removed, buzz: { ...state.buzz, playerId: null } } : removed;
+      const buzz = { ...state.buzz, waiting: state.buzz.waiting.filter((id) => id !== command.id) };
+      // Playback stays paused: the next in line answers, or the host decides what happens next.
+      return { ...removed, buzz: buzz.playerId === command.id ? nextInLine(buzz) : buzz };
     }
     case "adjust": {
       if (!players.some((p) => p.id === command.id) || command.delta === 0) return state;
@@ -1008,14 +1013,21 @@ export function planRename(players: readonly PartyPlayer[], id: number, rawName:
   return players.some((p) => p.id !== id && sameName(p.name, name)) ? { error: "taken" } : { name };
 }
 
-/** Whether this player may buzz in right now. */
+/** The first player waiting takes over the answer. */
+function nextInLine(buzz: PartyBuzz): PartyBuzz {
+  const [next = null, ...waiting] = buzz.waiting;
+  return { ...buzz, playerId: next, waiting };
+}
+
+/** Whether this player may buzz in right now, to answer or to get in line behind someone answering. */
 export function canBuzz(state: PartyGameState, playerId: number): boolean {
   return (
     state.buzzerEnabled &&
     state.choices === null &&
     state.phase === "guessing" &&
     currentPartyItem(state) !== null &&
-    state.buzz.playerId === null &&
+    state.buzz.playerId !== playerId &&
+    !state.buzz.waiting.includes(playerId) &&
     !state.buzz.lockedOut.includes(playerId) &&
     state.scoreboard.players.some((p) => p.id === playerId)
   );
@@ -1049,7 +1061,7 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
       awards: { ...state.awards, [token]: awarded.includes(id) ? awarded : [...awarded, id] },
       awardValue: { ...state.awardValue, [token]: { ...state.awardValue[token], [id]: points } },
       roundPoints: addRoundPoints(state.roundPoints, id, points),
-      buzz: { ...state.buzz, playerId: null, winnerId: id },
+      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
       phase: "revealed",
       revealedAtElapsed: state.position?.elapsed ?? 0,
       playing: true,
@@ -1060,7 +1072,10 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   const base = penalty
     ? { ...state, scoreboard: { ...state.scoreboard, players: bump(-penalty) }, roundPoints: addRoundPoints(state.roundPoints, id, -penalty) }
     : state;
-  const judged = { ...base, playing: true, buzz: { ...state.buzz, playerId: null, lockedOut: [...state.buzz.lockedOut, id] } };
+  const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
+  // The song stays paused until everyone in line has answered.
+  const judged = { ...base, playing: buzz.playerId === null, buzz };
+  if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
   const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
   return timerExpired ? { ...judged, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
@@ -1109,9 +1124,10 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     };
   }
   if (command.type === "buzz") {
-    return canBuzz(state, command.playerId)
+    if (!canBuzz(state, command.playerId)) return state;
+    return state.buzz.playerId === null
       ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId } }
-      : state;
+      : { ...state, buzz: { ...state.buzz, waiting: [...state.buzz.waiting, command.playerId] } };
   }
   if (command.type === "choicePick") {
     const open = state.choices !== null && state.phase === "guessing" && state.choicePicks[command.playerId] === undefined;
@@ -1375,7 +1391,7 @@ export function applyPartyCommand(
       if (state.joinInfoVisible !== command.visible) next = { ...state, joinInfoVisible: command.visible };
       break;
     case "buzzer":
-      if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled };
+      if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, buzz: { ...state.buzz, waiting: [] } };
       break;
     case "buzzJudge":
       next = judgeBuzz(state, command.correct, now());
@@ -1430,7 +1446,7 @@ export function applyPartyCommand(
       break;
     case "reveal":
       if (hasItem && state.phase !== "revealed") {
-        next = { ...state, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0, buzz: { ...state.buzz, playerId: null } };
+        next = { ...state, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0, buzz: { ...state.buzz, playerId: null, waiting: [] } };
       }
       break;
     case "clear":
@@ -1618,7 +1634,10 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     join: join && (!item || state.joinInfoVisible) ? join : null,
     // The rules ride on the scoreboard panel, so hiding it (S) hides them too.
     rules: state.scoreboard.visible ? state.rules.trim() || null : null,
-    buzz: { answering: playerName(state, state.buzz.playerId) },
+    buzz: {
+      answering: playerName(state, state.buzz.playerId),
+      waiting: state.buzz.waiting.map((id) => playerName(state, id)).filter((name) => name !== null),
+    },
     roundPoints: item ? listRoundPoints(state) : [],
     summary: state.summaryVisible ? buildSummary(state) : null,
   };
@@ -1686,6 +1705,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
       canBuzz: canBuzz(state, playerId),
       answering: playerName(state, state.buzz.playerId),
       answeringIsMe: state.buzz.playerId === playerId,
+      place: state.buzz.waiting.includes(playerId) ? state.buzz.waiting.indexOf(playerId) + 1 : null,
       lockedOut: state.buzz.lockedOut.includes(playerId),
       winner: playerName(state, state.buzz.winnerId),
     },

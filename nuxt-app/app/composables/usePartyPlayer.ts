@@ -11,6 +11,7 @@ export interface PartyPlayerState {
     canBuzz: boolean;
     answering: string | null;
     answeringIsMe: boolean;
+    place: number | null;
     lockedOut: boolean;
     winner: string | null;
   };

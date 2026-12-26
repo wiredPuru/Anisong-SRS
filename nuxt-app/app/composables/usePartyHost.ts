@@ -124,7 +124,7 @@ export interface PartyHostState {
   autoAdvance: boolean;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
-  buzz: { playerId: number | null; lockedOut: number[]; winnerId: number | null };
+  buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
   currentAwards: number[];
   summaryVisible: boolean;
   currentToken: string | null;

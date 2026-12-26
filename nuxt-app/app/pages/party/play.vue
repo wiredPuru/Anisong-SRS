@@ -45,7 +45,7 @@ async function submitRename() {
   if (!renameError.value) renaming.value = false;
 }
 
-type Stage = "waiting" | "revealed" | "mine" | "other" | "locked" | "ready" | "listen";
+type Stage = "waiting" | "revealed" | "mine" | "queued" | "other" | "locked" | "ready" | "listen";
 
 const stage = computed<Stage>(() => {
   const current = state.value;
@@ -53,9 +53,10 @@ const stage = computed<Stage>(() => {
   if (current.phase === "revealed") return "revealed";
   const { buzzer } = current;
   if (buzzer.answeringIsMe) return "mine";
+  if (buzzer.place !== null) return "queued";
+  if (buzzer.canBuzz) return "ready";
   if (buzzer.answering) return "other";
   if (buzzer.lockedOut) return "locked";
-  if (buzzer.canBuzz) return "ready";
   return "listen";
 });
 
@@ -140,6 +141,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           {{ state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
         </p>
         <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
+        <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
+          <strong>{{ state.buzzer.answering }}</strong> is answering. Buzz to get in line!
+        </p>
         <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next song.</p>
       </div>
 
@@ -174,6 +178,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div v-else-if="stage === 'mine'" class="buzz-mine" role="status">
         <strong>You buzzed!</strong>
         <span>Say your answer out loud.</span>
+      </div>
+      <div v-else-if="stage === 'queued'" class="buzz-mine" role="status">
+        <strong>{{ state?.buzzer.place === 1 ? "You're next!" : `You're number ${state?.buzzer.place} in line` }}</strong>
+        <span>{{ state?.buzzer.answering }} is answering now.</span>
       </div>
       <div v-else-if="stage === 'revealed' && state?.answer" class="reveal" role="status">
         <p class="reveal-anime">{{ state.answer.anime }}</p>
