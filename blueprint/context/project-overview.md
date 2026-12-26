@@ -3245,8 +3245,11 @@ queue. No `project-plan.md` change, like features 108 and 127.
 134. **Party library browser** - added to `build-plan.md` 2026-12-25, in two
     sub-features. Decided at intake: a large pop-up on `/party/host`, with both
     add buttons and checkboxes. Library only; no card, deck or schedule change.
-    - **134a. Browse and add** - artists, anime, decks and songs with search,
-      opening one to see its songs, and an add button per row.
+    - **134a. Browse and add** - done 2026-12-25. `PartyLibraryBrowser.vue` over
+      `POST /api/party/host/library` (`partyLibrary.ts`, 50 rows a page): artists,
+      anime, decks and songs with search, opening one to see its songs, and Cue next
+      and Add per row. `usePartyQueueAdd` holds the add logic the Add songs search
+      shares.
     - **134b. Tick several and filter** - checkboxes with "Add selected", and
       the Study filters.
 

@@ -16,7 +16,7 @@ export function networkImageSrc(value: string | null | undefined, offlineMode: N
   if (!value) return undefined;
   if (isLocalImage(value)) {
     const url = new URL(value, "http://local");
-    const coverRoutes = ["/api/anime/cover", "/api/decks/image", "/api/party/display/cover", "/api/party/host/cover"];
+    const coverRoutes = ["/api/anime/cover", "/api/decks/image", "/api/party/display/cover", "/api/party/host/cover", "/api/party/host/library/cover"];
     if (!coverRoutes.includes(url.pathname) && !url.pathname.startsWith("/mascot/") && !url.pathname.startsWith("/_nuxt/")) return undefined;
     if (offlineMode !== false && /\/cover$/.test(url.pathname)) {
       url.searchParams.set("localOnly", "1");

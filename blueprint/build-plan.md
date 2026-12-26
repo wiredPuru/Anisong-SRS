@@ -1606,7 +1606,7 @@ cleaned-up checkbox version before generating the project overview.
   checkbox, so one song, a whole deck, or a ticked selection can join the
   running queue. Library only, read only: it changes no cards, decks or
   schedules. No schema change and no `project-plan.md` change, like 108 and 127.
-  - [ ] 134a. **Browse and add** - the pop-up, its lists and search, opening an
+  - [x] 134a. **Browse and add** - the pop-up, its lists and search, opening an
     artist, anime or deck, and an add button per row.
   - [ ] 134b. **Tick several and filter** - checkboxes with "Add selected", and
     the Study filters narrowing the lists.

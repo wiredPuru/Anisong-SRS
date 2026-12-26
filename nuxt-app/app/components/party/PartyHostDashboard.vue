@@ -143,6 +143,7 @@ function onPick(command: PartyPaletteCommand) {
 }
 
 const moreOpen = ref(false);
+const libraryOpen = ref(false);
 
 /** From More options or a pinned control: a toggle just flips (the pop-up stays open), anything else closes the pop-up. */
 function onMoreOptionsPick(command: PartyPaletteCommand) {
@@ -186,10 +187,13 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
           <PartyEndlessFilters :endless="state.endless" />
         </section>
         <section v-if="state" class="panel order-queue" data-palette-target="add-songs">
-          <button type="button" class="panel-toggle" :aria-expanded="addSongsOpen" @click="addSongsOpen = !addSongsOpen">
-            <h2 class="panel-title">Add songs</h2>
-            <span class="toggle-mark" aria-hidden="true">{{ addSongsOpen ? "−" : "+" }}</span>
-          </button>
+          <div class="add-songs-head">
+            <button type="button" class="panel-toggle" :aria-expanded="addSongsOpen" @click="addSongsOpen = !addSongsOpen">
+              <h2 class="panel-title">Add songs</h2>
+              <span class="toggle-mark" aria-hidden="true">{{ addSongsOpen ? "−" : "+" }}</span>
+            </button>
+            <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
+          </div>
           <div v-show="addSongsOpen" class="add-songs-body">
             <PartyQueueSearch :state="state" />
           </div>
@@ -309,6 +313,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </template>
     </PartyHostDialog>
 
+    <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
     <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" />
     <PartyHotkeyHelp v-if="helpOpen" @close="helpOpen = false" />
     <PartyCommandBar
@@ -506,6 +511,16 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 .add-songs-body {
   margin-top: 10px;
+}
+
+.add-songs-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.add-songs-head > .link-btn {
+  flex: none;
 }
 
 .tabs {

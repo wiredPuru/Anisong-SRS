@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostState } from "~/composables/usePartyHost";
+import type { QueuePosition } from "~/composables/usePartyQueueAdd";
 import { isOfflineModeError } from "~/utils/networkMode";
 import { animeCardsSearchPath, artistDeckPath } from "~/utils/deckLinks";
 import { deckRowLabel, type DeckRowNames, type DeckScopeType } from "~/utils/scopePick";
@@ -65,8 +66,6 @@ interface ShowTheme {
   downloaded: boolean;
 }
 
-type Position = "next" | "end";
-
 const props = defineProps<{ state: PartyHostState }>();
 
 const query = ref("");
@@ -77,8 +76,7 @@ const catalogSongs = ref<CatalogResult[]>([]);
 const searching = ref(false);
 const { offlineMode } = useNetworkMode();
 const onlineOnlyHidden = ref(false);
-const note = ref<string | null>(null);
-const busy = ref(false);
+const { busy, note, upcomingIds, currentId, place, addCards, addGroup, downloads, downloadCard: saveCard } = usePartyQueueAdd(() => props.state);
 const requests = createLatestRequest();
 let debounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -176,7 +174,7 @@ async function toggleShow(show: ShowResult) {
   }
 }
 
-async function addShowThemes(themes: ShowTheme[], position: Position, label: string) {
+async function addShowThemes(themes: ShowTheme[], position: QueuePosition, label: string) {
   const playable = themes.filter((theme) => theme.playable);
   if (!playable.length) {
     note.value = "None of those have a clip the Clip source setting allows.";
@@ -193,23 +191,13 @@ async function addShowThemes(themes: ShowTheme[], position: Position, label: str
   }
 }
 
-// Per card: "running" while saving, else the last error. A finished download
-// flips the row's own flag, wherever that song is listed.
-const downloads = ref<Record<number, string>>({});
-async function downloadCard(cardId: number) {
-  if (downloads.value[cardId] === "running") return;
-  downloads.value = { ...downloads.value, [cardId]: "running" };
-  try {
-    await $fetch("/api/party/host/download", { method: "POST", body: { cardId } });
+// A finished download flips the row's own flag, wherever that song is listed.
+function downloadCard(cardId: number) {
+  return saveCard(cardId, () => {
     for (const list of [songs.value, openSongs.value, showThemes.value]) {
       for (const row of list) if (row.cardId === cardId) row.downloaded = true;
     }
-    const { [cardId]: _done, ...rest } = downloads.value;
-    downloads.value = rest;
-  } catch (error) {
-    const message = (error as { data?: { statusMessage?: string } }).data?.statusMessage;
-    downloads.value = { ...downloads.value, [cardId]: message ?? "Couldn't download that." };
-  }
+  });
 }
 
 function onInput() {
@@ -221,9 +209,6 @@ function onInput() {
   debounce = setTimeout(search, 250);
 }
 
-// Songs still to come can be moved; the one on screen stays where it is.
-const upcomingIds = computed(() => new Set(props.state.queue.slice(props.state.index + 1).map((item) => item.cardId)));
-const currentId = computed(() => props.state.queue[props.state.index]?.cardId ?? null);
 const hasResults = computed(() => shows.value.length > 0 || groups.value.length > 0 || songs.value.length > 0 || catalogSongs.value.length > 0);
 
 // Every row the arrow keys can land on, in screen order. A song row cues next
@@ -284,62 +269,13 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-function sendCommand(body: object) {
-  return $fetch<{ loaded?: number; moved?: number }>("/api/party/host/command", { method: "POST", body });
-}
-
-function placedNote(label: string, loaded: number, moved: number, position: Position): string {
-  const total = loaded + moved;
-  if (!total) return "Nothing to add: that's the song playing now, or it has no playable clip.";
-  const what = total === 1 ? `"${label}"` : `${total} songs from "${label}"`;
-  if (position === "next") return `${what} cued next.`;
-  if (!loaded) return `${what} moved to the end.`;
-  if (!moved) return `${what} added to the end.`;
-  return `${what} at the end (${moved} moved, ${loaded} added).`;
-}
-
-// The server places the songs in one step, moving any already waiting.
-async function addCards(cardIds: number[], position: Position, label: string) {
-  if (busy.value || !cardIds.length) return;
-  busy.value = true;
-  note.value = null;
-  try {
-    const res = await sendCommand({ type: "load", cardIds, append: true, position });
-    note.value = placedNote(label, res.loaded ?? 0, res.moved ?? 0, position);
-  } catch {
-    note.value = "That didn't go through.";
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function addCatalog(result: CatalogResult, position: Position) {
-  if (busy.value) return;
-  busy.value = true;
-  note.value = null;
-  try {
-    const res = await $fetch<{ loaded: number; moved: number }>("/api/party/host/catalog-add", {
+function addCatalog(result: CatalogResult, position: QueuePosition) {
+  return place(result.songTitle, position, () =>
+    $fetch<{ loaded: number; moved: number }>("/api/party/host/catalog-add", {
       method: "POST",
       body: { annSongIds: [result.annSongId], position },
-    });
-    note.value = placedNote(result.songTitle, res.loaded, res.moved, position);
-  } catch {
-    note.value = "That didn't go through.";
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function addGroup(type: DeckScopeType, row: { id: number; label: string }, position: Position) {
-  try {
-    const preview = await $fetch<{ cardIds: number[] }>("/api/party/host/queue-preview", {
-      method: "POST",
-      body: { scope: { type, id: row.id }, shuffle: false },
-    });
-    await addCards(preview.cardIds, position, row.label);
-  } catch {
-    note.value = "Couldn't load that list.";
-  }
+    }),
+  );
 }
 </script>
 
