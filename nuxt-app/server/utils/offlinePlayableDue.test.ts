@@ -31,7 +31,7 @@ function addCard(title: string, aniListId: number, url: string) {
     details: { year: 2005, season: null, format: "TV", averageScore: 70, genres: [], tags: [] },
   });
   const songRow = upsertSong({ animeId: animeRow.id, artistId: getOrCreateArtist("Artist").id, title, themeSlot: "OP1", animethemesThemeId: null });
-  return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: url, nextReviewAt: new Date(0) }).returning().get().id;
+  return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: url, streak: 1, nextReviewAt: new Date(0) }).returning().get().id;
 }
 
 function configure(offline: boolean, playableOnly: boolean) {

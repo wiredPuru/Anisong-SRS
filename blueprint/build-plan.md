@@ -1627,6 +1627,10 @@ cleaned-up checkbox version before generating the project overview.
   One ticked difficulty and Random pick as before. A difficulty change affects
   the songs added next and leaves the queue alone. No schema change and no
   `project-plan.md` change, like 112, 128 and 133.
+- [x] 137. **New cards per deck** - each created deck sets how many never-studied
+  cards it adds to Study per day (default 0), replacing the library-wide limit.
+  Cards in no such deck stay out of Study until asked for; cards already
+  started always come back.
 
 ## Plan maintenance
 

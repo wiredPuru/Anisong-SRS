@@ -3275,6 +3275,17 @@ amount that sets its share of the songs, in and outside the library. No
     host panel. In-library mixes use separate bands. One tier or Random picks as
     before, and a difficulty change keeps the songs already queued.
 
+137. **New cards per deck** - done 2026-12-26. Replaces the library-wide daily
+    new-card limit. `Deck.newCardsPerDay` (default 0) is how many never-studied
+    cards a created deck adds to Study each day; a card in no such deck stays
+    out until asked for, while started cards always come back. Study all adds
+    up every anime-title deck's number, and a deck graded on anything else only
+    adds to its own sessions. "Study new cards" goes past the number, across the
+    library only within decks that have one. "New" also needs box 1 and streak 0,
+    so clearing the stats history does not hide cards in progress
+    (`server/utils/newCards.ts`). Set on the deck page, Settings > Study pacing,
+    and Study's "new N/M" chip.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3572,6 +3583,7 @@ Feature 13a. A user-created, flat (no parent/child) named deck.
   studying this deck, and therefore which `CardTrack` its reviews read and
   write. Manual decks only; artist and anime decks are derived and have no row
   to hold this.
+- `newCardsPerDay` (integer, not null, default `0`) - feature 137 (migration `0053`).
 - `imagePath` (text, nullable) - feature 92a (migration `0027`). File name of the
   deck's custom picture inside `deck-images/` beside the database; null means
   the existing tinted placeholder. Manual decks only.

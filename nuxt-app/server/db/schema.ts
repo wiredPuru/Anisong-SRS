@@ -125,6 +125,7 @@ export const deck = sqliteTable("deck", {
   name: text("name").notNull().unique(),
   gradingCriterion: text("grading_criterion").$type<GradingCriterion>().notNull().default("title"),
   imagePath: text("image_path"),
+  newCardsPerDay: integer("new_cards_per_day").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
@@ -151,6 +152,7 @@ export const mediaLibrarySettings = sqliteTable("media_library_settings", {
     .notNull()
     .default(sql`'[]'`),
   defaultDownloadFolder: text("default_download_folder"),
+  // Unused since new cards are paced per deck (deck.newCardsPerDay).
   dailyNewCardLimit: integer("daily_new_card_limit"),
   boxOneStreakRequired: integer("box_one_streak_required").notNull().default(2),
   streamCacheMaxBytes: integer("stream_cache_max_bytes").notNull().default(1_073_741_824),

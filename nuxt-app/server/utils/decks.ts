@@ -211,6 +211,7 @@ export interface ManualDeck {
   cardCount: number;
   passRate: number | null;
   imageUrl: string | null;
+  newCardsPerDay: number;
 }
 
 function manualDeckSearchCondition(query?: string) {
@@ -232,6 +233,7 @@ export function listManualDecks(page: number, query?: string): Paginated<ManualD
       createdAt: deck.createdAt,
       gradingCriterion: deck.gradingCriterion,
       imagePath: deck.imagePath,
+      newCardsPerDay: deck.newCardsPerDay,
       cardCount: count(deckCard.id),
     })
     .from(deck)
@@ -324,8 +326,38 @@ export function setManualDeckCriterion(id: number, criterion: GradingCriterion):
   return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
 }
 
-export function getManualDeckCriterion(id: number): GradingCriterion | undefined {
-  return db.select({ criterion: deck.gradingCriterion }).from(deck).where(eq(deck.id, id)).get()?.criterion;
+export function setManualDeckNewCardsPerDay(id: number, newCardsPerDay: number): ManualDeckResult {
+  const updated = db.update(deck).set({ newCardsPerDay }).where(eq(deck.id, id)).returning().get();
+  if (!updated) {
+    return { notFound: true };
+  }
+  return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
+}
+
+export interface DeckPace {
+  id: number;
+  name: string;
+  cardCount: number;
+  newCardsPerDay: number;
+}
+
+/** Every created deck and its daily number, unpaged, for the pacing list. */
+export function listDeckPaces(): DeckPace[] {
+  return db
+    .select({ id: deck.id, name: deck.name, cardCount: count(deckCard.id), newCardsPerDay: deck.newCardsPerDay })
+    .from(deck)
+    .leftJoin(deckCard, eq(deck.id, deckCard.deckId))
+    .groupBy(deck.id)
+    .orderBy(deck.name)
+    .all();
+}
+
+export function getManualDeckSettings(id: number): { gradingCriterion: GradingCriterion; newCardsPerDay: number } | undefined {
+  return db
+    .select({ gradingCriterion: deck.gradingCriterion, newCardsPerDay: deck.newCardsPerDay })
+    .from(deck)
+    .where(eq(deck.id, id))
+    .get();
 }
 
 export function deleteManualDeck(id: number): boolean {

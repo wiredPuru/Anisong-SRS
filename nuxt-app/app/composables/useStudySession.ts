@@ -10,7 +10,7 @@ export type StudyScope =
 
 export interface NewCardsToday {
   introduced: number;
-  limit: number | null;
+  limit: number;
 }
 
 export interface CardWithDetails {

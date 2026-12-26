@@ -77,7 +77,6 @@ const scope = computed<StudyScope | null>(() => (scopeResult.value.valid ? scope
 // lookahead prefetch) synchronously during setup - audioOnly must already
 // hold its real value by then, not resolve asynchronously afterward.
 const { data: studySettings, refresh: refreshStudySettings } = await useFetch<{
-  dailyNewCardLimit: number | null;
   boxOneStreakRequired: number;
   defaultDownloadFolder: string | null;
   playbackMode: "auto" | "audioOnly";
@@ -1426,6 +1425,15 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <strong class="completion-title">All caught up!</strong>
       <span v-if="activeFilterCount">Nothing due matches your study filters.</span>
       <span v-else>Nothing due right now.</span>
+      <p v-if="newCardsToday?.limit === 0" class="offline-hidden-line">
+        <template v-if="scope?.type === 'created'">
+          This deck adds no new cards. Set how many a day:
+          <DeckNewCardsControl :deck-id="scope.id" :deck-name="deckLabel ?? 'this deck'" :per-day="0" @saved="refreshStudySession()" />
+        </template>
+        <template v-else>
+          No deck adds new cards yet. <NuxtLink to="/settings?section=study">Choose how many a day each deck adds</NuxtLink>.
+        </template>
+      </p>
       <StudyThemeChips v-model="studyFilters" />
       <div v-if="activeFilterCount" class="filters-note">
         <span>{{ activeFilterCount }} {{ activeFilterCount === 1 ? "filter is" : "filters are" }} on, so other due cards may be waiting.</span>
@@ -1455,7 +1463,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         @click="studyNewCards"
       >
         Study new cards ({{ withheldNewCount }})
-        <span class="tooltip">Go past today's new-card limit for the rest of this session</span>
+        <span class="tooltip">Go past the daily number for the rest of this session</span>
       </button>
       <div v-if="sessionHistory.length > 0" class="history-actions">
         <button
@@ -1493,14 +1501,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <button
               type="button"
               class="new-card-chip"
-              :class="{ 'new-card-chip-reached': newCardsToday.limit !== null && newCardsToday.introduced >= newCardsToday.limit }"
+              :class="{ 'new-card-chip-reached': newCardsToday.limit > 0 && newCardsToday.introduced >= newCardsToday.limit }"
               @click="showNewCardLimitPopover = !showNewCardLimitPopover"
             >
-              new {{ newCardsToday.introduced
-              }}<template v-if="newCardsToday.limit !== null">/{{ newCardsToday.limit }}</template>
+              new {{ newCardsToday.introduced }}/{{ newCardsToday.limit }}
             </button>
             <div v-if="showNewCardLimitPopover" class="new-card-limit-popover">
-              <SettingsNewCardLimitControl :limit="studySettings?.dailyNewCardLimit ?? null" @saved="onSettingsSaved" />
+              <div v-if="scope?.type === 'created'" class="new-card-limit-deck">
+                <strong>{{ deckLabel ?? "This deck" }}</strong>
+                <DeckNewCardsControl :deck-id="scope.id" :deck-name="deckLabel ?? 'this deck'" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />
+              </div>
+              <SettingsDeckNewCards v-else @saved="refreshStudySession()" />
             </div>
           </div>
           <StudyQuizScore
@@ -2129,7 +2140,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   top: calc(100% + 8px);
   left: 0;
   z-index: 6;
-  width: 240px;
+  width: 340px;
+}
+
+.new-card-limit-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
 
 .infinite-btn {
@@ -2406,7 +2427,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   }
 
   .new-card-limit-popover {
-    width: min(300px, 100%);
+    width: min(340px, 100%);
   }
 
   /* One toolbar row: the round buttons share whatever the Typed Answers pill

@@ -25,7 +25,7 @@ function addCard(title: string, aniListId: number) {
     details: { year: 2005, season: null, format: "TV", averageScore: 70, genres: [], tags: [] },
   });
   const songRow = upsertSong({ animeId: animeRow.id, artistId: getOrCreateArtist("Artist").id, title, themeSlot: "OP1", animethemesThemeId: null });
-  return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: "https://a.animethemes.moe/x.ogg", nextReviewAt: new Date(0) }).returning().get().id;
+  return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: "https://a.animethemes.moe/x.ogg", streak: 1, nextReviewAt: new Date(0) }).returning().get().id;
 }
 
 function setSuspended(cardId: number, suspended: boolean) {
@@ -52,7 +52,7 @@ describe("suspended cards and due state", () => {
 
   it("leaves a suspended card out of every grading track", () => {
     const [first, second] = ids as [number, number];
-    db.insert(cardTrack).values({ cardId: first, criterion: "song", nextReviewAt: new Date(0) }).run();
+    db.insert(cardTrack).values(ids.map((cardId) => ({ cardId, criterion: "song" as const, streak: 1, nextReviewAt: new Date(0) }))).run();
     setSuspended(first, true);
 
     expect(getDueCardCount(ALL, false, "song")).toBe(1);
@@ -94,7 +94,7 @@ describe("known cards and due state", () => {
 
   it("leaves a known card out of every grading track", () => {
     const [first, second] = ids as [number, number];
-    db.insert(cardTrack).values({ cardId: first, criterion: "song", nextReviewAt: new Date(0) }).run();
+    db.insert(cardTrack).values(ids.map((cardId) => ({ cardId, criterion: "song" as const, streak: 1, nextReviewAt: new Date(0) }))).run();
     setKnown(first, true);
 
     expect(getDueCardCount(ALL, false, "song")).toBe(1);

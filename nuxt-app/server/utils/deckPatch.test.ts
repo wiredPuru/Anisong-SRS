@@ -25,6 +25,14 @@ describe("parseDeckPatchBody", () => {
     },
   );
 
+  it.each([0, 20, 999])("accepts %i new cards per day", (newCardsPerDay) => {
+    expect(parseDeckPatchBody({ id: 3, newCardsPerDay })).toEqual({ id: 3, newCardsPerDay });
+  });
+
+  it.each([[-1], [1.5], [1000], ["5"], [null], [Number.NaN]])("rejects %j new cards per day", (newCardsPerDay) => {
+    expect(parseDeckPatchBody({ id: 3, newCardsPerDay })).toHaveProperty("error");
+  });
+
   it("rejects a body with neither field", () => {
     expect(parseDeckPatchBody({ id: 3 })).toHaveProperty("error");
   });

@@ -81,7 +81,7 @@ export default defineEventHandler((event) => {
     practice: practiceCard !== undefined,
     criterion,
     offlineHidden: offlineHiddenCount(),
-    newCardsToday: getNewCardsTodayInfo(criterion),
+    newCardsToday: getNewCardsTodayInfo(scope, criterion),
     dueCount: getDueCardCount(scope, includeNewBeyondLimit, criterion, filters, buriedIds),
     withheldNewCount: getWithheldNewCount(scope, criterion, filters),
     upcoming: getUpcomingDueCards(scope, nextCard?.id, 2, includeNewBeyondLimit, criterion, filters, recentIds, buriedIds),

@@ -334,6 +334,7 @@ function onCardSearchInput() {
 const deckLabel = ref("");
 // Only a created deck stores one; null for artist and anime decks.
 const deckCriterion = ref<GradingCriterion | null>(null);
+const deckNewCardsPerDay = ref(0);
 const savingCriterion = ref(false);
 const criterionError = ref<string | null>(null);
 
@@ -348,6 +349,12 @@ const criterionHint = computed(() => {
   if (!deckCriterion.value) return "";
   if (deckCriterion.value === "title") return "Passes here move each card's anime-title schedule, shared with every other deck.";
   return `A pass needs ${describeCriterion(deckCriterion.value).spoken}, on a schedule of its own.`;
+});
+
+const newCardsHint = computed(() => {
+  if (deckNewCardsPerDay.value === 0) return "This deck adds no new cards to Study. Cards you have already started still come back.";
+  if (deckCriterion.value !== "title") return "New cards from this deck come up when you study this deck, since it grades more than the anime title.";
+  return "Study brings in this many never-studied cards from this deck each day.";
 });
 
 // Why a box can't be flipped from where it is now. Anime title is locked
@@ -419,6 +426,7 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
     const res = await $fetch<{
       deckLabel: string;
       gradingCriterion?: GradingCriterion;
+      newCardsPerDay?: number;
       cards: DeckCard[];
       page: number;
       totalPages: number;
@@ -436,6 +444,7 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
     if (!isCurrent()) return;
     deckLabel.value = res.deckLabel;
     deckCriterion.value = res.gradingCriterion ?? null;
+    deckNewCardsPerDay.value = res.newCardsPerDay ?? 0;
     criterionError.value = null;
     deckCards.value = res.cards;
     cardsNextPage.value = 2;
@@ -1122,6 +1131,17 @@ function backToDecks() {
               <p class="criterion-hint">{{ criterionHint }}</p>
               <p v-for="note in criterionLockNotes" :key="note" class="criterion-hint criterion-lock-note">{{ note }}</p>
               <p v-if="criterionError" class="export-error criterion-error">{{ criterionError }}</p>
+            </div>
+
+            <div v-if="activeType === 'created' && selectedId !== null" class="criterion-block">
+              <span class="criterion-label">New cards</span>
+              <DeckNewCardsControl
+                :deck-id="selectedId"
+                :deck-name="deckLabel"
+                :per-day="deckNewCardsPerDay"
+                @saved="deckNewCardsPerDay = $event"
+              />
+              <p class="criterion-hint">{{ newCardsHint }}</p>
             </div>
 
             <div v-if="activeType === 'created'" class="add-card-block">

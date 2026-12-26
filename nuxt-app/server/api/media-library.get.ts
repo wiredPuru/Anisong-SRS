@@ -13,7 +13,6 @@ import {
   getJapaneseBreakdown,
   getBoxOneStreakRequired,
   getClipSource,
-  getDailyNewCardLimit,
   getDefaultDownloadFolder,
   getLibraryPaths,
   getPlaybackMode,
@@ -25,7 +24,6 @@ export default defineEventHandler(() => {
   return {
     libraryPaths: getLibraryPaths(),
     defaultDownloadFolder: getDefaultDownloadFolder(),
-    dailyNewCardLimit: getDailyNewCardLimit(),
     boxOneStreakRequired: getBoxOneStreakRequired(),
     streamCacheMaxBytes: getStreamCacheMaxBytes(),
     streamCachePath: getStreamCacheDir(),

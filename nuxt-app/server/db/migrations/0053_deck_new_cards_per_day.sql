@@ -1,0 +1,1 @@
+ALTER TABLE `deck` ADD `new_cards_per_day` integer DEFAULT 0 NOT NULL;
