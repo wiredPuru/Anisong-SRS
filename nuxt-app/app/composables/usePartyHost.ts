@@ -2,6 +2,7 @@ import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type {
   PartyAnswer,
   PartyBanner,
+  PartyCensorArea,
   PartyEffects,
   PartyLightningMode,
   PartyMusic,
@@ -45,6 +46,24 @@ export interface PartyStake {
   playerId: number | null;
 }
 
+export interface PartyCensorBox extends PartyCensorArea {
+  kind: "anime" | "song" | "artist";
+}
+
+export interface PartySongCensor {
+  status: "queued" | "scanning" | "ready" | "failed";
+  key: string;
+  boxes: PartyCensorBox[];
+  error: string | null;
+  manual?: boolean;
+}
+
+export interface PartyCensorSettings {
+  auto: boolean;
+  blur: number;
+  model: "haiku" | "sonnet" | "opus";
+}
+
 export interface PartyLive {
   mode: Exclude<PartyLightningMode, "regular">;
   guessSeconds: number;
@@ -71,6 +90,7 @@ export interface PartyHostState {
     manual: boolean;
     effects: PartyEffects | null;
     status: PartyClipStatus | null;
+    censor: PartySongCensor | null;
     provider: PartyClipProvider;
     canSwap: boolean;
     aniListId: number | null;
@@ -97,6 +117,7 @@ export interface PartyHostState {
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
   displayTheme: PartyDisplayTheme;
+  censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; lockedOut: number[]; winnerId: number | null };
   currentAwards: number[];
   summaryVisible: boolean;
@@ -123,6 +144,9 @@ export type PartyHostCommand =
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
+  | { type: "censorSettings"; settings: PartyCensorSettings }
+  | { type: "censorScan"; index: number }
+  | { type: "censorRemove"; index: number; box?: number }
   | { type: "queueReroll"; index: number }
   | { type: "queueShuffle" }
   | { type: "queueRetry"; index: number }

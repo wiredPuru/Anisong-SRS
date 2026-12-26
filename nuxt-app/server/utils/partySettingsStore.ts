@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
-import { isDisplayTheme, type PartyDisplayTheme } from "./partyGame.ts";
+import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
 
 const ROW_ID = 1;
 
@@ -23,5 +23,31 @@ export function storeSavedDisplayTheme(theme: PartyDisplayTheme): void {
       .run();
   } catch {
     // A failed save only means the theme is not remembered next time.
+  }
+}
+
+export function loadCensorSettings(): PartyCensorSettings | null {
+  try {
+    const row = db
+      .select({ auto: partySettings.censorAuto, blur: partySettings.censorBlur, model: partySettings.censorModel })
+      .from(partySettings)
+      .where(eq(partySettings.id, ROW_ID))
+      .get();
+    const parsed = parseCensorSettings(row);
+    return "error" in parsed ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storeCensorSettings(settings: PartyCensorSettings): void {
+  const set = { censorAuto: settings.auto, censorBlur: settings.blur, censorModel: settings.model };
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, ...set })
+      .onConflictDoUpdate({ target: partySettings.id, set })
+      .run();
+  } catch {
+    // A failed save only means the settings are not remembered next time.
   }
 }

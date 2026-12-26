@@ -221,6 +221,22 @@ export const partyRules = sqliteTable("party_rules", {
 export const partySettings = sqliteTable("party_settings", {
   id: integer("id").primaryKey(),
   displayTheme: text("display_theme").notNull().default("neutral"),
+  censorAuto: integer("censor_auto", { mode: "boolean" }).notNull().default(false),
+  censorBlur: integer("censor_blur").notNull().default(50),
+  censorModel: text("censor_model").notNull().default("sonnet"),
+});
+
+// Title card scans for party videos: where the picture shows the answer, and
+// what the scan used. Keyed by the clip's content, so a cached stream and its
+// downloaded copy share one scan.
+export const partyClipCensor = sqliteTable("party_clip_censor", {
+  clipKey: text("clip_key").primaryKey(),
+  label: text("label").notNull(),
+  boxes: text("boxes").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  costUsd: real("cost_usd").notNull().default(0),
+  scannedAt: integer("scanned_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
 });
 
 // A personal kanji deck (feature 111): one Leitner track per added character,

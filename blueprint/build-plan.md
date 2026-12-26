@@ -1581,6 +1581,13 @@ cleaned-up checkbox version before generating the project overview.
   logged here afterwards, as 39 and 40 were. Presentation only: no data, route
   or server change. Amends `project-plan.md` §7 (App layout bullet).
 
+- [x] 133. **Party title card blur** - before a party song plays, the host
+  computer's own Claude Code looks at the first 15 seconds of its video and
+  saves where the anime title, song name and artist show; the display blurs
+  those areas until the reveal. Scans the current and next three songs, off
+  until turned on, with a per-song status, review, blur strength and usage.
+  The endless queue lists the next three songs.
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

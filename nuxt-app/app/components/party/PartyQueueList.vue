@@ -10,6 +10,7 @@ type QueueItem = PartyHostState["queue"][number];
 const statusOf = (item: QueueItem) => queueClipStatus(item);
 const PROVIDER_NAMES = { anisongdb: "AnisongDB", animethemes: "AnimeThemes" } as const;
 // Only a song playing now or still to come can be retried or switched.
+const titlesOf = (item: QueueItem) => (item.kind === "video" ? queueCensorStatus(item) : null);
 const isFixable = (index: number) => index >= props.state.index;
 const switchLabel = (item: QueueItem) => `Switch to ${item.provider === "animethemes" ? PROVIDER_NAMES.anisongdb : PROVIDER_NAMES.animethemes}`;
 const emit = defineEmits<{ jump: [index: number]; command: [command: PartyHostCommand] }>();
@@ -19,9 +20,10 @@ const isUpcoming = (index: number) => index > props.state.index;
 
 // One scroll box holds the whole queue. Rows render in chunks around the
 // current song and grow as the host scrolls, so a 2000-song queue stays fast.
-// An endless queue shows only the one before, the current one and the next,
+// An endless queue shows only the one before, the current one and the next few,
 // plus any song the host added by hand.
 const CHUNK = 20;
+const ENDLESS_UPCOMING = 3;
 const endless = computed(() => props.state.endless !== null);
 const from = ref(0);
 const to = ref(0);
@@ -37,7 +39,7 @@ const rows = computed(() => {
   const queue = props.state.queue;
   if (endless.value) {
     const start = Math.max(0, props.state.index - 1);
-    const end = Math.min(queue.length, props.state.index + 2);
+    const end = Math.min(queue.length, props.state.index + 1 + ENDLESS_UPCOMING);
     const shown = queue.slice(start, end).map((item, offset) => ({ item, index: start + offset }));
     const added = queue.map((item, index) => ({ item, index })).filter(({ item, index }) => index >= end && item.manual);
     return [...shown, ...added];
@@ -208,6 +210,7 @@ function endDrag() {
             <span class="queue-song">
               {{ item.answer.songTitle }} · {{ formatThemeSlotLabel(item.answer.themeSlot) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
+              <span v-if="titlesOf(item)" class="titles-status" :class="`titles-${titlesOf(item)!.key}`" :title="titlesOf(item)!.label">Titles <span aria-hidden="true">{{ titlesOf(item)!.mark }}</span><span class="sr-only">: {{ titlesOf(item)!.label }}</span></span>
             </span>
           </span>
         </button>
@@ -234,6 +237,7 @@ function endDrag() {
             title="Plays this song from the other provider for this game only, even if Clip source excludes it"
             @click="emit('command', { type: 'queueSwapSource', index })"
           >&#8644; {{ switchLabel(item) }}</button>
+          <PartyCensorReview v-if="item.kind === 'video'" :index="index" :censor="item.censor" @command="emit('command', $event)" />
           <PartyEffectToggles v-if="isUpcoming(index)" :effects="item.effects" label="Effects for this song" @change="setSongEffects(index, $event)" />
         </div>
       </li>
@@ -468,6 +472,29 @@ function endDrag() {
 
 .clip-status-failed,
 .clip-status-noSource {
+  color: var(--fail);
+}
+
+.titles-status {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.titles-ready {
+  color: var(--pass);
+}
+
+.titles-scanning,
+.titles-queued {
+  color: var(--accent);
+}
+
+.titles-failed {
   color: var(--fail);
 }
 

@@ -11,14 +11,17 @@ import { noteCatalogShows, pickCatalogSongs, resetCatalogPicker } from "./partyC
 import { currentRanking } from "./popularityRanking.ts";
 import { getClipSource, getDefaultDownloadFolder, getIncludeInsertSongs, getPartyAutoDownload, getPlaybackMode } from "./mediaLibrary.ts";
 import { downloadCatalogClip, selectDownloadTargets, withLocalClip } from "./partyDownload.ts";
-import { isStreamCached, resolveCachedPath } from "./streamCache.ts";
+import { cachedFilePathIfPresent, isStreamCached, resolveCachedPath } from "./streamCache.ts";
+import { scanClipForTitles } from "../lib/censorScanner.ts";
+import { createCensorRunner } from "./partyCensorRunner.ts";
+import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from "./partyCensorStore.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
 import { pickChoices, type ChoiceCandidate } from "./partyChoices.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessBatch } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
-import { loadSavedDisplayTheme, storeSavedDisplayTheme } from "./partySettingsStore.ts";
+import { loadCensorSettings, loadSavedDisplayTheme, storeCensorSettings, storeSavedDisplayTheme } from "./partySettingsStore.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
@@ -32,7 +35,7 @@ import {
   initialPartyState,
   lightningStep,
   PARTY_LOAD_MAX,
-  PARTY_LOOKAHEAD,
+  PARTY_READY_AHEAD,
   listPartyClips,
   nextPartyClip,
   pickPartyClip,
@@ -63,6 +66,8 @@ function ensureRulesLoaded(): void {
   if (saved) state = applyPartyCommand(state, { type: "rules", text: saved });
   const theme = loadSavedDisplayTheme();
   if (theme) state = applyPartyCommand(state, { type: "displayTheme", theme });
+  const censorSettings = loadCensorSettings();
+  if (censorSettings) state = applyPartyCommand(state, { type: "censorSettings", settings: censorSettings });
 }
 
 export function getPartyState(): PartyGameState {
@@ -92,7 +97,7 @@ function needsProviderSwitch(item: PartyQueueItem): boolean {
 function prefetchAround(current: PartyGameState): void {
   if (getOfflineMode()) return;
   const from = Math.max(current.index, 0);
-  current.queue.slice(from, current.index + 1 + PARTY_LOOKAHEAD).forEach((item, offset) => {
+  current.queue.slice(from, current.index + 1 + PARTY_READY_AHEAD).forEach((item, offset) => {
     if (getOfflineMode()) return;
     if (!needsProviderSwitch(item)) {
       fetchClip(item);
@@ -165,6 +170,30 @@ async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } 
   const replacement: PartyQueueItem = { ...current, clip, token: randomBytes(12).toString("hex"), ...(override ? { clipOverride: true } : {}) };
   commit(applyPartyCommand(state, { type: "queueClip", index: at }, { loaded: [replacement] }));
   fetchClip(replacement);
+}
+
+/** The clip's file on this computer: a library or downloaded file, or the finished stream cache copy. */
+export function partyClipFile(item: PartyQueueItem): string | null {
+  const { source } = item.clip;
+  if (source.type === "remote") return cachedFilePathIfPresent(source.url);
+  return localFileUsable(source.path) ? source.path : null;
+}
+
+const censorRunner = createCensorRunner({
+  getState: () => state,
+  commit,
+  clipFile: partyClipFile,
+  clipKey: clipKeyOf,
+  load: loadSavedCensor,
+  save: storeSavedCensor,
+  scan: scanClipForTitles,
+  canScan: () => !getOfflineMode(),
+});
+
+/** Drops a saved scan; a queued copy of the song counts as not scanned again. */
+export function forgetPartyCensor(key: string): void {
+  forgetSavedCensor(key);
+  censorRunner.forget(key);
 }
 
 const downloadAttempted = new Set<string>();
@@ -431,6 +460,7 @@ function topUpEndless(): void {
 function commit(next: PartyGameState): void {
   if (next === state) return;
   const moved = next.index !== state.index || next.queue !== state.queue;
+  const clipsChanged = moved || next.clipStatus !== state.clipStatus;
   const timerChanged = next.timer !== state.timer;
   state = next;
   if (moved) {
@@ -441,6 +471,7 @@ function commit(next: PartyGameState): void {
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();
+  if (clipsChanged) void censorRunner.sync();
 }
 
 interface CatalogShowFacts {
@@ -584,6 +615,20 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
   ensureRulesLoaded();
   if (command.type === "rules") storeSavedRules(command.text);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
+  if (command.type === "censorSettings") {
+    storeCensorSettings(command.settings);
+    commit(applyPartyCommand(state, command));
+    censorRunner.settingsChanged();
+    return {};
+  }
+  if (command.type === "censorScan") {
+    void censorRunner.request(command.index);
+    return {};
+  }
+  if (command.type === "censorRemove") {
+    censorRunner.removeBox(command.index, command.box);
+    return {};
+  }
   if (command.type === "choices" && command.enabled) {
     const item = currentPartyItem(state);
     commit(applyPartyCommand(state, command, { choices: item ? choicesFor(item) : undefined }));
