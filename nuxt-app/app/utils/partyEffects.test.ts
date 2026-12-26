@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurStyle, scaledBlockSize, effectStrength, pixelBlockSize } from "./partyEffects";
+import { blurStyle, effectStrength, pixelBlockSize } from "./partyEffects";
 
 describe("effectStrength", () => {
   it("holds steady without decay", () => {
@@ -31,11 +31,8 @@ describe("pixelBlockSize", () => {
 });
 
 describe("screen scaling", () => {
-  it("scales strengths with the screen height", () => {
+  it("scales blur with the screen height", () => {
     expect(blurStyle(0)).toBeNull();
     expect(blurStyle(108)?.filter).toBe("blur(10.00cqh)");
-    expect(scaledBlockSize(128, 1080)).toBe(128);
-    expect(scaledBlockSize(128, 540)).toBe(64);
-    expect(scaledBlockSize(4, 100)).toBe(1);
   });
 });

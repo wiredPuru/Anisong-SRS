@@ -31,8 +31,6 @@ function draw() {
     target.height = height;
   }
 
-  const block = scaledBlockSize(props.blockSize, height);
-
   // object-fit: contain, the same framing as the unpixelated picture.
   const scale = Math.min(width / sourceW, height / sourceH);
   const drawW = sourceW * scale;
@@ -40,8 +38,8 @@ function draw() {
   const x = (width - drawW) / 2;
   const y = (height - drawH) / 2;
 
-  const smallW = Math.max(1, Math.ceil(drawW / block));
-  const smallH = Math.max(1, Math.ceil(drawH / block));
+  const smallW = Math.max(1, Math.ceil(drawW / props.blockSize));
+  const smallH = Math.max(1, Math.ceil(drawH / props.blockSize));
   small.width = smallW;
   small.height = smallH;
   smallCtx.drawImage(source, 0, 0, smallW, smallH);

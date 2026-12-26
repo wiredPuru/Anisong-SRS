@@ -190,6 +190,8 @@ export interface PartyQueueItem {
   clipOverride?: boolean;
 }
 /** How a queued song's clip is doing: ready to play, being fetched, failed to load, or no other source was found. */
+/** "partial" is what could be found when a provider did not answer. */
+export type PartySeriesStatus = "loading" | "ready" | "partial";
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
 export type PartyClipProvider = "local" | "anisongdb" | "animethemes";
 /** A song's title card scan. Boxes stay in force while a new scan waits or runs. */
@@ -261,6 +263,8 @@ export interface PartyGameState {
   keptEffects: PartyEffects | null;
   // The openings and endings of the song with this token; null until looked up.
   themeHistory: { token: string; shows: PartyHistoryShow[] } | null;
+  /** Per AniList id: how far looking up the openings and endings of that show and its series has got. */
+  seriesStatus: Record<number, PartySeriesStatus>;
   lightning: PartyLightning | null;
   live: PartyLive | null;
   choices: string[] | null;
@@ -286,7 +290,6 @@ export interface PartyGameState {
   // Who scored each song, by queue item token (feature 90c).
   awards: Record<string, number[]>;
   // Points each award was worth, so taking one back returns exactly that.
-  awardValue: Record<string, Record<number, number>>;
   // Net points per player id on the current song only (feature 91a).
   roundPoints: Record<number, number>;
   summaryVisible: boolean;
@@ -353,7 +356,6 @@ export type PartyCommand =
   | { type: "rules"; text: string }
   | { type: "buzzer"; enabled: boolean }
   | { type: "buzzJudge"; correct: boolean }
-  | { type: "award"; playerId: number; awarded: boolean }
   | { type: "summary"; visible: boolean };
 /**
  * Commands only the server itself issues, on a phone's behalf. parsePartyCommand
@@ -455,6 +457,8 @@ export interface PartyHostState {
     manual?: boolean;
     effects: PartyEffects | null;
     status: PartyClipStatus | null;
+    /** The openings and endings lookup; null until the song is near. */
+    history: PartySeriesStatus | null;
     censor: PartySongCensor | null;
     provider: PartyClipProvider;
     canSwap: boolean;
@@ -487,7 +491,7 @@ export interface PartyHostState {
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: PartyBuzz;
-  currentAwards: number[];
+  roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   /** Names the current clip, for the host's own copy of the video. */
   currentToken: string | null;
@@ -512,12 +516,12 @@ export const NO_EFFECTS: PartyEffects = {
   picture: "video",
 };
 const PICTURES: readonly PartyPicture[] = ["video", "bubbles", "music"];
-// Both are pixels on a 1080-line screen; the display scales them to its own.
+// Blur is in pixels on a 1080-line screen, scaled to the display; pixelate is the block size as drawn.
 // The client keeps matching values in app/utils/partyEffectOptions.ts.
 const BLUR_MAX = 100;
-const RANDOM_PIXELATE = 96;
+const RANDOM_PIXELATE = 32;
 const PIXELATE_MIN = 4;
-const PIXELATE_MAX = 128;
+const PIXELATE_MAX = 64;
 const DECAY_MIN_S = 5;
 const DECAY_MAX_S = 120;
 
@@ -601,6 +605,7 @@ export function initialPartyState(
     effects,
     nextEffects: null,
     themeHistory: null,
+    seriesStatus: {},
     lightning,
     live: null,
     choices: null,
@@ -611,7 +616,6 @@ export function initialPartyState(
     banner: null,
     buzz: NO_BUZZ,
     awards: {},
-    awardValue: {},
     roundPoints: {},
     summaryVisible: false,
     ...kept,
@@ -808,12 +812,6 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       const { visible } = body as { visible?: unknown };
       return typeof visible === "boolean" ? { type, visible } : { error: "visible must be a boolean" };
     }
-    case "award": {
-      const { playerId, awarded } = body as { playerId?: unknown; awarded?: unknown };
-      if (!Number.isInteger(playerId) || (playerId as number) <= 0) return { error: "playerId must be a player id" };
-      if (typeof awarded !== "boolean") return { error: "awarded must be a boolean" };
-      return { type, playerId: playerId as number, awarded };
-    }
     case "songVolume": {
       const { volume } = body as { volume?: unknown };
       if (typeof volume !== "number" || !Number.isFinite(volume)) return { error: "volume must be a number" };
@@ -991,9 +989,7 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       if (!players.some((p) => p.id === command.id) || command.delta === 0) return state;
       const adjusted = withPlayers(players.map((p) => (p.id === command.id ? { ...p, score: p.score + command.delta } : p)));
       // Points given between songs belong to no round.
-      return currentPartyItem(state)
-        ? { ...adjusted, roundPoints: addRoundPoints(state.roundPoints, command.id, command.delta) }
-        : adjusted;
+      return currentPartyItem(state) ? countForSong(adjusted, command.id, command.delta) : adjusted;
     }
     case "reset":
       return players.some((p) => p.score !== 0)
@@ -1085,14 +1081,10 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   const bump = (delta: number) => state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score + delta } : p));
   if (correct) {
     const points = pointsFor(state, id);
-    const token = currentPartyItem(state)!.token;
-    const awarded = state.awards[token] ?? [];
+    const scored = countForSong(state, id, points);
     return {
-      ...state,
+      ...scored,
       scoreboard: { ...state.scoreboard, players: bump(points) },
-      awards: { ...state.awards, [token]: awarded.includes(id) ? awarded : [...awarded, id] },
-      awardValue: { ...state.awardValue, [token]: { ...state.awardValue[token], [id]: points } },
-      roundPoints: addRoundPoints(state.roundPoints, id, points),
       buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
       phase: "revealed",
       revealedAtElapsed: state.position?.elapsed ?? 0,
@@ -1102,7 +1094,7 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
   const penalty = state.stake?.risk && stakeApplies(state, id) ? state.stake.multiplier : 0;
   const base = penalty
-    ? { ...state, scoreboard: { ...state.scoreboard, players: bump(-penalty) }, roundPoints: addRoundPoints(state.roundPoints, id, -penalty) }
+    ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players: bump(-penalty) } }, id, -penalty)
     : state;
   const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
   // The song stays paused until everyone in line has answered.
@@ -1113,31 +1105,30 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   return timerExpired ? { ...judged, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
 }
 
-// One point per player per song, given or taken back, so a mis-tap is undone
-// with a second tap rather than a hunt for the scoreboard's minus button.
-function applyAward(state: PartyGameState, playerId: number, awarded: boolean): PartyGameState {
+/** Scores one player for the current song, once, at the stake's multiple. */
+function awardPoints(state: PartyGameState, playerId: number): PartyGameState {
   const item = currentPartyItem(state);
   if (!item || !state.scoreboard.players.some((p) => p.id === playerId)) return state;
-  const current = state.awards[item.token] ?? [];
-  if (current.includes(playerId) === awarded) return state;
-  const delta = awarded ? pointsFor(state, playerId) : -(state.awardValue[item.token]?.[playerId] ?? 1);
-  const players = state.scoreboard.players.map((p) => (p.id === playerId ? { ...p, score: p.score + delta } : p));
-  const list = awarded ? [...current, playerId] : current.filter((id) => id !== playerId);
-  const buzz = !awarded && state.buzz.winnerId === playerId ? { ...state.buzz, winnerId: null } : state.buzz;
-  return {
-    ...state,
-    scoreboard: { ...state.scoreboard, players },
-    awards: { ...state.awards, [item.token]: list },
-    awardValue: awarded ? { ...state.awardValue, [item.token]: { ...state.awardValue[item.token], [playerId]: delta } } : state.awardValue,
-    roundPoints: addRoundPoints(state.roundPoints, playerId, delta),
-    buzz,
-  };
+  if (state.awards[item.token]?.includes(playerId)) return state;
+  const points = pointsFor(state, playerId);
+  const players = state.scoreboard.players.map((p) => (p.id === playerId ? { ...p, score: p.score + points } : p));
+  return countForSong({ ...state, scoreboard: { ...state.scoreboard, players } }, playerId, points);
 }
 
-function addRoundPoints(roundPoints: Record<number, number>, playerId: number, delta: number): Record<number, number> {
-  const { [playerId]: current = 0, ...rest } = roundPoints;
-  const total = current + delta;
-  return total === 0 ? rest : { ...rest, [playerId]: total };
+// The song is credited to whoever is up on it, so taking a mistaken point back
+// also takes them off the results screen.
+function countForSong(state: PartyGameState, playerId: number, delta: number): PartyGameState {
+  const { token } = currentPartyItem(state)!;
+  const total = (state.roundPoints[playerId] ?? 0) + delta;
+  const others = (state.awards[token] ?? []).filter((id) => id !== playerId);
+  const scored = total > 0;
+  return {
+    ...state,
+    // A net zero stays listed: the display needs it to show what was taken away.
+    roundPoints: { ...state.roundPoints, [playerId]: total },
+    awards: { ...state.awards, [token]: scored ? [...others, playerId] : others },
+    buzz: !scored && state.buzz.winnerId === playerId ? { ...state.buzz, winnerId: null } : state.buzz,
+  };
 }
 
 function applyInternal(state: PartyGameState, command: PartyInternalCommand): PartyGameState {
@@ -1428,9 +1419,6 @@ export function applyPartyCommand(
     case "buzzJudge":
       next = judgeBuzz(state, command.correct, now());
       break;
-    case "award":
-      next = applyAward(state, command.playerId, command.awarded);
-      break;
     case "summary":
       if (hasItem && state.summaryVisible !== command.visible) next = { ...state, summaryVisible: command.visible };
       break;
@@ -1516,7 +1504,7 @@ function settleChoices(before: PartyGameState, after: PartyGameState): PartyGame
   if (before.phase === "revealed" || after.phase !== "revealed" || !after.choices || !item) return after;
   let settled = after;
   for (const [id, index] of Object.entries(after.choicePicks)) {
-    if (after.choices[index] === item.answer.animeTitleEnglish) settled = applyAward(settled, Number(id), true);
+    if (after.choices[index] === item.answer.animeTitleEnglish) settled = awardPoints(settled, Number(id));
   }
   return settled;
 }
@@ -1646,6 +1634,11 @@ export function withThemeHistory(state: PartyGameState, token: string, shows: Pa
   return { ...state, themeHistory: { token, shows }, version: state.version + 1 };
 }
 
+export function withSeriesStatus(state: PartyGameState, aniListId: number, status: PartySeriesStatus): PartyGameState {
+  if (state.seriesStatus[aniListId] === status) return state;
+  return { ...state, seriesStatus: { ...state.seriesStatus, [aniListId]: status }, version: state.version + 1 };
+}
+
 /** True once a guessing song has [AUTO_REVEAL_LEAD_SECONDS] or less left and nothing is holding the reveal. */
 export function shouldRevealEarly(state: PartyGameState): boolean {
   const position = state.position;
@@ -1735,7 +1728,7 @@ export function buildSummary(state: PartyGameState): PartySummary {
 
 function listRoundPoints(state: PartyGameState): PartyRoundPoint[] {
   return state.scoreboard.players
-    .filter((p) => state.roundPoints[p.id])
+    .filter((p) => state.roundPoints[p.id] !== undefined)
     .map((p) => ({ id: p.id, name: p.name, points: state.roundPoints[p.id]! }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
 }
@@ -1806,6 +1799,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       manual: item.manual === true,
       effects: item.effects ?? null,
       status: state.clipStatus[item.token] ?? null,
+      history: item.aniListId === undefined ? "ready" : (state.seriesStatus[item.aniListId] ?? null),
       censor: state.censor[item.token] ?? null,
       provider: clipProvider(item.clip),
       canSwap: item.aniListId !== undefined,
@@ -1837,7 +1831,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     displayTheme: state.displayTheme,
     censorSettings: state.censorSettings,
     buzz: state.buzz,
-    currentAwards: (item && state.awards[item.token]) ?? [],
+    roundPoints: item ? listRoundPoints(state) : [],
     summaryVisible: state.summaryVisible,
     currentToken: currentPartyItem(state)?.token ?? null,
   };

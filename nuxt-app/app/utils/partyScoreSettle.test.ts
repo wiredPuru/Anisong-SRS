@@ -32,15 +32,21 @@ describe("scorePops", () => {
     expect(scorePops(view("t1", {}), view("t1", { 1: 4 }))).toEqual([{ id: 1, name: "Mika", points: 4 }]);
   });
 
-  it("pops only the rise, per player", () => {
+  it("pops only the change, per player", () => {
     expect(scorePops(view("t1", { 1: 1 }), view("t1", { 1: 3, 2: 1 }))).toEqual([
       { id: 1, name: "Mika", points: 2 },
       { id: 2, name: "Ren", points: 1 },
     ]);
   });
 
-  it("pops nothing for a take-back, a net zero, or a reset", () => {
-    expect(scorePops(view("t1", { 1: 2 }), view("t1", { 1: 1 }))).toEqual([]);
+  it("pops points taken away, even back to zero", () => {
+    expect(scorePops(view("t1", { 1: 2 }), view("t1", { 1: 0, 2: -1 }))).toEqual([
+      { id: 1, name: "Mika", points: -2 },
+      { id: 2, name: "Ren", points: -1 },
+    ]);
+  });
+
+  it("pops nothing for no change or a reset", () => {
     expect(scorePops(view("t1", {}), view("t1", {}))).toEqual([]);
     expect(scorePops(view("t1", { 1: 2, 2: 1 }), view("t1", {}))).toEqual([]);
   });

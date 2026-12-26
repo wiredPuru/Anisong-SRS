@@ -11,14 +11,10 @@ const waiting = computed(() => props.state.buzz.waiting.map(nameOf).filter((name
 const winner = computed(() => nameOf(props.state.buzz.winnerId));
 const lockedOut = computed(() => props.state.buzz.lockedOut.map(nameOf).filter((name) => name !== null));
 const showLog = computed(() => props.state.buzzerEnabled && Boolean(winner.value || lockedOut.value.length));
-const showAward = computed(() => props.state.phase === "revealed" && props.state.scoreboard.players.length > 0);
-const awarded = computed(() => new Set(props.state.currentAwards));
-const awardPoints = (id: number) =>
-  props.state.stake && (props.state.stake.playerId === null || props.state.stake.playerId === id) ? props.state.stake.multiplier : 1;
 </script>
 
 <template>
-  <div v-if="answering || showLog || showAward" class="round-judge">
+  <div v-if="answering || showLog" class="round-judge">
     <div v-if="answering" class="rj-buzz" role="status">
       <p class="rj-buzz-name"><strong>{{ answering }}</strong> buzzed in</p>
       <p v-if="waiting.length" class="rj-buzz-waiting">Next in line: {{ waiting.join(", ") }}</p>
@@ -31,23 +27,6 @@ const awardPoints = (id: number) =>
       <span v-if="winner">Got it: <strong>{{ winner }}</strong></span>
       <span v-if="lockedOut.length">Wrong: {{ lockedOut.join(", ") }}</span>
     </p>
-
-    <div v-if="showAward" class="rj-award">
-      <p class="rj-award-label">Who got it? Tap to give a point, tap again to take it back.</p>
-      <div class="rj-award-players">
-        <button
-          v-for="player in state.scoreboard.players"
-          :key="player.id"
-          type="button"
-          class="award-btn"
-          :class="{ on: awarded.has(player.id) }"
-          :aria-pressed="awarded.has(player.id)"
-          @click="emit('command', { type: 'award', playerId: player.id, awarded: !awarded.has(player.id) })"
-        >
-          {{ player.name }}<span v-if="awarded.has(player.id)" class="award-mark"> +{{ awardPoints(player.id) }}</span>
-        </button>
-      </div>
-    </div>
   </div>
 </template>
 
@@ -122,42 +101,5 @@ const awardPoints = (id: number) =>
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-}
-
-.rj-award {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.rj-award-label {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.rj-award-players {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.award-btn {
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 2px solid var(--pass);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--pass);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.award-btn.on {
-  background: var(--pass);
-  color: var(--bg);
 }
 </style>

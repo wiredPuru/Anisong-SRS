@@ -519,6 +519,10 @@ function endDrag() {
   color: var(--pass);
 }
 
+.clip-status-partial {
+  color: var(--accent-secondary);
+}
+
 .clip-status-waiting {
   color: var(--faint);
 }

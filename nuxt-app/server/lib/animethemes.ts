@@ -149,6 +149,66 @@ function toThemeLookup(theme: RawAnimeTheme): AnimeThemeLookup | null {
   };
 }
 
+const THEME_VERSIONS_QUERY = `
+  query ($anilistId: [Int!]) {
+    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+      title { romaji english }
+      animethemes(first: 100) {
+        id
+        slug
+        song {
+          title { romaji native }
+          performances { artist { name { main } } }
+        }
+        animethemeentries(first: 10) {
+          version
+          videos(first: 1) { nodes { link audio { link } } }
+        }
+      }
+    }
+  }
+`;
+
+/** One version (v1, v2, ...) of a theme, with its own clip. */
+export interface AnimeThemeVersion {
+  animethemesThemeId: number;
+  themeSlot: string;
+  titles: (string | null)[];
+  artistName: string | null;
+  version: number;
+  videoUrl: string | null;
+  audioUrl: string | null;
+}
+
+/** Every version of every theme of a show; null when AnimeThemes does not have the show. */
+export async function fetchThemeVersionsByAniListId(
+  aniListId: number,
+): Promise<{ titleRomaji: string | null; titleEnglish: string | null; themes: AnimeThemeVersion[] } | null> {
+  const data = await requestAnimeThemes<{ findAnimeByExternalSite: (RawAnime & { title?: unknown })[] }>(THEME_VERSIONS_QUERY, { anilistId: [aniListId] });
+  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const match = data.findAnimeByExternalSite[0];
+  if (!match) return null;
+  const title = isRecord(match.title) ? match.title : {};
+  return {
+    titleRomaji: optionalString(title.romaji),
+    titleEnglish: optionalString(title.english),
+    themes: match.animethemes.flatMap((theme) =>
+      theme.animethemeentries.map((entry, i) => {
+        const video = entry.videos.nodes[0];
+        return {
+          animethemesThemeId: theme.id,
+          themeSlot: theme.slug,
+          titles: [theme.song?.title.romaji ?? null, theme.song?.title.native ?? null],
+          artistName: theme.song?.performances.map((performance) => performance.artist.name.main).join(", ") || null,
+          version: optionalInt(entry.version) ?? i + 1,
+          videoUrl: video?.link ?? null,
+          audioUrl: video?.audio?.link ?? null,
+        };
+      }),
+    ),
+  };
+}
+
 export interface AnimeThemeTitles {
   animethemesId: number;
   animethemesSlug: string | null;
@@ -256,9 +316,9 @@ function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
   };
 }
 
-/** The show and every other season and film AnimeThemes groups with it, each with its themes; empty when it has no such show. */
-export async function fetchSeriesThemesByAniListId(aniListId: number): Promise<SeriesShow[]> {
-  const data = await requestAnimeThemes<{ findAnimeByExternalSite: unknown }>(SERIES_BY_ANILIST_QUERY, { anilistId: [aniListId] });
+/** The shows and every other season and film AnimeThemes groups with them, each with its themes; empty when it has none of them. */
+export async function fetchSeriesThemesByAniListIds(aniListIds: number[]): Promise<SeriesShow[]> {
+  const data = await requestAnimeThemes<{ findAnimeByExternalSite: unknown }>(SERIES_BY_ANILIST_QUERY, { anilistId: aniListIds });
   if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
   const shows = new Map<unknown, SeriesShow>();
   for (const found of data.findAnimeByExternalSite.filter(isRecord)) {

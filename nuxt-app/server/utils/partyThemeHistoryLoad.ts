@@ -1,13 +1,18 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, song } from "../db/schema.ts";
-import { fetchSeriesThemesByAniListId } from "../lib/animethemes.ts";
+import { fetchAnimeFamily } from "../lib/anilist.ts";
+import { fetchSongsByMalIds, toThemeSlot } from "../lib/anisongdb.ts";
+import { fetchSeriesThemesByAniListIds } from "../lib/animethemes.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
-import type { SeriesShow } from "./partyThemeHistory.ts";
+import { addMissingShows, missingFamily, type SeriesShow } from "./partyThemeHistory.ts";
+
+/** How many related shows to look a series up through when AnimeThemes lacks the show itself. */
+const RELATED_LOOKUPS = 3;
 
 function libraryShow(aniListId: number): SeriesShow[] {
   const rows = db
-    .select({ title: anime.titleEnglish, year: anime.year, slot: song.themeSlot, song: song.title, native: song.titleNative, artist: artist.name })
+    .select({ title: anime.titleRomaji, year: anime.year, slot: song.themeSlot, song: song.title, native: song.titleNative, artist: artist.name })
     .from(song)
     .innerJoin(anime, eq(anime.id, song.animeId))
     .innerJoin(artist, eq(artist.id, song.artistId))
@@ -23,15 +28,42 @@ function libraryShow(aniListId: number): SeriesShow[] {
   }];
 }
 
-/** The show's whole series from AnimeThemes, or what the library knows when that is offline, down or empty. */
+/**
+ * The show's whole series. AnimeThemes groups most franchises but lacks many
+ * OVAs and films, so AniList names the related shows and AnisongDB lists the
+ * themes of any AnimeThemes does not have. What one provider cannot answer the
+ * others still do; `complete` is false so the caller can try again.
+ */
 export async function loadSeriesShows(aniListId: number): Promise<{ shows: SeriesShow[]; complete: boolean }> {
-  if (!getOfflineMode()) {
-    try {
-      const shows = await fetchSeriesThemesByAniListId(aniListId);
-      return { shows: shows.length ? shows : libraryShow(aniListId), complete: true };
-    } catch {
-      // The reveal and the host panel do without the full list.
-    }
+  if (getOfflineMode()) return { shows: libraryShow(aniListId), complete: false };
+  let complete = true;
+  const orElse = <T>(request: Promise<T>, fallback: T) =>
+    request.catch(() => {
+      complete = false;
+      return fallback;
+    });
+
+  const [own, family] = await Promise.all([
+    orElse(fetchSeriesThemesByAniListIds([aniListId]), []),
+    orElse(fetchAnimeFamily(aniListId), []),
+  ]);
+  let shows = own;
+  const related = family.filter((member) => member.aniListId !== aniListId).slice(0, RELATED_LOOKUPS);
+  if (!own.length && related.length) {
+    shows = await orElse(fetchSeriesThemesByAniListIds(related.map((member) => member.aniListId)), []);
   }
-  return { shows: libraryShow(aniListId), complete: false };
+
+  const missing = missingFamily(shows, family);
+  const malIds = missing.flatMap((member) => member.malId ?? []);
+  if (malIds.length) {
+    const songs = await orElse(fetchSongsByMalIds(malIds), []);
+    shows = addMissingShows(shows, missing, songs.map((entry) => ({
+      aniListId: entry.aniListId,
+      slot: toThemeSlot(entry.songType),
+      title: entry.songTitle,
+      artist: entry.artistName,
+    })));
+  }
+  if (!shows.some((show) => show.aniListIds.includes(aniListId) && show.themes.length)) shows = [...shows, ...libraryShow(aniListId)];
+  return { shows, complete };
 }

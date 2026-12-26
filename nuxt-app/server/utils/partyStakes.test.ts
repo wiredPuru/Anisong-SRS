@@ -3,6 +3,7 @@ import {
   applyPartyCommand,
   initialPartyState,
   parsePartyCommand,
+  pointsFor,
   scoreRows,
   toDisplayState,
   toPlayerState,
@@ -33,20 +34,14 @@ function game(): PartyGameState {
 const score = (state: PartyGameState, id: number) => state.scoreboard.players.find((p) => p.id === id)!.score;
 
 describe("stakes", () => {
-  it("doubles an award for the challenged player only, and takes back exactly that", () => {
+  it("multiplies for the challenged player only", () => {
     const staked = run(game(), { type: "stake", config: { multiplier: 2, risk: false, playerId: 1 } });
-    const awarded = run(staked, { type: "award", playerId: 1, awarded: true }, { type: "award", playerId: 2, awarded: true });
-    expect(score(awarded, 1)).toBe(2);
-    expect(score(awarded, 2)).toBe(1);
-    expect(awarded.roundPoints).toEqual({ 1: 2, 2: 1 });
-
-    const changed = run(awarded, { type: "stake", config: null }, { type: "award", playerId: 1, awarded: false });
-    expect(score(changed, 1)).toBe(0);
+    expect(pointsFor(staked, 1)).toBe(2);
+    expect(pointsFor(staked, 2)).toBe(1);
   });
 
   it("applies to whoever scores when no player is named", () => {
-    const awarded = run(game(), { type: "stake", config: { multiplier: 4, risk: true, playerId: null } }, { type: "award", playerId: 2, awarded: true });
-    expect(score(awarded, 2)).toBe(4);
+    expect(pointsFor(run(game(), { type: "stake", config: { multiplier: 4, risk: true, playerId: null } }), 2)).toBe(4);
   });
 
   it("scores a correct buzz at the multiple", () => {

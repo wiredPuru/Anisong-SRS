@@ -120,7 +120,7 @@ describe("run", () => {
   it("sends the same command as the pixelate hotkey", () => {
     const state = sampleHostState();
     expect(command("pixelate").run?.(state, context())).toEqual(buildHostAction(hostActionById("pixelate"), state, context()));
-    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 128 } });
+    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 32 } });
   });
 
   it("keeps the current effects for every song, and stops", () => {

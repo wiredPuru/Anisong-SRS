@@ -11,7 +11,7 @@ import {
   type HostActionContext,
   type HostActionId,
 } from "./partyHostActions";
-import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
+import { FULL_BLUR, DEFAULT_PIXELATE } from "./partyEffectOptions";
 
 const noGame = { index: -1, queue: [] };
 
@@ -78,14 +78,14 @@ describe("buildHostAction", () => {
     expect(run("skip", sampleState({ position: null }))).toBeNull();
   });
 
-  it("toggles pixelate 0 -> full -> 0 and keeps the other effects", () => {
+  it("toggles pixelate on at its usual strength, then off, and keeps the other effects", () => {
     const on = run("pixelate", sampleState({ effects: { ...sampleState().effects, blur: 5 } }));
-    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: FULL_PIXELATE, blur: 5 } });
-    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: FULL_PIXELATE } }));
+    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: DEFAULT_PIXELATE, blur: 5 } });
+    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: DEFAULT_PIXELATE } }));
     expect(off).toMatchObject({ effects: { pixelate: 0 } });
   });
 
-  it("toggles blur 0 -> full -> 0", () => {
+  it("toggles blur on at its usual strength, then off,", () => {
     expect(run("blur", sampleState())).toMatchObject({ effects: { blur: FULL_BLUR } });
     expect(run("blur", sampleState({ effects: { ...sampleState().effects, blur: 30 } }))).toMatchObject({ effects: { blur: 0 } });
   });

@@ -13,6 +13,7 @@ import type {
   PartyTimer,
 } from "./usePartyDisplay";
 
+export type PartySeriesStatus = "loading" | "ready" | "partial";
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
 export type PartyClipProvider = "local" | "anisongdb" | "animethemes";
 
@@ -96,6 +97,7 @@ export interface PartyHostState {
     manual: boolean;
     effects: PartyEffects | null;
     status: PartyClipStatus | null;
+    history: PartySeriesStatus | null;
     censor: PartySongCensor | null;
     provider: PartyClipProvider;
     canSwap: boolean;
@@ -127,7 +129,7 @@ export interface PartyHostState {
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
-  currentAwards: number[];
+  roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   currentToken: string | null;
   onlineUrl: string | null;
@@ -179,7 +181,6 @@ export type PartyHostCommand =
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
   | { type: "buzzJudge"; correct: boolean }
-  | { type: "award"; playerId: number; awarded: boolean }
   | { type: "queueRemove"; index: number }
   | { type: "queueMove"; from: number; to: number }
   | { type: "queueEffects"; index: number; effects: PartyEffects | null }

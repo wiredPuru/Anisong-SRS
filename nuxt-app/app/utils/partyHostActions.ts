@@ -1,6 +1,6 @@
 import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
+import { FULL_BLUR, DEFAULT_PIXELATE } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
 
@@ -77,7 +77,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     build: (s) => ({
       type: "effects",
       target: "current",
-      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : FULL_PIXELATE },
+      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : DEFAULT_PIXELATE },
     }),
   },
   {

@@ -996,44 +996,41 @@ describe("per-song awards (feature 90c)", () => {
     return state;
   }
   const score = (state: PartyGameState, id: number) => state.scoreboard.players.find((p) => p.id === id)?.score;
+  const creditedTo = (state: PartyGameState) => state.awards[state.queue[state.index]!.token] ?? [];
 
-  it("awards and takes back one point per player per song", () => {
-    let state = applyPartyCommand(game(), { type: "award", playerId: 2, awarded: true });
+  it("credits the song to a player given a point, until it is taken back", () => {
+    let state = applyPartyCommand(game(), { type: "score", op: "adjust", id: 2, delta: 1 });
     expect(score(state, 2)).toBe(1);
-    expect(toHostState(state).currentAwards).toEqual([2]);
-    expect(applyPartyCommand(state, { type: "award", playerId: 2, awarded: true })).toBe(state);
-    state = applyPartyCommand(state, { type: "award", playerId: 2, awarded: false });
+    expect(creditedTo(state)).toEqual([2]);
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 2, delta: -1 });
     expect(score(state, 2)).toBe(0);
-    expect(toHostState(state).currentAwards).toEqual([]);
-    expect(applyPartyCommand(state, { type: "award", playerId: 2, awarded: false })).toBe(state);
+    expect(creditedTo(state)).toEqual([]);
   });
 
-  it("refuses an unknown player or no current song", () => {
+  it("credits nobody for an unknown player or without a song", () => {
     const state = game();
-    expect(applyPartyCommand(state, { type: "award", playerId: 9, awarded: true })).toBe(state);
+    expect(applyPartyCommand(state, { type: "score", op: "adjust", id: 9, delta: 1 })).toBe(state);
     const idle = applyPartyCommand(initialPartyState(), { type: "playerJoin", name: "Aki", claimId: null });
-    expect(applyPartyCommand(idle, { type: "award", playerId: 1, awarded: true })).toBe(idle);
-    expect(parsePartyCommand({ type: "award", playerId: 1, awarded: "yes" })).toHaveProperty("error");
-    expect(parsePartyCommand({ type: "award", playerId: 0, awarded: true })).toHaveProperty("error");
+    expect(applyPartyCommand(idle, { type: "score", op: "adjust", id: 1, delta: 1 }).awards).toEqual({});
   });
 
-  it("records a buzz Correct, and un-awarding that winner clears the winner", () => {
+  it("records a buzz Correct, and taking the point back clears the winner", () => {
     let state = ["Aki"].reduce((acc, name) => applyPartyCommand(acc, { type: "playerJoin", name, claimId: null }), loaded(2));
     state = applyPartyCommand(state, { type: "buzzer", enabled: true });
     state = applyPartyCommand(state, { type: "buzz", playerId: 1 });
     state = applyPartyCommand(state, { type: "buzzJudge", correct: true });
-    expect(toHostState(state).currentAwards).toEqual([1]);
-    state = applyPartyCommand(state, { type: "award", playerId: 1, awarded: false });
+    expect(creditedTo(state)).toEqual([1]);
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 1, delta: -1 });
     expect(state.buzz.winnerId).toBeNull();
     expect(score(state, 1)).toBe(0);
   });
 
   it("keeps awards across moves and resets them on a new load and on End game", () => {
-    let state = applyPartyCommand(game(), { type: "award", playerId: 1, awarded: true });
+    let state = applyPartyCommand(game(), { type: "score", op: "adjust", id: 1, delta: 1 });
     state = applyPartyCommand(state, { type: "next" });
-    expect(toHostState(state).currentAwards).toEqual([]);
+    expect(creditedTo(state)).toEqual([]);
     state = applyPartyCommand(state, { type: "previous" });
-    expect(toHostState(state).currentAwards).toEqual([1]);
+    expect(creditedTo(state)).toEqual([1]);
     const reloaded = applyPartyCommand(state, { type: "load", cardIds: [1] }, { loaded: items(2) });
     expect(reloaded.awards).toEqual({});
     expect(applyPartyCommand(state, { type: "clear" }).awards).toEqual({});
@@ -1116,7 +1113,7 @@ describe("queue editing (feature 90c)", () => {
   it("drops a removed song's awards", () => {
     let state = applyPartyCommand(playing(), { type: "playerJoin", name: "Aki", claimId: null });
     state = applyPartyCommand(state, { type: "jump", index: 3 });
-    state = applyPartyCommand(state, { type: "award", playerId: 1, awarded: true });
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 1, delta: 1 });
     state = applyPartyCommand(state, { type: "jump", index: 1 });
     expect(Object.keys(applyPartyCommand(state, { type: "queueRemove", index: 3 }).awards)).toEqual([]);
   });
@@ -1204,8 +1201,8 @@ describe("round summary (feature 90d)", () => {
       loaded(3),
     );
     state = applyPartyCommand(state, { type: "reveal" });
-    state = applyPartyCommand(state, { type: "award", playerId: 2, awarded: true });
-    state = applyPartyCommand(state, { type: "award", playerId: 3, awarded: true });
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 2, delta: 1 });
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 3, delta: 1 });
     state = applyPartyCommand(state, { type: "next" });
     return state;
   }
@@ -1273,12 +1270,13 @@ describe("round points (feature 91a)", () => {
     ]);
   });
 
-  it("drops a player whose net comes back to zero, and keeps a negative net", () => {
-    let state = applyPartyCommand(applyPartyCommand(game(), { type: "reveal" }), { type: "award", playerId: 2, awarded: true });
+  it("keeps a net zero, so the display can show the point going, and a negative net", () => {
+    let state = applyPartyCommand(applyPartyCommand(game(), { type: "reveal" }), { type: "score", op: "adjust", id: 2, delta: 1 });
     expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 1 }]);
-    state = applyPartyCommand(state, { type: "award", playerId: 2, awarded: false });
-    expect(round(state)).toEqual([]);
-    expect(round(plus(state, 1, -1))).toEqual([{ id: 1, name: "Aki", points: -1 }]);
+    state = applyPartyCommand(state, { type: "score", op: "adjust", id: 2, delta: -1 });
+    expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 0 }]);
+    expect(round(plus(state, 1, -1))).toContainEqual({ id: 1, name: "Aki", points: -1 });
+    expect(toHostState(state).roundPoints).toEqual(round(state));
   });
 
   it("starts empty on every song move, a new load, and End game", () => {
@@ -1397,8 +1395,8 @@ describe("rules", () => {
 });
 
 describe("theme history", () => {
-  const entry = (slot: string, match: "playing" | "same" | null) => ({ slot, song: `Song ${slot}`, artist: "A", versions: [], match });
-  const shows = [{ title: "Secret Show", year: 2009, current: true, themes: [entry("OP1", "playing"), entry("OP7", "same"), entry("ED1", null)] }];
+  const entry = (slot: string, match: "playing" | "same" | null) => ({ slot, song: `Song ${slot}`, artist: "A", versions: [], match, slotMatters: false });
+  const shows = [{ aniListId: 9, title: "Secret Show", year: 2009, current: true, themes: [entry("OP1", "playing"), entry("OP7", "same"), entry("ED1", null)] }];
 
   it("reaches the host at once, but players and the display only after the reveal", () => {
     const guessing = withThemeHistory(loaded(), "t1", shows);

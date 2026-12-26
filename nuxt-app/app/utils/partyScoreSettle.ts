@@ -34,11 +34,11 @@ export function needsSettle(shown: PartyScoreView, next: PartyScoreView): boolea
   return shown.scoreboard !== null && next.scoreboard !== null && !sameScores(shown.scoreboard, next.scoreboard);
 }
 
-/** Each player's rise in round points from `shown` to `next` on the same song. */
+/** Each player's change in round points, up or down, from `shown` to `next` on the same song. */
 export function scorePops(shown: PartyScoreView, next: PartyScoreView): PartyRoundPoint[] {
   if (shown.token !== next.token) return [];
   const before = pointsOf(shown);
   return next.roundPoints
     .map((row) => ({ ...row, points: row.points - (before.get(row.id) ?? 0) }))
-    .filter((row) => row.points > 0);
+    .filter((row) => row.points !== 0);
 }

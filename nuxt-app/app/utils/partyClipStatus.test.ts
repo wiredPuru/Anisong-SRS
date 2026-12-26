@@ -3,16 +3,24 @@ import { queueClipStatus } from "./partyClipStatus";
 
 describe("queueClipStatus", () => {
   it("uses the server's status when there is one", () => {
-    expect(queueClipStatus({ status: "fetching", origin: "stream" }).key).toBe("fetching");
-    expect(queueClipStatus({ status: "failed", origin: "local" }).key).toBe("failed");
+    expect(queueClipStatus({ status: "fetching", origin: "stream", history: "ready" }).key).toBe("fetching");
+    expect(queueClipStatus({ status: "failed", origin: "local", history: "ready" }).key).toBe("failed");
   });
 
   it("treats an unchecked library file as ready and an unchecked stream as waiting", () => {
-    expect(queueClipStatus({ status: null, origin: "local" })).toMatchObject({ key: "ready", label: "Downloaded to your library" });
-    expect(queueClipStatus({ status: null, origin: "stream" }).key).toBe("waiting");
+    expect(queueClipStatus({ status: null, origin: "local", history: "ready" })).toMatchObject({ key: "ready", label: "Downloaded to your library" });
+    expect(queueClipStatus({ status: null, origin: "stream", history: "ready" }).key).toBe("waiting");
   });
 
   it("says where a ready clip lives", () => {
-    expect(queueClipStatus({ status: "ready", origin: "stream" }).label).toBe("Downloaded and ready to play");
+    expect(queueClipStatus({ status: "ready", origin: "stream", history: "ready" }).label).toBe("Downloaded and ready to play");
+  });
+
+  it("ticks a song only once its openings and endings are loaded too", () => {
+    const local = { status: "ready", origin: "local" } as const;
+    expect(queueClipStatus({ ...local, history: null }).key).toBe("waiting");
+    expect(queueClipStatus({ ...local, history: "loading" }).key).toBe("fetching");
+    expect(queueClipStatus({ ...local, history: "partial" }).key).toBe("partial");
+    expect(queueClipStatus({ status: "failed", origin: "stream", history: "loading" }).key).toBe("failed");
   });
 });

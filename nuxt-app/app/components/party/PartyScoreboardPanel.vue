@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -116,6 +117,12 @@ function saveRename() {
   openId.value = null;
 }
 
+const round = computed(() => new Map(props.state.roundPoints.map((row) => [row.id, row.points])));
+// A challenge or Hyper round changes what one answer is worth.
+const stepFor = (id: number) => {
+  const { stake } = props.state;
+  return stake && (stake.playerId === null || stake.playerId === id) ? stake.multiplier : 1;
+};
 const teamName = (id: number | null) => props.state.scoreboard.teams.find((team) => team.id === id)?.name;
 
 function resetScores() {
@@ -141,8 +148,8 @@ function resetScores() {
     <ul class="players">
       <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id }">
         <div class="player-row">
-          <button type="button" class="step" :aria-label="`Take a point from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -1 })">−1</button>
-          <button type="button" class="step plus" :aria-label="`Give ${player.name} a point`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: 1 })">+1</button>
+          <button type="button" class="step" :aria-label="`Take ${stepFor(player.id)} from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -stepFor(player.id) })">−{{ stepFor(player.id) }}</button>
+          <button type="button" class="step plus" :aria-label="`Give ${player.name} ${stepFor(player.id)}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: stepFor(player.id) })">+{{ stepFor(player.id) }}</button>
           <span class="score">{{ player.score }}</span>
           <button
             type="button"
@@ -152,6 +159,7 @@ function resetScores() {
             @click="toggleOptions(player.id, player.name)"
           >
             {{ player.name }}
+            <span v-if="round.get(player.id)" class="round-badge" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
             <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
           </button>
           <span
@@ -330,6 +338,20 @@ function resetScores() {
 
 .name:hover {
   color: var(--accent);
+}
+
+.round-badge {
+  margin-right: 4px;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  color: var(--pass);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.round-badge.minus {
+  color: var(--fail);
 }
 
 .name-team {

@@ -33,8 +33,8 @@ export function usePartyQueueAdd(state: () => PartyHostState) {
       const res = await send();
       note.value = placedNote(label, res.loaded ?? 0, res.moved ?? 0, position);
       return true;
-    } catch {
-      note.value = "That didn't go through.";
+    } catch (error) {
+      note.value = (error as { data?: { statusMessage?: string } }).data?.statusMessage ?? "That didn't go through.";
       return false;
     } finally {
       busy.value = false;

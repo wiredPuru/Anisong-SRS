@@ -52,8 +52,10 @@ export interface PartyHistoryTheme {
   artist: string;
   versions: PartyThemeVersion[];
   match: "playing" | "same" | null;
+  slotMatters: boolean;
 }
 export interface PartyHistoryShow {
+  aniListId: number | null;
   title: string;
   year: number | null;
   current: boolean;

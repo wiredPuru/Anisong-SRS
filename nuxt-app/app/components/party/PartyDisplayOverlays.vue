@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { PartyBanner, PartyJoinInfo, PartyScoreRow } from "~/composables/usePartyDisplay";
+import type { PartyBanner, PartyJoinInfo, PartyRoundPoint, PartyScoreRow } from "~/composables/usePartyDisplay";
+import { roundPointsByRow, signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{
   scoreboard: PartyScoreRow[] | null;
+  roundPoints: PartyRoundPoint[];
   rules: string | null;
   banner: PartyBanner | null;
   join: PartyJoinInfo | null;
@@ -13,6 +15,7 @@ const props = defineProps<{
 }>();
 
 const board = computed(() => props.scoreboard ?? (props.arranging ? SAMPLE_PLAYERS : null));
+const round = computed(() => roundPointsByRow(board.value ?? [], props.scoreboard ? props.roundPoints : SAMPLE_ROUND));
 const rulesShown = computed(() => props.rules?.trim() || (props.arranging ? SAMPLE_RULES : null));
 const joinShown = computed(() => props.join ?? (props.arranging ? SAMPLE_JOIN : null));
 const joinAddress = computed(() => joinShown.value?.urls[0]?.replace(/^https?:\/\//, "") ?? null);
@@ -48,11 +51,13 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
               <div class="scoreboard-row" :class="{ leader: index === 0 && player.score > 0, 'team-row': player.memberRows }">
                 <span class="scoreboard-rank">{{ index + 1 }}</span>
                 <span class="scoreboard-name">{{ player.name }}</span>
+                <span v-if="round.get(player.id)" class="scoreboard-round" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
                 <span class="scoreboard-score">{{ player.score }}</span>
               </div>
               <ol v-if="player.memberRows?.length" class="team-members">
                 <li v-for="member in player.memberRows" :key="member.id" class="team-member">
                   <span class="scoreboard-name">{{ member.name }}</span>
+                  <span v-if="round.get(member.id)" class="scoreboard-round" :class="{ minus: round.get(member.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(member.id)!) }}</span>
                   <span class="scoreboard-score">{{ member.score }}</span>
                 </li>
               </ol>
@@ -129,7 +134,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-row {
   display: grid;
-  grid-template-columns: 1.1em 1fr auto;
+  grid-template-columns: 1.1em 1fr auto auto;
   align-items: center;
   gap: 8px;
   font-size: clamp(16px, 1.6vw, 2.59vh);
@@ -158,7 +163,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .team-member {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 8px;
   font-size: 0.85em;
 }
@@ -185,6 +190,25 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 .scoreboard-score {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
+}
+
+/* Points from the song on screen; they clear when the next one starts. */
+.scoreboard-round {
+  padding: 0 0.5em;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-pill);
+  color: var(--pass);
+  font-family: var(--font-display);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard-round.minus {
+  color: var(--fail);
+}
+
+.scoreboard-score {
+  grid-column: -2;
 }
 
 .scoreboard-empty {

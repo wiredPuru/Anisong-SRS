@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyScorePop } from "~/composables/usePartySettledScores";
 import { popSlotCell } from "~/utils/partyPopSlots";
+import { signedPoints } from "~/utils/partyRoundPoints";
 
 defineProps<{ pops: PartyScorePop[] }>();
 
@@ -22,8 +23,8 @@ function place({ key, slot }: PartyScorePop): Record<string, string> {
 
 <template>
   <div class="score-pops" aria-live="polite">
-    <p v-for="pop in pops" :key="pop.key" class="kai-banner kai-banner-pass score-pop" :style="place(pop)">
-      <span class="score-pop-points">{{ pop.points > 0 ? `+${pop.points}` : pop.points }}</span>
+    <p v-for="pop in pops" :key="pop.key" class="kai-banner score-pop" :class="pop.points < 0 ? 'kai-banner-fail' : 'kai-banner-pass'" :style="place(pop)">
+      <span class="score-pop-points" :class="{ minus: pop.points < 0 }">{{ signedPoints(pop.points) }}</span>
       <span class="score-pop-name">{{ pop.name }}</span>
     </p>
   </div>

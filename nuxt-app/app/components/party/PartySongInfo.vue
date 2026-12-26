@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostState } from "~/composables/usePartyHost";
-import { otherUseLabels } from "~/utils/partyThemeHistory";
+import type { QueuePosition } from "~/composables/usePartyQueueAdd";
+import { otherUseLabels, type PartyHistoryAdd } from "~/utils/partyThemeHistory";
 
 const props = defineProps<{ state: PartyHostState }>();
 
@@ -10,6 +11,9 @@ const rows = computed(() => songInfoRows(answer.value?.facts));
 const { shown: previewShown } = usePartyPreview();
 const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
 const alsoUsed = computed(() => otherUseLabels(props.state.themeHistory ?? []));
+const { busy, note, place } = usePartyQueueAdd(() => props.state);
+const queueTheme = (song: PartyHistoryAdd, position: QueuePosition) =>
+  place(song.song, position, () => $fetch<{ loaded?: number; moved?: number }>("/api/party/host/history-add", { method: "POST", body: { ...song, position } }));
 const showRomaji = computed(() => answer.value && answer.value.animeTitleRomaji !== answer.value.animeTitleEnglish);
 const showNative = computed(
   () =>
@@ -61,7 +65,15 @@ const showNative = computed(
         >View on AniList</a>
       </div>
 
-      <PartyThemeHistory v-if="state.themeHistory" :shows="state.themeHistory" />
+      <PartyThemeHistory
+        v-if="state.themeHistory"
+        :key="state.currentToken ?? ''"
+        :shows="state.themeHistory"
+        queueable
+        :busy="busy"
+        :note="note"
+        @add="queueTheme"
+      />
       <p v-else class="si-alt">Looking up this show's openings and endings...</p>
 
       <dl v-if="rows.length" class="si-facts">

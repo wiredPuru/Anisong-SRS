@@ -326,3 +326,48 @@ export async function fetchAniListIdsByMalIds(malIds: number[]): Promise<Map<num
   }
   return found;
 }
+
+const FAMILY_FIELDS = "id idMal type title { romaji } startDate { year }";
+const FAMILY_QUERY = `
+  query ($id: Int) {
+    Media(id: $id, type: ANIME) {
+      ${FAMILY_FIELDS}
+      relations { edges { relationType node {
+        ${FAMILY_FIELDS}
+        relations { edges { relationType node { ${FAMILY_FIELDS} } } }
+      } } }
+    }
+  }
+`;
+// Left out: ADAPTATION and SOURCE lead to manga, CHARACTER and OTHER to crossovers.
+const FAMILY_RELATIONS = new Set(["PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "ALTERNATIVE", "SPIN_OFF", "SUMMARY", "COMPILATION", "CONTAINS"]);
+
+export interface AniListFamilyMember {
+  aniListId: number;
+  malId: number | null;
+  title: string;
+  year: number | null;
+}
+
+function relatedNodes(media: Record<string, unknown>): Record<string, unknown>[] {
+  const edges = isRecord(media.relations) && Array.isArray(media.relations.edges) ? media.relations.edges : [];
+  return edges.flatMap((edge) =>
+    isRecord(edge) && FAMILY_RELATIONS.has(String(edge.relationType)) && isRecord(edge.node) && edge.node.type === "ANIME" ? [edge.node] : [],
+  );
+}
+
+/** The show itself, then the seasons, OVAs and films related to it, nearest first; empty when AniList lacks it. */
+export async function fetchAnimeFamily(aniListId: number): Promise<AniListFamilyMember[]> {
+  return requestAniList(FAMILY_QUERY, { id: aniListId }, (data) => {
+    if (!isRecord(data?.Media)) return [];
+    const near = relatedNodes(data.Media);
+    const family = new Map<number, AniListFamilyMember>();
+    for (const media of [data.Media, ...near, ...near.flatMap(relatedNodes)]) {
+      if (typeof media.id !== "number" || family.has(media.id)) continue;
+      const title = isRecord(media.title) && typeof media.title.romaji === "string" ? media.title.romaji : "";
+      const year = isRecord(media.startDate) && typeof media.startDate.year === "number" ? media.startDate.year : null;
+      family.set(media.id, { aniListId: media.id, malId: typeof media.idMal === "number" ? media.idMal : null, title, year });
+    }
+    return [...family.values()];
+  }, true);
+}

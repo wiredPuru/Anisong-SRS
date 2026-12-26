@@ -132,7 +132,6 @@
 /* Sticker panels: cream with a thick green outline, a white rim and a solid drop. */
 .display.theme-christmas .reveal,
 .display.theme-christmas .scoreboard,
-.display.theme-christmas .round-panel,
 .display.theme-christmas .display-join,
 .display.theme-christmas .hints-card {
   position: relative;
@@ -147,7 +146,6 @@
 /* A candy-cane strip along the top edge. */
 .display.theme-christmas .reveal::before,
 .display.theme-christmas .scoreboard::before,
-.display.theme-christmas .round-panel::before,
 .display.theme-christmas .display-join::before {
   content: "";
   position: absolute;
@@ -162,7 +160,6 @@
 
 /* A gold bell with a red bow on the top corner. */
 .display.theme-christmas .reveal::after,
-.display.theme-christmas .round-panel::after,
 .display.theme-christmas .display-join::after {
   content: "";
   position: absolute;
@@ -208,8 +205,7 @@
   box-shadow: 0 0 0 3px var(--xmas-gold-deep), 0 5px 0 3px rgba(0, 0, 0, 0.2);
 }
 
-.display.theme-christmas .reveal-title,
-.display.theme-christmas .round-title {
+.display.theme-christmas .reveal-title {
   font-family: var(--font-display);
   color: var(--xmas-green-deep);
 }
@@ -256,8 +252,7 @@
   box-shadow: 0 0 0 2px var(--xmas-gold-deep);
 }
 
-.display.theme-christmas .scoreboard-score,
-.display.theme-christmas .round-row > :last-child {
+.display.theme-christmas .scoreboard-score {
   font-family: var(--font-display);
   color: var(--xmas-red-deep);
 }

@@ -11,13 +11,13 @@ export interface EffectOption {
 }
 
 export const NO_EFFECTS: PartyEffects = { blur: 0, pixelate: 0, decay: false, decaySeconds: 20, muted: false, picture: "video" };
-// Full strength, matching BLUR_MAX and PIXELATE_MAX in server/utils/partyGame.ts.
-// An effect always comes on at full, and the host steps it down from there.
+// Blur comes on at full strength (BLUR_MAX in server/utils/partyGame.ts) and the
+// host steps it down. Pixelate comes on partway: full hides too much to guess from.
 export const FULL_BLUR = 100;
-export const FULL_PIXELATE = 128;
+export const DEFAULT_PIXELATE = 32;
 /** The strengths the - and + buttons step through; the first is off. */
 export const BLUR_LEVELS: readonly number[] = [0, 8, 16, 28, 44, 64, FULL_BLUR];
-export const PIXELATE_LEVELS: readonly number[] = [0, 16, 32, 48, 64, 96, FULL_PIXELATE];
+export const PIXELATE_LEVELS: readonly number[] = [0, 8, 16, 24, 32, 48, 64];
 
 export function levelIndex(levels: readonly number[], value: number): number {
   return levels.reduce((best, level, i) => (Math.abs(level - value) < Math.abs(levels[best]! - value) ? i : best), 0);
@@ -26,7 +26,7 @@ export function levelIndex(levels: readonly number[], value: number): number {
 // Add or drop an option here and every chip row follows.
 export const EFFECT_OPTIONS: readonly EffectOption[] = [
   { id: "blur", label: "Blur", group: "effects", on: (e) => e.blur > 0, set: (e, on) => ({ ...e, blur: on ? FULL_BLUR : 0 }) },
-  { id: "pixelate", label: "Pixelate", group: "effects", on: (e) => e.pixelate > 0, set: (e, on) => ({ ...e, pixelate: on ? FULL_PIXELATE : 0 }) },
+  { id: "pixelate", label: "Pixelate", group: "effects", on: (e) => e.pixelate > 0, set: (e, on) => ({ ...e, pixelate: on ? DEFAULT_PIXELATE : 0 }) },
   { id: "bubbles", label: "Bubbles", group: "effects", on: (e) => e.picture === "bubbles", set: (e, on) => ({ ...e, picture: on ? "bubbles" : "video" }) },
   { id: "music", label: "Music player", group: "playback", on: (e) => e.picture === "music", set: (e, on) => ({ ...e, picture: on ? "music" : "video" }) },
   { id: "muted", label: "Mute", group: "playback", on: (e) => e.muted, set: (e, on) => ({ ...e, muted: on }) },

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchAnimeMetadataFromAnimeThemes,
   fetchAnimeThemesByAniListId,
-  fetchSeriesThemesByAniListId, fetchThemeTitlesByAniListIds,
+  fetchSeriesThemesByAniListIds, fetchThemeTitlesByAniListIds, fetchThemeVersionsByAniListId,
   searchAnimeOnAnimeThemes,
 } from "./animethemes.ts";
 
@@ -184,7 +184,7 @@ describe("AnimeThemes series themes", () => {
     const first = show(1, "Show", [theme("OP1", "Song"), theme("ED1", null)]);
     const found = { ...first, series: { nodes: [{ anime: { nodes: [first, show(2, "Show 2", [theme("OP1", "Other")])] } }] } };
     fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [found] } }));
-    const shows = await fetchSeriesThemesByAniListId(101);
+    const shows = await fetchSeriesThemesByAniListIds([101]);
     expect(shows.map((entry) => entry.title)).toEqual(["Show", "Show 2"]);
     expect(shows[0]).toEqual({
       aniListIds: [101],
@@ -196,6 +196,22 @@ describe("AnimeThemes series themes", () => {
 
   it("returns nothing for a show it does not have", async () => {
     fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [] } }));
-    expect(await fetchSeriesThemesByAniListId(102)).toEqual([]);
+    expect(await fetchSeriesThemesByAniListIds([102])).toEqual([]);
+  });
+});
+
+describe("AnimeThemes theme versions", () => {
+  it("lists each version with its own clip", async () => {
+    const entry = (version: number | null, link: string) => ({ version, videos: { nodes: [{ link, audio: { link: `${link}.ogg` } }] } });
+    const theme = {
+      id: 5,
+      slug: "OP1",
+      song: { title: { romaji: "Song", native: null }, performances: [{ artist: { name: { main: "Artist" } } }] },
+      animethemeentries: [entry(null, "a"), entry(2, "b")],
+    };
+    fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [{ id: 1, title: { romaji: "Show", english: null }, animethemes: [theme] }] } }));
+    const show = await fetchThemeVersionsByAniListId(301);
+    expect(show?.titleRomaji).toBe("Show");
+    expect(show?.themes.map(({ version, videoUrl, audioUrl }) => [version, videoUrl, audioUrl])).toEqual([[1, "a", "a.ogg"], [2, "b", "b.ogg"]]);
   });
 });

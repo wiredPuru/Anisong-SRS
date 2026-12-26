@@ -1,4 +1,4 @@
-// Strengths are pixels on a 1080-line screen. In share-of-height terms the same
+// Blur is in pixels on a 1080-line screen. In share-of-height terms the same
 // setting hides as much on a 4K TV as on a laptop.
 const REFERENCE_HEIGHT = 1080;
 
@@ -9,11 +9,6 @@ export function blurStyle(blur: number): { filter: string; transform: string } |
     filter: `blur(${((blur / REFERENCE_HEIGHT) * 100).toFixed(2)}cqh)`,
     transform: `scale(${(1 + (blur * 2.4) / REFERENCE_HEIGHT).toFixed(3)})`,
   };
-}
-
-/** A block size as it should be on a screen this tall. */
-export function scaledBlockSize(block: number, height: number): number {
-  return Math.max(1, (block * height) / REFERENCE_HEIGHT);
 }
 
 /** How strong an effect is after `elapsed` seconds of play, fading linearly to 0 when it decays. */

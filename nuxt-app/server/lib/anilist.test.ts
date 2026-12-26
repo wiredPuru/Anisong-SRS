@@ -254,3 +254,17 @@ describe("fetchAniListIdsByMalIds", () => {
     await expect(client.fetchAniListIdsByMalIds([1])).rejects.toMatchObject({ statusCode: 503 });
   });
 });
+
+describe("related shows", () => {
+  const node = (id: number, type = "ANIME") => ({ id, idMal: id * 10, type, title: { romaji: `Show ${id}` }, startDate: { year: 2014 } });
+  const edge = (relationType: string, related: object) => ({ relationType, node: related });
+
+  it("lists the show first, then its seasons, OVAs and films, once each", async () => {
+    const sequel = { ...node(2), relations: { edges: [edge("PREQUEL", node(1)), edge("SIDE_STORY", node(3))] } };
+    const relations = { edges: [edge("SEQUEL", sequel), edge("ADAPTATION", node(8, "MANGA")), edge("CHARACTER", node(9))] };
+    fetch.mockResolvedValue(Response.json({ data: { Media: { ...node(1), relations } } }));
+    const family = await client.fetchAnimeFamily(1);
+    expect(family.map((member) => member.aniListId)).toEqual([1, 2, 3]);
+    expect(family[1]).toEqual({ aniListId: 2, malId: 20, title: "Show 2", year: 2014 });
+  });
+});

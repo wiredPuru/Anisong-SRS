@@ -1,15 +1,42 @@
 <script setup lang="ts">
-import type { PartyHistoryShow } from "~/composables/usePartyDisplay";
-import { splitHistory, versionsLabel } from "~/utils/partyThemeHistory";
+import type { PartyHistoryShow, PartyHistoryTheme } from "~/composables/usePartyDisplay";
+import type { QueuePosition } from "~/composables/usePartyQueueAdd";
+import { type PartyHistoryAdd, splitHistory, versionChoices, versionsLabel } from "~/utils/partyThemeHistory";
 
-const props = defineProps<{ shows: PartyHistoryShow[] }>();
+const props = defineProps<{
+  shows: PartyHistoryShow[];
+  // Host only: rows can be queued. Phones show the plain list.
+  queueable?: boolean;
+  busy?: boolean;
+  note?: string | null;
+}>();
+const emit = defineEmits<{ add: [song: PartyHistoryAdd, position: QueuePosition] }>();
+
+const rowKey = (group: string, show: number, row: number) => `${group}-${show}-${row}`;
+const versions = ref<Record<string, number>>({});
+const lastAdded = ref<string | null>(null);
+
+// The song on screen can only be queued again as one of its other versions.
+const canQueue = (show: PartyHistoryShow, theme: PartyHistoryTheme) =>
+  props.queueable && show.aniListId !== null && (theme.match !== "playing" || versionChoices(theme.versions).length > 0);
+
+function add(key: string, show: PartyHistoryShow, theme: PartyHistoryTheme, position: QueuePosition) {
+  if (show.aniListId === null) return;
+  lastAdded.value = key;
+  emit("add", { aniListId: show.aniListId, slot: theme.slot, song: theme.song, version: versions.value[key] ?? null, exactSlot: theme.slotMatters }, position);
+}
+
+function pickVersion(key: string, value: string) {
+  const { [key]: _previous, ...rest } = versions.value;
+  versions.value = value ? { ...rest, [key]: Number(value) } : rest;
+}
 
 const parts = computed(() => splitHistory(props.shows));
 </script>
 
 <template>
   <section class="history" aria-label="Openings and endings">
-    <details v-for="group in parts" :key="group.id" class="history-group" :open="group.id === 'current'">
+    <details v-for="group in parts" :key="group.id" class="history-group" :open="group.open">
       <summary>{{ group.label }}</summary>
       <template v-for="(show, index) in group.shows" :key="index">
         <p v-if="group.id === 'other'" class="history-show">{{ show.title }}<span v-if="show.year"> ({{ show.year }})</span></p>
@@ -21,6 +48,28 @@ const parts = computed(() => splitHistory(props.shows));
               <small>{{ [theme.artist, versionsLabel(theme.versions)].filter(Boolean).join(" · ") }}</small>
             </span>
             <span v-if="theme.match" class="history-tag">{{ theme.match === "playing" ? "Playing" : "Same song" }}</span>
+            <span v-if="canQueue(show, theme)" class="history-actions">
+              <select
+                v-if="versionChoices(theme.versions).length"
+                :aria-label="`Version of ${theme.song}`"
+                @change="pickVersion(rowKey(group.id, index, row), ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">{{ theme.match === "playing" ? "Version" : "Any" }}</option>
+                <option v-for="choice in versionChoices(theme.versions)" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+              </select>
+              <button
+                v-for="position in (['next', 'end'] as const)"
+                :key="position"
+                type="button"
+                :disabled="busy || (theme.match === 'playing' && !versions[rowKey(group.id, index, row)])"
+                :title="position === 'next' ? 'Play this right after the current song' : 'Add to the end of the queue'"
+                :aria-label="`${position === 'next' ? 'Cue next' : 'Add to queue'}: ${theme.song}`"
+                @click="add(rowKey(group.id, index, row), show, theme, position)"
+              >
+                {{ position === "next" ? "Next" : "Add" }}
+              </button>
+            </span>
+            <span v-if="queueable && lastAdded === rowKey(group.id, index, row)" class="history-note" role="status">{{ busy ? "Finding the clip..." : note }}</span>
           </li>
         </ul>
       </template>
@@ -61,8 +110,9 @@ const parts = computed(() => splitHistory(props.shows));
 
 .history-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 4px 10px;
   padding: 5px 6px;
   border-bottom: 1px solid var(--border);
 }
@@ -80,7 +130,7 @@ const parts = computed(() => splitHistory(props.shows));
 }
 
 .history-text {
-  flex: 1;
+  flex: 1 1 130px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -98,6 +148,42 @@ const parts = computed(() => splitHistory(props.shows));
 .history-tag {
   flex: none;
   color: var(--pass);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.history-actions {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.history-actions button,
+.history-actions select {
+  padding: 3px 10px;
+  border: 1px solid var(--accent-secondary);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent-secondary);
+  font: 700 12px var(--font-sans);
+  cursor: pointer;
+}
+
+.history-actions select {
+  padding: 3px 4px;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.history-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.history-note {
+  flex-basis: 100%;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
 }

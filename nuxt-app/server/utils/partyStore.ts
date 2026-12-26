@@ -26,6 +26,7 @@ import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadSavedDisplayTheme, storeCensorSettings, storeSavedDisplayTheme } from "./partySettingsStore.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
+import type { HistorySong } from "./partyHistoryAdd.ts";
 import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
@@ -46,6 +47,7 @@ import {
   pickPartyClip,
   shouldRevealEarly,
   withClipStatus,
+  withSeriesStatus,
   withThemeHistory,
   timerMayReveal,
   toHostState,
@@ -282,7 +284,7 @@ let catalogGeneration = 0;
 
 // A song straight from AnisongDB has no card behind it, so its id is the
 // negated AMQ song id: unique, and never colliding with a library card.
-interface CatalogSong {
+export interface CatalogSong {
   annSongId: number;
   themeSlot: string;
   songTitle: string;
@@ -342,11 +344,24 @@ export function rememberCatalogSearch(results: AnisongSongResult[]): void {
 /** Adds songs from the last catalog search to the queue; the count actually added. */
 export function addCatalogSongs(annSongIds: number[], position: PartyAddPosition = "end"): { loaded: number; moved: number } {
   assertOnline();
+  const songs = annSongIds.map((id) => lastCatalogSearch.get(id)).filter((song) => song !== undefined);
+  return placeCatalogItems(annSongIds, songs.map(catalogItem), position);
+}
+
+/** Queues a row of the opening and ending history. */
+export function addHistorySong(found: HistorySong, position: PartyAddPosition): { loaded?: number; moved?: number } {
+  if ("cardId" in found) {
+    return runPartyCommand({ type: "load", cardIds: [found.cardId], shuffle: false, downloadedOnly: false, append: true, position });
+  }
+  const item = catalogItem(found.catalog);
+  // A version the host picked must not be switched to another provider's clip.
+  return placeCatalogItems([found.catalog.annSongId], [item && found.fixedClip ? { ...item, clipOverride: true } : item], position);
+}
+
+function placeCatalogItems(annSongIds: number[], found: (PartyQueueItem | null)[], position: PartyAddPosition): { loaded: number; moved: number } {
   const upcoming = upcomingCardIds(state);
   const currentId = state.queue[state.index]?.cardId;
-  const songs = annSongIds.map((id) => lastCatalogSearch.get(id)).filter((song) => song !== undefined);
-  const items = songs
-    .map(catalogItem)
+  const items = found
     .filter((item): item is PartyQueueItem => item !== null && item.cardId !== currentId && !upcoming.has(item.cardId))
     .map((item) => (state.index >= 0 ? { ...item, manual: true } : item))
     .slice(0, Math.max(0, PARTY_LOAD_MAX - state.queue.length));
@@ -534,11 +549,14 @@ function commit(next: PartyGameState): void {
 
 const seriesShows = new Map<number, SeriesShow[]>();
 
-/** Looks up the openings and endings of the current song's show, then the next song's ahead of time. */
+const seriesLookups = new Map<number, Promise<SeriesShow[]>>();
+const SERIES_RETRY_MS = 4000;
+
+/** Fills in the current song's openings and endings, and gets the songs coming up ready ahead of time. */
 async function fillThemeHistory(): Promise<void> {
   const item = currentPartyItem(state);
-  if (!item) return;
-  if (state.themeHistory?.token !== item.token) {
+  const upcoming = state.queue.slice(Math.max(state.index, 0) + 1, state.index + 1 + PARTY_READY_AHEAD);
+  if (item && state.themeHistory?.token !== item.token) {
     const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
     const { answer } = item;
     commit(withThemeHistory(state, item.token, buildThemeHistory(shows, {
@@ -549,16 +567,33 @@ async function fillThemeHistory(): Promise<void> {
       themeSlot: answer.themeSlot,
     })));
   }
-  const upcoming = state.queue[state.index + 1]?.aniListId;
-  if (upcoming !== undefined) await seriesShowsFor(upcoming);
+  for (const next of upcoming) if (next.aniListId !== undefined) await seriesShowsFor(next.aniListId);
 }
 
-async function seriesShowsFor(aniListId: number): Promise<SeriesShow[]> {
+function seriesShowsFor(aniListId: number): Promise<SeriesShow[]> {
   const known = seriesShows.get(aniListId);
-  if (known) return known;
-  const { shows, complete } = await loadSeriesShows(aniListId);
-  // A lookup that failed is tried again the next time the show comes up.
+  if (known) {
+    commit(withSeriesStatus(state, aniListId, "ready"));
+    return Promise.resolve(known);
+  }
+  const running = seriesLookups.get(aniListId);
+  if (running) return running;
+  const lookup = lookUpSeries(aniListId).finally(() => seriesLookups.delete(aniListId));
+  seriesLookups.set(aniListId, lookup);
+  return lookup;
+}
+
+async function lookUpSeries(aniListId: number): Promise<SeriesShow[]> {
+  commit(withSeriesStatus(state, aniListId, "loading"));
+  let { shows, complete } = await loadSeriesShows(aniListId);
+  if (!complete && !getOfflineMode()) {
+    await new Promise((resolve) => setTimeout(resolve, SERIES_RETRY_MS));
+    const again = await loadSeriesShows(aniListId);
+    if (again.complete || again.shows.length >= shows.length) ({ shows, complete } = again);
+  }
+  // An incomplete list is tried again the next time the show comes up.
   if (complete) seriesShows.set(aniListId, shows);
+  commit(withSeriesStatus(state, aniListId, complete ? "ready" : "partial"));
   return shows;
 }
 
