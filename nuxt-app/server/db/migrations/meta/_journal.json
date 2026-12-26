@@ -344,6 +344,13 @@
       "when": 1796018653807,
       "tag": "0048_dashing_groot",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1798242709183,
+      "tag": "0049_party_settings",
+      "breakpoints": true
     }
   ]
 }
