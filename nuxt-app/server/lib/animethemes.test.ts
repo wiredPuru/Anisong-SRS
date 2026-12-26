@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fetchAnimeMetadataFromAnimeThemes,
   fetchAnimeThemesByAniListId,
-  fetchThemeTitlesByAniListIds,
+  fetchSeriesThemesByAniListId, fetchThemeTitlesByAniListIds,
   searchAnimeOnAnimeThemes,
 } from "./animethemes.ts";
 
@@ -169,5 +169,33 @@ describe("AnimeThemes link slugs on anime import", () => {
     const result = await fetchAnimeThemesByAniListId(1);
     expect(result!.animethemesSlug).toBeNull();
     expect(result!.themes.map((t) => t.animethemesVideoSlug)).toEqual([null, null, "OP1"]);
+  });
+});
+
+describe("AnimeThemes series themes", () => {
+  const theme = (slug: string, romaji: string | null) => ({
+    slug,
+    song: romaji ? { title: { romaji, native: null }, performances: [{ artist: { name: { main: "Artist" } } }] } : null,
+    animethemeentries: [{ version: 1, episodes: "1-12" }, { version: 2, episodes: null }],
+  });
+  const show = (id: number, romaji: string, themes: unknown[]) => ({ id, title: { romaji }, year: 2010, resources: { nodes: [{ externalId: id + 100 }] }, animethemes: themes });
+
+  it("lists the show and its other seasons once each, with versions", async () => {
+    const first = show(1, "Show", [theme("OP1", "Song"), theme("ED1", null)]);
+    const found = { ...first, series: { nodes: [{ anime: { nodes: [first, show(2, "Show 2", [theme("OP1", "Other")])] } }] } };
+    fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [found] } }));
+    const shows = await fetchSeriesThemesByAniListId(101);
+    expect(shows.map((entry) => entry.title)).toEqual(["Show", "Show 2"]);
+    expect(shows[0]).toEqual({
+      aniListIds: [101],
+      title: "Show",
+      year: 2010,
+      themes: [{ slot: "OP1", titles: ["Song"], artist: "Artist", versions: [{ version: 1, episodes: "1-12" }, { version: 2, episodes: null }] }],
+    });
+  });
+
+  it("returns nothing for a show it does not have", async () => {
+    fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [] } }));
+    expect(await fetchSeriesThemesByAniListId(102)).toEqual([]);
   });
 });

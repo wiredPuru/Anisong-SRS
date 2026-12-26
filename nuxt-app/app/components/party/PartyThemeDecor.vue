@@ -18,7 +18,7 @@ const FLAKES = (() => {
   const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   return Array.from({ length: 90 }, () => ({ x: next() * 100, z: next(), delay: next(), drift: next() }));
 })();
-const flakes = computed(() => (props.lobby ? FLAKES : FLAKES.slice(0, 36)));
+const flakes = computed(() => (props.lobby ? FLAKES : FLAKES.slice(0, 20)));
 </script>
 
 <template>

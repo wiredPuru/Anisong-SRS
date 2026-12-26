@@ -2,16 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { sampleHostState as sampleState } from "./testing/partyHostState";
 import {
-  BLUR_HOTKEY_PX,
   HOST_ACTIONS,
-  PIXELATE_HOTKEY_PX,
   buildHostAction,
+  canScanTitles,
   hostActionById,
   hostActionForKey,
   hostActionKeyLabel,
   type HostActionContext,
   type HostActionId,
 } from "./partyHostActions";
+import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
 
 const noGame = { index: -1, queue: [] };
 
@@ -78,15 +78,15 @@ describe("buildHostAction", () => {
     expect(run("skip", sampleState({ position: null }))).toBeNull();
   });
 
-  it("toggles pixelate 0 -> 24 -> 0 and keeps the other effects", () => {
+  it("toggles pixelate 0 -> full -> 0 and keeps the other effects", () => {
     const on = run("pixelate", sampleState({ effects: { ...sampleState().effects, blur: 5 } }));
-    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: PIXELATE_HOTKEY_PX, blur: 5 } });
-    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: PIXELATE_HOTKEY_PX } }));
+    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: FULL_PIXELATE, blur: 5 } });
+    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: FULL_PIXELATE } }));
     expect(off).toMatchObject({ effects: { pixelate: 0 } });
   });
 
-  it("toggles blur 0 -> 14 -> 0", () => {
-    expect(run("blur", sampleState())).toMatchObject({ effects: { blur: BLUR_HOTKEY_PX } });
+  it("toggles blur 0 -> full -> 0", () => {
+    expect(run("blur", sampleState())).toMatchObject({ effects: { blur: FULL_BLUR } });
     expect(run("blur", sampleState({ effects: { ...sampleState().effects, blur: 30 } }))).toMatchObject({ effects: { blur: 0 } });
   });
 
@@ -97,6 +97,19 @@ describe("buildHostAction", () => {
     const back = run("picture", sampleState({ effects: { ...sampleState().effects, picture: "bubbles" } }), ctx);
     expect(back).toMatchObject({ effects: { picture: "video" } });
     expect(ctx.lastHidingPicture).toBe("bubbles");
+  });
+
+  it("asks for a title scan of the next song only when that would do something", () => {
+    const [video] = sampleState().queue;
+    const scan = (next: Partial<NonNullable<typeof video>>) => run("blurTitles", sampleState({ queue: [video!, { ...video!, ...next }] }));
+    const failed = { status: "failed" } as NonNullable<NonNullable<typeof video>["censor"]>;
+    const ready = { status: "ready" } as NonNullable<NonNullable<typeof video>["censor"]>;
+    expect(scan({})).toEqual({ type: "censorScan", index: 1 });
+    expect(scan({ censor: failed })).toEqual({ type: "censorScan", index: 1 });
+    expect(scan({ censor: ready })).toBeNull();
+    expect(scan({ kind: "audio" })).toBeNull();
+    expect(run("blurTitles", sampleState())).toBeNull();
+    expect(canScanTitles(sampleState(), 0)).toBe(true);
   });
 
   it("toggles the scoreboard's visibility", () => {

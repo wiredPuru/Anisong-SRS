@@ -24,8 +24,6 @@ const emit = defineEmits<{ position: [report: PartyPositionReport] }>();
 const REPORT_INTERVAL_MS = 1000;
 // Study's random start never lands in a clip's last 15 seconds either.
 const RANDOM_START_TAIL_S = 15;
-// A blurred edge fades into the background; a slight zoom keeps it off screen.
-const BLUR_ZOOM = 1.08;
 
 // Safari grants audible playback to the element used in the start gesture.
 // The three elements stay mounted while their assigned songs change.
@@ -52,6 +50,9 @@ const audible = ref(false);
 const loading = computed(() => props.playing && !audible.value && !failed.value && !blocked.value);
 const clipSrc = (token: string) => offlineMode.value === null ? UNLOCK_SRC : `/api/party/display/clip?t=${encodeURIComponent(token)}`;
 const coverSrc = computed(() => offlineMode.value === null ? undefined : `/api/party/display/cover?t=${encodeURIComponent(props.token)}&localOnly=${offlineMode.value ? "1" : "0"}`);
+
+const audioTap = usePartyAudioTap();
+const { analyser } = audioTap;
 
 // Seconds played since this song's own start position (random start included),
 // which is what blur and pixelate decay against.
@@ -86,6 +87,7 @@ const showVeil = computed(() => {
   if (showCover.value) return false;
   return picture.value === "blackout" || picture.value === "cover" || picture.value === "music" || props.kind === "audio";
 });
+const showMusic = computed(() => showVeil.value && (picture.value === "music" || props.kind === "audio"));
 // A hint mode turned on mid-song counts up from the moment it was turned on.
 const roundElapsed = computed(() => elapsed.value - (props.lightning?.offset ?? 0));
 const blurPx = computed(() =>
@@ -115,11 +117,7 @@ const peekClip = computed(() => {
   return `circle(${radius.toFixed(1)}% at ${x.toFixed(1)}% ${y.toFixed(1)}%)`;
 });
 const visualStyle = computed(() => {
-  const style: Record<string, string> = {};
-  if (blurPx.value > 0) {
-    style.filter = `blur(${blurPx.value.toFixed(1)}px)`;
-    style.transform = `scale(${BLUR_ZOOM})`;
-  }
+  const style: Record<string, string> = { ...blurStyle(blurPx.value) };
   if (peekClip.value) style.clipPath = peekClip.value;
   return Object.keys(style).length ? style : undefined;
 });
@@ -225,6 +223,7 @@ function matchesSlotSource(slot: number) {
 }
 
 function unlock() {
+  audioTap.unlock();
   for (const element of elements) {
     if (!element) continue;
     element.muted = false;
@@ -260,7 +259,7 @@ function onLoadedMetadata(slot: number) {
   const element = elements[slot];
   if (element?.videoWidth && element.videoHeight) aspects.value[slot] = element.videoWidth / element.videoHeight;
   if (slots.value[slot] !== props.token || !matchesSlotSource(slot)) return;
-  media.value = elements[slot];
+  media.value = elements[slot] ?? null;
   startCurrent();
 }
 
@@ -305,6 +304,10 @@ watch(
   { flush: "pre" },
 );
 watch(() => props.playing, followPlaying);
+watch([showMusic, media, audible], () => {
+  if (showMusic.value && media.value) audioTap.tap(media.value);
+  else audioTap.resume();
+});
 watch(failed, (value) => {
   if (value) report();
 });
@@ -418,7 +421,7 @@ onBeforeUnmount(() => {
     <div v-else-if="showVeil && loading" class="party-veil">
       <StudyPlayerKai mood="loading"><ActivityStatus label="Loading clip" :request-key="token" /></StudyPlayerKai>
     </div>
-    <PartyMusicVisual v-else-if="showVeil && (picture === 'music' || kind === 'audio')" :playing="playing" />
+    <PartyMusicVisual v-else-if="showMusic" :playing="playing" :analyser="analyser" />
     <div v-else-if="showVeil" class="party-veil">
       <StudyPlayerKai :mood="playing ? 'listening' : 'paused'" :text="playing ? 'Listen closely!' : 'Paused'" />
     </div>

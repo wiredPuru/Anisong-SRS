@@ -262,6 +262,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
           <PartyRoundJudge :state="state" @command="send" />
           <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
           <PartyRulesPanel :state="state" data-palette-target="rules" @command="send" />
+          <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
         </section>
       </div>
     </div>
@@ -287,7 +288,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
         <section class="panel" data-palette-target="live"><PartyLivePanel :state="state" @command="send" /></section>
       </template>
       <template v-else-if="tab === 'screen' && state">
-        <section class="panel" data-palette-target="effects"><PartyEffectsPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="censor"><PartyCensorPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="reveal-fields"><PartyRevealPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="show"><PartyShowPanel :state="state" @command="send" /></section>

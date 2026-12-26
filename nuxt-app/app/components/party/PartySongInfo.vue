@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostState } from "~/composables/usePartyHost";
+import { otherUseLabels } from "~/utils/partyThemeHistory";
 
 const props = defineProps<{ state: PartyHostState }>();
 
@@ -8,6 +9,7 @@ const answer = computed(() => current.value?.answer ?? null);
 const rows = computed(() => songInfoRows(answer.value?.facts));
 const { shown: previewShown } = usePartyPreview();
 const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
+const alsoUsed = computed(() => otherUseLabels(props.state.themeHistory ?? []));
 const showRomaji = computed(() => answer.value && answer.value.animeTitleRomaji !== answer.value.animeTitleEnglish);
 const showNative = computed(
   () =>
@@ -24,6 +26,7 @@ const showNative = computed(
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
         {{ state.phase === "revealed" ? "Revealed" : "Hidden" }}
       </span>
+      <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
     </div>
 
     <template v-if="current && answer">
@@ -57,6 +60,9 @@ const showNative = computed(
           rel="noopener noreferrer"
         >View on AniList</a>
       </div>
+
+      <PartyThemeHistory v-if="state.themeHistory" :shows="state.themeHistory" />
+      <p v-else class="si-alt">Looking up this show's openings and endings...</p>
 
       <dl v-if="rows.length" class="si-facts">
         <template v-for="row in rows" :key="row.label">
@@ -98,6 +104,11 @@ const showNative = computed(
   border-color: var(--accent);
   color: var(--accent);
   text-transform: capitalize;
+}
+
+.chip-same {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 16%, transparent);
 }
 
 .chip-hidden {

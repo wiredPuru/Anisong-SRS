@@ -26,7 +26,7 @@ export const PARTY_THEMES: readonly PartyTheme[] = [
   {
     id: "neutral",
     label: "Neutral",
-    hint: "Black and white, near-solid panels.",
+    hint: "Black and white, see-through panels.",
     season: null,
     rootClass: "theme-neutral",
     decor: "none",

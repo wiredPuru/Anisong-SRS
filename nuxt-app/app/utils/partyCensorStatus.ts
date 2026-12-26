@@ -10,7 +10,7 @@ export function queueCensorStatus({ censor }: { censor: PartySongCensor | null }
   const when = censor.scannedAt === null ? "" : ` (scanned ${scanDateLabel(censor.scannedAt)})`;
   switch (censor.status) {
     case "queued":
-      return { key: "queued", mark: "…", label: "Waiting to be scanned for title cards" };
+      return { key: "queued", mark: "…", label: censor.key ? "Waiting to be scanned for title cards" : "Will be scanned once its video has loaded" };
     case "scanning":
       return { key: "scanning", mark: "⏳", label: "Claude is scanning for title cards" };
     case "failed":

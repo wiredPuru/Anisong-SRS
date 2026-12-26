@@ -2,6 +2,7 @@ import { animethemesVideoSlug } from "../utils/animethemesLinks.ts";
 import { isRecord, postGraphQL, ProviderUnavailableError } from "./graphql.ts";
 import { apiResponseCache, DAY_MS } from "../utils/apiCache.ts";
 import { assertOnline } from "../utils/networkMode.ts";
+import type { SeriesShow } from "../utils/partyThemeHistory.ts";
 
 const ANIMETHEMES_ENDPOINT = "https://graphql.animethemes.moe";
 
@@ -204,6 +205,67 @@ export async function fetchThemeTitlesByAniListIds(aniListIds: number[]): Promis
     }
   }
   return found;
+}
+
+const SERIES_THEME_FIELDS = `
+  id
+  title { romaji }
+  year
+  resources(site: ANILIST) { nodes { externalId } }
+  animethemes(first: 100) {
+    slug
+    song {
+      title { romaji native }
+      performances { artist { name { main } } }
+    }
+    animethemeentries(first: 10) { version episodes }
+  }
+`;
+const SERIES_BY_ANILIST_QUERY = `
+  query ($anilistId: [Int!]) {
+    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+      ${SERIES_THEME_FIELDS}
+      series(first: 3) { nodes { anime(first: 60) { nodes { ${SERIES_THEME_FIELDS} } } } }
+    }
+  }
+`;
+
+const nodesOf = (value: unknown): unknown[] => (isRecord(value) && Array.isArray(value.nodes) ? value.nodes : []);
+
+function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
+  const themes = Array.isArray(raw.animethemes) ? raw.animethemes.filter(isRecord) : [];
+  return {
+    aniListIds: nodesOf(raw.resources).flatMap((node) => (isRecord(node) && isPositiveId(node.externalId) ? [node.externalId] : [])),
+    title: (isRecord(raw.title) ? optionalString(raw.title.romaji) : null) ?? "",
+    year: optionalInt(raw.year),
+    themes: themes.flatMap((theme) => {
+      const slot = optionalString(theme.slug);
+      const song = isRecord(theme.song) ? theme.song : null;
+      const title = song && isRecord(song.title) ? song.title : null;
+      const titles = [optionalString(title?.romaji), optionalString(title?.native)].filter((value) => value !== null);
+      if (!slot || !titles.length) return [];
+      const performances = song && Array.isArray(song.performances) ? (song.performances as RawPerformance[]) : [];
+      const entries = Array.isArray(theme.animethemeentries) ? theme.animethemeentries.filter(isRecord) : [];
+      return [{
+        slot,
+        titles,
+        artist: performances.map((performance) => performance?.artist?.name?.main).filter(Boolean).join(", "),
+        versions: entries.map((entry) => ({ version: optionalInt(entry.version), episodes: optionalString(entry.episodes) })),
+      }];
+    }),
+  };
+}
+
+/** The show and every other season and film AnimeThemes groups with it, each with its themes; empty when it has no such show. */
+export async function fetchSeriesThemesByAniListId(aniListId: number): Promise<SeriesShow[]> {
+  const data = await requestAnimeThemes<{ findAnimeByExternalSite: unknown }>(SERIES_BY_ANILIST_QUERY, { anilistId: [aniListId] });
+  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const shows = new Map<unknown, SeriesShow>();
+  for (const found of data.findAnimeByExternalSite.filter(isRecord)) {
+    const related = nodesOf(found.series).flatMap((series) => (isRecord(series) ? nodesOf(series.anime) : []));
+    for (const raw of [found, ...related]) if (isRecord(raw) && !shows.has(raw.id)) shows.set(raw.id, toSeriesShow(raw));
+  }
+  return [...shows.values()];
 }
 
 export interface AnimeThemesArtistCandidate {

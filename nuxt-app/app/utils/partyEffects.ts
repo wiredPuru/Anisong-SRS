@@ -1,3 +1,21 @@
+// Strengths are pixels on a 1080-line screen. In share-of-height terms the same
+// setting hides as much on a 4K TV as on a laptop.
+const REFERENCE_HEIGHT = 1080;
+
+/** CSS for the clip at this blur; it needs a size container for `cqh`. The zoom keeps the soft edge off screen. */
+export function blurStyle(blur: number): { filter: string; transform: string } | null {
+  if (blur <= 0) return null;
+  return {
+    filter: `blur(${((blur / REFERENCE_HEIGHT) * 100).toFixed(2)}cqh)`,
+    transform: `scale(${(1 + (blur * 2.4) / REFERENCE_HEIGHT).toFixed(3)})`,
+  };
+}
+
+/** A block size as it should be on a screen this tall. */
+export function scaledBlockSize(block: number, height: number): number {
+  return Math.max(1, (block * height) / REFERENCE_HEIGHT);
+}
+
 /** How strong an effect is after `elapsed` seconds of play, fading linearly to 0 when it decays. */
 export function effectStrength(level: number, decay: boolean, decaySeconds: number, elapsed: number): number {
   if (level <= 0) return 0;

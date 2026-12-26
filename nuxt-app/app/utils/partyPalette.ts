@@ -72,7 +72,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["pixel", "mosaic", "effect"],
     kind: "toggle",
     target: "effects-pixelate",
-    tab: "screen",
     state: (host) => host.effects.pixelate > 0,
   }),
   fromHostAction("blur", {
@@ -81,7 +80,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["fuzzy", "effect"],
     kind: "toggle",
     target: "effects-blur",
-    tab: "screen",
     state: (host) => host.effects.blur > 0,
   }),
   fromHostAction("mute", {
@@ -90,7 +88,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["sound", "audio", "silence", "volume"],
     kind: "toggle",
     target: "effects-mute",
-    tab: "screen",
     state: (host) => host.effects.muted,
   }),
   fromHostAction("picture", {
@@ -99,9 +96,24 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["bubbles", "music player", "video", "blind"],
     kind: "toggle",
     target: "effects",
-    tab: "screen",
     state: (host) => host.effects.picture !== "video",
   }),
+  fromHostAction("blurTitles", {
+    title: "Blur titles on next song",
+    group: "Screen",
+    keywords: ["title card", "censor", "scan next", "claude"],
+    kind: "action",
+  }),
+  {
+    id: "keepEffects",
+    title: "Keep effects for every song",
+    group: "Screen",
+    keywords: ["anchor", "lock effects", "pin effects", "all songs"],
+    kind: "toggle",
+    target: "effects-keep",
+    state: (host) => host.keptEffects !== null,
+    run: (host) => ({ type: "effectsKeep", effects: host.keptEffects ? null : host.effects }),
+  },
   fromHostAction("scoreboard", {
     title: "Show scoreboard",
     group: "Players",
@@ -201,7 +213,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   jump("rules", "Rules", ["game rules"]),
   jump("lightning", "Lightning round", ["lightning", "fast round"], { tab: "round" }),
   jump("live", "Help this song", ["hints", "clues", "live"], { tab: "round" }),
-  jump("effects", "Effects", ["screen effects", "picture"], { tab: "screen" }),
+  jump("effects", "Effects", ["screen effects", "picture"]),
   jump("reveal-fields", "Show on reveal", ["reveal fields", "answer"], { tab: "screen" }),
   jump("censor", "Title cards", ["title card", "censor", "blur title", "scan", "claude"], { tab: "screen" }),
   jump("show", "Show (timer, banner, music)", ["timer", "banner", "music"], { tab: "screen" }),

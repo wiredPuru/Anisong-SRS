@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import type { PartyAnswer } from "~/composables/usePartyDisplay";
+import type { PartyAnswer, PartyHistoryShow } from "~/composables/usePartyDisplay";
 import { revealFactLine } from "~/utils/partyRevealFacts";
+import { otherUseLabels } from "~/utils/partyThemeHistory";
 
-const props = defineProps<{ answer: PartyAnswer }>();
+const props = withDefaults(defineProps<{ answer: PartyAnswer; alsoUsed?: PartyHistoryShow[] }>(), { alsoUsed: () => [] });
+
+// A long-running franchise can reuse a song many times; the phones list them all.
+const ALSO_LIMIT = 3;
+const also = computed(() => otherUseLabels(props.alsoUsed).slice(0, ALSO_LIMIT));
 
 const showRomaji = computed(() => props.answer.animeTitleRomaji !== props.answer.animeTitleEnglish);
 const hasSong = computed(() => Boolean(props.answer.songTitle || props.answer.artistName));
@@ -33,6 +38,7 @@ watch(() => props.answer.coverImageUrl, () => {
         <span v-if="answer.songTitle" class="reveal-song-title">{{ answer.songTitle }}</span>
         <span v-if="answer.artistName" class="reveal-artist">{{ answer.artistName }}</span>
       </p>
+      <p v-if="also.length" class="reveal-also">Also {{ also.join(", ") }}</p>
       <p v-if="factLine || tags.length" class="reveal-meta">
         <span v-if="factLine" class="reveal-facts">{{ factLine }}</span>
         <span v-for="tag in tags" :key="tag" class="reveal-tag">{{ tag }}</span>
@@ -120,6 +126,12 @@ watch(() => props.answer.coverImageUrl, () => {
 
 .reveal-artist {
   color: var(--text);
+}
+
+.reveal-also {
+  color: var(--text);
+  font-size: clamp(13px, 1.2vw, 1.85vh);
+  font-weight: 700;
 }
 
 .reveal-meta {

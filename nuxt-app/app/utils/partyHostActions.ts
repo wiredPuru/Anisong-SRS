@@ -1,5 +1,6 @@
 import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
 
@@ -13,6 +14,7 @@ export type HostActionId =
   | "blur"
   | "pixelate"
   | "picture"
+  | "blurTitles"
   | "timer"
   | "scoreboard";
 
@@ -31,8 +33,12 @@ export interface HostAction {
 }
 
 export const TIMER_HOTKEY_SECONDS = 15;
-export const BLUR_HOTKEY_PX = 14;
-export const PIXELATE_HOTKEY_PX = 24;
+
+/** A video that has no scan yet, or whose last one failed; a finished scan is never paid for twice by accident. */
+export function canScanTitles(state: PartyHostState, index: number): boolean {
+  const item = state.queue[index];
+  return item?.kind === "video" && (item.censor === null || item.censor.status === "failed");
+}
 
 export const HOST_ACTIONS: readonly HostAction[] = [
   { id: "playPause", label: "Play / pause", keys: [" "], needsGame: true, build: (s) => ({ type: s.playing ? "pause" : "play" }) },
@@ -61,7 +67,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     label: "Blur",
     keys: ["b"],
     needsGame: true,
-    build: (s) => ({ type: "effects", target: "current", effects: { ...s.effects, blur: s.effects.blur > 0 ? 0 : BLUR_HOTKEY_PX } }),
+    build: (s) => ({ type: "effects", target: "current", effects: { ...s.effects, blur: s.effects.blur > 0 ? 0 : FULL_BLUR } }),
   },
   {
     id: "pixelate",
@@ -71,7 +77,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     build: (s) => ({
       type: "effects",
       target: "current",
-      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : PIXELATE_HOTKEY_PX },
+      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : FULL_PIXELATE },
     }),
   },
   {
@@ -84,6 +90,13 @@ export const HOST_ACTIONS: readonly HostAction[] = [
       ctx.lastHidingPicture = toggled.lastHiding;
       return { type: "effects", target: "current", effects: { ...s.effects, picture: toggled.picture } };
     },
+  },
+  {
+    id: "blurTitles",
+    label: "Blur titles on the next song",
+    keys: ["c"],
+    needsGame: true,
+    build: (s) => (canScanTitles(s, s.index + 1) ? { type: "censorScan", index: s.index + 1 } : null),
   },
   {
     id: "timer",

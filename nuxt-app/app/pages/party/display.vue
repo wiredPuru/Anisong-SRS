@@ -199,7 +199,7 @@ onBeforeUnmount(() => {
         <PartyChoices :options="state.choices" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.answer" piece="reveal">
-        <PartyRevealOverlay :answer="state.answer" />
+        <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" />
       </PartyLayoutFrame>
     </template>
 

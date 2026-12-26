@@ -3,6 +3,7 @@ import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
+import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
 
@@ -256,6 +257,10 @@ export interface PartyGameState {
   startFraction: number;
   effects: PartyEffects;
   nextEffects: PartyEffects | null;
+  // Anchored effects: every song starts with these unless it, or nextEffects, has its own.
+  keptEffects: PartyEffects | null;
+  // The openings and endings of the song with this token; null until looked up.
+  themeHistory: { token: string; shows: PartyHistoryShow[] } | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
   choices: string[] | null;
@@ -320,6 +325,7 @@ export type PartyCommand =
   | { type: "jump"; index: number }
   | { type: "settings"; randomStart: boolean }
   | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null }
+  | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }
   | { type: "choices"; enabled: boolean }
@@ -393,11 +399,22 @@ export interface PartyDisplayState {
   songVolume: number;
   theme: PartyDisplayTheme;
   answer: PartyAnswer | null;
+  /** Other places the revealed song was used, e.g. as a later opening of the same show. */
+  alsoUsed: PartyHistoryShow[];
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };
   roundPoints: PartyRoundPoint[];
   summary: PartySummary | null;
+}
+/** What a phone shows after the reveal. */
+export interface PartyPhoneAnswer {
+  anime: string;
+  animeRomaji: string;
+  song: string;
+  artist: string;
+  slot: string;
+  facts: PartyAnswerFacts;
 }
 /** Sent to a joined phone: never an answer, clip token, or card id. */
 export interface PartyPlayerState {
@@ -419,7 +436,9 @@ export interface PartyPlayerState {
     winner: string | null;
   };
   // Only once revealed, when the display already shows it.
-  answer: { anime: string; song: string; artist: string } | null;
+  answer: PartyPhoneAnswer | null;
+  /** The show's openings and endings, only once revealed; null when there is no list. */
+  themeHistory: PartyHistoryShow[] | null;
   /** Songs already behind the game, newest first. */
   log: { number: number; anime: string; song: string; artist: string; scored: boolean }[];
 }
@@ -446,6 +465,9 @@ export interface PartyHostState {
   randomStart: boolean;
   effects: PartyEffects;
   nextEffects: PartyEffects | null;
+  keptEffects: PartyEffects | null;
+  /** The current song's show and its other seasons; null while being looked up. */
+  themeHistory: PartyHistoryShow[] | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
   choices: string[] | null;
@@ -490,10 +512,12 @@ export const NO_EFFECTS: PartyEffects = {
   picture: "video",
 };
 const PICTURES: readonly PartyPicture[] = ["video", "bubbles", "music"];
-const BLUR_MAX = 40;
-const RANDOM_PIXELATE = 32;
+// Both are pixels on a 1080-line screen; the display scales them to its own.
+// The client keeps matching values in app/utils/partyEffectOptions.ts.
+const BLUR_MAX = 100;
+const RANDOM_PIXELATE = 96;
 const PIXELATE_MIN = 4;
-const PIXELATE_MAX = 64;
+const PIXELATE_MAX = 128;
 const DECAY_MIN_S = 5;
 const DECAY_MAX_S = 120;
 
@@ -542,7 +566,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -556,6 +580,7 @@ export function initialPartyState(
     displayTheme: "neutral",
     censorSettings: DEFAULT_CENSOR_SETTINGS,
     skipSeq: 0,
+    keptEffects: null,
   },
 ): PartyGameState {
   return {
@@ -575,6 +600,7 @@ export function initialPartyState(
     startFraction: 0,
     effects,
     nextEffects: null,
+    themeHistory: null,
     lightning,
     live: null,
     choices: null,
@@ -805,6 +831,12 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       if (effects === null) return { type, target, effects: null };
       const parsed = parsePartyEffects(effects);
       return "error" in parsed ? parsed : { type, target, effects: parsed };
+    }
+    case "effectsKeep": {
+      const { effects } = body as { effects?: unknown };
+      if (effects === null) return { type, effects: null };
+      const parsed = parsePartyEffects(effects);
+      return "error" in parsed ? parsed : { type, effects: parsed };
     }
     case "seek": {
       const { seconds } = body as { seconds?: unknown };
@@ -1216,7 +1248,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     position: null,
     // A lightning round always plays a random slice of each song.
     startFraction: state.randomStart || state.lightning ? random() : 0,
-    effects: resolveRandomEffect(state.queue[index]?.effects ?? state.nextEffects ?? NO_EFFECTS, random),
+    effects: resolveRandomEffect(state.queue[index]?.effects ?? state.nextEffects ?? state.keptEffects ?? NO_EFFECTS, random),
     nextEffects: null,
     live: null,
     choices: null,
@@ -1441,8 +1473,11 @@ export function applyPartyCommand(
       break;
     case "effects":
       next = command.target === "current"
-        ? { ...state, effects: command.effects ?? NO_EFFECTS }
+        ? { ...state, effects: command.effects ?? NO_EFFECTS, keptEffects: state.keptEffects && command.effects }
         : { ...state, nextEffects: command.effects };
+      break;
+    case "effectsKeep":
+      next = { ...state, keptEffects: command.effects };
       break;
     case "reveal":
       if (hasItem && state.phase !== "revealed") {
@@ -1466,6 +1501,7 @@ export function applyPartyCommand(
           displayTheme: state.displayTheme,
           censorSettings: state.censorSettings,
           skipSeq: state.skipSeq,
+          keptEffects: state.keptEffects,
         });
       }
       break;
@@ -1584,12 +1620,30 @@ function displayAnswer(item: PartyQueueItem, fields: PartyRevealFields): PartyAn
   return { ...masked, coverImageUrl: partyCoverPath("display", item.token, masked.coverImageUrl) };
 }
 
-function maskPhoneAnswer(answer: PartyAnswer, fields: PartyRevealFields): { anime: string; song: string; artist: string } {
+function maskPhoneAnswer(answer: PartyAnswer, fields: PartyRevealFields): PartyPhoneAnswer {
+  const masked = maskAnswer(answer, fields);
   return {
-    anime: fields.anime ? answer.animeTitleEnglish : "",
-    song: fields.song ? answer.songTitle : "",
-    artist: fields.artist ? answer.artistName : "",
+    anime: masked.animeTitleEnglish,
+    animeRomaji: masked.animeTitleRomaji,
+    song: masked.songTitle,
+    artist: masked.artistName,
+    slot: masked.themeSlot,
+    facts: masked.facts,
   };
+}
+
+// The list names the show, the song and its slot, so hiding any of those hides it.
+function revealedHistory(state: PartyGameState): PartyHistoryShow[] | null {
+  const item = currentPartyItem(state);
+  const { anime, song, slot, artist } = state.revealFields;
+  if (!item || state.phase !== "revealed" || state.themeHistory?.token !== item.token || !anime || !song || !slot) return null;
+  if (artist) return state.themeHistory.shows;
+  return state.themeHistory.shows.map((show) => ({ ...show, themes: show.themes.map((theme) => ({ ...theme, artist: "" })) }));
+}
+
+export function withThemeHistory(state: PartyGameState, token: string, shows: PartyHistoryShow[]): PartyGameState {
+  if (currentPartyItem(state)?.token !== token) return state;
+  return { ...state, themeHistory: { token, shows }, version: state.version + 1 };
 }
 
 /** True once a guessing song has [AUTO_REVEAL_LEAD_SECONDS] or less left and nothing is holding the reveal. */
@@ -1629,6 +1683,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     songVolume: state.songVolume,
     theme: state.displayTheme,
     answer: item && state.phase === "revealed" ? displayAnswer(item, state.revealFields) : null,
+    alsoUsed: otherUses(revealedHistory(state)),
     // Always on the idle screen, where people join; the host can hide the
     // small in-game chip.
     join: join && (!item || state.joinInfoVisible) ? join : null,
@@ -1720,6 +1775,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
       item && state.phase === "revealed"
         ? maskPhoneAnswer(item.answer, state.revealFields)
         : null,
+    themeHistory: revealedHistory(state),
     log: buildPhoneLog(state, playerId),
   };
 }
@@ -1760,6 +1816,8 @@ export function toHostState(state: PartyGameState): PartyHostState {
     randomStart: state.randomStart,
     effects: state.effects,
     nextEffects: state.nextEffects,
+    keptEffects: state.keptEffects,
+    themeHistory: item && state.themeHistory?.token === item.token ? state.themeHistory.shows : null,
     lightning: state.lightning,
     live: state.live,
     choices: state.choices,

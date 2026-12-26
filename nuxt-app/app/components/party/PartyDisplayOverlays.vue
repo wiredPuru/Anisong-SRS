@@ -129,7 +129,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-row {
   display: grid;
-  grid-template-columns: 1.6em 1fr auto;
+  grid-template-columns: 1.1em 1fr auto;
   align-items: center;
   gap: 8px;
   font-size: clamp(16px, 1.6vw, 2.59vh);
@@ -176,9 +176,9 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 }
 
 .scoreboard-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
   font-weight: 700;
 }
 

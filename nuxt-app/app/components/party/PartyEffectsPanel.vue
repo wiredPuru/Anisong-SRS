@@ -1,116 +1,80 @@
 <script setup lang="ts">
 import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { queueCensorStatus } from "~/utils/partyCensorStatus";
+import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex } from "~/utils/partyEffectOptions";
+import { canScanTitles } from "~/utils/partyHostActions";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
-const NO_EFFECTS: PartyEffects = { blur: 0, pixelate: 0, decay: false, decaySeconds: 20, muted: false, picture: "video" };
+type Target = "current" | "next";
 const PICTURES: { value: PartyPicture; label: string }[] = [
   { value: "video", label: "Video" },
   { value: "bubbles", label: "Bubbles" },
   { value: "music", label: "Music player" },
 ];
+const STEPPED = [
+  { key: "blur", label: "Blur", levels: BLUR_LEVELS },
+  { key: "pixelate", label: "Pixelate", levels: PIXELATE_LEVELS },
+] as const;
+type Stepped = (typeof STEPPED)[number];
 const SEND_THROTTLE_MS = 150;
 
-const target = ref<"current" | "next">("current");
-const current = ref<PartyEffects>({ ...props.state.effects });
-const next = ref<PartyEffects>({ ...(props.state.nextEffects ?? NO_EFFECTS) });
-const draft = computed(() => (target.value === "current" ? current.value : next.value));
+const target = ref<Target>("current");
+const kept = computed(() => props.state.keptEffects !== null);
+const upcoming = computed(() => props.state.nextEffects ?? props.state.keptEffects ?? NO_EFFECTS);
+const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
+const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
+const nextHasOwn = computed(() => Boolean(props.state.queue[props.state.index + 1]?.effects));
 
-// The server is the source of truth for "This song"; follow it unless the
-// host is mid-drag, when their own pending value wins.
-let sendTimer: ReturnType<typeof setTimeout> | null = null;
-watch(
-  () => props.state.effects,
-  (effects) => {
-    if (!sendTimer) current.value = { ...effects };
-  },
-);
-watch(
-  () => props.state.nextEffects,
-  (effects) => {
-    if (effects) next.value = { ...effects };
-  },
-);
+// The server is the source of truth; follow it unless a change of the host's
+// own is still on its way there.
+const timers: Record<Target, ReturnType<typeof setTimeout> | null> = { current: null, next: null };
+watch(() => props.state.effects, (effects) => {
+  if (!timers.current) drafts.current = { ...effects };
+});
+watch(upcoming, (effects) => {
+  if (!timers.next) drafts.next = { ...effects };
+});
 
-function sendCurrent() {
-  if (sendTimer) return;
-  sendTimer = setTimeout(() => {
-    sendTimer = null;
-    emit("command", { type: "effects", target: "current", effects: { ...current.value } });
-  }, SEND_THROTTLE_MS);
+function send(to: Target) {
+  timers[to] = null;
+  const effects = { ...drafts[to] };
+  // With effects kept for every song, a clear next song has to say so.
+  emit("command", { type: "effects", target: to, effects: to === "next" && isPlain(effects) && !kept.value ? null : effects });
 }
 
 function update(patch: Partial<PartyEffects>) {
-  if (target.value === "current") {
-    current.value = { ...current.value, ...patch };
-    sendCurrent();
-  } else {
-    next.value = { ...next.value, ...patch };
-  }
+  const to = target.value;
+  drafts[to] = { ...drafts[to], ...patch };
+  timers[to] ??= setTimeout(() => send(to), SEND_THROTTLE_MS);
 }
 
-// Blur and pixelate move in set steps rather than along a drag bar. Level 0
-// is off; switching back on returns to the strength last used.
-interface Stepped {
-  key: "blur" | "pixelate";
-  label: string;
-  levels: number[];
-  fallback: number;
-}
-const STEPPED: Stepped[] = [
-  { key: "blur", label: "Blur", levels: [0, 4, 8, 14, 20, 30, 40], fallback: 3 },
-  { key: "pixelate", label: "Pixelate", levels: [0, 8, 16, 24, 32, 48, 64], fallback: 3 },
-];
-const lastLevel = reactive<Record<Stepped["key"], number>>({ blur: 3, pixelate: 3 });
-
-function levelIndex(row: Stepped, value: number): number {
-  let best = 0;
-  row.levels.forEach((level, i) => {
-    if (Math.abs(level - value) < Math.abs(row.levels[best]! - value)) best = i;
-  });
-  return best;
+function stepBy(row: Stepped, direction: 1 | -1) {
+  const index = levelIndex(row.levels, draft.value[row.key]) + direction;
+  update({ [row.key]: row.levels[Math.min(row.levels.length - 1, Math.max(0, index))]! });
 }
 
-function setLevel(row: Stepped, index: number) {
-  const clamped = Math.min(row.levels.length - 1, Math.max(0, index));
-  if (clamped > 0) lastLevel[row.key] = clamped;
-  update({ [row.key]: row.levels[clamped]! });
-}
-
-function toggleStepped(row: Stepped) {
-  setLevel(row, draft.value[row.key] > 0 ? 0 : lastLevel[row.key] || row.fallback);
-}
-
-function stepStepped(row: Stepped, direction: 1 | -1) {
-  setLevel(row, levelIndex(row, draft.value[row.key]) + direction);
-}
-
-function numberFrom(event: Event): number {
-  return Number((event.target as HTMLInputElement).value);
-}
-
-function arm() {
-  emit("command", { type: "effects", target: "next", effects: { ...next.value } });
-}
-
-function cancelArmed() {
-  emit("command", { type: "effects", target: "next", effects: null });
+function toggle(row: Stepped) {
+  update({ [row.key]: draft.value[row.key] > 0 ? 0 : row.levels.at(-1)! });
 }
 
 function reset() {
-  if (target.value === "current") {
-    current.value = { ...NO_EFFECTS };
-    emit("command", { type: "effects", target: "current", effects: null });
-  } else {
-    next.value = { ...NO_EFFECTS };
-  }
+  const to = target.value;
+  if (timers[to]) clearTimeout(timers[to]);
+  timers[to] = null;
+  drafts[to] = { ...(to === "next" && props.state.keptEffects ? props.state.keptEffects : NO_EFFECTS) };
+  emit("command", { type: "effects", target: to, effects: null });
 }
 
+const titleIndex = computed(() => props.state.index + (target.value === "next" ? 1 : 0));
+const titleSong = computed(() => (props.state.index >= 0 ? props.state.queue[titleIndex.value] ?? null : null));
+const titleStatus = computed(() => (titleSong.value ? queueCensorStatus(titleSong.value) : null));
+
 onBeforeUnmount(() => {
-  if (sendTimer) clearTimeout(sendTimer);
+  for (const to of ["current", "next"] as const) if (timers[to]) clearTimeout(timers[to]);
 });
 </script>
 
@@ -119,54 +83,29 @@ onBeforeUnmount(() => {
     <div class="effects-head">
       <h2 id="effects-title" class="effects-title">Effects</h2>
       <div class="effects-tabs" role="tablist" aria-label="Apply effects to">
-        <button type="button" role="tab" class="effects-tab" :class="{ active: target === 'current' }" :aria-selected="target === 'current'" @click="target = 'current'">
+        <button type="button" role="tab" class="fx-pill" :class="{ active: target === 'current' }" :aria-selected="target === 'current'" @click="target = 'current'">
           This song
         </button>
-        <button type="button" role="tab" class="effects-tab" :class="{ active: target === 'next' }" :aria-selected="target === 'next'" @click="target = 'next'">
-          Next song<span v-if="armed" class="armed">Armed</span>
+        <button type="button" role="tab" class="fx-pill" :class="{ active: target === 'next' }" :aria-selected="target === 'next'" @click="target = 'next'">
+          Next song<span v-if="armed" class="armed">Set</span>
         </button>
       </div>
     </div>
-    <p v-if="state.lightning" class="effects-paused">
-      A lightning round is running, so its mode sets the screen. Only Mute applies until you stop the round.
-    </p>
-    <p class="effects-hint">
-      {{ target === "current" ? "Changes show on the display right away. They last for this song only; the next song starts clear unless you armed Next song. Reveal always shows the answer clearly." : "Set these up, then arm them. They switch on as the next song starts, so nobody sees it clear first." }}
-    </p>
+    <p v-if="state.lightning" class="effects-note">A lightning round sets the screen itself. Only Mute applies until you stop it.</p>
+    <p v-else-if="target === 'next' && nextHasOwn" class="effects-note">The next song has its own effects set in the queue. Those win over these.</p>
 
     <div v-for="row in STEPPED" :key="row.key" class="fx-stepper" :data-palette-target="`effects-${row.key}`">
-      <span class="fx-label">{{ row.label }}</span>
-      <button type="button" class="fx-toggle" :class="{ on: draft[row.key] > 0 }" :aria-pressed="draft[row.key] > 0" @click="toggleStepped(row)">
-        {{ draft[row.key] > 0 ? "On" : "Off" }}
+      <button type="button" class="fx-pill fx-toggle" :class="{ on: draft[row.key] > 0 }" :aria-pressed="draft[row.key] > 0" @click="toggle(row)">
+        {{ row.label }}
       </button>
-      <button type="button" class="fx-step" :disabled="draft[row.key] <= 0" :aria-label="`Less ${row.label}`" @click="stepStepped(row, -1)">−</button>
+      <button type="button" class="fx-pill fx-step" :disabled="draft[row.key] <= 0" :aria-label="`Less ${row.label}`" @click="stepBy(row, -1)">−</button>
       <span class="fx-pips" aria-hidden="true">
-        <span v-for="n in row.levels.length - 1" :key="n" class="fx-pip" :class="{ lit: levelIndex(row, draft[row.key]) >= n }" />
+        <span v-for="n in row.levels.length - 1" :key="n" class="fx-pip" :class="{ lit: levelIndex(row.levels, draft[row.key]) >= n }" />
       </span>
-      <button type="button" class="fx-step" :disabled="levelIndex(row, draft[row.key]) >= row.levels.length - 1" :aria-label="`More ${row.label}`" @click="stepStepped(row, 1)">+</button>
+      <button type="button" class="fx-pill fx-step" :disabled="levelIndex(row.levels, draft[row.key]) >= row.levels.length - 1" :aria-label="`More ${row.label}`" @click="stepBy(row, 1)">+</button>
     </div>
-    <div class="fx-inline">
-      <label class="fx-check">
-        <input type="checkbox" :checked="draft.decay" @change="update({ decay: ($event.target as HTMLInputElement).checked })" />
-        Clear over
-      </label>
-      <input
-        class="fx-seconds"
-        type="number"
-        min="5"
-        max="120"
-        :value="draft.decaySeconds"
-        :disabled="!draft.decay"
-        aria-label="Seconds to clear"
-        @change="update({ decaySeconds: numberFrom($event) })"
-      />
-      <span class="fx-unit">seconds</span>
-    </div>
-    <label class="fx-check" data-palette-target="effects-mute">
-      <input type="checkbox" :checked="draft.muted" @change="update({ muted: ($event.target as HTMLInputElement).checked })" />
-      Mute
-    </label>
-    <div class="fx-picture" role="radiogroup" aria-label="Picture">
+
+    <div class="fx-row" role="radiogroup" aria-label="Picture">
       <button
         v-for="option in PICTURES"
         :key="option.value"
@@ -180,14 +119,52 @@ onBeforeUnmount(() => {
         {{ option.label }}
       </button>
     </div>
-    <p v-if="target === 'current'" class="effects-hint">Press V to hide or show the picture for this song.</p>
 
-    <div class="fx-actions">
-      <template v-if="target === 'next'">
-        <button type="button" class="fx-btn primary" @click="arm">{{ armed ? "Update armed effects" : "Arm for next song" }}</button>
-        <button v-if="armed" type="button" class="fx-btn" @click="cancelArmed">Cancel</button>
-      </template>
-      <button type="button" class="fx-btn" @click="reset">Reset</button>
+    <div class="fx-row">
+      <label class="fx-check" data-palette-target="effects-mute">
+        <input type="checkbox" :checked="draft.muted" @change="update({ muted: ($event.target as HTMLInputElement).checked })" />
+        Mute
+      </label>
+      <label class="fx-check">
+        <input type="checkbox" :checked="draft.decay" @change="update({ decay: ($event.target as HTMLInputElement).checked })" />
+        Clear over
+      </label>
+      <input
+        class="fx-seconds"
+        type="number"
+        min="5"
+        max="120"
+        :value="draft.decaySeconds"
+        :disabled="!draft.decay"
+        aria-label="Seconds to clear"
+        @change="update({ decaySeconds: Number(($event.target as HTMLInputElement).value) || NO_EFFECTS.decaySeconds })"
+      />
+      <span class="fx-unit">seconds</span>
+    </div>
+
+    <div v-if="titleSong && titleStatus" class="fx-row">
+      <button
+        type="button"
+        class="fx-pill"
+        :disabled="!canScanTitles(state, titleIndex)"
+        :title="target === 'next' ? 'Find and blur titles in the next song\'s video (C)' : 'Find and blur titles in this song\'s video'"
+        @click="emit('command', { type: 'censorScan', index: titleIndex })"
+      >
+        Blur titles
+      </button>
+      <span class="fx-unit" role="status">{{ titleSong.kind === "video" ? titleStatus.label : "Audio only, nothing to blur" }}</span>
+    </div>
+
+    <div class="fx-row fx-foot">
+      <label class="fx-check" data-palette-target="effects-keep" title="Every song starts with these effects until you untick this. Set Next song to change just one.">
+        <input
+          type="checkbox"
+          :checked="kept"
+          @change="emit('command', { type: 'effectsKeep', effects: ($event.target as HTMLInputElement).checked ? { ...draft } : null })"
+        />
+        Keep for every song
+      </label>
+      <button type="button" class="fx-pill" @click="reset">Reset</button>
     </div>
   </section>
 </template>
@@ -196,15 +173,19 @@ onBeforeUnmount(() => {
 .effects {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
-.effects-head {
+.effects-head,
+.fx-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 
 .effects-title {
@@ -213,70 +194,25 @@ onBeforeUnmount(() => {
   font-size: 18px;
 }
 
-.effects-tabs {
+.effects-tabs,
+.fx-row {
   display: flex;
-  gap: 6px;
-}
-
-.effects-tab,
-.fx-pill {
-  display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: 2px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
+  gap: 8px;
 }
 
-.effects-tab.active,
-.fx-pill.active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.armed {
-  padding: 0 8px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 11px;
-  line-height: 18px;
-}
-
-.effects-paused {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.effects-hint {
+.effects-note {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
 }
 
-.fx-stepper {
-  display: flex;
+.fx-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-
-.fx-stepper .fx-label {
-  min-width: 5.5em;
-  font-weight: 700;
-}
-
-.fx-toggle,
-.fx-step {
+  justify-content: center;
+  gap: 6px;
   padding: 4px 12px;
   border: 2px solid var(--border);
   border-radius: var(--radius-pill);
@@ -288,20 +224,44 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.fx-toggle.on {
+.fx-pill.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.fx-pill.on {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
 }
 
+.fx-pill:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.armed {
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.fx-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fx-toggle {
+  min-width: 6.5em;
+}
+
 .fx-step {
   width: 2.2em;
   padding: 4px 0;
-}
-
-.fx-step:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 .fx-pips {
@@ -320,80 +280,27 @@ onBeforeUnmount(() => {
   background: var(--accent);
 }
 
-.fx-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.fx-label {
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.fx-value {
-  margin-left: 6px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.fx-row input[type="range"] {
-  width: 100%;
-  accent-color: var(--accent);
-}
-
-.fx-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .fx-check {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 700;
   font-size: 14px;
+  font-weight: 700;
 }
 
 .fx-seconds {
-  width: 72px;
-  padding: 6px 10px;
+  width: 64px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .fx-unit {
   color: var(--muted);
-  font-size: 14px;
-}
-
-.fx-picture,
-.fx-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.fx-btn {
-  padding: 8px 18px;
-  border: 2px solid var(--accent-secondary);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--accent-secondary);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.fx-btn.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  font-size: 13px;
 }
 </style>

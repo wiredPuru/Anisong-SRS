@@ -1,3 +1,5 @@
+import type { PartyAnswerFacts, PartyHistoryShow } from "./usePartyDisplay";
+
 // Hand-kept copy of the server's PartyPlayerState (server/utils/partyGame.ts).
 export interface PartyPlayerState {
   version: number;
@@ -15,7 +17,8 @@ export interface PartyPlayerState {
     lockedOut: boolean;
     winner: string | null;
   };
-  answer: { anime: string; song: string; artist: string } | null;
+  answer: { anime: string; animeRomaji: string; song: string; artist: string; slot: string; facts: PartyAnswerFacts } | null;
+  themeHistory: PartyHistoryShow[] | null;
   log: { number: number; anime: string; song: string; artist: string; scored: boolean }[];
 }
 

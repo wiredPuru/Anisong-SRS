@@ -5,10 +5,10 @@ const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const PLAYER_LIMIT = 20;
-const GIVE_STEPS = [1, 2, 3] as const;
 
 const newName = ref("");
-const editingId = ref<number | null>(null);
+/** The player whose name was clicked; their row shows rename, team, kick, ban and remove. */
+const openId = ref<number | null>(null);
 const editName = ref("");
 const confirmingReset = ref(false);
 const kickingId = ref<number | null>(null);
@@ -103,16 +103,20 @@ function addPlayer() {
   newName.value = "";
 }
 
-function startRename(id: number, name: string) {
-  editingId.value = id;
+function toggleOptions(id: number, name: string) {
+  openId.value = openId.value === id ? null : id;
   editName.value = name;
+  kickingId.value = null;
+  banningId.value = null;
 }
 
 function saveRename() {
   const name = editName.value.trim();
-  if (editingId.value !== null && name) emit("command", { type: "score", op: "rename", id: editingId.value, name });
-  editingId.value = null;
+  if (openId.value !== null && name) emit("command", { type: "score", op: "rename", id: openId.value, name });
+  openId.value = null;
 }
+
+const teamName = (id: number | null) => props.state.scoreboard.teams.find((team) => team.id === id)?.name;
 
 function resetScores() {
   confirmingReset.value = false;
@@ -135,57 +139,77 @@ function resetScores() {
     </div>
 
     <ul class="players">
-      <li v-for="player in players" :key="player.id" class="player">
-        <span class="steps">
+      <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id }">
+        <div class="player-row">
           <button type="button" class="step" :aria-label="`Take a point from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -1 })">−1</button>
+          <button type="button" class="step plus" :aria-label="`Give ${player.name} a point`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: 1 })">+1</button>
+          <span class="score">{{ player.score }}</span>
           <button
-            v-for="delta in GIVE_STEPS"
-            :key="delta"
             type="button"
-            class="step plus"
-            :aria-label="`Give ${player.name} ${delta === 1 ? 'a point' : `${delta} points`}`"
-            @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta })"
-          >+{{ delta }}</button>
-        </span>
-        <span class="score">{{ player.score }}</span>
-        <form v-if="editingId === player.id" class="rename" @submit.prevent="saveRename">
-          <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
-          <button type="submit" class="mini">Save</button>
-        </form>
-        <button v-else type="button" class="name" title="Rename" @click="startRename(player.id, player.name)">
-          {{ player.name }}
-          <span v-if="player.phone" class="phone" :class="{ online: player.connected }">
-            <span class="dot" aria-hidden="true" />{{ player.connected ? "Phone" : "Phone, offline" }}
-          </span>
-        </button>
-        <select
-          v-if="teams.length"
-          class="team-select"
-          :value="player.teamId ?? ''"
-          :aria-label="`Team for ${player.name}`"
-          @change="assign(player.id, ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">No team</option>
-          <option v-for="team in teams" :key="team.id" :value="team.id">{{ team.name }}</option>
-        </select>
-        <span v-if="kickingId === player.id" class="kick-confirm">
-          <button type="button" class="mini" @click="kick(player.id)">Kick {{ player.name }}?</button>
-          <button type="button" class="mini" @click="kickingId = null">Cancel</button>
-        </span>
-        <button v-else-if="player.phone && banningId !== player.id" type="button" class="mini" @click="kickingId = player.id; banningId = null">Kick</button>
-        <span v-if="banningId === player.id" class="kick-confirm">
-          <button type="button" class="mini" @click="ban(player.id)">Ban {{ addressOf(player.id)?.ip }}?</button>
-          <button type="button" class="mini" @click="banningId = null">Cancel</button>
-        </span>
-        <button
-          v-else-if="player.phone && kickingId !== player.id"
-          type="button"
-          class="mini"
-          :disabled="!addressOf(player.id)?.ip"
-          :title="addressOf(player.id)?.ip ? 'Block this connection from rejoining' : 'No address was recorded for this phone'"
-          @click="banningId = player.id; kickingId = null"
-        >Ban</button>
-        <button type="button" class="remove" :aria-label="`Remove ${player.name}`" @click="emit('command', { type: 'score', op: 'remove', id: player.id })">✕</button>
+            class="name"
+            title="Rename, team, kick or ban"
+            :aria-expanded="openId === player.id"
+            @click="toggleOptions(player.id, player.name)"
+          >
+            {{ player.name }}
+            <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
+          </button>
+          <span
+            v-if="player.phone"
+            class="dot"
+            :class="{ online: player.connected }"
+            role="img"
+            :aria-label="player.connected ? 'Phone connected' : 'Phone offline'"
+            :title="player.connected ? 'Phone connected' : 'Phone offline'"
+          />
+        </div>
+
+        <div v-if="openId === player.id" class="options">
+          <form class="rename" @submit.prevent="saveRename">
+            <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
+            <button type="submit" class="mini" :disabled="!editName.trim()">Rename</button>
+          </form>
+          <select
+            v-if="teams.length"
+            class="team-select"
+            :value="player.teamId ?? ''"
+            :aria-label="`Team for ${player.name}`"
+            @change="assign(player.id, ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">No team</option>
+            <option v-for="team in teams" :key="team.id" :value="team.id">{{ team.name }}</option>
+          </select>
+          <div class="tools">
+            <template v-if="kickingId === player.id">
+              <button type="button" class="tool danger" @click="kick(player.id)">Kick {{ player.name }}?</button>
+              <button type="button" class="tool" @click="kickingId = null">Cancel</button>
+            </template>
+            <template v-else-if="banningId === player.id">
+              <button type="button" class="tool danger" @click="ban(player.id)">Ban {{ addressOf(player.id)?.ip }}?</button>
+              <button type="button" class="tool" @click="banningId = null">Cancel</button>
+            </template>
+            <template v-else>
+              <template v-if="player.phone">
+                <button type="button" class="tool" @click="kickingId = player.id">Kick</button>
+                <button
+                  type="button"
+                  class="tool"
+                  :disabled="!addressOf(player.id)?.ip"
+                  :title="addressOf(player.id)?.ip ? 'Block this connection from rejoining' : 'No address was recorded for this phone'"
+                  @click="banningId = player.id"
+                >Ban</button>
+              </template>
+              <button v-else type="button" class="tool" @click="emit('command', { type: 'score', op: 'remove', id: player.id })">Remove</button>
+            </template>
+          </div>
+          <p v-if="banningId === player.id && banningInfo?.ip" class="ban-warning" role="alert">
+            Banning {{ banningInfo.ip }} blocks everyone on that connection
+            <template v-if="banningInfo.sharedWith">
+              ({{ banningInfo.sharedWith }} other {{ banningInfo.sharedWith === 1 ? "player is" : "players are" }} on it and will be removed too)
+            </template>
+            until you unban it or the party restarts.
+          </p>
+        </div>
       </li>
       <li v-if="!players.length" class="empty">No players yet.</li>
     </ul>
@@ -194,13 +218,6 @@ function resetScores() {
       <button type="submit" class="mini" :disabled="!newName.trim() || full">Add</button>
     </form>
     <p v-if="kickError" class="empty" role="alert">{{ kickError }}</p>
-    <p v-if="banningInfo?.ip" class="ban-warning" role="alert">
-      Banning {{ banningInfo.ip }} blocks everyone on that connection
-      <template v-if="banningInfo.sharedWith">
-        ({{ banningInfo.sharedWith }} other {{ banningInfo.sharedWith === 1 ? "player is" : "players are" }} on it and will be removed too)
-      </template>
-      until you unban it or the party restarts.
-    </p>
     <p v-if="banError" class="empty" role="alert">{{ banError }}</p>
 
     <div v-if="bans.length" class="banned">
@@ -241,6 +258,7 @@ function resetScores() {
 
 <style scoped>
 .scores {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -277,64 +295,126 @@ function resetScores() {
   gap: 6px;
 }
 
+/* The name is what the host scans for, so it takes all the room left and is
+   never cut short. Sizes follow the panel's width, not the window's. */
 .player {
-  /* Flex, not a fixed grid: a row holds up to seven controls (team, kick,
-     its confirm) and a grid with fewer columns wrapped the extras. */
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 4px;
   border-bottom: 1px solid var(--border);
 }
 
-.steps {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
+.player.open {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
-.player .step {
-  width: 44px;
-  flex: none;
-}
-
-.player .rename {
-  flex: 1;
+.player-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 4px;
 }
 
 .name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
   border: none;
   background: none;
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 18px;
+  font-size: clamp(17px, 4.8cqi, 24px);
   font-weight: 700;
+  line-height: 1.15;
   text-align: left;
   cursor: pointer;
 }
 
+.name:hover {
+  color: var(--accent);
+}
+
+.name-team {
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .score {
+  flex: none;
   min-width: 3ch;
+  margin-right: 6px;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: clamp(16px, 4.4cqi, 22px);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .step {
-  height: 44px;
-  border: 2px solid var(--accent-secondary);
+  flex: none;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--accent-secondary);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--accent-secondary);
-  font-size: 22px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 10px;
+}
+
+.options .rename {
+  flex: 1 1 200px;
+}
+
+.options .ban-warning {
+  flex-basis: 100%;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tool.danger {
+  border-color: var(--fail);
+  color: var(--fail);
+}
+
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .step {
+    width: 44px;
+    height: 40px;
+  }
+
+  .tool {
+    padding: 10px 14px;
+  }
 }
 
 .step.plus {
@@ -372,11 +452,6 @@ function resetScores() {
 .ban-name {
   flex: 1;
   color: var(--muted);
-}
-
-.kick-confirm {
-  display: inline-flex;
-  gap: 4px;
 }
 
 .remove {
@@ -451,35 +526,19 @@ function resetScores() {
 .link.danger {
   color: var(--fail);
 }
-.phone {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  vertical-align: middle;
-}
 
-.phone .dot {
-  width: 7px;
-  height: 7px;
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--faint);
 }
 
-.phone.online {
-  color: var(--pass);
-  border-color: var(--pass);
-}
-
-.phone.online .dot {
+.dot.online {
   background: var(--pass);
 }
+
 .teams {
   display: flex;
   flex-direction: column;

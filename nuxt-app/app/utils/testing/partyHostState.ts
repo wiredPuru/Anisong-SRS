@@ -12,6 +12,8 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     randomStart: false,
     effects: { blur: 0, pixelate: 0, decay: false, decaySeconds: 30, muted: false, picture: "video" },
     nextEffects: null,
+    keptEffects: null,
+    themeHistory: null,
     lightning: null,
     live: null,
     choices: null,

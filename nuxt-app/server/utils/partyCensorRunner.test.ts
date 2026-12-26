@@ -64,6 +64,18 @@ describe("createCensorRunner", () => {
     expect(scanned(scan)).toEqual(["c"]);
   });
 
+  it("holds a requested scan until the video arrives", async () => {
+    let arrived = false;
+    const { runner, scan, state } = setup(["a", "b"], { clipFile: (item) => (arrived ? item.token : null) }, false);
+    await runner.request(1);
+    expect(scan).not.toHaveBeenCalled();
+    expect(state().censor.b).toMatchObject({ status: "queued" });
+    arrived = true;
+    await runner.sync();
+    expect(scanned(scan)).toEqual(["b"]);
+    expect(state().censor.b).toMatchObject({ status: "ready" });
+  });
+
   it("scans one clip once when it is queued twice", async () => {
     const { runner, scan, state } = setup(["a", "b"], { clipKey: () => "same" });
     await runner.sync();

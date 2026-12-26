@@ -12,6 +12,7 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "B", action: "Blur on / off" },
   { keys: "X", action: "Pixelate on / off" },
   { keys: "V", action: "Hide / show the picture (Bubbles or Music player)" },
+  { keys: "C", action: "Find and blur titles in the next song's video" },
   { keys: "T", action: "Start a 15s timer" },
   { keys: "S", action: "Show / hide the scoreboard" },
   { keys: "1-4", action: "Settings: Round, Screen, Players, New game" },

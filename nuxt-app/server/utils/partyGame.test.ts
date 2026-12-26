@@ -14,6 +14,7 @@ import {
   scoreRows,
   pickPartyClip,
   toDisplayState,
+  withThemeHistory,
   planJoin,
   planRename,
   toPlayerState,
@@ -501,9 +502,9 @@ describe("effects", () => {
   const blur = { blur: 12, pixelate: 0, decay: false, decaySeconds: 20, muted: false, picture: "video" as const };
 
   it("parses and clamps effects", () => {
-    expect(parsePartyEffects({ ...blur, blur: 99, pixelate: 2, decaySeconds: 500 })).toEqual({
+    expect(parsePartyEffects({ ...blur, blur: 400, pixelate: 2, decaySeconds: 500 })).toEqual({
       ...blur,
-      blur: 40,
+      blur: 100,
       pixelate: 4,
       decaySeconds: 120,
     });
@@ -525,6 +526,25 @@ describe("effects", () => {
     const on = applyPartyCommand(loaded(), { type: "effects", target: "current", effects: blur });
     expect(on.effects).toEqual(blur);
     expect(applyPartyCommand(on, { type: "effects", target: "current", effects: null }).effects).toEqual(NO_EFFECTS);
+  });
+
+  it("keeps effects for every song until told to stop", () => {
+    const kept = applyPartyCommand(loaded(), { type: "effectsKeep", effects: blur });
+    const second = applyPartyCommand(kept, { type: "next" });
+    expect(second.effects).toEqual(blur);
+    expect(applyPartyCommand(second, { type: "next" }).effects).toEqual(blur);
+    const stepped = applyPartyCommand(second, { type: "effects", target: "current", effects: { ...blur, blur: 64 } });
+    expect(applyPartyCommand(stepped, { type: "next" }).effects.blur).toBe(64);
+    const stopped = applyPartyCommand(second, { type: "effectsKeep", effects: null });
+    expect(applyPartyCommand(stopped, { type: "next" }).effects).toEqual(NO_EFFECTS);
+  });
+
+  it("lets a next-song preset stand in for kept effects once", () => {
+    const kept = applyPartyCommand(loaded(), { type: "effectsKeep", effects: blur });
+    const armed = applyPartyCommand(kept, { type: "effects", target: "next", effects: NO_EFFECTS });
+    const second = applyPartyCommand(armed, { type: "next" });
+    expect(second.effects).toEqual(NO_EFFECTS);
+    expect(applyPartyCommand(second, { type: "next" }).effects).toEqual(blur);
   });
 
   it("applies an armed preset on every kind of move, once", () => {
@@ -831,7 +851,7 @@ describe("phone players (feature 90a)", () => {
     const state = applyPartyCommand(guessing, { type: "reveal" });
     const view = toPlayerState(state, 1);
     expect(view).toMatchObject({ me: { id: 1, name: "Aki", score: 0 }, phase: "revealed", song: { number: 1, total: 2 } });
-    expect(view.answer).toEqual({ anime: item.answer.animeTitleEnglish, song: item.answer.songTitle, artist: item.answer.artistName });
+    expect(view.answer).toMatchObject({ anime: item.answer.animeTitleEnglish, song: item.answer.songTitle, artist: item.answer.artistName, slot: item.answer.themeSlot });
     const json = JSON.stringify(view);
     expect(json).not.toContain(item.token);
     expect(json).not.toContain("cardId");
@@ -1373,5 +1393,25 @@ describe("rules", () => {
     expect(parsePartyCommand({ type: "rules", text: "x" })).toEqual({ type: "rules", text: "x" });
     expect(parsePartyCommand({ type: "rules" })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "rules", text: "x".repeat(2001) })).toHaveProperty("error");
+  });
+});
+
+describe("theme history", () => {
+  const entry = (slot: string, match: "playing" | "same" | null) => ({ slot, song: `Song ${slot}`, artist: "A", versions: [], match });
+  const shows = [{ title: "Secret Show", year: 2009, current: true, themes: [entry("OP1", "playing"), entry("OP7", "same"), entry("ED1", null)] }];
+
+  it("reaches the host at once, but players and the display only after the reveal", () => {
+    const guessing = withThemeHistory(loaded(), "t1", shows);
+    expect(toHostState(guessing).themeHistory).toEqual(shows);
+    expect(JSON.stringify([toPlayerState(guessing, 1), toDisplayState(guessing)])).not.toContain("Secret Show");
+    const revealed = applyPartyCommand(guessing, { type: "reveal" });
+    expect(toPlayerState(revealed, 1).themeHistory).toEqual(shows);
+    expect(toDisplayState(revealed).alsoUsed[0]!.themes.map((theme) => theme.slot)).toEqual(["OP7"]);
+  });
+
+  it("ignores an answer that arrives after the song changed, and never shows it on the next", () => {
+    const state = loaded();
+    expect(withThemeHistory(state, "t2", shows)).toBe(state);
+    expect(toHostState(applyPartyCommand(withThemeHistory(state, "t1", shows), { type: "next" })).themeHistory).toBeNull();
   });
 });

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { revealFactLine } from "~/utils/partyRevealFacts";
+import { otherUseLabels } from "~/utils/partyThemeHistory";
 import { songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 definePageMeta({ layout: "party" });
 useHead({ title: "GAQ Party - Join" });
@@ -59,6 +61,8 @@ const stage = computed<Stage>(() => {
   if (buzzer.lockedOut) return "locked";
   return "listen";
 });
+
+const alsoUsed = computed(() => otherUseLabels(state.value?.themeHistory ?? []));
 
 // Space is the buzzer on a keyboard.
 function onKey(event: KeyboardEvent) {
@@ -185,7 +189,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </div>
       <div v-else-if="stage === 'revealed' && state?.answer" class="reveal" role="status">
         <p class="reveal-anime">{{ state.answer.anime }}</p>
-        <p class="reveal-song">{{ state.answer.song }} - {{ state.answer.artist }}</p>
+        <p v-if="state.answer.animeRomaji !== state.answer.anime" class="reveal-extra">{{ state.answer.animeRomaji }}</p>
+        <p class="reveal-song">
+          {{ [state.answer.slot && formatThemeSlotLabel(state.answer.slot), state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
+        </p>
+        <p v-if="alsoUsed.length" class="reveal-same">Also {{ alsoUsed.join(", ") }}</p>
+        <p v-if="revealFactLine(state.answer.facts)" class="reveal-extra">{{ revealFactLine(state.answer.facts) }}</p>
         <p class="reveal-winner">
           {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
         </p>
@@ -210,6 +219,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <strong>{{ player.score }}</strong>
         </li>
       </ol>
+
+      <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
 
       <section v-if="state?.log.length" class="song-log" aria-label="Song log">
         <div class="log-head">
@@ -283,6 +294,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   border-radius: var(--radius-sm);
   border: 1px solid var(--accent-secondary);
   color: var(--text);
+}
+
+.reveal .reveal-same {
+  margin: 0;
+  color: var(--pass);
+  font-weight: 700;
+}
+
+.reveal .reveal-extra {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 
 .play-form {
@@ -529,6 +552,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.standings li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .standings li {

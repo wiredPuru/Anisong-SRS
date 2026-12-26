@@ -41,6 +41,25 @@ export interface PartyAnswerFacts {
   tags: string[];
 }
 
+// Client copy of server/utils/partyThemeHistory.ts's shapes.
+export interface PartyThemeVersion {
+  version: number | null;
+  episodes: string | null;
+}
+export interface PartyHistoryTheme {
+  slot: string;
+  song: string;
+  artist: string;
+  versions: PartyThemeVersion[];
+  match: "playing" | "same" | null;
+}
+export interface PartyHistoryShow {
+  title: string;
+  year: number | null;
+  current: boolean;
+  themes: PartyHistoryTheme[];
+}
+
 export interface PartyTimer {
   seconds: number;
   endsAt: number;
@@ -117,6 +136,7 @@ export interface PartyDisplayState {
   songVolume: number;
   theme: PartyDisplayTheme;
   answer: PartyAnswer | null;
+  alsoUsed: PartyHistoryShow[];
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };

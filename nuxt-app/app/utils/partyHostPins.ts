@@ -20,6 +20,8 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   blur: "toggles",
   mute: "toggles",
   picture: "toggles",
+  blurTitles: "toggles",
+  keepEffects: "toggles",
   randomStart: "toggles",
   autoAdvance: "toggles",
   autoScan: "toggles",

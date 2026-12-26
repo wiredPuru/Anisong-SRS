@@ -38,9 +38,9 @@
   --pass: #5be59a;
   --fail: #ff6b81;
   --warning: #ffd24a;
-  --glass-surface: rgba(36, 21, 57, 0.94);
-  --glass-surface-panel: rgba(36, 21, 57, 0.94);
-  --glass-surface-display: rgba(36, 21, 57, 0.94);
+  --glass-surface: rgba(36, 21, 57, 0.55);
+  --glass-surface-panel: rgba(36, 21, 57, 0.55);
+  --glass-surface-display: rgba(36, 21, 57, 0.55);
   --glass-border: var(--moe-pink);
   --glass-blur: none;
   --radius: 20px;
@@ -234,7 +234,7 @@
 
 /* Scoreboard rows alternate pastel stripes; the leader wears a star. */
 .display.moe-theme .scoreboard-row {
-  border-radius: 999px;
+  border-radius: 1.2em;
   padding-inline: 0.7em;
 }
 

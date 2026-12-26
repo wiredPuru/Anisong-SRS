@@ -25,6 +25,8 @@ import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadSavedDisplayTheme, storeCensorSettings, storeSavedDisplayTheme } from "./partySettingsStore.ts";
+import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
+import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
@@ -44,6 +46,7 @@ import {
   pickPartyClip,
   shouldRevealEarly,
   withClipStatus,
+  withThemeHistory,
   timerMayReveal,
   toHostState,
   toQueueItem,
@@ -525,7 +528,38 @@ function commit(next: PartyGameState): void {
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();
+  if (moved) void fillThemeHistory();
   if (clipsChanged) void censorRunner.sync();
+}
+
+const seriesShows = new Map<number, SeriesShow[]>();
+
+/** Looks up the openings and endings of the current song's show, then the next song's ahead of time. */
+async function fillThemeHistory(): Promise<void> {
+  const item = currentPartyItem(state);
+  if (!item) return;
+  if (state.themeHistory?.token !== item.token) {
+    const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
+    const { answer } = item;
+    commit(withThemeHistory(state, item.token, buildThemeHistory(shows, {
+      aniListId: item.aniListId ?? null,
+      animeTitle: answer.animeTitleRomaji,
+      songTitle: answer.songTitle,
+      artistName: answer.artistName,
+      themeSlot: answer.themeSlot,
+    })));
+  }
+  const upcoming = state.queue[state.index + 1]?.aniListId;
+  if (upcoming !== undefined) await seriesShowsFor(upcoming);
+}
+
+async function seriesShowsFor(aniListId: number): Promise<SeriesShow[]> {
+  const known = seriesShows.get(aniListId);
+  if (known) return known;
+  const { shows, complete } = await loadSeriesShows(aniListId);
+  // A lookup that failed is tried again the next time the show comes up.
+  if (complete) seriesShows.set(aniListId, shows);
+  return shows;
 }
 
 interface CatalogShowFacts {

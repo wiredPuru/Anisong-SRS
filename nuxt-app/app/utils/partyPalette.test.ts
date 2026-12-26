@@ -120,7 +120,13 @@ describe("run", () => {
   it("sends the same command as the pixelate hotkey", () => {
     const state = sampleHostState();
     expect(command("pixelate").run?.(state, context())).toEqual(buildHostAction(hostActionById("pixelate"), state, context()));
-    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 24 } });
+    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 128 } });
+  });
+
+  it("keeps the current effects for every song, and stops", () => {
+    const effects = { ...sampleHostState().effects, blur: 44 };
+    expect(command("keepEffects").run?.(sampleHostState({ effects }), context())).toEqual({ type: "effectsKeep", effects });
+    expect(command("keepEffects").run?.(sampleHostState({ keptEffects: effects }), context())).toEqual({ type: "effectsKeep", effects: null });
   });
 
   it("flips the panel toggles the way their checkboxes do", () => {

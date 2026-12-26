@@ -13,6 +13,7 @@ export interface CensorRunnerDeps {
   canScan(): boolean;
 }
 
+const NO_FILE_YET = "";
 const labelOf = ({ answer }: PartyQueueItem) => `${answer.animeTitleEnglish} · ${answer.songTitle}`;
 
 /**
@@ -32,7 +33,11 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
   function enqueue(item: PartyQueueItem, manual: boolean): void {
     const path = deps.clipFile(item);
     const key = path && deps.clipKey(path);
-    if (!key) return;
+    if (!key) {
+      // Asked for before the video arrived: hold the request until sync() finds the file.
+      if (manual && !entryOf(item.token)) setEntry(item.token, { status: "queued", key: NO_FILE_YET, boxes: [], scannedAt: null, error: null, manual });
+      return;
+    }
     const saved = deps.load(key);
     const { boxes, scannedAt } = saved ?? { boxes: [], scannedAt: null };
     if (saved && !manual) setEntry(item.token, { status: "ready", key, boxes, scannedAt, error: null });
@@ -41,9 +46,16 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
     }
   }
 
+  /** A held request whose video may be here now; a saved scan answers it without another one. */
+  function enqueueArrived(item: PartyQueueItem): void {
+    const path = deps.clipFile(item);
+    const key = path && deps.clipKey(path);
+    if (key) enqueue(item, deps.load(key) === null);
+  }
+
   function nextQueued(): PartyQueueItem | null {
     const { queue, index, censor } = deps.getState();
-    const waiting = (item: PartyQueueItem) => censor[item.token]?.status === "queued";
+    const waiting = (item: PartyQueueItem) => censor[item.token]?.status === "queued" && censor[item.token]?.key !== NO_FILE_YET;
     // Songs still to come first; one already played can wait.
     return queue.slice(Math.max(index, 0)).find(waiting) ?? queue.find(waiting) ?? null;
   }
@@ -81,7 +93,10 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
   async function sync(): Promise<void> {
     const { queue, index } = deps.getState();
     for (const item of queue.slice(Math.max(index, 0), index + 1 + PARTY_READY_AHEAD)) {
-      if (item.clip.kind === "video" && !entryOf(item.token)) enqueue(item, false);
+      if (item.clip.kind !== "video") continue;
+      const entry = entryOf(item.token);
+      if (!entry) enqueue(item, false);
+      else if (entry.key === NO_FILE_YET) enqueueArrived(item);
     }
     await work();
   }

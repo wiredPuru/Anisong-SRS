@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, optionsIn, parsePresets, removePreset, setRandom, toggleOption,
+  BLUR_LEVELS, EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, levelIndex, optionsIn, parsePresets, removePreset, setRandom, toggleOption,
 } from "./partyEffectOptions";
 
 const option = (id: string) => EFFECT_OPTIONS.find((o) => o.id === id)!;
@@ -15,6 +15,11 @@ describe("effect options", () => {
     const on = toggleOption(NO_EFFECTS, option("blur"));
     expect(option("blur").on(on)).toBe(true);
     expect(isPlain(toggleOption(on, option("blur")))).toBe(true);
+  });
+
+  it("comes on at full, and shows a weaker strength as on", () => {
+    expect(option("blur").set(NO_EFFECTS, true).blur).toBe(BLUR_LEVELS.at(-1));
+    expect(option("blur").on({ ...NO_EFFECTS, blur: 8 })).toBe(true);
   });
 
   it("random flags the effects and clears the picks, leaving playback alone", () => {
@@ -48,5 +53,13 @@ describe("presets", () => {
     expect(list[0]!.effects.random).toBe(true);
     expect(removePreset(list, "Blurry")).toEqual([]);
     expect(parsePresets(JSON.stringify(list))).toEqual(list);
+  });
+});
+
+describe("strength levels", () => {
+  it("finds the nearest step for any stored strength", () => {
+    expect(levelIndex(BLUR_LEVELS, 0)).toBe(0);
+    expect(levelIndex(BLUR_LEVELS, 40)).toBe(4);
+    expect(levelIndex(BLUR_LEVELS, 100)).toBe(BLUR_LEVELS.length - 1);
   });
 });
