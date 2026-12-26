@@ -23,6 +23,11 @@ export type PartyPlayerView = "checking" | "join" | "joined" | "kicked" | "banne
 const NAME_KEY = "gaqParty:playerName";
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 10000;
+// The stream sends the game as soon as it opens, so silence this long means
+// something between here and the host is holding it back.
+const STREAM_SILENT_MS = 2500;
+const POLL_MS = 1000;
+const POLL_TIMEOUT_MS = 8000;
 
 function readStoredName(): string {
   try {
@@ -53,10 +58,21 @@ export function usePartyPlayer() {
   let retryMs = RETRY_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let freshConnection = true;
+  let silentTimer: ReturnType<typeof setTimeout> | null = null;
+  // Set once the stream proves silent, and kept until the page is reloaded.
+  let polling = false;
+  let pollTimer: ReturnType<typeof setTimeout> | null = null;
+  // Goes up whenever the connection is replaced, so a late answer is ignored.
+  let pollRun = 0;
 
   function closeStream() {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
+    if (silentTimer) clearTimeout(silentTimer);
+    silentTimer = null;
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    pollRun += 1;
     source?.close();
     source = null;
     connected.value = false;
@@ -78,38 +94,95 @@ export function usePartyPlayer() {
     view.value = "banned";
   }
 
+  function enterKicked() {
+    closeStream();
+    state.value = null;
+    view.value = "kicked";
+  }
+
+  function receive(next: PartyPlayerState) {
+    if (!freshConnection && state.value && next.version < state.value.version) return;
+    freshConnection = false;
+    state.value = next;
+  }
+
+  function startPolling() {
+    closeStream();
+    polling = true;
+    freshConnection = true;
+    void poll();
+  }
+
+  async function poll(): Promise<void> {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = null;
+    const run = ++pollRun;
+    try {
+      const next = await $fetch<PartyPlayerState>("/api/party/player/state", { timeout: POLL_TIMEOUT_MS, retry: 0 });
+      if (run !== pollRun) return;
+      receive(next);
+      connected.value = true;
+    } catch (err) {
+      if (run !== pollRun) return;
+      connected.value = false;
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 410) return enterKicked();
+      if (status === 403) return enterBanned();
+      if (status === 401) return backToJoin("You are no longer in the game. Join again to keep playing.");
+    }
+    pollTimer = setTimeout(() => void poll(), POLL_MS);
+  }
+
+  // After a tap, or on coming back to the page, show the result without the wait.
+  function pollSoon() {
+    if (polling && view.value === "joined") void poll();
+  }
+
+  function onVisible() {
+    if (document.visibilityState === "visible") pollSoon();
+  }
+
+  function watchForSilence() {
+    if (silentTimer) clearTimeout(silentTimer);
+    silentTimer = setTimeout(startPolling, STREAM_SILENT_MS);
+  }
+
+  function connect() {
+    if (polling) startPolling();
+    else openStream();
+  }
+
   function openStream() {
     closeStream();
+    watchForSilence();
     source = new EventSource("/api/party/player/stream");
     freshConnection = true;
     source.onopen = () => {
       connected.value = true;
       retryMs = RETRY_MIN_MS;
+      watchForSilence();
     };
     source.onmessage = (message) => {
+      if (silentTimer) clearTimeout(silentTimer);
+      silentTimer = null;
       let next: PartyPlayerState & { kicked?: boolean };
       try {
         next = JSON.parse(message.data) as PartyPlayerState;
       } catch {
         return;
       }
-      if (!freshConnection && state.value && next.version < state.value.version) return;
-      freshConnection = false;
       if (!next.me) {
-        if (next.kicked) {
-          closeStream();
-          state.value = null;
-          view.value = "kicked";
-          return;
-        }
-        backToJoin("The host removed you from the game.");
+        if (next.kicked) enterKicked();
+        else backToJoin("The host removed you from the game.");
         return;
       }
-      state.value = next;
+      receive(next);
     };
     source.onerror = () => {
       connected.value = false;
       if (source?.readyState !== EventSource.CLOSED) return;
+      if (silentTimer) clearTimeout(silentTimer);
+      silentTimer = null;
       retryTimer = setTimeout(() => void resume(), retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     };
@@ -121,14 +194,18 @@ export function usePartyPlayer() {
     try {
       await $fetch("/api/party/player/me");
       view.value = "joined";
-      openStream();
+      connect();
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;
       if (status === 403) {
         enterBanned();
         return;
       }
-      if (status === 401) {
+      if (status === 410 && view.value === "joined") {
+        enterKicked();
+        return;
+      }
+      if (status === 401 || status === 410) {
         backToJoin(view.value === "joined" ? "The game restarted. Join again to keep playing." : null);
         return;
       }
@@ -148,7 +225,7 @@ export function usePartyPlayer() {
       savedName.value = result.player.name;
       notice.value = null;
       view.value = "joined";
-      openStream();
+      connect();
       return null;
     } catch (err) {
       if ((err as { statusCode?: number }).statusCode === 403) {
@@ -164,6 +241,7 @@ export function usePartyPlayer() {
       const result = await $fetch<{ name: string }>("/api/party/player/name", { method: "POST", body: { name } });
       storeName(result.name);
       savedName.value = result.name;
+      pollSoon();
       return null;
     } catch (err) {
       return extractErrorMessage(err, "Could not change your name.");
@@ -183,6 +261,7 @@ export function usePartyPlayer() {
       // The stream still shows the true state; a lost buzz just stays unanswered.
     } finally {
       buzzing.value = false;
+      pollSoon();
     }
   }
 
@@ -199,14 +278,19 @@ export function usePartyPlayer() {
       // The stream still shows the true state; a lost pick can be tapped again.
     } finally {
       picking.value = false;
+      pollSoon();
     }
   }
 
   onMounted(() => {
     savedName.value = readStoredName();
+    document.addEventListener("visibilitychange", onVisible);
     void resume();
   });
-  onBeforeUnmount(closeStream);
+  onBeforeUnmount(() => {
+    document.removeEventListener("visibilitychange", onVisible);
+    closeStream();
+  });
 
   function joinAgain() {
     notice.value = null;

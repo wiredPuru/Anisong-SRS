@@ -1,5 +1,5 @@
 import { isBannedPlayerRequest, partyRouteAccess } from "../utils/partyAccess.ts";
-import { getPartyClientIp, getPartyDoor, hasPartySession, hasPlayerSession, isPartyEnabled } from "../utils/partySession.ts";
+import { getPartyClientIp, getPartyDoor, getPlayerToken, hasPartySession, hasPlayerSession, isPartyEnabled } from "../utils/partySession.ts";
 import { partyPlayers } from "../utils/partyStore.ts";
 
 export default defineEventHandler((event) => {
@@ -15,6 +15,9 @@ export default defineEventHandler((event) => {
     throw createError({ statusCode: 401, statusMessage: "Host login required" });
   }
   if (access === "player" && !hasPlayerSession(event)) {
+    if (partyPlayers.wasTokenKicked(getPlayerToken(event))) {
+      throw createError({ statusCode: 410, statusMessage: "The host removed you from the game." });
+    }
     throw createError({ statusCode: 401, statusMessage: "Join the game first" });
   }
 });

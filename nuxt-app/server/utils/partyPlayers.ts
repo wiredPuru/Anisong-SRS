@@ -17,6 +17,9 @@ export type BanResult = { ok: true; ip: string; removed: number } | { ok: false;
 
 type RenameCommand = { type: "score"; op: "rename"; id: number; name: string };
 
+/** How long after its last request a polling phone still counts as connected. */
+export const POLL_PRESENCE_MS = 8000;
+
 interface RegistryDeps {
   getPlayers: () => readonly PartyPlayer[];
   apply: (command: PartyInternalCommand | RenameCommand) => void;
@@ -37,8 +40,10 @@ const JOIN_ERRORS = {
 export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
   const sessions = new Map<string, number>();
   const openStreams = new Map<number, number>();
+  const polling = new Map<number, ReturnType<typeof setTimeout>>();
   // Ids are never reused, so a kicked id stays a reliable "why" for its phone.
   const kicked = new Set<number>();
+  const kickedTokens = new Set<string>();
   // Where each player last joined from, and the addresses the host has banned.
   const addressOf = new Map<number, string>();
   const banned = new Map<string, PartyBan>();
@@ -48,6 +53,7 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
     const id = token ? sessions.get(token) : undefined;
     return id === undefined ? null : find(id);
   };
+  const isConnected = (playerId: number) => openStreams.has(playerId) || polling.has(playerId);
   const startSession = (playerId: number) => {
     const token = randomBytes(24).toString("hex");
     sessions.set(token, playerId);
@@ -60,8 +66,11 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
 
   const kickPlayer = (playerId: number): boolean => {
     if (!find(playerId)) return false;
+    for (const [token, id] of sessions) if (id === playerId) kickedTokens.add(token);
     revokeFor(playerId);
     kicked.add(playerId);
+    clearTimeout(polling.get(playerId));
+    polling.delete(playerId);
     addressOf.delete(playerId);
     apply({ type: "score", op: "remove", id: playerId });
     return true;
@@ -71,6 +80,9 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
     playerFor,
 
     wasKicked: (playerId: number): boolean => kicked.has(playerId),
+
+    /** For a phone with no open stream, whose only news of a kick is its refused token. */
+    wasTokenKicked: (token: string | undefined | null): boolean => !!token && kickedTokens.has(token),
 
     /** Signs the phone out and drops the player; false when no such player. */
     kick: kickPlayer,
@@ -149,9 +161,9 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
 
     // Counted, so a second tab closing does not mark a still-open phone offline.
     streamOpened(playerId: number): void {
-      const count = (openStreams.get(playerId) ?? 0) + 1;
-      openStreams.set(playerId, count);
-      if (count === 1) apply({ type: "playerConnection", id: playerId, connected: true });
+      const wasConnected = isConnected(playerId);
+      openStreams.set(playerId, (openStreams.get(playerId) ?? 0) + 1);
+      if (!wasConnected) apply({ type: "playerConnection", id: playerId, connected: true });
     },
     streamClosed(playerId: number): void {
       const count = (openStreams.get(playerId) ?? 1) - 1;
@@ -160,7 +172,17 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
         return;
       }
       openStreams.delete(playerId);
-      apply({ type: "playerConnection", id: playerId, connected: false });
+      if (!isConnected(playerId)) apply({ type: "playerConnection", id: playerId, connected: false });
+    },
+    /** A phone without a stream asked for the game; it stays connected while it keeps asking. */
+    polled(playerId: number): void {
+      const wasConnected = isConnected(playerId);
+      clearTimeout(polling.get(playerId));
+      polling.set(playerId, setTimeout(() => {
+        polling.delete(playerId);
+        if (!isConnected(playerId)) apply({ type: "playerConnection", id: playerId, connected: false });
+      }, POLL_PRESENCE_MS));
+      if (!wasConnected) apply({ type: "playerConnection", id: playerId, connected: true });
     },
   };
 }

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPartyCommand, initialPartyState, type PartyGameState } from "./partyGame.ts";
-import { createPlayerRegistry } from "./partyPlayers.ts";
+import { createPlayerRegistry, POLL_PRESENCE_MS } from "./partyPlayers.ts";
 
 function setup() {
   let state: PartyGameState = initialPartyState();
@@ -255,5 +255,55 @@ describe("createPlayerRegistry ban", () => {
     game.registry.ban(aki.player.id);
     game.registry.ban(bea.player.id);
     expect(game.registry.bans().map((b) => b.ip)).toEqual(["10.0.0.2", "10.0.0.3"]);
+  });
+});
+
+describe("createPlayerRegistry polling phones", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  function connectedGame() {
+    const game = setup();
+    const result = game.registry.join({ name: "Aki" });
+    if (!result.ok) throw new Error("join failed");
+    return { game, token: result.token, isConnected: () => game.state.scoreboard.players[0]?.connected };
+  }
+
+  it("counts as connected while it keeps asking, and not once it stops", () => {
+    const { game, isConnected } = connectedGame();
+    game.registry.polled(1);
+    expect(isConnected()).toBe(true);
+    vi.advanceTimersByTime(POLL_PRESENCE_MS - 1);
+    game.registry.polled(1);
+    vi.advanceTimersByTime(POLL_PRESENCE_MS - 1);
+    expect(isConnected()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(isConnected()).toBe(false);
+  });
+
+  it("stays connected through a switch between stream and polling", () => {
+    const { game, isConnected } = connectedGame();
+    game.registry.streamOpened(1);
+    game.registry.polled(1);
+    game.registry.streamClosed(1);
+    expect(isConnected()).toBe(true);
+    game.registry.streamOpened(1);
+    vi.advanceTimersByTime(POLL_PRESENCE_MS);
+    expect(isConnected()).toBe(true);
+    game.registry.streamClosed(1);
+    expect(isConnected()).toBe(false);
+  });
+
+  it("remembers a kicked phone's token, but not a plainly removed one", () => {
+    const { game, token } = connectedGame();
+    game.registry.polled(1);
+    expect(game.registry.wasTokenKicked(token)).toBe(false);
+    game.registry.kick(1);
+    expect(game.registry.wasTokenKicked(token)).toBe(true);
+    expect(game.registry.wasTokenKicked(null)).toBe(false);
+
+    const other = connectedGame();
+    other.game.host({ type: "score", op: "remove", id: 1 });
+    expect(other.game.registry.wasTokenKicked(other.token)).toBe(false);
   });
 });
