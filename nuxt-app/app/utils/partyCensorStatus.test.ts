@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PartySongCensor } from "~/composables/usePartyHost";
-import { clipTimeLabel, queueCensorStatus, scanDateLabel, tokenLabel } from "./partyCensorStatus";
+import { censorAreaCells, clipTimeLabel, queueCensorStatus, scanDateLabel, tokenLabel } from "./partyCensorStatus";
 
 const entry = (over: Partial<PartySongCensor>): PartySongCensor => ({ status: "ready", key: "k", boxes: [], scannedAt: null, error: null, ...over });
 const box = { start: 1, end: 2, x: 0, y: 0, w: 1, h: 1, kind: "anime" as const };
@@ -16,6 +16,19 @@ describe("queueCensorStatus", () => {
   it("says why a scan failed", () => {
     expect(queueCensorStatus({ censor: entry({ status: "failed", error: "no ffmpeg" }) }).label).toBe("Scan failed: no ffmpeg");
     expect(queueCensorStatus({ censor: entry({ status: "failed", error: "limit", boxes: [box] }) }).label).toContain("blur stays on");
+  });
+});
+
+describe("censorAreaCells", () => {
+  it("uses fewer pixels as the blur grows, and always at least one", () => {
+    const area = { w: 0.5, h: 0.25 };
+    expect(censorAreaCells(area, 16 / 9, 100)).toEqual({ cols: 7, rows: 2 });
+    expect(censorAreaCells(area, 16 / 9, 50)).toEqual({ cols: 14, rows: 4 });
+    expect(censorAreaCells({ w: 0.01, h: 0.01 }, 16 / 9, 100)).toEqual({ cols: 1, rows: 1 });
+  });
+
+  it("blurs a whole picture twice as hard", () => {
+    expect(censorAreaCells({ w: 1, h: 1 }, 16 / 9, 50)).toEqual({ cols: 14, rows: 8 });
   });
 });
 

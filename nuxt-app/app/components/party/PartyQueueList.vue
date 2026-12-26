@@ -254,7 +254,7 @@ function endDrag() {
             title="Plays this song from the other provider for this game only, even if Clip source excludes it"
             @click="emit('command', { type: 'queueSwapSource', index })"
           >&#8644; {{ switchLabel(item) }}</button>
-          <PartyCensorReview v-if="item.kind === 'video'" :index="index" :censor="item.censor" @command="emit('command', $event)" />
+          <PartyCensorReview v-if="item.kind === 'video'" :index="index" :title="item.answer.animeTitleEnglish" :censor="item.censor" :blur="state.censorSettings.blur" @command="emit('command', $event)" />
           <PartyEffectToggles v-if="isUpcoming(index)" :effects="item.effects" label="Effects for this song" @change="setSongEffects(index, $event)" />
         </div>
       </li>

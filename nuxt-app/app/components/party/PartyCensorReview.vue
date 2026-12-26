@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { PartyCensorBox, PartyHostCommand, PartySongCensor } from "~/composables/usePartyHost";
 
-const props = defineProps<{ index: number; censor: PartySongCensor | null }>();
+const props = defineProps<{ index: number; title: string; censor: PartySongCensor | null; blur: number }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
-const KIND_LABELS: Record<PartyCensorBox["kind"], string> = { anime: "Anime title", song: "Song name", artist: "Artist" };
 const status = computed(() => queueCensorStatus({ censor: props.censor }));
 const busy = computed(() => props.censor?.status === "queued" || props.censor?.status === "scanning");
 const boxes = computed(() => props.censor?.boxes ?? []);
@@ -13,7 +12,8 @@ const boxes = computed(() => props.censor?.boxes ?? []);
 // picture on the one that takes its place.
 const stillSrc = (box: PartyCensorBox, i: number) =>
   `/api/party/host/censor-still?${new URLSearchParams({ index: String(props.index), box: String(i), key: props.censor!.key, v: `${box.start}-${box.end}-${box.x}-${box.y}` })}`;
-const isWhole = (box: PartyCensorBox) => box.w >= 1 && box.h >= 1;
+// Where the open preview starts, or null while it is closed.
+const previewFrom = ref<number | null>(null);
 const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` });
 </script>
 
@@ -24,20 +24,33 @@ const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box
       <button type="button" class="review-btn" :disabled="busy" @click="emit('command', { type: 'censorScan', index })">
         {{ censor ? "Scan again" : "Scan titles" }}
       </button>
+      <button v-if="censor?.status === 'ready'" type="button" class="review-btn" @click="previewFrom = 0">&#9654; Preview</button>
       <button v-if="boxes.length > 1" type="button" class="review-btn danger" @click="emit('command', { type: 'censorRemove', index })">Remove all</button>
     </div>
     <ul v-if="boxes.length" class="review-list">
       <li v-for="(box, i) in boxes" :key="stillSrc(box, i)" class="review-box">
-        <span class="still">
+        <button type="button" class="still" :aria-label="`Play the ${CENSOR_KIND_LABELS[box.kind].toLowerCase()} blur at ${clipTimeLabel(box.start)}`" @click="previewFrom = Math.max(0, box.start - 1)">
           <img :src="stillSrc(box, i)" alt="" loading="lazy" />
           <span class="still-outline" :style="outline(box)" />
-        </span>
-        <span class="review-text">{{ KIND_LABELS[box.kind] }}{{ isWhole(box) ? " (whole picture)" : "" }}<br />{{ clipTimeLabel(box.start) }} to {{ clipTimeLabel(box.end) }}</span>
-        <button type="button" class="review-btn danger" :aria-label="`Remove the ${KIND_LABELS[box.kind].toLowerCase()} blur at ${clipTimeLabel(box.start)}`" @click="emit('command', { type: 'censorRemove', index, box: i })">
+          <span class="still-play" aria-hidden="true">&#9654;</span>
+        </button>
+        <span class="review-text">{{ CENSOR_KIND_LABELS[box.kind] }}{{ isWholePicture(box) ? " (whole picture)" : "" }}<br />{{ clipTimeLabel(box.start) }} to {{ clipTimeLabel(box.end) }}</span>
+        <button type="button" class="review-btn danger" :aria-label="`Remove the ${CENSOR_KIND_LABELS[box.kind].toLowerCase()} blur at ${clipTimeLabel(box.start)}`" @click="emit('command', { type: 'censorRemove', index, box: i })">
           Remove
         </button>
       </li>
     </ul>
+    <PartyCensorPreview
+      v-if="previewFrom !== null && censor"
+      :index="index"
+      :title="title"
+      :clip-key="censor.key"
+      :boxes="boxes"
+      :blur="blur"
+      :start-at="previewFrom"
+      @remove="emit('command', { type: 'censorRemove', index, box: $event })"
+      @close="previewFrom = null"
+    />
   </div>
 </template>
 
@@ -108,6 +121,9 @@ const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box
   flex: none;
   width: 128px;
   min-height: 48px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   background: var(--surface-raised);
 }
 
@@ -120,6 +136,17 @@ const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box
   position: absolute;
   border: 2px solid var(--fail);
   border-radius: 3px;
+}
+
+.still-play {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--scrim);
+  color: var(--text);
+  font-size: 11px;
 }
 
 .review-text {

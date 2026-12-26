@@ -1,4 +1,4 @@
-import type { PartySongCensor } from "~/composables/usePartyHost";
+import type { PartyCensorBox, PartySongCensor } from "~/composables/usePartyHost";
 
 export type QueueCensorKey = PartySongCensor["status"] | "none";
 
@@ -18,6 +18,23 @@ export function queueCensorStatus({ censor }: { censor: PartySongCensor | null }
     default:
       return { key: "ready", mark: "✓", label: `${count ? `Ready: ${count} blur${count === 1 ? "" : "s"}` : "Ready: nothing to blur"}${when}` };
   }
+}
+
+export const CENSOR_KIND_LABELS: Record<PartyCensorBox["kind"], string> = { anime: "Anime title", song: "Song name", artist: "Artist" };
+
+export const isWholePicture = (box: { w: number; h: number }) => box.w >= 1 && box.h >= 1;
+
+/** Full strength is an eighth of the picture's height. */
+export const CENSOR_BLUR_PER_STEP = 0.125;
+
+/**
+ * How few pixels an area is redrawn from: each covers the blur strength's share
+ * of the picture's height. A whole-picture blur hides a large or moving logo,
+ * whose shape survives longer, so it gets twice the strength.
+ */
+export function censorAreaCells(box: { w: number; h: number }, aspect: number, blur: number): { cols: number; rows: number } {
+  const cell = Math.max(1, blur * CENSOR_BLUR_PER_STEP * (isWholePicture(box) ? 2 : 1)) / 100;
+  return { cols: Math.max(1, Math.round((box.w * aspect) / cell)), rows: Math.max(1, Math.round(box.h / cell)) };
 }
 
 /** When a saved scan was made: "today", or a date such as "Dec 25, 2026". */
