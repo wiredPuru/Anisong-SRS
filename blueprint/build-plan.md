@@ -1631,6 +1631,10 @@ cleaned-up checkbox version before generating the project overview.
   cards it adds to Study per day (default 0), replacing the library-wide limit.
   Cards in no such deck stay out of Study until asked for; cards already
   started always come back.
+- [x] 138. **Party multiple choice questions** - a dropdown asks the phones about
+  the title, song, artist, studio, year, AniList score, season or format, with
+  wrong names written by the local Claude Code and year and score as ranges.
+  Plus Shift+B/X/V/L/M to set effects for the next song only.
 
 ## Plan maintenance
 

@@ -24,7 +24,10 @@ export const SAMPLE_PLAYERS: PartyScoreRow[] = [
   { id: -2, name: "Player two", score: 3 },
   { id: -3, name: "Player three", score: 1 },
 ];
-export const SAMPLE_CHOICES = ["Sample Anime Title", "Another Show", "A Third Show", "The Fourth Show"];
+export const SAMPLE_CHOICES = {
+  question: "Which anime is this?",
+  options: ["Sample Anime Title", "Another Show", "A Third Show", "The Fourth Show"],
+};
 export const SAMPLE_STAKE = { multiplier: 3, risk: true, player: "Player one" };
 export const SAMPLE_BUZZER = "Player one";
 export const SAMPLE_BANNER = "Next round!";

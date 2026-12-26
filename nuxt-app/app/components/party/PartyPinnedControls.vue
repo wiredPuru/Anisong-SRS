@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { PartyHostState } from "~/composables/usePartyHost";
+import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { commandStatus, paletteCommandById, type PaletteLocal, type PartyPaletteCommand } from "~/utils/partyPalette";
 
 const props = defineProps<{ state: PartyHostState | null; local: PaletteLocal }>();
-const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; more: [] }>();
+const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; more: []; command: [command: PartyHostCommand] }>();
 
 const { pins } = usePartyHostPins();
 
@@ -17,19 +17,21 @@ const buttons = computed(() =>
 
 <template>
   <div class="pinned" role="group" aria-label="Pinned controls">
-    <button
-      v-for="button in buttons"
-      :key="button.command.id"
-      type="button"
-      class="pin-btn"
-      :class="{ on: button.on, panel: button.command.kind === 'jump' }"
-      :disabled="Boolean(button.reason)"
-      :title="button.reason ?? (button.command.hotkey ? `${button.command.title} (${button.command.hotkey})` : button.command.title)"
-      :aria-pressed="button.on ?? undefined"
-      @click="emit('pick', button.command)"
-    >
-      {{ button.command.title }}
-    </button>
+    <template v-for="button in buttons" :key="button.command.id">
+      <PartyChoicePicker v-if="button.command.id === 'choices'" class="pin-choices" :state="state" @command="emit('command', $event)" />
+      <button
+        v-else
+        type="button"
+        class="pin-btn"
+        :class="{ on: button.on, panel: button.command.kind === 'jump' }"
+        :disabled="Boolean(button.reason)"
+        :title="button.reason ?? (button.command.hotkey ? `${button.command.title} (${button.command.hotkey})` : button.command.title)"
+        :aria-pressed="button.on ?? undefined"
+        @click="emit('pick', button.command)"
+      >
+        {{ button.command.title }}
+      </button>
+    </template>
     <button type="button" class="pin-btn more" @click="emit('more')">More...</button>
   </div>
 </template>
@@ -52,6 +54,10 @@ const buttons = computed(() =>
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.pin-choices {
+  flex: 1 1 150px;
 }
 
 .pin-btn.panel {

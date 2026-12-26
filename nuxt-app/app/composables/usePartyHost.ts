@@ -1,4 +1,5 @@
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
+import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type {
   PartyAnswer,
@@ -37,6 +38,14 @@ export interface PartyCatalogNote {
   matching: number | null;
   /** Every matching song has been in the queue. */
   usedUp: boolean;
+}
+
+export interface PartyChoices {
+  category: ChoiceCategory;
+  question: string;
+  options: string[];
+  correct: number;
+  source: "claude" | "library" | null;
 }
 
 export interface PartyRevealFields {
@@ -112,7 +121,9 @@ export interface PartyHostState {
   themeHistory: PartyHistoryShow[] | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
-  choices: string[] | null;
+  choices: PartyChoices | null;
+  choiceCategory: ChoiceCategory;
+  choicesLoading: boolean;
   choicePicks: Record<number, number>;
   stake: PartyStake | null;
   timer: PartyTimer | null;
@@ -149,7 +160,7 @@ export type PartyHostCommand =
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }
-  | { type: "choices"; enabled: boolean }
+  | { type: "choices"; enabled: boolean; category?: ChoiceCategory }
   | { type: "stake"; config: PartyStake | null }
   | { type: "rules"; text: string }
   | { type: "endless"; config: PartyEndless | null; filters?: string }

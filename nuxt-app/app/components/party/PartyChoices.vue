@@ -1,23 +1,54 @@
 <script setup lang="ts">
 import type { ChoiceStyle } from "~/utils/partyLayout";
 
-defineProps<{ options: string[]; variant?: ChoiceStyle }>();
+defineProps<{ question: string; options: string[]; variant?: ChoiceStyle }>();
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 </script>
 
 <template>
-  <ol class="choices" :class="`is-${variant ?? 'grid'}`" aria-label="Which anime is this?">
-    <li v-for="(option, index) in options" :key="option" class="choice">
-      <span class="choice-letter">{{ LETTERS[index] }}</span>
-      <span class="choice-title">{{ option }}</span>
-    </li>
-  </ol>
+  <section class="question" :class="`is-${variant ?? 'grid'}`">
+    <h2 class="question-text">{{ question }}</h2>
+    <ol class="choices">
+      <li v-for="(option, index) in options" :key="option" class="choice">
+        <span class="choice-letter">{{ LETTERS[index] }}</span>
+        <span class="choice-title">{{ option }}</span>
+      </li>
+    </ol>
+  </section>
 </template>
 
 <style scoped>
-.choices {
+.question {
   width: min(101.9vh, calc(100vw - 32px));
+  display: grid;
+  justify-items: center;
+  gap: clamp(8px, 1.4vw, 1.85vh);
+}
+
+.question.is-list {
+  width: min(66.7vh, calc(100vw - 32px));
+}
+
+.question.is-row {
+  width: min(157.4vh, calc(100vw - 32px));
+}
+
+.question-text {
+  margin: 0;
+  padding: 0.25em 1em;
+  border: 2px solid var(--outline);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: clamp(16px, 2.2vw, 3.33vh);
+  font-weight: 400;
+  text-align: center;
+}
+
+.choices {
+  width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -26,13 +57,11 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
   gap: clamp(8px, 1.4vw, 1.85vh);
 }
 
-.choices.is-list {
-  width: min(66.7vh, calc(100vw - 32px));
+.is-list .choices {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.choices.is-row {
-  width: min(157.4vh, calc(100vw - 32px));
+.is-row .choices {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 

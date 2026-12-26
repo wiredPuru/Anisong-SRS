@@ -123,7 +123,9 @@ describe("teams", () => {
 
 describe("multiple choice answers", () => {
   const withChoices = () =>
-    applyPartyCommand(game(), { type: "choices", enabled: true }, { choices: ["Other", "Show", "Third", "Fourth"] });
+    applyPartyCommand(game(), { type: "choices", enabled: true }, {
+      choices: { category: "artist", question: "Who?", options: ["Other", "Show", "Third", "Fourth"], correct: 1, source: "claude" },
+    });
 
   it("records one pick per player and rejects late or out-of-range ones", () => {
     const first = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
@@ -132,7 +134,7 @@ describe("multiple choice answers", () => {
     expect(applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 9 }).choicePicks).toEqual({});
   });
 
-  it("awards everyone who picked the right title when the song is revealed, at the stake's multiple", () => {
+  it("awards everyone who picked the right option when the song is revealed, at the stake's multiple", () => {
     const picked = run(
       withChoices(),
       { type: "stake", config: { multiplier: 2, risk: false, playerId: 1 } },
@@ -147,12 +149,35 @@ describe("multiple choice answers", () => {
     const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
     const revealed = applyPartyCommand(answered, { type: "reveal" });
     expect(score(revealed, 1)).toBe(0);
-    expect(toPlayerState(answered, 1).choices).toEqual({ options: ["Other", "Show", "Third", "Fourth"], picked: 0, correct: null });
+    expect(toPlayerState(answered, 1).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"], picked: 0, correct: null });
     expect(toPlayerState(revealed, 1).choices?.correct).toBe(1);
   });
 
   it("clears the picks when the song changes", () => {
     const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
     expect(applyPartyCommand(answered, { type: "next" }).choicePicks).toEqual({});
+  });
+
+  it("waits for the options, keeps the category, and ignores options that arrive too late", () => {
+    const choices = { category: "studio" as const, question: "Which?", options: ["A", "B"], correct: 0, source: "claude" as const };
+    const waiting = applyPartyCommand(game(), { type: "choices", enabled: true, category: "studio" });
+    expect(waiting).toMatchObject({ choicesLoading: true, choices: null, choiceCategory: "studio" });
+    expect(applyPartyCommand(waiting, { type: "choicesReady", choices })).toMatchObject({ choicesLoading: false, choices });
+    for (const type of ["reveal", "next"] as const) {
+      const moved = applyPartyCommand(waiting, { type });
+      expect(moved.choicesLoading).toBe(false);
+      expect(applyPartyCommand(moved, { type: "choicesReady", choices })).toBe(moved);
+    }
+    const closed = applyPartyCommand(waiting, { type: "choices", enabled: false });
+    expect(closed).toMatchObject({ choicesLoading: false, choices: null, choiceCategory: "studio" });
+  });
+
+  it("never sends the display which option is right", () => {
+    expect(toDisplayState(withChoices(), null).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"] });
+  });
+
+  it("accepts only known categories", () => {
+    expect(parsePartyCommand({ type: "choices", enabled: true, category: "year" })).toEqual({ type: "choices", enabled: true, category: "year" });
+    expect(parsePartyCommand({ type: "choices", enabled: true, category: "secret" })).toHaveProperty("error");
   });
 });

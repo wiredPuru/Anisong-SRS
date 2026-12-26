@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
         <PartyStakeBadge :stake="state.stake" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.choices && !state.answer" piece="choices">
-        <PartyChoices :options="state.choices" :variant="settings.choiceStyle" />
+        <PartyChoices :question="state.choices.question" :options="state.choices.options" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.answer" piece="reveal">
         <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" />
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
         <PartyStakeBadge :stake="SAMPLE_STAKE" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="!(state?.choices && !state?.answer)" piece="choices">
-        <PartyChoices :options="SAMPLE_CHOICES" :variant="settings.choiceStyle" />
+        <PartyChoices :question="SAMPLE_CHOICES.question" :options="SAMPLE_CHOICES.options" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="!hintsOnScreen" piece="hints">
         <PartyLightningHintsCard :hints="SAMPLE_HINTS" />

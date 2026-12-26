@@ -4,6 +4,7 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
 import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, stepEffects } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
+import { nextEffectsLabel } from "~/utils/partyNextEffects";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -27,6 +28,7 @@ const upcoming = computed(() => props.state.nextEffects ?? props.state.keptEffec
 const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
 const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
+const nextLabel = computed(() => nextEffectsLabel(props.state));
 const nextHasOwn = computed(() => Boolean(props.state.queue[props.state.index + 1]?.effects));
 
 // The server is the source of truth; follow it unless a change of the host's
@@ -90,6 +92,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
+    <p v-if="nextLabel" class="effects-note" role="status">Next song: <strong>{{ nextLabel }}</strong></p>
     <p v-if="state.lightning" class="effects-note">A lightning round sets the screen itself. Only Mute applies until you stop it.</p>
     <p v-else-if="target === 'next' && nextHasOwn" class="effects-note">The next song has its own effects set in the queue. Those win over these.</p>
 

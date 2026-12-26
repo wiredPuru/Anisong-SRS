@@ -128,7 +128,7 @@ export interface PartyDisplayState {
   startFraction: number;
   effects: PartyEffects;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
-  choices: string[] | null;
+  choices: { question: string; options: string[] } | null;
   censor: { blur: number; boxes: PartyCensorArea[] } | null;
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
   timer: PartyTimer | null;

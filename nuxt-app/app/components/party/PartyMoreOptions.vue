@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { PartyHostState } from "~/composables/usePartyHost";
+import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { moreOptionsSections, PIN_LIMIT } from "~/utils/partyHostPins";
 import { commandStatus, type PaletteLocal, type PartyPaletteCommand } from "~/utils/partyPalette";
 
 const props = defineProps<{ open: boolean; state: PartyHostState | null; local: PaletteLocal }>();
-const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; close: [] }>();
+const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; close: []; command: [command: PartyHostCommand] }>();
 
 const { pins, toggle, full } = usePartyHostPins();
 const editing = ref(false);
@@ -49,26 +49,28 @@ function onClick(command: PartyPaletteCommand) {
     <section v-for="section in sections" :key="section.id" class="mo-section">
       <h3 class="mo-title">{{ section.title }}</h3>
       <div class="mo-buttons">
-        <button
-          v-for="command in section.commands"
-          :key="command.id"
-          type="button"
-          class="mo-btn"
-          :class="{
-            on: !editing && status(command).on,
-            pinned: editing && pinned.has(command.id),
-            panel: command.kind === 'jump',
-          }"
-          :disabled="!editing && Boolean(status(command).reason)"
-          :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'The grid is full' : 'Pin to the left column') : (status(command).reason ?? '')"
-          :aria-pressed="editing ? pinned.has(command.id) : (status(command).on ?? undefined)"
-          @click="onClick(command)"
-        >
-          <span v-if="editing && pinned.has(command.id)" class="mo-pin" aria-hidden="true">●</span>
-          {{ command.title }}
-          <span v-if="!editing && status(command).on !== null" class="mo-state">{{ status(command).on ? "On" : "Off" }}</span>
-          <kbd v-if="!editing && command.hotkey" class="mo-key">{{ command.hotkey }}</kbd>
-        </button>
+        <template v-for="command in section.commands" :key="command.id">
+          <PartyChoicePicker v-if="command.id === 'choices' && !editing" :state="state" @command="emit('command', $event)" />
+          <button
+            v-else
+            type="button"
+            class="mo-btn"
+            :class="{
+              on: !editing && status(command).on,
+              pinned: editing && pinned.has(command.id),
+              panel: command.kind === 'jump',
+            }"
+            :disabled="!editing && Boolean(status(command).reason)"
+            :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'The grid is full' : 'Pin to the left column') : (status(command).reason ?? '')"
+            :aria-pressed="editing ? pinned.has(command.id) : (status(command).on ?? undefined)"
+            @click="onClick(command)"
+          >
+            <span v-if="editing && pinned.has(command.id)" class="mo-pin" aria-hidden="true">●</span>
+            {{ command.title }}
+            <span v-if="!editing && status(command).on !== null" class="mo-state">{{ status(command).on ? "On" : "Off" }}</span>
+            <kbd v-if="!editing && command.hotkey" class="mo-key">{{ command.hotkey }}</kbd>
+          </button>
+        </template>
       </div>
     </section>
   </PartyHostDialog>

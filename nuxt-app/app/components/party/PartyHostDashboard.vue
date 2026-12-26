@@ -259,7 +259,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               </template>
             </template>
             <section v-else-if="id === 'pinned'" class="panel">
-              <PartyPinnedControls :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @more="moreOpen = true" />
+              <PartyPinnedControls :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @more="moreOpen = true" @command="send" />
             </section>
             <section v-else-if="id === 'transport'" class="panel" aria-label="Now playing" data-palette-target="now-playing">
               <p v-if="!connected && !state" class="panel-note">Connecting to the party server...</p>
@@ -341,7 +341,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
     </PartyHostDialog>
 
     <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
-    <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" />
+    <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" @command="send" />
     <PartyHotkeyHelp v-if="helpOpen" @close="helpOpen = false" />
     <PartyCommandBar
       v-if="commandBar.open.value"

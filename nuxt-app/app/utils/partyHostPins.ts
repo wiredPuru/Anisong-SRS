@@ -26,6 +26,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   autoAdvance: "toggles",
   autoScan: "toggles",
   buzzer: "toggles",
+  choices: "toggles",
   music: "toggles",
   ambient: "toggles",
   "panel-effects": "toggles",
@@ -65,7 +66,7 @@ export function moreOptionsSections(): { id: MoreOptionsSectionId; title: string
 
 export const PIN_LIMIT = 12;
 export const PINS_STORAGE_KEY = "gaqSrs:partyHostPins";
-export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "timer", "scoreboard", "buzzer"];
+export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "timer", "scoreboard", "buzzer", "choices"];
 
 /** Stored pins, keeping known ids in order without repeats; anything unreadable gives the defaults. */
 export function parsePins(raw: string | null): string[] {

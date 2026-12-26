@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime } from "../db/schema.ts";
+import { anime, artist, song } from "../db/schema.ts";
 import { getCardsByIds } from "./cards.ts";
 import { EMPTY_ANSWER_FACTS, parseAnimeVintage, partyAnswerFacts } from "./partyAnswerFacts.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
@@ -14,12 +14,23 @@ import { getClipSource, getDefaultDownloadFolder, getIncludeInsertSongs, getPart
 import { downloadCatalogClip, selectDownloadTargets, withLocalClip } from "./partyDownload.ts";
 import { cachedFilePathIfPresent, isStreamCached, resolveCachedPath } from "./streamCache.ts";
 import { scanClipForTitles } from "../lib/censorScanner.ts";
+import { writeChoiceDecoys } from "../lib/choiceWriter.ts";
 import { createCensorRunner } from "./partyCensorRunner.ts";
 import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from "./partyCensorStore.ts";
 import { findQuickTunnelUrl } from "../lib/quickTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
-import { pickChoices, type ChoiceCandidate } from "./partyChoices.ts";
+import {
+  factChoices,
+  isNameCategory,
+  nameChoices,
+  pickChoices,
+  rightNames,
+  shuffleNames,
+  type ChoiceCandidate,
+  type ChoiceDecoys,
+  type NameCategory,
+} from "./partyChoices.ts";
 import { ENDLESS_TIERS, type EndlessTier } from "./difficultyMix.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
@@ -719,9 +730,12 @@ function resolveQueue(cardIds: number[], downloadedOnly: boolean): { items: Part
   return { items, skipped: cardIds.length - items.length };
 }
 
+// More than a question needs, since other seasons of the same show are left out later.
+const TITLE_DECOYS = 9;
+
 // Decoy titles come from every show in the library, so a catalog song still
 // gets real options even though it has no card.
-function choicesFor(item: PartyQueueItem): string[] {
+function similarTitles(item: PartyQueueItem): string[] {
   const rows = db
     .select({
       title: anime.titleEnglish,
@@ -735,7 +749,64 @@ function choicesFor(item: PartyQueueItem): string[] {
     .from(anime)
     .all();
   const candidates: ChoiceCandidate[] = rows.map(({ title, ...details }) => ({ title, details }));
-  return pickChoices(item.answer.animeTitleEnglish, item.details, candidates, item.token);
+  return pickChoices(item.answer.animeTitleEnglish, item.details, candidates, item.token, TITLE_DECOYS + 1).filter((title) => title !== item.answer.animeTitleEnglish);
+}
+
+function libraryNames(category: NameCategory, item: PartyQueueItem): string[] {
+  if (category === "title") return similarTitles(item);
+  let names: string[];
+  if (category === "song") names = db.select({ name: song.title }).from(song).all().map((row) => row.name);
+  else if (category === "artist") names = db.select({ name: artist.name }).from(artist).all().map((row) => row.name).filter((name) => name !== "Unknown Artist");
+  else names = db.select({ studios: anime.studios }).from(anime).all().flatMap((row) => row.studios);
+  return shuffleNames([...new Set(names)], item.token);
+}
+
+// One request covers every name question about a song, so switching between them is instant.
+const writtenDecoys = new Map<string, Promise<ChoiceDecoys | null>>();
+
+function decoysFor(item: PartyQueueItem): Promise<ChoiceDecoys | null> {
+  if (getOfflineMode()) return Promise.resolve(null);
+  const known = writtenDecoys.get(item.token);
+  if (known) return known;
+  const asked = writeChoiceDecoys(item.answer).catch((error: unknown) => {
+    console.warn(`Multiple choice: ${error instanceof Error ? error.message : "Claude failed"}; using names from the library`);
+    writtenDecoys.delete(item.token);
+    return null;
+  });
+  writtenDecoys.set(item.token, asked);
+  return asked;
+}
+
+// Bumped by every multiple choice command, so options for a question since changed or closed are dropped.
+let choiceRequest = 0;
+
+function openChoices(command: Extract<PartyCommand, { type: "choices" }>): { changed: boolean } {
+  const item = currentPartyItem(state);
+  if (!item || state.phase !== "guessing") return { changed: false };
+  const category = command.category ?? state.choiceCategory;
+  if (!isNameCategory(category)) {
+    const choices = factChoices(category, item.answer, item.token, new Date().getFullYear());
+    if (!choices) return { changed: false };
+    choiceRequest++;
+    commit(applyPartyCommand(state, command, { choices }));
+    return { changed: true };
+  }
+  if (!rightNames(category, item.answer).length) return { changed: false };
+  choiceRequest++;
+  commit(applyPartyCommand(state, command));
+  void writeChoices(item, category, choiceRequest);
+  return { changed: true };
+}
+
+async function writeChoices(item: PartyQueueItem, category: NameCategory, request: number): Promise<void> {
+  const decoys = await decoysFor(item);
+  // A host asking names on one song usually does on the next, so that one is ready when they ask.
+  const upNext = state.queue[state.index + 1];
+  if (upNext) void decoysFor(upNext);
+  // A move or a reveal closes the wait, so choicesReady does nothing then.
+  if (request !== choiceRequest) return;
+  const choices = nameChoices(category, item.answer, decoys?.[category] ?? [], libraryNames(category, item), item.token);
+  commit(applyPartyCommand(state, { type: "choicesReady", choices }));
 }
 
 export function runPartyCommand(command: PartyCommand, origin: "host" | "endless" = "host"): { loaded?: number; moved?: number; skipped?: number; changed?: boolean } {
@@ -757,10 +828,9 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     return {};
   }
   if (command.type === "choices" && command.enabled) {
-    const item = currentPartyItem(state);
-    commit(applyPartyCommand(state, command, { choices: item ? choicesFor(item) : undefined }));
-    return {};
+    return openChoices(command);
   }
+  if (command.type === "choices") choiceRequest++;
   if (command.type === "endless") {
     if (command.config?.outsideLibrary) assertOnline();
     const parsed = parseStudyFilters(command.filters);

@@ -1,4 +1,5 @@
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { choicesOpen, choiceUnavailable } from "./partyChoiceCategories";
 import {
   buildHostAction,
   hostActionById,
@@ -131,6 +132,18 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     target: "option-buzzer",
     state: (host) => host.buzzerEnabled,
     run: (host) => ({ type: "buzzer", enabled: !host.buzzerEnabled }),
+  },
+  {
+    id: "choices",
+    title: "Multiple choice",
+    group: "Players",
+    keywords: ["options", "quiz", "answers", "guess", "claude"],
+    kind: "toggle",
+    target: "live",
+    tab: "round",
+    state: choicesOpen,
+    available: (host) => needsGame(host) ?? (choicesOpen(host) ? null : choiceUnavailable(host, host.choiceCategory)),
+    run: (host) => ({ type: "choices", enabled: !choicesOpen(host) }),
   },
   {
     id: "joinInfo",

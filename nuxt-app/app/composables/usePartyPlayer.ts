@@ -7,7 +7,7 @@ export interface PartyPlayerState {
   phase: "idle" | "guessing" | "revealed";
   song: { number: number; total: number } | null;
   players: { name: string; score: number }[];
-  choices: { options: string[]; picked: number | null; correct: number | null } | null;
+  choices: { question: string; options: string[]; picked: number | null; correct: number | null } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;

@@ -2,6 +2,7 @@ import type { CardWithDetails } from "./cards.ts";
 import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
+import { isChoiceCategory, type ChoiceCategory, type PartyChoices } from "./partyChoices.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
@@ -267,7 +268,11 @@ export interface PartyGameState {
   seriesStatus: Record<number, PartySeriesStatus>;
   lightning: PartyLightning | null;
   live: PartyLive | null;
-  choices: string[] | null;
+  choices: PartyChoices | null;
+  /** The question last asked, which the multiple choice switch asks again. */
+  choiceCategory: ChoiceCategory;
+  /** The wrong options are still being written. */
+  choicesLoading: boolean;
   // Which option each phone player picked (player id to option index) for the current song.
   choicePicks: Record<number, number>;
   stake: PartyStake | null;
@@ -331,7 +336,7 @@ export type PartyCommand =
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }
-  | { type: "choices"; enabled: boolean }
+  | { type: "choices"; enabled: boolean; category?: ChoiceCategory }
   | { type: "stake"; config: PartyStake | null }
   | { type: "endless"; config: PartyEndless | null; filters?: string }
   | { type: "revealFields"; fields: PartyRevealFields }
@@ -366,6 +371,8 @@ export type PartyInternalCommand =
   | { type: "playerConnection"; id: number; connected: boolean }
   | { type: "buzz"; playerId: number }
   | { type: "choicePick"; playerId: number; index: number }
+  // The options asked for are written; null when there were none to be had.
+  | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
   | { type: "queueClip"; index: number }
   // The host fixed a card's title, slot or artist; queued copies follow.
@@ -389,8 +396,8 @@ export interface PartyDisplayState {
   startFraction: number;
   effects: PartyEffects;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
-  /** Anime titles to pick from; hidden once the answer is revealed. */
-  choices: string[] | null;
+  /** The multiple choice question; hidden once the answer is revealed. */
+  choices: { question: string; options: string[] } | null;
   /** Where the current clip shows its own title; null once the answer is out. */
   censor: { blur: number; boxes: Omit<PartyCensorBox, "kind">[] } | null;
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
@@ -426,7 +433,7 @@ export interface PartyPlayerState {
   song: { number: number; total: number } | null;
   players: { name: string; score: number }[];
   /** Multiple choice for this phone; the right one is named only after the reveal. */
-  choices: { options: string[]; picked: number | null; correct: number | null } | null;
+  choices: { question: string; options: string[]; picked: number | null; correct: number | null } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;
@@ -474,7 +481,9 @@ export interface PartyHostState {
   themeHistory: PartyHistoryShow[] | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
-  choices: string[] | null;
+  choices: PartyChoices | null;
+  choiceCategory: ChoiceCategory;
+  choicesLoading: boolean;
   choicePicks: Record<number, number>;
   stake: PartyStake | null;
   timer: PartyTimer | null;
@@ -569,7 +578,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -584,6 +593,7 @@ export function initialPartyState(
     censorSettings: DEFAULT_CENSOR_SETTINGS,
     skipSeq: 0,
     keptEffects: null,
+    choiceCategory: "title",
   },
 ): PartyGameState {
   return {
@@ -608,6 +618,7 @@ export function initialPartyState(
     lightning,
     live: null,
     choices: null,
+    choicesLoading: false,
     choicePicks: {},
     stake: null,
     revealedAtElapsed: null,
@@ -739,8 +750,10 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       return { type, config: { multiplier: multiplier as number, risk, playerId: playerId as number | null } };
     }
     case "choices": {
-      const { enabled } = body as { enabled?: unknown };
-      return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
+      const { enabled, category } = body as { enabled?: unknown; category?: unknown };
+      if (typeof enabled !== "boolean") return { error: "enabled must be a boolean" };
+      if (category === undefined) return { type, enabled };
+      return isChoiceCategory(category) ? { type, enabled, category } : { error: "category is not one we can ask about" };
     }
     case "endless": {
       const { config, filters } = body as { config?: unknown; filters?: unknown };
@@ -1051,6 +1064,7 @@ export function canBuzz(state: PartyGameState, playerId: number): boolean {
   return (
     state.buzzerEnabled &&
     state.choices === null &&
+    !state.choicesLoading &&
     state.phase === "guessing" &&
     currentPartyItem(state) !== null &&
     state.buzz.playerId !== playerId &&
@@ -1101,7 +1115,7 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
   const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
-  return timerExpired ? { ...judged, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
+  return timerExpired ? { ...judged, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
 }
 
 /** Scores one player for the current song, once, at the stake's multiple. */
@@ -1153,10 +1167,13 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
   }
   if (command.type === "choicePick") {
     const open = state.choices !== null && state.phase === "guessing" && state.choicePicks[command.playerId] === undefined;
-    const valid = Number.isInteger(command.index) && command.index >= 0 && command.index < (state.choices?.length ?? 0);
+    const valid = Number.isInteger(command.index) && command.index >= 0 && command.index < (state.choices?.options.length ?? 0);
     return open && valid && players.some((p) => p.id === command.playerId)
       ? { ...state, choicePicks: { ...state.choicePicks, [command.playerId]: command.index } }
       : state;
+  }
+  if (command.type === "choicesReady") {
+    return state.choicesLoading ? { ...state, choicesLoading: false, choices: command.choices, choicePicks: {} } : state;
   }
   const target = players.find((p) => p.id === command.id);
   if (!target || !target.phone || target.connected === command.connected) return state;
@@ -1242,6 +1259,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     nextEffects: null,
     live: null,
     choices: null,
+    choicesLoading: false,
     choicePicks: {},
     stake: null,
     revealedAtElapsed: null,
@@ -1259,7 +1277,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
 export function applyPartyCommand(
   state: PartyGameState,
   command: PartyCommand | PartyInternalCommand,
-  options: { loaded?: PartyQueueItem[]; random?: () => number; now?: () => number; choices?: string[]; keepUpcoming?: boolean } = {},
+  options: { loaded?: PartyQueueItem[]; random?: () => number; now?: () => number; choices?: PartyChoices; keepUpcoming?: boolean } = {},
 ): PartyGameState {
   if (command.type === "cardEdited") {
     const { cardId, songTitle, themeSlot, artistName } = command;
@@ -1268,7 +1286,7 @@ export function applyPartyCommand(
     return { ...state, queue, version: state.version + 1 };
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
-  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick") {
+  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "choicesReady") {
     const next = applyInternal(state, command);
     return next === state ? state : { ...next, version: state.version + 1 };
   }
@@ -1330,7 +1348,16 @@ export function applyPartyCommand(
       if (hasItem) next = { ...state, stake: command.config };
       break;
     case "choices":
-      if (hasItem && state.phase === "guessing") next = { ...state, choices: command.enabled ? (options.choices ?? null) : null, choicePicks: {} };
+      if (hasItem && state.phase === "guessing") {
+        const choices = command.enabled ? (options.choices ?? null) : null;
+        next = {
+          ...state,
+          choices,
+          choicesLoading: command.enabled && choices === null,
+          choiceCategory: command.category ?? state.choiceCategory,
+          choicePicks: {},
+        };
+      }
       break;
     case "endless":
       next = { ...state, endless: command.config };
@@ -1468,7 +1495,7 @@ export function applyPartyCommand(
       break;
     case "reveal":
       if (hasItem && state.phase !== "revealed") {
-        next = { ...state, phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0, buzz: { ...state.buzz, playerId: null, waiting: [] } };
+        next = { ...state, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0, buzz: { ...state.buzz, playerId: null, waiting: [] } };
       }
       break;
     case "clear":
@@ -1489,6 +1516,7 @@ export function applyPartyCommand(
           censorSettings: state.censorSettings,
           skipSeq: state.skipSeq,
           keptEffects: state.keptEffects,
+          choiceCategory: state.choiceCategory,
         });
       }
       break;
@@ -1497,13 +1525,13 @@ export function applyPartyCommand(
   return next === state ? state : { ...settleChoices(state, next), version: state.version + 1 };
 }
 
-/** When a song with multiple choice gets revealed, everyone who picked the right title scores. */
+/** When a song with multiple choice gets revealed, everyone who picked the right option scores. */
 function settleChoices(before: PartyGameState, after: PartyGameState): PartyGameState {
   const item = currentPartyItem(after);
   if (before.phase === "revealed" || after.phase !== "revealed" || !after.choices || !item) return after;
   let settled = after;
   for (const [id, index] of Object.entries(after.choicePicks)) {
-    if (after.choices[index] === item.answer.animeTitleEnglish) settled = awardPoints(settled, Number(id));
+    if (index === after.choices.correct) settled = awardPoints(settled, Number(id));
   }
   return settled;
 }
@@ -1663,7 +1691,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     startFraction: state.startFraction,
     effects: state.effects,
     lightning: displayLightning(state, item),
-    choices: state.phase === "revealed" ? null : state.choices,
+    choices: state.choices && state.phase !== "revealed" ? { question: state.choices.question, options: state.choices.options } : null,
     censor: displayCensor(state, item),
     timer: state.timer,
     scoreboard: state.scoreboard.visible ? scoreRows(state) : null,
@@ -1758,9 +1786,10 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
     },
     choices: state.choices
       ? {
-          options: state.choices,
+          question: state.choices.question,
+          options: state.choices.options,
           picked: state.choicePicks[playerId] ?? null,
-          correct: item && state.phase === "revealed" ? state.choices.indexOf(item.answer.animeTitleEnglish) : null,
+          correct: item && state.phase === "revealed" ? state.choices.correct : null,
         }
       : null,
     answer:
@@ -1814,6 +1843,8 @@ export function toHostState(state: PartyGameState): PartyHostState {
     lightning: state.lightning,
     live: state.live,
     choices: state.choices,
+    choiceCategory: state.choiceCategory,
+    choicesLoading: state.choicesLoading,
     choicePicks: state.choicePicks,
     stake: state.stake,
     timer: state.timer,

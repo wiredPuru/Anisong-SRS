@@ -3286,6 +3286,18 @@ amount that sets its share of the songs, in and outside the library. No
     (`server/utils/newCards.ts`). Set on the deck page, Settings > Study pacing,
     and Study's "new N/M" chip.
 
+138. **Party multiple choice questions** - done 2026-12-26. A dropdown (pinned
+    controls, More options, Settings > Round, and the command bar) asks the
+    phones and the display one question about the current song: anime title, song
+    name, artist, studio, year, AniList score, season or format. Year and score
+    are four ranges side by side. Wrong names come from the local Claude Code
+    (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
+    written ahead), topped up or replaced by library names when it is offline or
+    fails. Right picks score on the reveal; the right index stays on the server
+    until then. Also Shift+B, X, V, L and M switch blur, pixelate, bubbles, music
+    player and mute for the next song only (`partyNextEffects.ts`), and Shift with
+    any other letter no longer acts on the current song.
+
 ## Data model
 
 ### Listen request queue (session-only)

@@ -151,7 +151,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next song.</p>
       </div>
 
-      <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-label="Which anime is this?">
+      <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">
+        <h2 id="choice-question" class="choice-question">{{ state.choices.question }}</h2>
         <button
           v-for="(option, index) in state.choices.options"
           :key="option"
@@ -167,7 +168,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <p v-if="state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
       </div>
       <p v-else-if="state?.choices && state.choices.picked !== null && state.phase === 'revealed'" class="choice-result" role="status">
-        {{ state.choices.picked === state.choices.correct ? "Your pick was right!" : "Not that one." }}
+        {{ state.choices.picked === state.choices.correct ? "Your pick was right!" : `Not that one. It was ${state.choices.options[state.choices.correct ?? 0]}.` }}
       </p>
 
       <button
@@ -408,6 +409,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 .choice-list {
   display: grid;
   gap: 10px;
+}
+
+.choice-question {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  text-align: center;
 }
 
 .choice-btn {

@@ -1,6 +1,7 @@
 import type { PartyHostCommand, PartyHostState } from "./usePartyHost";
 import { DEFAULT_HIDING_PICTURE } from "~/utils/partyPicture";
 import { buildHostAction, hostActionForKey, type HostActionContext } from "~/utils/partyHostActions";
+import { nextEffectCommand } from "~/utils/partyNextEffects";
 
 export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Space", action: "Play / pause" },
@@ -14,6 +15,11 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "→", action: "Stronger blur or pixelate on this song" },
   { keys: "←", action: "Weaker blur or pixelate on this song" },
   { keys: "V", action: "Hide / show the picture (Bubbles or Music player)" },
+  { keys: "Shift+B", action: "Next song: blur on / off" },
+  { keys: "Shift+X", action: "Next song: pixelate on / off" },
+  { keys: "Shift+V", action: "Next song: bubbles on / off" },
+  { keys: "Shift+L", action: "Next song: music player on / off" },
+  { keys: "Shift+M", action: "Next song: mute on / off" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
   { keys: "T", action: "Start a 15s timer" },
   { keys: "S", action: "Show / hide the scoreboard" },
@@ -45,6 +51,13 @@ export function usePartyHotkeys(
     return context;
   }
 
+  // Shift is for the next song only, so Shift with any other letter never touches this one.
+  function commandFor(event: KeyboardEvent): PartyHostCommand | null {
+    if (event.shiftKey) return state.value ? nextEffectCommand(state.value, event.key) : null;
+    const action = hostActionForKey(event.key);
+    return action ? buildHostAction(action, state.value, actionContext()) : null;
+  }
+
   function onKeydown(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing || isTyping(event.target)) return;
     if (event.key === "?") {
@@ -57,9 +70,7 @@ export function usePartyHotkeys(
       event.preventDefault();
       return;
     }
-    const action = hostActionForKey(event.key);
-    if (!action) return;
-    const command = buildHostAction(action, state.value, actionContext());
+    const command = commandFor(event);
     if (!command) return;
 
     event.preventDefault();
