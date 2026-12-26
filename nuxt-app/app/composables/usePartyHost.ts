@@ -128,6 +128,7 @@ export interface PartyHostState {
   currentAwards: number[];
   summaryVisible: boolean;
   currentToken: string | null;
+  onlineUrl: string | null;
 }
 
 export type PartyHostCommand =

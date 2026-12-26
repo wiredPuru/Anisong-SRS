@@ -1,10 +1,12 @@
 import type { PartyDisplayState, PartyRoundPoint } from "~/composables/usePartyDisplay";
+import { freePopSlot } from "~/utils/partyPopSlots";
 import { needsSettle, type PartyScoreView, SCORE_SETTLE_MS, scorePops } from "~/utils/partyScoreSettle";
 
 export const SCORE_POP_MS = 2600;
 
 export interface PartyScorePop extends PartyRoundPoint {
   key: number;
+  slot: number;
 }
 
 /**
@@ -25,7 +27,7 @@ export function usePartySettledScores(state: Ref<PartyDisplayState | null>) {
     shown.value = next;
     for (const pop of risen) {
       const key = nextKey++;
-      pops.value = [...pops.value, { ...pop, key }];
+      pops.value = [...pops.value, { ...pop, key, slot: freePopSlot(pops.value.map((p) => p.slot), key) }];
       const timer = setTimeout(() => {
         popTimers.delete(timer);
         pops.value = pops.value.filter((p) => p.key !== key);

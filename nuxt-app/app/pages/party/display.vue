@@ -143,8 +143,6 @@ watch(() => state.value?.buzz.answering ?? null, (name, previous) => {
   if (started.value && name && name !== previous) playBuzzChime();
 });
 
-const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
-
 onMounted(() => {
   readAmbient();
   window.addEventListener("keydown", onKeydown);
@@ -213,7 +211,7 @@ onBeforeUnmount(() => {
       </p>
       <div v-if="state?.join" class="display-join">
         <p class="display-join-label">Join on your phone</p>
-        <p v-for="url in state.join.urls" :key="url" class="display-join-url">{{ shortUrl(url) }}</p>
+        <p v-for="url in state.join.urls" :key="url" class="display-join-url" :class="{ long: url.length > 30 }"><PartyCopyLink :url="url" /></p>
       </div>
     </div>
 
@@ -440,6 +438,11 @@ onBeforeUnmount(() => {
 .display-join-url {
   font-family: var(--font-display);
   font-size: clamp(22px, 3vw, 4.44vh);
+}
+
+.display-join-url.long {
+  font-size: clamp(16px, 2.6vw, 3.8vh);
+  text-align: center;
 }
 
 .display-hint {

@@ -166,6 +166,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <span v-if="state?.scoreboard.players.length" class="status-chip">
         {{ state.scoreboard.players.length }} player{{ state.scoreboard.players.length === 1 ? "" : "s" }}
       </span>
+      <PartyCopyLink v-if="state?.onlineUrl" :url="state.onlineUrl" class="online-join">Join link: </PartyCopyLink>
       <span class="dashboard-spacer" />
       <a v-if="displayUrl" :href="displayUrl" target="_blank" rel="noopener" class="link-btn" :title="displayTitle">Display ↗</a>
       <a
@@ -357,6 +358,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 .dashboard-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
@@ -394,6 +396,15 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 .dashboard-spacer {
   flex: 1;
+}
+
+.dashboard-header .online-join {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .link-btn {

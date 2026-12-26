@@ -15,16 +15,15 @@ onMounted(async () => {
     error.value = extractErrorMessage(err, "Could not load the join address.");
   }
 });
-
-const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 </script>
 
 <template>
   <section class="join" aria-labelledby="join-title">
     <h2 id="join-title" class="join-title">Players join at</h2>
+    <p v-if="state.onlineUrl" class="online-link"><PartyCopyLink :url="state.onlineUrl" /> <span class="hint">from anywhere, click to copy</span></p>
     <template v-if="info">
       <ul v-if="info.urls.length" class="urls">
-        <li v-for="url in info.urls" :key="url"><code>{{ shortUrl(url) }}</code></li>
+        <li v-for="url in info.urls" :key="url"><code><PartyCopyLink :url="url" /></code></li>
       </ul>
       <p v-else class="hint">No network address found. Players need to be on the same network as this computer.</p>
       <label class="check" data-palette-target="join-info">
@@ -51,6 +50,13 @@ const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
   margin: 0;
   font-family: var(--font-display);
   font-size: 18px;
+}
+
+.online-link {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--accent);
 }
 
 .urls {

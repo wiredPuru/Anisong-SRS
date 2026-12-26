@@ -15,6 +15,7 @@ import { cachedFilePathIfPresent, isStreamCached, resolveCachedPath } from "./st
 import { scanClipForTitles } from "../lib/censorScanner.ts";
 import { createCensorRunner } from "./partyCensorRunner.ts";
 import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from "./partyCensorStore.ts";
+import { findQuickTunnelUrl } from "../lib/quickTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
 import { pickChoices, type ChoiceCandidate } from "./partyChoices.ts";
@@ -44,6 +45,7 @@ import {
   shouldRevealEarly,
   withClipStatus,
   timerMayReveal,
+  toHostState,
   toQueueItem,
   upcomingCardIds,
   type PartyAddPosition,
@@ -79,7 +81,37 @@ export function getPartyState(): PartyGameState {
 
 export function onPartyChange(listener: (state: PartyGameState) => void): () => void {
   listeners.add(listener);
+  watchTunnel();
   return () => listeners.delete(listener);
+}
+
+const TUNNEL_CHECK_MS = 5000;
+// One slow answer should not swap the address on screen.
+const TUNNEL_MISSES = 2;
+let onlineUrl: string | null = null;
+let tunnelMisses = 0;
+let tunnelTimer: ReturnType<typeof setTimeout> | null = null;
+
+// The host may start or stop cloudflared at any point, so this keeps looking
+// while a screen is open.
+function watchTunnel(): void {
+  if (tunnelTimer || process.env.GAQ_PARTY !== "1") return;
+  tunnelTimer = setTimeout(() => void checkTunnel(), 0);
+}
+
+async function checkTunnel(): Promise<void> {
+  const found = await findQuickTunnelUrl(Number(process.env.GAQ_PARTY_PLAYER_PORT || 4003));
+  tunnelMisses = found ? 0 : tunnelMisses + 1;
+  if (found !== onlineUrl && (found || tunnelMisses >= TUNNEL_MISSES)) {
+    onlineUrl = found;
+    for (const listener of listeners) listener(state);
+  }
+  tunnelTimer = listeners.size ? setTimeout(() => void checkTunnel(), TUNNEL_CHECK_MS) : null;
+}
+
+/** What the host panel shows: the game, plus the online join address while a tunnel is running. */
+export function partyHostView(current: PartyGameState) {
+  return { ...toHostState(current), onlineUrl };
 }
 
 // A remote clip plays only once the stream cache holds all of it, so the
@@ -786,6 +818,11 @@ export const partyPlayers = createPlayerRegistry({
   getPlayers: () => state.scoreboard.players,
   apply: (command) => commit(applyPartyCommand(state, command)),
 });
+
+/** What the display shows: the online address alone when there is one, since it works for everyone. */
+export function partyDisplayJoinInfo(): PartyJoinInfo {
+  return onlineUrl ? { urls: [onlineUrl] } : partyJoinInfo();
+}
 
 export function partyJoinInfo(): PartyJoinInfo {
   const urls = (process.env.GAQ_PARTY_PLAYER_URLS ?? "").split(",").filter(Boolean);

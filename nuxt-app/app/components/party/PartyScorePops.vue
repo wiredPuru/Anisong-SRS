@@ -1,28 +1,28 @@
 <script setup lang="ts">
 import type { PartyScorePop } from "~/composables/usePartySettledScores";
+import { popSlotCell } from "~/utils/partyPopSlots";
 
 defineProps<{ pops: PartyScorePop[] }>();
 
-// A pop lands somewhere different each time. Seeded by its key, so a
-// re-render never moves it mid-animation.
-function place(key: number): Record<string, string> {
+// Each pop has a place of its own (see partyPopSlots), so several at once never
+// overlap; the seeded nudge and tilt stay small enough to keep it that way.
+function place({ key, slot }: PartyScorePop): Record<string, string> {
   const seed = (n: number) => {
     const x = Math.sin((key + 1) * 12.9898 + n * 78.233) * 43758.5453;
     return x - Math.floor(x);
   };
+  const { row, column } = popSlotCell(slot);
   return {
-    left: `${12 + seed(1) * 66}%`,
-    top: `${14 + seed(2) * 62}%`,
-    "--tilt": `${(seed(3) - 0.5) * 18}deg`,
-    "--drift": `${-(3 + seed(4) * 5)}vh`,
-    "--size": `${0.85 + seed(5) * 0.5}`,
+    left: `${20 + column * 40 + seed(1) * 3}%`,
+    top: `${5 + row * 9}%`,
+    "--tilt": `${(seed(2) - 0.5) * 4}deg`,
   };
 }
 </script>
 
 <template>
   <div class="score-pops" aria-live="polite">
-    <p v-for="pop in pops" :key="pop.key" class="kai-banner kai-banner-pass score-pop" :style="place(pop.key)">
+    <p v-for="pop in pops" :key="pop.key" class="kai-banner kai-banner-pass score-pop" :style="place(pop)">
       <span class="score-pop-points">{{ pop.points > 0 ? `+${pop.points}` : pop.points }}</span>
       <span class="score-pop-name">{{ pop.name }}</span>
     </p>
@@ -33,6 +33,7 @@ function place(key: number): Record<string, string> {
 .score-pops {
   position: absolute;
   inset: 0;
+  z-index: var(--z-chrome);
   overflow: hidden;
   pointer-events: none;
 }
@@ -41,16 +42,23 @@ function place(key: number): Record<string, string> {
   position: absolute;
   display: flex;
   align-items: baseline;
-  gap: 0.35em;
+  gap: 0.4em;
+  max-width: 35%;
+  box-sizing: border-box;
   margin: 0;
-  font-size: calc(clamp(30px, 4.2vw, 7vh) * var(--size));
+  padding: 0.18em 0.75em 0.22em;
+  font-size: clamp(16px, 2.2vw, 3.6vh);
   text-transform: none;
   white-space: nowrap;
   animation: score-pop 2600ms ease-out both;
 }
 
 .score-pop-name {
-  font-size: 0.5em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.7em;
+  line-height: 1.25;
   color: var(--text);
 }
 
@@ -61,7 +69,7 @@ function place(key: number): Record<string, string> {
   }
   14% {
     opacity: 1;
-    transform: scale(1.2) rotate(var(--tilt));
+    transform: scale(1.08) rotate(var(--tilt));
   }
   26% {
     transform: scale(1) rotate(var(--tilt));
@@ -71,7 +79,7 @@ function place(key: number): Record<string, string> {
   }
   100% {
     opacity: 0;
-    transform: translateY(var(--drift)) scale(1) rotate(var(--tilt));
+    transform: translateY(-2vh) scale(1) rotate(var(--tilt));
   }
 }
 

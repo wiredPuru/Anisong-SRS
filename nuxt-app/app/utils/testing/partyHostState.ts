@@ -23,6 +23,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     music: { enabled: false, volume: 0.5 },
     songVolume: 1,
     joinInfoVisible: false,
+    onlineUrl: null,
     rules: "",
     buzzerEnabled: false,
     endless: null,
