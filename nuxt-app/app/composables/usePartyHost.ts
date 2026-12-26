@@ -59,6 +59,7 @@ export interface PartySongCensor {
   status: "queued" | "scanning" | "ready" | "failed";
   key: string;
   boxes: PartyCensorBox[];
+  scannedAt: number | null;
   error: string | null;
   manual?: boolean;
 }

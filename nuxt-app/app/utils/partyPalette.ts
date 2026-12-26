@@ -152,6 +152,17 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     run: (host) => ({ type: "autoAdvance", enabled: !host.autoAdvance }),
   },
   {
+    id: "autoScan",
+    title: "Auto-scan title cards",
+    group: "Screen",
+    keywords: ["title card", "censor", "scan titles", "blur title", "claude"],
+    kind: "toggle",
+    target: "option-auto-scan",
+    state: (host) => host.censorSettings.auto,
+    available: needsGame,
+    run: (host) => ({ type: "censorSettings", settings: { ...host.censorSettings, auto: !host.censorSettings.auto } }),
+  },
+  {
     id: "summary",
     title: "Show results",
     group: "Round",

@@ -194,6 +194,8 @@ export interface PartySongCensor {
   status: "queued" | "scanning" | "ready" | "failed";
   key: string;
   boxes: PartyCensorBox[];
+  /** When the boxes were found, in epoch milliseconds; null before a first scan. */
+  scannedAt: number | null;
   error: string | null;
   /** The host asked for this scan, so it runs even with automatic scans off. */
   manual?: boolean;
@@ -461,6 +463,8 @@ export interface PartyHostState {
   buzz: PartyBuzz;
   currentAwards: number[];
   summaryVisible: boolean;
+  /** Names the current clip, for the host's own copy of the video. */
+  currentToken: string | null;
 }
 
 export const PARTY_LOAD_MAX = 2000;
@@ -1530,9 +1534,12 @@ export function withSongCensor(state: PartyGameState, token: string, entry: Part
   return { ...state, censor, version: state.version + 1 };
 }
 
+/** Blurs stay up this long past the last frame a title was seen in, so a slow fade is never shown. */
+export const CENSOR_HOLD_SECONDS = 1;
+
 function displayCensor(state: PartyGameState, item: PartyQueueItem | null): PartyDisplayState["censor"] {
   const boxes = item && item.clip.kind === "video" && state.phase === "guessing" ? state.censor[item.token]?.boxes : undefined;
-  return boxes?.length ? { blur: state.censorSettings.blur, boxes: boxes.map(({ kind: _kind, ...box }) => box) } : null;
+  return boxes?.length ? { blur: state.censorSettings.blur, boxes: boxes.map(({ kind: _kind, ...box }) => ({ ...box, end: box.end + CENSOR_HOLD_SECONDS })) } : null;
 }
 
 /** Where a clip plays from, for the host's Switch source label. */
@@ -1754,6 +1761,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     buzz: state.buzz,
     currentAwards: (item && state.awards[item.token]) ?? [],
     summaryVisible: state.summaryVisible,
+    currentToken: currentPartyItem(state)?.token ?? null,
   };
 }
 

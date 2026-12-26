@@ -1,3 +1,4 @@
+import type { SavedCensor } from "./partyCensorStore.ts";
 import type { CensorUsage, PartyCensorBox } from "./partyCensorScan.ts";
 import { PARTY_READY_AHEAD, withSongCensor, type PartyAnswer, type PartyGameState, type PartyQueueItem, type PartySongCensor } from "./partyGame.ts";
 
@@ -6,7 +7,7 @@ export interface CensorRunnerDeps {
   commit(next: PartyGameState): void;
   clipFile(item: PartyQueueItem): string | null;
   clipKey(path: string): string | null;
-  load(key: string): PartyCensorBox[] | null;
+  load(key: string): SavedCensor | null;
   save(key: string, label: string, boxes: readonly PartyCensorBox[], usage?: CensorUsage): void;
   scan(path: string, answer: PartyAnswer, model: string): Promise<{ boxes: PartyCensorBox[]; usage: CensorUsage }>;
   canScan(): boolean;
@@ -33,10 +34,10 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
     const key = path && deps.clipKey(path);
     if (!key) return;
     const saved = deps.load(key);
-    const boxes = saved ?? [];
-    if (saved && !manual) setEntry(item.token, { status: "ready", key, boxes, error: null });
+    const { boxes, scannedAt } = saved ?? { boxes: [], scannedAt: null };
+    if (saved && !manual) setEntry(item.token, { status: "ready", key, boxes, scannedAt, error: null });
     else if (manual || (deps.getState().censorSettings.auto && deps.canScan())) {
-      setEntry(item.token, { status: "queued", key, boxes, error: null, ...(manual ? { manual } : {}) });
+      setEntry(item.token, { status: "queued", key, boxes, scannedAt, error: null, ...(manual ? { manual } : {}) });
     }
   }
 
@@ -50,7 +51,7 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
   async function scanOne(item: PartyQueueItem): Promise<void> {
     const entry = entryOf(item.token)!;
     const saved = entry.manual ? null : deps.load(entry.key);
-    if (saved) return setEntry(item.token, { status: "ready", key: entry.key, boxes: saved, error: null });
+    if (saved) return setEntry(item.token, { status: "ready", key: entry.key, ...saved, error: null });
     const fail = (error: string) => setEntry(item.token, { ...entry, boxes: entryOf(item.token)?.boxes ?? entry.boxes, manual: false, status: "failed", error });
     const path = deps.clipFile(item);
     if (!path) return fail("The video is no longer on this computer");
@@ -59,7 +60,8 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
     try {
       const { boxes, usage } = await deps.scan(path, item.answer, deps.getState().censorSettings.model);
       deps.save(entry.key, labelOf(item), boxes, usage);
-      for (const token of new Set([item.token, ...tokensWithKey(entry.key)])) setEntry(token, { status: "ready", key: entry.key, boxes, error: null });
+      const scannedAt = Date.now();
+      for (const token of new Set([item.token, ...tokensWithKey(entry.key)])) setEntry(token, { status: "ready", key: entry.key, boxes, scannedAt, error: null });
     } catch (error) {
       fail(error instanceof Error ? error.message : "The scan failed");
     }

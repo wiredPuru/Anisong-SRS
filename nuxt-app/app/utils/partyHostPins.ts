@@ -22,6 +22,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   picture: "toggles",
   randomStart: "toggles",
   autoAdvance: "toggles",
+  autoScan: "toggles",
   buzzer: "toggles",
   music: "toggles",
   ambient: "toggles",

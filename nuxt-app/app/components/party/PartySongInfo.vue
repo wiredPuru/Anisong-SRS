@@ -6,6 +6,8 @@ const props = defineProps<{ state: PartyHostState }>();
 const current = computed(() => props.state.queue[props.state.index] ?? null);
 const answer = computed(() => current.value?.answer ?? null);
 const rows = computed(() => songInfoRows(answer.value?.facts));
+const { shown: previewShown } = usePartyPreview();
+const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
 const showRomaji = computed(() => answer.value && answer.value.animeTitleRomaji !== answer.value.animeTitleEnglish);
 const showNative = computed(
   () =>
@@ -25,8 +27,9 @@ const showNative = computed(
     </div>
 
     <template v-if="current && answer">
+      <PartyUncensoredPreview v-if="hasPreview" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
       <div class="si-theme">
-        <NetworkImage v-if="answer.coverImageUrl" class="si-cover" :src="answer.coverImageUrl" alt="" />
+        <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" class="si-cover" :src="answer.coverImageUrl" alt="" />
         <div class="si-theme-text">
           <p class="si-slot">{{ formatThemeSlotLabel(answer.themeSlot) }} · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
           <p class="si-song">{{ answer.songTitle }}</p>

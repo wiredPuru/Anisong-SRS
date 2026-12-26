@@ -1273,6 +1273,14 @@ describe("title card settings", () => {
   });
 });
 
+describe("current clip for the host", () => {
+  it("names the playing song's clip, and nothing with no game", () => {
+    const game = loaded(2);
+    expect(toHostState(game).currentToken).toBe(game.queue[game.index]!.token);
+    expect(toHostState(applyPartyCommand(game, { type: "clear" })).currentToken).toBeNull();
+  });
+});
+
 describe("removed censor", () => {
   it("refuses the old censor commands", () => {
     for (const type of ["censor", "censorStyle", "censorRecord", "censorForget"]) {

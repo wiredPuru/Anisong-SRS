@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCensorRunner, type CensorRunnerDeps } from "./partyCensorRunner.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
-import { initialPartyState, toDisplayState, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
+import { CENSOR_HOLD_SECONDS, initialPartyState, toDisplayState, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
 
 const BOX: PartyCensorBox = { start: 1, end: 2, x: 0, y: 0, w: 0.5, h: 0.5, kind: "anime" };
 const OTHER: PartyCensorBox = { ...BOX, start: 5, end: 6 };
+const SCANNED_AT = 1_700_000_000_000;
 const USAGE = { inputTokens: 10, outputTokens: 2, costUsd: 0.01 };
 
 function song(token: string, kind: "video" | "audio" = "video"): PartyQueueItem {
@@ -27,7 +28,7 @@ function setup(tokens: string[], over: Partial<CensorRunnerDeps> = {}, auto = tr
     commit: (next) => (state = next),
     clipFile: (item) => (item.clip.source.type === "local" ? item.clip.source.path : null),
     clipKey: (path) => `key-${path}`,
-    load: (key) => saved.get(key) ?? null,
+    load: (key) => (saved.has(key) ? { boxes: saved.get(key)!, scannedAt: SCANNED_AT } : null),
     save: (key, _label, boxes) => void saved.set(key, [...boxes]),
     scan,
     canScan: () => true,
@@ -52,7 +53,7 @@ describe("createCensorRunner", () => {
     saved.set("key-a", [BOX]);
     await runner.sync();
     expect(scan).not.toHaveBeenCalled();
-    expect(state().censor.a).toMatchObject({ status: "ready", boxes: [BOX] });
+    expect(state().censor.a).toMatchObject({ status: "ready", boxes: [BOX], scannedAt: SCANNED_AT });
     expect(state().censor.b).toBeUndefined();
   });
 
@@ -98,6 +99,26 @@ describe("createCensorRunner", () => {
     await runner.request(0);
     expect(during).toEqual([BOX]);
     expect(saved.get("key-a")).toEqual([OTHER]);
+    expect(state().censor.a!.scannedAt).toBeGreaterThan(SCANNED_AT);
+  });
+
+  it("keeps the saved boxes and their date when scanning again fails", async () => {
+    const { runner, saved, state } = setup(["a"], { scan: async () => Promise.reject(new Error("limit reached")) }, false);
+    saved.set("key-a", [BOX]);
+    await runner.sync();
+    await runner.request(0);
+    expect(state().censor.a).toMatchObject({ status: "failed", boxes: [BOX], scannedAt: SCANNED_AT });
+    expect(saved.get("key-a")).toEqual([BOX]);
+  });
+
+  it("scans the waiting songs once automatic scans are turned on", async () => {
+    const { runner, scan, state, set } = setup(["a", "b"], {}, false);
+    await runner.sync();
+    expect(scan).not.toHaveBeenCalled();
+    set({ censorSettings: { ...state().censorSettings, auto: true } });
+    runner.settingsChanged();
+    await vi.waitFor(() => expect(state().censor.b?.status).toBe("ready"));
+    expect(scanned(scan)).toEqual(["a", "b"]);
   });
 
   it("removes one box or all, and remembers it", async () => {
@@ -130,7 +151,8 @@ describe("display censor", () => {
     const { runner, state, set } = setup(["a"]);
     await runner.sync();
     const { kind: _kind, ...area } = BOX;
-    expect(toDisplayState(state()).censor?.boxes[0]).toEqual(area);
+    expect(toDisplayState(state()).censor?.boxes[0]).toEqual({ ...area, end: BOX.end + CENSOR_HOLD_SECONDS });
+    expect(state().censor.a!.boxes[0]).toEqual(BOX);
     set({ phase: "revealed", queue: [] });
     expect(toDisplayState(state()).censor).toBeNull();
   });

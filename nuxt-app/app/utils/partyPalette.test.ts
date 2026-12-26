@@ -70,7 +70,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
 
 describe("toggle state", () => {
   it("reads Off from a fresh game", () => {
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "summary", "music"]) {
+    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(sampleHostState(), local), id).toBe(false);
     }
   });
@@ -84,10 +84,11 @@ describe("toggle state", () => {
       joinInfoVisible: true,
       randomStart: true,
       autoAdvance: true,
+      censorSettings: { ...base.censorSettings, auto: true },
       summaryVisible: true,
       music: { enabled: true, volume: 0.5 },
     });
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "summary", "music"]) {
+    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(on, local), id).toBe(true);
     }
   });

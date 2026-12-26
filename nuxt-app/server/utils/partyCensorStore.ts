@@ -22,11 +22,16 @@ export function clipKeyOf(path: string): string | null {
   }
 }
 
-/** A clip's saved boxes, or null when it has no scan or only one from an older scanner. */
-export function loadSavedCensor(key: string): PartyCensorBox[] | null {
+export interface SavedCensor {
+  boxes: PartyCensorBox[];
+  scannedAt: number;
+}
+
+/** A clip's saved scan, or null when it has no scan or only one from an older scanner. */
+export function loadSavedCensor(key: string): SavedCensor | null {
   try {
-    const row = db.select({ boxes: partyClipCensor.boxes }).from(partyClipCensor).where(and(eq(partyClipCensor.clipKey, key), gte(partyClipCensor.scanVersion, CENSOR_SCAN_VERSION))).get();
-    return row ? parseSavedBoxes(JSON.parse(row.boxes)) : null;
+    const row = db.select({ boxes: partyClipCensor.boxes, scannedAt: partyClipCensor.scannedAt }).from(partyClipCensor).where(and(eq(partyClipCensor.clipKey, key), gte(partyClipCensor.scanVersion, CENSOR_SCAN_VERSION))).get();
+    return row ? { boxes: parseSavedBoxes(JSON.parse(row.boxes)), scannedAt: row.scannedAt.getTime() } : null;
   } catch {
     return null;
   }

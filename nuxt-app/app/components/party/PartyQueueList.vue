@@ -110,6 +110,8 @@ const upNext = computed(() => {
   return item ? { index, item } : null;
 });
 
+const upNextTitles = computed(() => (upNext.value ? titlesOf(upNext.value.item) : null));
+
 const armed = computed(() => props.state.nextEffects);
 
 function armNext(effects: PartyEffects | null) {
@@ -161,6 +163,15 @@ function endDrag() {
         &#8644; Shuffle upcoming
       </button>
     </div>
+    <label class="auto-scan" data-palette-target="option-auto-scan">
+      <input
+        type="checkbox"
+        :checked="state.censorSettings.auto"
+        @change="emit('command', { type: 'censorSettings', settings: { ...state.censorSettings, auto: ($event.target as HTMLInputElement).checked } })"
+      />
+      Auto-scan title cards
+      <span class="auto-scan-hint">next 3 songs, uses your Claude allowance</span>
+    </label>
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
         <span class="up-next-label">Up next</span>
@@ -177,6 +188,12 @@ function endDrag() {
       <button type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
         &#8635; Reroll
       </button>
+      <div v-if="upNextTitles" class="up-next-titles">
+        <span class="up-next-titles-text" :class="`titles-${upNextTitles.key}`">Title cards <span aria-hidden="true">{{ upNextTitles.mark }}</span> {{ upNextTitles.label }}</span>
+        <button type="button" class="reroll-btn" :disabled="upNextTitles.key === 'queued' || upNextTitles.key === 'scanning'" @click="emit('command', { type: 'censorScan', index: upNext.index })">
+          {{ upNext.item.censor?.scannedAt ? "Scan again" : "Scan titles" }}
+        </button>
+      </div>
       <PartyEffectToggles :effects="armed" label="Effects for the next song" @change="armNext" />
     </div>
     <ol ref="listEl" class="queue-list" @scroll.passive="onScroll">
@@ -336,6 +353,42 @@ function endDrag() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.auto-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.auto-scan-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.up-next-titles {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.up-next-titles-text {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.up-next-titles-text.titles-ready {
+  color: var(--pass);
+}
+
+.up-next-titles-text.titles-failed {
+  color: var(--fail);
 }
 
 .reroll-btn {
