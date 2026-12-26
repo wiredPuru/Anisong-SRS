@@ -4,20 +4,26 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { PartyAnswer } from "../utils/partyGame.ts";
 import {
+  addUsage,
   CENSOR_FRAME_WIDTH,
   CENSOR_FRAMES_PER_SECOND,
   CENSOR_SCAN_SECONDS,
   censorPrompt,
+  frameChunks,
   jpegSize,
   mergeCensorFrames,
   parseCensorReply,
   parseClaudeOutput,
+  type CensorFrameBox,
   type CensorUsage,
+  type FrameRange,
+  type ImageSize,
   type PartyCensorBox,
 } from "../utils/partyCensorScan.ts";
 
-const FFMPEG_TIMEOUT_MS = 60_000;
-const CLAUDE_TIMEOUT_MS = 180_000;
+const FFMPEG_TIMEOUT_MS = 120_000;
+const CLAUDE_TIMEOUT_MS = 240_000;
+const CHUNKS_AT_ONCE = 2;
 
 /** A failure whose message is written for the host panel. */
 export class CensorScanError extends Error {}
@@ -74,10 +80,10 @@ async function extractFrames(videoPath: string, folder: string): Promise<Buffer[
   return Promise.all(names.map((name) => readFile(join(folder, name))));
 }
 
-/** The one user message sent to Claude: every numbered frame, then the question. */
-function buildMessage(frames: Buffer[], prompt: string): string {
+/** One user message for Claude: every numbered frame, then the question. */
+function buildMessage(frames: Buffer[], first: number, prompt: string): string {
   const content = frames.flatMap((frame, i) => [
-    { type: "text", text: `Frame ${i + 1}` },
+    { type: "text", text: `Frame ${first + i}` },
     { type: "image", source: { type: "base64", media_type: "image/jpeg", data: frame.toString("base64") } },
   ]);
   return `${JSON.stringify({ type: "user", message: { role: "user", content: [...content, { type: "text", text: prompt }] } })}\n`;
@@ -102,17 +108,32 @@ async function askClaude(input: string, model: string, cwd: string) {
   return reply;
 }
 
-/** Finds the answer-revealing text at the start of a clip with the local Claude Code. */
+async function scanFrames(frames: Buffer[], range: FrameRange, size: ImageSize, answer: PartyAnswer, model: string, cwd: string): Promise<{ found: CensorFrameBox[]; usage: CensorUsage }> {
+  const message = buildMessage(frames.slice(range.first - 1, range.last), range.first, censorPrompt(answer, range, size));
+  const reply = await askClaude(message, model, cwd);
+  const found = parseCensorReply(reply.text, range, size);
+  if (!found) throw new CensorScanError("Claude's answer could not be read");
+  return { found, usage: reply.usage };
+}
+
+/** Finds the answer-revealing text anywhere in a clip with the local Claude Code. */
 export async function scanClipForTitles(videoPath: string, answer: PartyAnswer, model: string): Promise<{ boxes: PartyCensorBox[]; usage: CensorUsage }> {
   const folder = await mkdtemp(join(tmpdir(), "gaq-censor-"));
   try {
     const frames = await extractFrames(videoPath, folder);
     const size = jpegSize(frames[0]!);
     if (!size) throw new CensorScanError("ffmpeg could not read this video");
-    const reply = await askClaude(buildMessage(frames, censorPrompt(answer, frames.length, size)), model, folder);
-    const found = parseCensorReply(reply.text, frames.length, size);
-    if (!found) throw new CensorScanError("Claude's answer could not be read");
-    return { boxes: mergeCensorFrames(found), usage: reply.usage };
+    const chunks = frameChunks(frames.length);
+    const found: CensorFrameBox[] = [];
+    let usage: CensorUsage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    for (let at = 0; at < chunks.length; at += CHUNKS_AT_ONCE) {
+      const parts = await Promise.all(chunks.slice(at, at + CHUNKS_AT_ONCE).map((range) => scanFrames(frames, range, size, answer, model, folder)));
+      for (const part of parts) {
+        found.push(...part.found);
+        usage = addUsage(usage, part.usage);
+      }
+    }
+    return { boxes: mergeCensorFrames(found), usage };
   } finally {
     await rm(folder, { recursive: true, force: true }).catch(() => {});
   }

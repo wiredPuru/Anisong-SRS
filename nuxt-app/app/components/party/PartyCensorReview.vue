@@ -13,6 +13,7 @@ const boxes = computed(() => props.censor?.boxes ?? []);
 // picture on the one that takes its place.
 const stillSrc = (box: PartyCensorBox, i: number) =>
   `/api/party/host/censor-still?${new URLSearchParams({ index: String(props.index), box: String(i), key: props.censor!.key, v: `${box.start}-${box.end}-${box.x}-${box.y}` })}`;
+const isWhole = (box: PartyCensorBox) => box.w >= 1 && box.h >= 1;
 const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` });
 </script>
 
@@ -31,7 +32,7 @@ const outline = (box: PartyCensorBox) => ({ left: `${box.x * 100}%`, top: `${box
           <img :src="stillSrc(box, i)" alt="" loading="lazy" />
           <span class="still-outline" :style="outline(box)" />
         </span>
-        <span class="review-text">{{ KIND_LABELS[box.kind] }}<br />{{ clipTimeLabel(box.start) }} to {{ clipTimeLabel(box.end) }}</span>
+        <span class="review-text">{{ KIND_LABELS[box.kind] }}{{ isWhole(box) ? " (whole picture)" : "" }}<br />{{ clipTimeLabel(box.start) }} to {{ clipTimeLabel(box.end) }}</span>
         <button type="button" class="review-btn danger" :aria-label="`Remove the ${KIND_LABELS[box.kind].toLowerCase()} blur at ${clipTimeLabel(box.start)}`" @click="emit('command', { type: 'censorRemove', index, box: i })">
           Remove
         </button>

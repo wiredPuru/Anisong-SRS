@@ -237,6 +237,7 @@ export const partyClipCensor = sqliteTable("party_clip_censor", {
   outputTokens: integer("output_tokens").notNull().default(0),
   costUsd: real("cost_usd").notNull().default(0),
   scannedAt: integer("scanned_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  scanVersion: integer("scan_version").notNull().default(1),
 });
 
 // A personal kanji deck (feature 111): one Leitner track per added character,

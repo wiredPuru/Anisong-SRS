@@ -14,6 +14,9 @@ areas until the reveal.
 
 This is not the earlier hand-drawn censor, which was removed on 2026-11-22.
 
+> Changed 2026-12-25 by the `party-title-blur-whole-song` fix: the whole song is
+> scanned, and a large or moving title blurs the whole picture.
+
 ## Decisions
 
 - **Ahead of time, not live.** A scan takes several seconds, so it cannot keep

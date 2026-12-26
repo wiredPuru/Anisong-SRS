@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partyClipCensor } from "../db/schema.ts";
-import { parseSavedBoxes, type CensorUsage, type PartyCensorBox } from "./partyCensorScan.ts";
+import { CENSOR_SCAN_VERSION, parseSavedBoxes, type CensorUsage, type PartyCensorBox } from "./partyCensorScan.ts";
 
 const KEY_BYTES = 256 * 1024;
 
@@ -22,9 +22,10 @@ export function clipKeyOf(path: string): string | null {
   }
 }
 
+/** A clip's saved boxes, or null when it has no scan or only one from an older scanner. */
 export function loadSavedCensor(key: string): PartyCensorBox[] | null {
   try {
-    const row = db.select({ boxes: partyClipCensor.boxes }).from(partyClipCensor).where(eq(partyClipCensor.clipKey, key)).get();
+    const row = db.select({ boxes: partyClipCensor.boxes }).from(partyClipCensor).where(and(eq(partyClipCensor.clipKey, key), gte(partyClipCensor.scanVersion, CENSOR_SCAN_VERSION))).get();
     return row ? parseSavedBoxes(JSON.parse(row.boxes)) : null;
   } catch {
     return null;
@@ -33,10 +34,10 @@ export function loadSavedCensor(key: string): PartyCensorBox[] | null {
 
 /** Saves a scan's boxes. Usage is left out when the host only edited them. */
 export function storeSavedCensor(key: string, label: string, boxes: readonly PartyCensorBox[], usage?: CensorUsage): void {
-  const set = { boxes: JSON.stringify(boxes), ...(usage ? { label, ...usage, scannedAt: new Date() } : {}) };
+  const set = { boxes: JSON.stringify(boxes), ...(usage ? { label, ...usage, scannedAt: new Date(), scanVersion: CENSOR_SCAN_VERSION } : {}) };
   try {
     db.insert(partyClipCensor)
-      .values({ clipKey: key, label, ...set })
+      .values({ clipKey: key, label, scanVersion: CENSOR_SCAN_VERSION, ...set })
       .onConflictDoUpdate({ target: partyClipCensor.clipKey, set })
       .run();
   } catch {

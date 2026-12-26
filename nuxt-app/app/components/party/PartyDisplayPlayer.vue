@@ -143,7 +143,8 @@ const censorBoxes = computed(() => {
   if (!props.censor || failed.value || showVeil.value || showCover.value) return [];
   return props.censor.boxes.filter((box) => clipTime.value >= box.start && clipTime.value < box.end);
 });
-// Full strength is an eighth of the picture's height, far past reading a full-screen logo.
+// Full strength is an eighth of the picture's height. A whole-picture blur hides a
+// large or moving logo, whose shape survives longer, so it gets twice that.
 const BLUR_VMIN_PER_STEP = 0.125;
 
 const ambientOn = computed(
@@ -398,6 +399,7 @@ onBeforeUnmount(() => {
         v-for="(box, i) in censorBoxes"
         :key="i"
         class="censor-box"
+        :class="{ whole: box.w >= 1 && box.h >= 1 }"
         :style="{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }"
       />
     </div>
@@ -470,6 +472,12 @@ onBeforeUnmount(() => {
   border-radius: 1vmin;
   -webkit-backdrop-filter: blur(var(--censor-blur));
   backdrop-filter: blur(var(--censor-blur));
+}
+
+.censor-box.whole {
+  border-radius: 0;
+  -webkit-backdrop-filter: blur(calc(var(--censor-blur) * 2));
+  backdrop-filter: blur(calc(var(--censor-blur) * 2));
 }
 
 /* Spill: the picture's edges fade into the glow, as on Study. */

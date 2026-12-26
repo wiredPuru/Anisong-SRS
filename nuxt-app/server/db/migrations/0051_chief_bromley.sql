@@ -1,0 +1,1 @@
+ALTER TABLE `party_clip_censor` ADD `scan_version` integer DEFAULT 1 NOT NULL;
