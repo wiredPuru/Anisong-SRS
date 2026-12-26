@@ -481,6 +481,13 @@ Feature 134 (party library browser, in two sub-features 134a-134b, both built) w
 browses artists, anime, decks and songs with search, and adds songs to the
 queue. No `project-plan.md` change, like features 108 and 127.
 
+Feature 135 (party title card blur) was added to `build-plan.md` and built on
+2026-12-25. Before a party song plays, `ffmpeg` and the host computer's own
+Claude Code find the anime title, song name and artist in the first 15 seconds
+of its video, and the display blurs them until the reveal. Scans are saved in
+`party_clip_censor` by clip content. Off until turned on. See
+`blueprint/history/features/135-party-title-card-blur.md`.
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external

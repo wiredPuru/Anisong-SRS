@@ -1253,6 +1253,26 @@ describe("round points (feature 91a)", () => {
   });
 });
 
+describe("title card settings", () => {
+  it("clamps the blur and refuses unknown models", () => {
+    expect(parsePartyCommand({ type: "censorSettings", settings: { auto: true, blur: 500, model: "opus" } })).toEqual({
+      type: "censorSettings",
+      settings: { auto: true, blur: 100, model: "opus" },
+    });
+    for (const settings of [null, { auto: 1, blur: 50, model: "opus" }, { auto: true, blur: "50", model: "opus" }, { auto: true, blur: 50, model: "gpt" }]) {
+      expect(parsePartyCommand({ type: "censorSettings", settings })).toHaveProperty("error");
+    }
+  });
+
+  it("checks the song and box numbers", () => {
+    expect(parsePartyCommand({ type: "censorScan", index: 2 })).toEqual({ type: "censorScan", index: 2 });
+    expect(parsePartyCommand({ type: "censorRemove", index: 2 })).toEqual({ type: "censorRemove", index: 2 });
+    expect(parsePartyCommand({ type: "censorRemove", index: 2, box: 1 })).toEqual({ type: "censorRemove", index: 2, box: 1 });
+    expect(parsePartyCommand({ type: "censorScan", index: -1 })).toHaveProperty("error");
+    expect(parsePartyCommand({ type: "censorRemove", index: 2, box: "1" })).toHaveProperty("error");
+  });
+});
+
 describe("removed censor", () => {
   it("refuses the old censor commands", () => {
     for (const type of ["censor", "censorStyle", "censorRecord", "censorForget"]) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PartyEffects, PartyHints, PartyLightningMode, PartyPositionReport } from "~/composables/usePartyDisplay";
+import type { PartyDisplayState, PartyEffects, PartyHints, PartyLightningMode, PartyPositionReport } from "~/composables/usePartyDisplay";
 import { assignPartyVideoSlots } from "~/utils/partyVideoSlots";
 
 const props = defineProps<{
@@ -16,6 +16,7 @@ const props = defineProps<{
   volume: number;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   ambient: boolean;
+  censor: PartyDisplayState["censor"];
 }>();
 
 const emit = defineEmits<{ position: [report: PartyPositionReport] }>();
@@ -134,6 +135,17 @@ const hints = computed(() => (props.lightning?.hints && !failed.value ? props.li
 const AMBIENT_SAMPLE_MS = 100;
 const AMBIENT_BLEND = 0.22;
 const glowCanvas = ref<HTMLCanvasElement | null>(null);
+// Title card blur: boxes follow the clip's own time and sit over its picture
+// at any screen shape. The server stops sending them once the answer is out.
+const clipTime = ref(0);
+const currentAspect = computed(() => aspects.value[slots.value.indexOf(props.token)] ?? 16 / 9);
+const censorBoxes = computed(() => {
+  if (!props.censor || failed.value || showVeil.value || showCover.value) return [];
+  return props.censor.boxes.filter((box) => clipTime.value >= box.start && clipTime.value < box.end);
+});
+// Full strength is an eighth of the picture's height, far past reading a full-screen logo.
+const BLUR_VMIN_PER_STEP = 0.125;
+
 const ambientOn = computed(
   () => props.ambient && props.kind === "video" && !failed.value && picture.value === "video" && !showVeil.value && !peekClip.value && !pixelSource.value && !bubbleSource.value,
 );
@@ -325,6 +337,7 @@ let frame = 0;
 function tick() {
   if (media.value) {
     elapsed.value = media.value.currentTime - startPosition.value;
+    clipTime.value = media.value.currentTime;
   }
   frame = requestAnimationFrame(tick);
 }
@@ -375,6 +388,19 @@ onBeforeUnmount(() => {
     />
     <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :style="visualStyle" />
     <PartyPixelCanvas v-if="pixelSource" :source="pixelSource" :block-size="pixelBlock" :style="visualStyle" />
+    <div
+      v-if="censorBoxes.length"
+      class="party-censor"
+      :style="{ '--clip-aspect': currentAspect, '--censor-blur': `${(censor?.blur ?? 0) * BLUR_VMIN_PER_STEP}vmin` }"
+      aria-hidden="true"
+    >
+      <span
+        v-for="(box, i) in censorBoxes"
+        :key="i"
+        class="censor-box"
+        :style="{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }"
+      />
+    </div>
     <div v-if="failed" class="party-veil">
       <StudyPlayerKai mood="error" text="This clip won't play" />
     </div>
@@ -428,6 +454,22 @@ onBeforeUnmount(() => {
   height: auto;
   aspect-ratio: var(--clip-aspect, 1.7778);
   object-fit: contain;
+}
+
+.party-censor {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100cqw, calc(100cqh * var(--clip-aspect, 1.7778)));
+  aspect-ratio: var(--clip-aspect, 1.7778);
+  pointer-events: none;
+}
+
+.censor-box {
+  position: absolute;
+  border-radius: 1vmin;
+  -webkit-backdrop-filter: blur(var(--censor-blur));
+  backdrop-filter: blur(var(--censor-blur));
 }
 
 /* Spill: the picture's edges fade into the glow, as on Study. */

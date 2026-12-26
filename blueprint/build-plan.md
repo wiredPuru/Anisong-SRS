@@ -1611,6 +1611,13 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 134b. **Tick several and filter** - checkboxes with "Add selected", and
     the Study filters narrowing the lists.
 
+- [x] 135. **Party title card blur** - before a party song plays, the host
+  computer's own Claude Code looks at the first 15 seconds of its video and
+  saves where the anime title, song name and artist show; the display blurs
+  those areas until the reveal. Scans the current and next three songs, off
+  until turned on, with a per-song status, review, blur strength and usage.
+  The endless queue lists the next three songs.
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

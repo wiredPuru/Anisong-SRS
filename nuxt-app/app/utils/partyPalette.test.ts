@@ -50,6 +50,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
       "Help this song",
       "Effects",
       "Show on reveal",
+      "Title cards",
       "Show (timer, banner, music)",
       "Players join at",
       "Connect a display or phone",

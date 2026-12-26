@@ -38,6 +38,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   help: "playback",
   "panel-now-playing": "playback",
   "panel-show": "playback",
+  "panel-censor": "toggles",
   "panel-connect": "playback",
   "panel-themes": "playback",
   scoreboard: "scoreboard",

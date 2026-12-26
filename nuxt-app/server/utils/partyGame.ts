@@ -2,6 +2,7 @@ import type { CardWithDetails } from "./cards.ts";
 import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
+import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { ENDLESS_DIFFICULTIES, type EndlessDifficulty } from "./partyEndless.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
 
@@ -185,6 +186,35 @@ export interface PartyQueueItem {
 /** How a queued song's clip is doing: ready to play, being fetched, failed to load, or no other source was found. */
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
 export type PartyClipProvider = "local" | "anisongdb" | "animethemes";
+/** A song's title card scan. Boxes stay in force while a new scan waits or runs. */
+export interface PartySongCensor {
+  status: "queued" | "scanning" | "ready" | "failed";
+  key: string;
+  boxes: PartyCensorBox[];
+  error: string | null;
+  /** The host asked for this scan, so it runs even with automatic scans off. */
+  manual?: boolean;
+}
+export const CENSOR_MODELS = ["haiku", "sonnet", "opus"] as const;
+export interface PartyCensorSettings {
+  auto: boolean;
+  /** Blur strength, 10 to 100. */
+  blur: number;
+  model: (typeof CENSOR_MODELS)[number];
+}
+export const DEFAULT_CENSOR_SETTINGS: PartyCensorSettings = { auto: false, blur: 50, model: "sonnet" };
+const CENSOR_BLUR_MIN = 10;
+const CENSOR_BLUR_MAX = 100;
+
+export function parseCensorSettings(raw: unknown): PartyCensorSettings | { error: string } {
+  if (typeof raw !== "object" || raw === null) return { error: "settings must be an object" };
+  const { auto, blur, model } = raw as Record<string, unknown>;
+  if (typeof auto !== "boolean") return { error: "auto must be a boolean" };
+  if (typeof blur !== "number" || !Number.isFinite(blur)) return { error: "blur must be a number" };
+  if (!CENSOR_MODELS.includes(model as PartyCensorSettings["model"])) return { error: `model must be one of ${CENSOR_MODELS.join(", ")}` };
+  return { auto, blur: Math.round(clamp(blur, CENSOR_BLUR_MIN, CENSOR_BLUR_MAX)), model: model as PartyCensorSettings["model"] };
+}
+
 export interface PartyPosition {
   token: string;
   currentTime: number;
@@ -204,6 +234,9 @@ export interface PartyGameState {
   queue: PartyQueueItem[];
   // By queue item token; a song with no entry is fine.
   clipStatus: Record<string, PartyClipStatus>;
+  // By queue item token; a song with no entry has not been looked at.
+  censor: Record<string, PartySongCensor>;
+  censorSettings: PartyCensorSettings;
   index: number;
   phase: PartyPhase;
   playing: boolean;
@@ -288,6 +321,10 @@ export type PartyCommand =
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
+  | { type: "censorSettings"; settings: PartyCensorSettings }
+  | { type: "censorScan"; index: number }
+  // Without a box number, every box goes.
+  | { type: "censorRemove"; index: number; box?: number }
   | { type: "queueReroll"; index: number }
   | { type: "queueShuffle" }
   | { type: "queueRetry"; index: number }
@@ -339,6 +376,8 @@ export interface PartyDisplayState {
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   /** Anime titles to pick from; hidden once the answer is revealed. */
   choices: string[] | null;
+  /** Where the current clip shows its own title; null once the answer is out. */
+  censor: { blur: number; boxes: Omit<PartyCensorBox, "kind">[] } | null;
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
   timer: PartyTimer | null;
   scoreboard: PartyScoreRow[] | null;
@@ -388,6 +427,7 @@ export interface PartyHostState {
     manual?: boolean;
     effects: PartyEffects | null;
     status: PartyClipStatus | null;
+    censor: PartySongCensor | null;
     provider: PartyClipProvider;
     canSwap: boolean;
     aniListId: number | null;
@@ -414,6 +454,7 @@ export interface PartyHostState {
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
   displayTheme: PartyDisplayTheme;
+  censorSettings: PartyCensorSettings;
   buzz: PartyBuzz;
   currentAwards: number[];
   summaryVisible: boolean;
@@ -422,6 +463,8 @@ export interface PartyHostState {
 export const PARTY_LOAD_MAX = 2000;
 /** How many songs past the current one the server caches and the display buffers. */
 export const PARTY_LOOKAHEAD = 2;
+/** How many songs past the current one are fetched to disk and scanned for title cards. */
+export const PARTY_READY_AHEAD = 3;
 export const PLAYER_LIMIT = 20;
 export const PLAYER_NAME_MAX = 24;
 const BANNER_MAX = 60;
@@ -488,7 +531,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "skipSeq"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -500,6 +543,7 @@ export function initialPartyState(
     revealFields: ALL_REVEAL_FIELDS,
     autoAdvance: true,
     displayTheme: "neutral",
+    censorSettings: DEFAULT_CENSOR_SETTINGS,
     skipSeq: 0,
   },
 ): PartyGameState {
@@ -507,6 +551,7 @@ export function initialPartyState(
     version,
     queue: [],
     clipStatus: {},
+    censor: {},
     index: -1,
     phase: "idle",
     playing: false,
@@ -794,9 +839,20 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
         ? { type, theme }
         : { error: `theme must be one of ${DISPLAY_THEMES.join(", ")}` };
     }
+    case "censorSettings": {
+      const settings = parseCensorSettings((body as { settings?: unknown }).settings);
+      return "error" in settings ? settings : { type, settings };
+    }
+    case "censorRemove": {
+      const { index, box } = body as { index?: unknown; box?: unknown };
+      const isIndex = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+      if (!isIndex(index) || (box !== undefined && !isIndex(box))) return { error: "index and box must be whole numbers of 0 or more" };
+      return { type, index, ...(box !== undefined ? { box } : {}) };
+    }
     case "changeSource":
     case "queueShuffle":
       return { type };
+    case "censorScan":
     case "queueRetry":
     case "queueSwapSource":
     case "queueReroll": {
@@ -1250,6 +1306,9 @@ export function applyPartyCommand(
     case "displayTheme":
       if (state.displayTheme !== command.theme) next = { ...state, displayTheme: command.theme };
       break;
+    case "censorSettings":
+      next = { ...state, censorSettings: command.settings };
+      break;
     case "changeSource": {
       // The store picks the other clip; the new token makes the display reload.
       const replacement = options.loaded?.[0];
@@ -1382,6 +1441,7 @@ export function applyPartyCommand(
           revealFields: state.revealFields,
           autoAdvance: state.autoAdvance,
           displayTheme: state.displayTheme,
+          censorSettings: state.censorSettings,
           skipSeq: state.skipSeq,
         });
       }
@@ -1459,6 +1519,19 @@ export function withClipStatus(state: PartyGameState, token: string, status: Par
   return { ...state, clipStatus, version: state.version + 1 };
 }
 
+/** Sets or clears one song's title card scan; tokens no longer queued are dropped. */
+export function withSongCensor(state: PartyGameState, token: string, entry: PartySongCensor | null): PartyGameState {
+  const queued = new Set(state.queue.map((item) => item.token));
+  const censor = Object.fromEntries(Object.entries(state.censor).filter(([key]) => queued.has(key) && key !== token));
+  if (entry && queued.has(token)) censor[token] = entry;
+  return { ...state, censor, version: state.version + 1 };
+}
+
+function displayCensor(state: PartyGameState, item: PartyQueueItem | null): PartyDisplayState["censor"] {
+  const boxes = item && item.clip.kind === "video" && state.phase === "guessing" ? state.censor[item.token]?.boxes : undefined;
+  return boxes?.length ? { blur: state.censorSettings.blur, boxes: boxes.map(({ kind: _kind, ...box }) => box) } : null;
+}
+
 /** Where a clip plays from, for the host's Switch source label. */
 export function clipProvider(clip: PartyClip): PartyClipProvider {
   if (clip.source.type === "local") return "local";
@@ -1519,6 +1592,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     effects: state.effects,
     lightning: displayLightning(state, item),
     choices: state.phase === "revealed" ? null : state.choices,
+    censor: displayCensor(state, item),
     timer: state.timer,
     scoreboard: state.scoreboard.visible ? scoreRows(state) : null,
     stake: state.stake
@@ -1646,6 +1720,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       manual: item.manual === true,
       effects: item.effects ?? null,
       status: state.clipStatus[item.token] ?? null,
+      censor: state.censor[item.token] ?? null,
       provider: clipProvider(item.clip),
       canSwap: item.aniListId !== undefined,
       aniListId: item.aniListId ?? null,
@@ -1672,6 +1747,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     revealFields: state.revealFields,
     autoAdvance: state.autoAdvance,
     displayTheme: state.displayTheme,
+    censorSettings: state.censorSettings,
     buzz: state.buzz,
     currentAwards: (item && state.awards[item.token]) ?? [],
     summaryVisible: state.summaryVisible,

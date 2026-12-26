@@ -192,6 +192,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   jump("live", "Help this song", ["hints", "clues", "live"], { tab: "round" }),
   jump("effects", "Effects", ["screen effects", "picture"], { tab: "screen" }),
   jump("reveal-fields", "Show on reveal", ["reveal fields", "answer"], { tab: "screen" }),
+  jump("censor", "Title cards", ["title card", "censor", "blur title", "scan", "claude"], { tab: "screen" }),
   jump("show", "Show (timer, banner, music)", ["timer", "banner", "music"], { tab: "screen" }),
   jump("join", "Players join at", ["join", "phones", "address"], { tab: "players" }),
   jump("connect", "Connect a display or phone", ["display link", "host link", "url"], { tab: "players" }),

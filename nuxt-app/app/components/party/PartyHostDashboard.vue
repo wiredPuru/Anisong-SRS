@@ -287,6 +287,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </template>
       <template v-else-if="tab === 'screen' && state">
         <section class="panel" data-palette-target="effects"><PartyEffectsPanel :state="state" @command="send" /></section>
+        <section class="panel" data-palette-target="censor"><PartyCensorPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="reveal-fields"><PartyRevealPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="show"><PartyShowPanel :state="state" @command="send" /></section>
       </template>

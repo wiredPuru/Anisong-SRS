@@ -84,6 +84,16 @@ export interface PartyMusic {
   volume: number;
 }
 
+/** Where a clip shows its own title: clip seconds, and fractions of the picture. */
+export interface PartyCensorArea {
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface PartyDisplayState {
   version: number;
   phase: PartyPhase;
@@ -98,6 +108,7 @@ export interface PartyDisplayState {
   effects: PartyEffects;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   choices: string[] | null;
+  censor: { blur: number; boxes: PartyCensorArea[] } | null;
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
   timer: PartyTimer | null;
   scoreboard: PartyScoreRow[] | null;

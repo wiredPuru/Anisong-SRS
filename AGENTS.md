@@ -213,7 +213,8 @@ checks do not make the Blueprint unusable.
   `GAQ_PARTY_DISPLAY_LAN=1`
   also serves the display door on the network, for a laptop or TV browser; `GAQ_SRS_SKIP_BROWSER=1` skips opening the host
   panel. Lobby music is read from a `party-music` folder beside the database
-  (created on first use).
+  (created on first use). Title card blur (feature 135) needs `ffmpeg` and a
+  signed-in `claude` on the host computer.
 - Package release binaries (after `bun run build`): `bun run package` -
   cross-compiles the launcher (and the `gaq-party` party-mode launcher,
   feature 86; pass `--no-party` to leave it out of the zips) into standalone executables for each of

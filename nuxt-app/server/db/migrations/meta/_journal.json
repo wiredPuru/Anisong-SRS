@@ -351,6 +351,13 @@
       "when": 1798242709183,
       "tag": "0049_party_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1798244438187,
+      "tag": "0050_party_clip_censor",
+      "breakpoints": true
     }
   ]
 }
