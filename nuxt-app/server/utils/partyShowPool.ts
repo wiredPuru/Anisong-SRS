@@ -1,7 +1,8 @@
 import type { CatalogShow, PopularityBounds, ShowPage } from "../lib/anilistShows.ts";
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
+import type { EndlessTier } from "./difficultyMix.ts";
 import { TIER_CELLS, type GroupedSong, type GuessColumn, type RankBand } from "./partyCatalogGrid.ts";
-import type { EndlessDifficulty, PopularityCutoffs } from "./partyEndless.ts";
+import type { PopularityCutoffs } from "./partyEndless.ts";
 import type { StudyFilters } from "./studyFilters.ts";
 import { typeOfSongType } from "./partyCatalogFilters.ts";
 
@@ -135,27 +136,35 @@ export interface ShowPool {
   readonly songs: PoolSongEntry[];
   /** Every matching show is in the pool. */
   complete(): boolean;
-  /** Loads more shows and their songs; calls made while one runs share it. */
-  extend(): Promise<void>;
+  /** Every show that could hold a song of this difficulty is in the pool. */
+  completeFor(tier: EndlessTier): boolean;
+  /** Loads more shows and their songs, for these difficulties only when named; calls made while one runs share it. */
+  extend(only?: readonly EndlessTier[]): Promise<void>;
 }
 
 export function createShowPool(options: {
   filters: StudyFilters;
-  tier: EndlessDifficulty;
+  /** Null takes songs of any difficulty. */
+  tiers: readonly EndlessTier[] | null;
   cutoffs: PopularityCutoffs;
   fetchPage: (bounds: PopularityBounds, page: number) => Promise<ShowPage>;
   fetchSongs: (malIds: number[]) => Promise<AnisongRandomSong[]>;
   random?: () => number;
 }): ShowPool {
-  const { filters, tier, cutoffs } = options;
-  const cells = tier === "random" ? null : TIER_CELLS[tier];
+  const { filters, tiers, cutoffs } = options;
+  const cells = tiers?.flatMap((tier) => TIER_CELLS[tier].map((cell) => ({ ...cell, tier }))) ?? null;
   const bands: PoolBand[] = cells ? [...new Set(cells.map((cell) => cell.band))] : ["any"];
-  const samplers = bands.map((band) =>
-    createPageSampler((page) => options.fetchPage(bandBounds(band, cutoffs), page), {
+  const samplers = bands.map((band) => ({
+    band,
+    sampler: createPageSampler((page) => options.fetchPage(bandBounds(band, cutoffs), page), {
       lastPage: band === "top500" || band === "top1000" ? LAST_PAGE_TOP_BAND : LAST_PAGE,
       random: options.random,
     }),
-  );
+  }));
+  const samplersFor = (only: readonly EndlessTier[]) => {
+    const wanted = new Set<PoolBand>(only.flatMap((tier) => TIER_CELLS[tier].map((cell) => cell.band)));
+    return samplers.filter(({ band }) => band === "any" || wanted.has(band));
+  };
   const pagesEach = bands.length === 1 ? PAGES_SINGLE_BAND : PAGES_PER_BAND;
   const songs: PoolSongEntry[] = [];
   const songIds = new Set<number>();
@@ -167,14 +176,15 @@ export function createShowPool(options: {
     if (songIds.has(song.annSongId)) return;
     const band = bandOf(show.popularity, cutoffs);
     const column = columnOf(song.guessRate);
-    if (cells && !cells.some((cell) => cell.band === band && cell.column === column)) return;
+    const cell = cells?.find((entry) => entry.band === band && entry.column === column);
+    if (cells && !cell) return;
     songIds.add(song.annSongId);
-    songs.push({ ...song, themeType: typeOfSongType(song.songType), group: cells ? `${band}/${column}` : undefined });
+    songs.push({ ...song, themeType: typeOfSongType(song.songType), tier: cell?.tier, group: cells ? `${band}/${column}` : undefined });
   }
 
-  async function load(): Promise<void> {
+  async function load(only?: readonly EndlessTier[]): Promise<void> {
     try {
-      const batches = await Promise.all(samplers.map((sampler) => (sampler.complete() ? [] : sampler.next(pagesEach))));
+      const batches = await Promise.all((only ? samplersFor(only) : samplers).map(({ sampler }) => (sampler.complete() ? [] : sampler.next(pagesEach))));
       for (const show of batches.flat()) {
         if (show.malId !== null && showMatches(show, filters)) waiting.set(show.aniListId, show);
       }
@@ -193,9 +203,10 @@ export function createShowPool(options: {
 
   return {
     songs,
-    complete: () => !waiting.size && samplers.every((sampler) => sampler.complete()),
-    extend() {
-      running ??= load().finally(() => {
+    complete: () => !waiting.size && samplers.every(({ sampler }) => sampler.complete()),
+    completeFor: (tier) => !waiting.size && samplersFor([tier]).every(({ sampler }) => sampler.complete()),
+    extend(only) {
+      running ??= load(only).finally(() => {
         running = null;
       });
       return running;

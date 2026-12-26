@@ -1,3 +1,4 @@
+import { pickTier, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { pickMixedType, type ThemeMix } from "./themeMix.ts";
 import type { ThemeType } from "./studyFilters.ts";
 
@@ -5,7 +6,6 @@ import type { ThemeType } from "./studyFilters.ts";
 export type RankBand = "top500" | "top1000" | "rest";
 /** AMQ guess rate: 50+, 30-50 (plus unrated songs), under 30. */
 export type GuessColumn = "high" | "mid" | "low";
-export type GridTier = "veryEasy" | "easy" | "medium" | "hard";
 
 export interface GridCell {
   band: RankBand;
@@ -19,7 +19,7 @@ export interface RankedAnime {
   rank: number;
 }
 
-export const TIER_CELLS: Record<GridTier, GridCell[]> = {
+export const TIER_CELLS: Record<EndlessTier, GridCell[]> = {
   veryEasy: [{ band: "top500", column: "high" }],
   easy: [
     { band: "top500", column: "mid" },
@@ -113,18 +113,20 @@ export function drawFromPool<T extends PoolSong>(
 
 export interface GroupedSong extends PoolSong {
   themeType: ThemeType | null;
+  /** Only read when difficulties are mixed. */
+  tier?: EndlessTier;
   /** Songs of one group are drawn as often as another's, whatever their sizes. */
   group?: string;
 }
 
 /**
- * Up to `count` songs, one per show, rolling each one's theme type by the mix,
- * then its group evenly. Types and groups with no unqueued song left are passed over, and a
+ * Up to `count` songs, one per show, rolling each one's difficulty by weight,
+ * its theme type by the mix, then its group evenly. Tiers, types and groups with no unqueued song left are passed over, and a
  * group holding only recently used shows waits while another has a fresh one.
  */
 export function drawMixed<T extends GroupedSong>(
   pool: T[],
-  options: { queued: ReadonlySet<number>; recentShows: readonly number[]; count: number; mix: ThemeMix | null; random?: () => number },
+  options: { queued: ReadonlySet<number>; recentShows: readonly number[]; count: number; mix: ThemeMix | null; tiers?: DifficultyWeights | null; random?: () => number },
 ): T[] {
   const random = options.random ?? Math.random;
   const queued = new Set(options.queued);
@@ -134,9 +136,15 @@ export function drawMixed<T extends GroupedSong>(
   const picked: T[] = [];
   while (picked.length < options.count) {
     let candidates = pool.filter((song) => !queued.has(song.annSongId) && !usedShows.has(song.aniListId));
-    if (options.mix) {
+    const { mix, tiers } = options;
+    if (mix) candidates = candidates.filter((song) => song.themeType !== null && mix[song.themeType] > 0);
+    if (tiers) {
+      const tier = pickTier(tiers, new Set(candidates.flatMap((song) => song.tier ?? [])), random);
+      candidates = candidates.filter((song) => song.tier === tier && tier !== null);
+    }
+    if (mix) {
       const available = new Set(candidates.map((song) => song.themeType).filter((type): type is ThemeType => type !== null));
-      const type = pickMixedType(options.mix, available, random);
+      const type = pickMixedType(mix, available, random);
       candidates = candidates.filter((song) => song.themeType === type && type !== null);
     }
     const fresh = candidates.filter((song) => song.aniListId === null || !recent.has(song.aniListId));

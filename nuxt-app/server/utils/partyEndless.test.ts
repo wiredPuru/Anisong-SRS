@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogDifficultyRange, inBand, pickEndlessBatch, type EndlessCandidate, type PopularityCutoffs } from "./partyEndless.ts";
+import { catalogDifficultyRange, inBand, libraryTier, pickEndlessBatch, pickEndlessSongs, type EndlessCandidate, type PopularityCutoffs } from "./partyEndless.ts";
 
 const CUTOFFS: PopularityCutoffs = { top500: 100, top1000: 50 };
 
@@ -135,5 +135,69 @@ describe("pickEndlessBatch with a theme mix", () => {
   it("falls back to the other type rather than stopping", () => {
     const candidates = [...typed(1, "OP", 0), ...typed(20, "ED", 1000)];
     expect(pickEndlessBatch({ candidates, difficulty: "random", queue: [], count: 10, mix })).toHaveLength(10);
+  });
+});
+
+describe("pickEndlessSongs", () => {
+  const easy = library(80, 2, () => 500);
+  const medium = library(80, 2, () => 60, 10_000);
+  const hard = library(80, 2, (show) => (show % 2 ? null : 10), 20_000);
+  const all = [...easy, ...medium, ...hard];
+  const tierOf = new Map(all.map((c) => [c.cardId, libraryTier(c.popularity, CUTOFFS)]));
+
+  it("splits the library into bands that do not overlap", () => {
+    expect([100, 99, 50, 49, null].map((popularity) => libraryTier(popularity, CUTOFFS))).toEqual(["easy", "medium", "medium", "hard", "hard"]);
+  });
+
+  it("follows the amounts", () => {
+    const tally = { easy: 0, medium: 0, hard: 0, veryEasy: 0 };
+    for (let i = 0; i < 200; i++) {
+      const { cardIds, dryTiers } = pickEndlessSongs({ candidates: all, difficulties: { easy: 20, medium: 60, hard: 20 }, queue: [], count: 10, cutoffs: CUTOFFS });
+      expect(dryTiers).toEqual([]);
+      for (const id of cardIds) tally[tierOf.get(id)!]++;
+    }
+    expect(tally.medium / 2000).toBeGreaterThan(0.55);
+    expect(tally.medium / 2000).toBeLessThan(0.65);
+    expect(tally.easy / 2000).toBeGreaterThan(0.16);
+    expect(tally.easy / 2000).toBeLessThan(0.24);
+  });
+
+  it("serves only ticked difficulties, and moves an empty one's share on", () => {
+    const { cardIds, dryTiers } = pickEndlessSongs({ candidates: [...easy, ...hard], difficulties: { easy: 10, medium: 90 }, queue: [], count: 20, cutoffs: CUTOFFS });
+    expect(cardIds).toHaveLength(20);
+    expect(cardIds.every((id) => tierOf.get(id) === "easy")).toBe(true);
+    expect(dryTiers).toEqual(["medium"]);
+  });
+
+  it("keeps a small band in play instead of holding its shows back as long as a big one's", () => {
+    const few = library(4, 40, () => 60, 30_000);
+    const queue: number[] = [];
+    let fromFew = 0;
+    for (let i = 0; i < 15; i++) {
+      const { cardIds } = pickEndlessSongs({ candidates: [...easy, ...few], difficulties: { easy: 50, medium: 50 }, queue, count: 10, cutoffs: CUTOFFS });
+      queue.push(...cardIds);
+      fromFew += cardIds.filter((id) => few.some((c) => c.cardId === id)).length;
+    }
+    expect(fromFew).toBeGreaterThan(55);
+    const shows = queue.map((id) => [...easy, ...few].find((c) => c.cardId === id)!.animeId);
+    expect(shows.every((id, i) => id !== shows[i - 1])).toBe(true);
+  });
+
+  it("fills in with any song when nothing ticked has one", () => {
+    const pick = pickEndlessSongs({ candidates: hard, difficulties: { easy: 50, medium: 50 }, queue: [], count: 5, cutoffs: CUTOFFS });
+    expect(pick.cardIds).toHaveLength(5);
+    expect(pick.dryTiers).toEqual(["easy", "medium"]);
+  });
+
+  it("combines with the theme mix", () => {
+    const candidates = all.map((c, i) => ({ ...c, themeType: i % 2 ? ("ED" as const) : ("OP" as const) }));
+    const typeOf = new Map(candidates.map((c) => [c.cardId, c.themeType]));
+    let mediumOpenings = 0;
+    for (let i = 0; i < 200; i++) {
+      const { cardIds } = pickEndlessSongs({ candidates, difficulties: { easy: 40, medium: 60 }, mix: { OP: 70, ED: 30, IN: 0 }, queue: [], count: 10, cutoffs: CUTOFFS });
+      mediumOpenings += cardIds.filter((id) => tierOf.get(id) === "medium" && typeOf.get(id) === "OP").length;
+    }
+    expect(mediumOpenings / 2000).toBeGreaterThan(0.37);
+    expect(mediumOpenings / 2000).toBeLessThan(0.47);
   });
 });

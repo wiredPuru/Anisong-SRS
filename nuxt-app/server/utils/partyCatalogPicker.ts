@@ -3,10 +3,11 @@ import { fetchShowPage } from "../lib/anilistShows.ts";
 import { fetchRandomSongs, fetchSongsByMalIds, type AnisongRandomSong } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { matchesSeasons, typeOfSongType, type AnisongSongFilterOptions } from "./partyCatalogFilters.ts";
+import { pickTier, tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { bandMalIds, columnRange, drawMixed, rankBand, rankIndex, TIER_CELLS, type GridCell, type RankedAnime } from "./partyCatalogGrid.ts";
-import { catalogDifficultyRange, type EndlessDifficulty } from "./partyEndless.ts";
+import { catalogDifficultyRange } from "./partyEndless.ts";
 import { lazyShowIds } from "./partyShowIds.ts";
-import { createShowPool, hasShowFilters, ShowSourceError, type ShowPool } from "./partyShowPool.ts";
+import { createShowPool, hasShowFilters, ShowSourceError, type PoolSongEntry, type ShowPool } from "./partyShowPool.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { rankingWithin } from "./popularityRanking.ts";
 import type { StudyFilters } from "./studyFilters.ts";
@@ -23,7 +24,8 @@ const RECOVERY_WAIT_MS = 1500;
 const MAX_MAL_IDS = 500;
 
 export interface CatalogPickRequest {
-  tier: EndlessDifficulty;
+  /** The ticked difficulties; null is Random. */
+  difficulties: DifficultyWeights | null;
   options: AnisongSongFilterOptions;
   /** The host's filters; show filters are matched on AniList, the theme mix per song. */
   filters: StudyFilters | null;
@@ -37,7 +39,7 @@ export interface CatalogPickRequest {
 
 export interface CatalogPick {
   songs: AnisongRandomSong[];
-  /** AnisongDB had no songs at all for any of the tier's cells. */
+  /** AnisongDB had no songs at all for any of the ticked difficulties. */
   noMatch: boolean;
   /** The popularity ranking shaped this pick; false for Random and the guess-rate fallback. */
   usedRanking: boolean;
@@ -47,6 +49,9 @@ export interface CatalogPick {
   matching: number | null;
   /** Every matching song is already in the queue. */
   usedUp: boolean;
+  /** Ticked difficulties this pick looked for, and those with no unqueued song; both empty unless several are ticked. */
+  triedTiers: EndlessTier[];
+  dryTiers: EndlessTier[];
 }
 
 // A whole rank band's songs for one cell and filter set, fetched once and drawn from locally.
@@ -116,12 +121,13 @@ function retryDelay(error: ShowSourceError): number {
 }
 
 function poolFor(request: CatalogPickRequest, filters: StudyFilters): ShowPool {
-  const key = JSON.stringify([request.tier, request.options.song_types, filters]);
+  const tiers = request.difficulties && tickedTiers(request.difficulties);
+  const key = JSON.stringify([tiers, request.options.song_types, filters]);
   if (showPool?.key !== key) {
     const showIds = lazyShowIds(filters);
     const pool = createShowPool({
       filters,
-      tier: request.tier,
+      tiers,
       cutoffs: popularityCutoffs(),
       fetchPage: (bounds, page) => throughRecovery(async () => fetchShowPage(filters, bounds, page, await showIds())),
       fetchSongs: (malIds) => fetchPoolSongs(malIds, request.options),
@@ -133,16 +139,23 @@ function poolFor(request: CatalogPickRequest, filters: StudyFilters): ShowPool {
 }
 
 async function pickFromShowPool(request: CatalogPickRequest, filters: StudyFilters): Promise<CatalogPick> {
-  const { queued, count, random } = request;
+  const { queued, count, random, difficulties } = request;
   const pool = poolFor(request, filters);
+  const ticked = difficulties ? tickedTiers(difficulties) : [];
+  const mixed = ticked.length > 1;
   const left = () => pool.songs.filter((song) => !queued.has(song.annSongId));
-  for (let loads = 0; loads < EMPTY_POOL_LOADS && !left().length && !pool.complete(); loads++) await pool.extend();
+  const dry = () => ticked.filter((tier) => !left().some((song) => song.tier === tier));
+  // Only a new pool waits for every ticked tier; later a thin one catches up in the background.
+  const isNew = !pool.songs.length;
+  for (let loads = 0; loads < EMPTY_POOL_LOADS && !pool.complete(); loads++) {
+    const missing = mixed && isNew && loads > 0 ? dry().filter((tier) => !pool.completeFor(tier)) : [];
+    if (left().length && !missing.length) break;
+    await pool.extend(missing.length ? missing : undefined);
+  }
 
-  const songs = drawMixed(pool.songs, { queued, recentShows, count, mix: filters.themeMix, random });
-  const recent = new Set(recentShows);
-  const fresh = left().filter((song) => song.aniListId === null || !recent.has(song.aniListId)).length - songs.length;
-  // Best effort: a failed refill is retried by the next pick.
-  if (fresh < LOW_POOL && !pool.complete()) pool.extend().catch(() => undefined);
+  const dryTiers = mixed ? dry() : [];
+  const songs = drawMixed(pool.songs, { queued, recentShows, count, mix: filters.themeMix, tiers: mixed ? difficulties : null, random });
+  refill(pool, left().filter((song) => !songs.includes(song)), ticked);
   const complete = pool.complete();
   return {
     songs,
@@ -151,7 +164,21 @@ async function pickFromShowPool(request: CatalogPickRequest, filters: StudyFilte
     usedShowPool: true,
     matching: complete ? pool.songs.length : null,
     usedUp: complete && pool.songs.length > 0 && !songs.length,
+    triedTiers: mixed ? ticked : [],
+    dryTiers,
   };
+}
+
+// Best effort: a failed refill is retried by the next pick.
+function refill(pool: ShowPool, left: PoolSongEntry[], ticked: EndlessTier[]): void {
+  const recent = new Set(recentShows);
+  const fresh = left.filter((song) => song.aniListId === null || !recent.has(song.aniListId));
+  if (ticked.length < 2) {
+    if (fresh.length < LOW_POOL && !pool.complete()) pool.extend().catch(() => undefined);
+    return;
+  }
+  const low = ticked.filter((tier) => !pool.completeFor(tier) && fresh.filter((song) => song.tier === tier).length < LOW_POOL / ticked.length);
+  if (low.length) pool.extend(low).catch(() => undefined);
 }
 
 /**
@@ -171,13 +198,15 @@ export async function pickCatalogSongs(request: CatalogPickRequest, now = Date.n
   return { ...(await pickFromGrid(request, now)), usedShowPool: false, matching: null, usedUp: false };
 }
 
+type GridPick = Pick<CatalogPick, "songs" | "noMatch" | "usedRanking" | "triedTiers" | "dryTiers">;
+
 /**
- * The next catalog songs for an endless tier. Each tier is a set of popularity
- * x guess-rate cells; one is tried at random, then the others. Without the
+ * Songs for one tier, or for Random. Each tier is a set of popularity x
+ * guess-rate cells; one is tried at random, then the others. Without the
  * ranking (still loading, or AniList down) a tier uses its guess rate alone.
  */
-async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<Pick<CatalogPick, "songs" | "noMatch" | "usedRanking">> {
-  const { tier, options, seasons, queued, count } = request;
+async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] | null, request: CatalogPickRequest, now: number): Promise<{ songs: AnisongRandomSong[]; found: boolean }> {
+  const { options, seasons, queued, count } = request;
   const random = request.random ?? Math.random;
   const mix = request.filters?.themeMix ?? null;
   const draw = (songs: AnisongRandomSong[]) =>
@@ -188,20 +217,59 @@ async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<P
   // A mix needs enough of each type to choose from, however few songs are wanted.
   const ask = Math.max(count * (seasons ? 8 : 4), mix ? 100 : 0);
 
-  const ranking = tier === "random" ? null : await rankingWithin(RANKING_WAIT_MS);
-  if (tier === "random" || !ranking) {
-    const songs = await fetchRandomSongs(ask, catalogDifficultyRange(tier), options);
-    return { songs: draw(songs), noMatch: !songs.length, usedRanking: false };
+  if (!tier || !ranking) {
+    const songs = await fetchRandomSongs(ask, catalogDifficultyRange(tier ?? "random"), options);
+    return { songs: draw(songs), found: songs.length > 0 };
   }
 
   const ranks = rankIndex(ranking);
-  let anyFound = false;
+  let found = false;
   for (const cell of shuffled(TIER_CELLS[tier], random)) {
     const songs = cell.band === "rest" ? await fetchRandomSongs(ask, columnRange(cell.column), options) : await bandPool(cell, ranking, options, now);
     // A random draw that happened to land only on top-1000 shows still means the cell has songs.
-    if (songs.length) anyFound = true;
+    if (songs.length) found = true;
     const picked = draw(cell.band === "rest" ? songs.filter((song) => rankBand(song.aniListId, ranks) === "rest") : songs);
-    if (picked.length) return { songs: picked, noMatch: false, usedRanking: true };
+    if (picked.length) return { songs: picked, found: true };
   }
-  return { songs: [], noMatch: !anyFound, usedRanking: true };
+  return { songs: [], found };
+}
+
+async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<GridPick> {
+  const { difficulties } = request;
+  const ticked = difficulties ? tickedTiers(difficulties) : [];
+  const ranking = ticked.length ? await rankingWithin(RANKING_WAIT_MS) : null;
+  if (!difficulties || ticked.length < 2) {
+    const { songs, found } = await pickOneFromGrid(ticked[0] ?? null, ranking, request, now);
+    return { songs, noMatch: !found, usedRanking: ranking !== null, triedTiers: [], dryTiers: [] };
+  }
+
+  const random = request.random ?? Math.random;
+  const songs: AnisongRandomSong[] = [];
+  const open = new Set(ticked);
+  const given = new Map<EndlessTier, number>();
+  let anyFound = false;
+  while (songs.length < request.count && open.size) {
+    const wanted = new Map<EndlessTier, number>();
+    for (let i = songs.length; i < request.count; i++) {
+      const tier = pickTier(difficulties, open, random)!;
+      wanted.set(tier, (wanted.get(tier) ?? 0) + 1);
+    }
+    for (const [tier, count] of wanted) {
+      const queued = new Set([...request.queued, ...songs.map((song) => song.annSongId)]);
+      const pick = await pickOneFromGrid(tier, ranking, { ...request, count, queued }, now);
+      const shows = new Set(songs.map((song) => song.aniListId));
+      const fresh = pick.songs.filter((song) => song.aniListId === null || !shows.has(song.aniListId));
+      anyFound ||= pick.found;
+      given.set(tier, (given.get(tier) ?? 0) + pick.songs.length);
+      if (!fresh.length) open.delete(tier);
+      songs.push(...fresh);
+    }
+  }
+  return {
+    songs: shuffled(songs, random),
+    noMatch: !anyFound,
+    usedRanking: ranking !== null,
+    triedTiers: [...given.keys()],
+    dryTiers: [...given].filter(([, count]) => !count).map(([tier]) => tier),
+  };
 }

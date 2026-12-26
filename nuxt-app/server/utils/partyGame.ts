@@ -3,7 +3,7 @@ import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
-import { ENDLESS_DIFFICULTIES, type EndlessDifficulty } from "./partyEndless.ts";
+import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
 
 export type PartyPhase = "idle" | "guessing" | "revealed";
@@ -14,7 +14,8 @@ export const RULES_MAX = 2000;
 /** The host's house rules text; where and whether the display shows it is the display's own layout. */
 
 export interface PartyEndless {
-  difficulty: EndlessDifficulty;
+  /** A weight per ticked difficulty; null is Random. */
+  difficulties: DifficultyWeights | null;
   downloadedOnly: boolean;
   /** Draw from AnisongDB's whole catalog instead of the library's cards. */
   outsideLibrary: boolean;
@@ -24,6 +25,8 @@ export interface PartyEndless {
   filtered: boolean;
   /** Set by the server for catalog songs: what the filters could not do. */
   catalogNote?: PartyCatalogNote | null;
+  /** Set by the server for a mix: ticked difficulties with no song left to add. */
+  dryTiers?: EndlessTier[];
 }
 
 export interface PartyCatalogNote {
@@ -705,8 +708,8 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "endless": {
       const { config, filters } = body as { config?: unknown; filters?: unknown };
       if (config === null) return { type, config: null };
-      const { difficulty, downloadedOnly, outsideLibrary, scope } = (config ?? {}) as {
-        difficulty?: unknown;
+      const { difficulties, downloadedOnly, outsideLibrary, scope } = (config ?? {}) as {
+        difficulties?: unknown;
         downloadedOnly?: unknown;
         outsideLibrary?: unknown;
         scope?: { type?: unknown; id?: unknown };
@@ -719,11 +722,11 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       } else if (scope !== undefined && scope.type !== "all") {
         return { error: "scope.type must be 'all' or 'created'" };
       }
-      if (!ENDLESS_DIFFICULTIES.includes(difficulty as EndlessDifficulty)) return { error: "difficulty must be veryEasy, easy, medium, hard or random" };
-      if (difficulty === "veryEasy" && outsideLibrary !== true) return { error: "veryEasy is only for songs outside your library" };
+      const parsed = parseDifficulties(difficulties, outsideLibrary === true);
+      if ("error" in parsed) return parsed;
       if (typeof downloadedOnly !== "boolean") return { error: "downloadedOnly must be a boolean" };
       if (outsideLibrary !== undefined && typeof outsideLibrary !== "boolean") return { error: "outsideLibrary must be a boolean" };
-      return { type, config: { difficulty: difficulty as EndlessDifficulty, downloadedOnly, outsideLibrary: outsideLibrary === true, scope: parsedScope, filtered: Boolean(filters) }, ...(filters ? { filters } : {}) };
+      return { type, config: { difficulties: parsed.difficulties, downloadedOnly, outsideLibrary: outsideLibrary === true, scope: parsedScope, filtered: Boolean(filters) }, ...(filters ? { filters } : {}) };
     }
     case "revealFields": {
       const { fields } = body as { fields?: Record<string, unknown> };
@@ -1291,7 +1294,7 @@ export function applyPartyCommand(
       next = { ...state, endless: command.config };
       // A change to a running endless queue takes effect from the very next song:
       // its own picks still to come are dropped so the store refills them.
-      // A resend of the same settings (keepUpcoming) leaves them be.
+      // A resend of the same settings, or a new difficulty choice (keepUpcoming), leaves them be.
       if (state.endless && command.config && hasItem && !options.keepUpcoming) {
         const queue = state.queue.filter((item, i) => i <= state.index || item.manual === true);
         if (queue.length !== state.queue.length) next = { ...next, queue };

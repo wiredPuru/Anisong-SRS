@@ -1,3 +1,4 @@
+import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type {
   PartyAnswer,
@@ -15,15 +16,15 @@ import type {
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
 export type PartyClipProvider = "local" | "anisongdb" | "animethemes";
 
-export type PartyEndlessDifficulty = "veryEasy" | "easy" | "medium" | "hard" | "random";
-
 export interface PartyEndless {
-  difficulty: PartyEndlessDifficulty;
+  /** A weight per ticked difficulty; null is Random. */
+  difficulties: PartyDifficulties;
   downloadedOnly: boolean;
   outsideLibrary: boolean;
   scope: { type: "all" } | { type: "created"; id: number };
   filtered: boolean;
   catalogNote?: PartyCatalogNote | null;
+  dryTiers?: PartyEndlessTier[];
 }
 
 export interface PartyCatalogNote {

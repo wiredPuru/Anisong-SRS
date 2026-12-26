@@ -488,6 +488,11 @@ of its video, and the display blurs them until the reveal. Scans are saved in
 `party_clip_censor` by clip content. Off until turned on. See
 `blueprint/history/features/135-party-title-card-blur.md`.
 
+Feature 136 (party endless difficulty mix) was added to `build-plan.md` on
+2026-12-25. Several endless difficulties can be ticked together, each with an
+amount that sets its share of the songs, in and outside the library. No
+`project-plan.md` change, like features 112, 128 and 133.
+
 1. **Data layer** - done. SQLite schema (Drizzle ORM) for anime,
    songs/themes, cards, and review history.
 2. **Media library settings** - done. `/settings` - configure local/external
@@ -3261,6 +3266,13 @@ of its video, and the display blurs them until the reveal. Scans are saved in
       survive searching and switching tabs, added in one go through `POST
       /api/party/host/library/pick`, and a Filters window (kept until reload) that
       narrows lists, song counts and what Add all queues.
+
+136. **Party endless difficulty mix** - done 2026-12-25.
+    `PartyEndless.difficulties` holds a weight per ticked tier (null is Random)
+    in place of the single `difficulty`. Each song rolls its tier, then its theme
+    type; an empty tier's share goes to the others and `dryTiers` names it on the
+    host panel. In-library mixes use separate bands. One tier or Random picks as
+    before, and a difficulty change keeps the songs already queued.
 
 ## Data model
 

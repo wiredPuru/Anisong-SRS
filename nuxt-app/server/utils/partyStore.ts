@@ -18,7 +18,8 @@ import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from 
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
 import { pickChoices, type ChoiceCandidate } from "./partyChoices.ts";
-import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessBatch } from "./partyEndless.ts";
+import { ENDLESS_TIERS, type EndlessTier } from "./difficultyMix.ts";
+import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
@@ -353,18 +354,29 @@ interface CatalogBatch {
   result: PartyQueueItem[] | "noMatch";
   /** What the host panel says about this batch. */
   note: Partial<PartyCatalogNote>;
+  triedTiers: EndlessTier[];
+  dryTiers: EndlessTier[];
+}
+
+// A tier this pick did not roll keeps what the last one found.
+function setDryTiers(tried: EndlessTier[], dry: EndlessTier[]): void {
+  if (!state.endless) return;
+  const known = state.endless.dryTiers ?? [];
+  const dryTiers = ENDLESS_TIERS.filter((tier) => (tried.includes(tier) ? dry : known).includes(tier));
+  if (dryTiers.join() !== known.join()) commit({ ...state, endless: { ...state.endless, dryTiers } });
 }
 
 async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
-  const tier = state.endless?.difficulty ?? "random";
+  const difficulties = state.endless?.difficulties ?? null;
   const filters = endlessFilters;
   const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
   let note: Partial<PartyCatalogNote> = {};
+  let tiers: Pick<CatalogBatch, "triedTiers" | "dryTiers"> = { triedTiers: [], dryTiers: [] };
   for (let attempt = 0; attempt < CATALOG_ATTEMPTS; attempt++) {
     const queued = queuedAnnSongIds();
     let pick;
     try {
-      pick = await pickCatalogSongs({ tier, filters, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
+      pick = await pickCatalogSongs({ difficulties, filters, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
     } catch (error) {
       if (!(error instanceof AnisongUnknownLabelsError)) throw error;
       for (const label of error.labels) unknownCatalogLabels.add(label);
@@ -372,20 +384,21 @@ async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
     }
     note = {
       notApplied: pick.usedShowPool ? [] : notAppliedWithoutAniList,
-      rankingUnavailable: !pick.usedRanking && tier !== "random",
+      rankingUnavailable: !pick.usedRanking && difficulties !== null,
       matching: pick.matching,
       usedUp: pick.usedUp,
     };
-    if (pick.noMatch) return { result: "noMatch", note };
+    tiers = { triedTiers: pick.triedTiers, dryTiers: pick.dryTiers };
+    if (pick.noMatch) return { result: "noMatch", note, ...tiers };
     const items = pick.songs.map(fromRandom).filter((item): item is PartyQueueItem => item !== null && !queued.has(-item.cardId));
     if (items.length) {
       noteCatalogShows(pick.songs);
-      return { result: items, note };
+      return { result: items, note, ...tiers };
     }
     // A pool already looked further by itself; asking again would only spend AniList's rate limit.
     if (pick.usedShowPool) break;
   }
-  return { result: [], note };
+  return { result: [], note, ...tiers };
 }
 
 async function topUpCatalog(hasGame: boolean): Promise<void> {
@@ -393,7 +406,7 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
   fetchingCatalog = true;
   const generation = catalogGeneration;
   try {
-    const { result, note } = await fetchCatalogBatch(ENDLESS_CATALOG_BATCH);
+    const { result, note, triedTiers, dryTiers } = await fetchCatalogBatch(ENDLESS_CATALOG_BATCH);
     // The host may have stopped endless, switched source or changed the filters while this was out.
     if (!state.endless?.outsideLibrary) return;
     if (catalogGeneration !== generation) {
@@ -401,6 +414,7 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
       return;
     }
     setCatalogNote({ ...note, unknownLabels: [...unknownCatalogLabels], noMatch: result === "noMatch" });
+    setDryTiers(triedTiers, dryTiers);
     if (result === "noMatch") return;
     if (!result.length) return;
     const stillHasGame = state.index >= 0 && state.index < state.queue.length;
@@ -427,7 +441,8 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
 // ids, so they live here rather than in the state every client receives.
 let endlessFilters: StudyFilters | null = null;
 // What the running endless queue was last set to, so a resend of the same settings keeps its songs.
-// Catalog songs ignore the deck, so a deck change alone keeps them too.
+// Catalog songs ignore the deck, so a deck change alone keeps them too, and a
+// difficulty change is left out: it steers the songs added next.
 let endlessKey: string | null = null;
 
 // An endless queue keeps a few songs ready ahead of the current one. It runs
@@ -447,15 +462,16 @@ function topUpEndless(): void {
   toppingUp = true;
   try {
     // A few spare picks cover songs the clip settings drop.
-    const cardIds = pickEndlessBatch({
+    const { cardIds, dryTiers } = pickEndlessSongs({
       candidates: listEndlessCandidates(config.scope, endlessFilters),
       cutoffs: popularityCutoffs(),
-      difficulty: config.difficulty,
+      difficulties: config.difficulties,
       downloadedOnly: config.downloadedOnly,
       queue: state.queue.map((item) => item.cardId),
       count: ENDLESS_BATCH + 4,
       mix: endlessFilters?.themeMix ?? null,
     });
+    setDryTiers([...ENDLESS_TIERS], dryTiers);
     if (!cardIds.length) return;
     runPartyCommand({ type: "load", cardIds, append: hasGame, downloadedOnly: config.downloadedOnly }, "endless");
   } finally {
@@ -645,18 +661,22 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     const parsed = parseStudyFilters(command.filters);
     endlessFilters = "error" in parsed ? null : parsed.filters;
     catalogGeneration++;
-    unknownCatalogLabels = new Set();
-    resetCatalogPicker();
     // Start loading the popularity ranking now, so it is usually ready by the second batch.
     // A show pool goes by popularity cutoffs instead, and the ranking's 20 requests would eat its AniList allowance.
-    if (command.config?.outsideLibrary && command.config.difficulty !== "random" && !hasShowFilters(endlessFilters)) currentRanking();
+    if (command.config?.outsideLibrary && command.config.difficulties !== null && !hasShowFilters(endlessFilters)) currentRanking();
     const { filters, config, ...plain } = command;
     const key = config
-      ? JSON.stringify([config.difficulty, config.downloadedOnly, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
+      ? JSON.stringify([config.downloadedOnly, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
       : null;
     const keepUpcoming = key !== null && key === endlessKey;
     endlessKey = key;
-    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary ? { ...EMPTY_CATALOG_NOTE } : null;
+    if (!keepUpcoming) {
+      unknownCatalogLabels = new Set();
+      resetCatalogPicker();
+    }
+    // What the filters could not do still holds; the song counts belong to the old choice.
+    const { notApplied = [], unknownLabels = [] } = (keepUpcoming && state.endless?.catalogNote) || {};
+    const catalogNote: PartyCatalogNote | null = config?.outsideLibrary ? { ...EMPTY_CATALOG_NOTE, notApplied, unknownLabels } : null;
     commit(applyPartyCommand(state, { ...plain, config: config ? { ...config, catalogNote } : null }, { keepUpcoming }));
     return {};
   }
@@ -735,10 +755,10 @@ function rerollQueueItem(index: number): { loaded: number } {
     return { loaded: 0 };
   }
   const downloadedOnly = config?.downloadedOnly ?? false;
-  const cardIds = pickEndlessBatch({
+  const { cardIds } = pickEndlessSongs({
     candidates: listEndlessCandidates(config?.scope, config ? endlessFilters : null),
     cutoffs: popularityCutoffs(),
-    difficulty: config?.difficulty ?? "random",
+    difficulties: config?.difficulties ?? null,
     downloadedOnly,
     queue: state.queue.map((item) => item.cardId),
     count: 6,

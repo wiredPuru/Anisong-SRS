@@ -107,7 +107,7 @@ describe("createShowPool", () => {
     const byBand = (bounds: PopularityBounds) => (bounds.min === 1000 ? [show(1)] : [show(2, { popularity: 700 })]);
     const pool = createShowPool({
       filters: { ...EMPTY, scoreMin: 60 },
-      tier: "easy",
+      tiers: ["easy"],
       cutoffs: CUTOFFS,
       fetchPage: async (bounds) => ({ shows: byBand(bounds), hasNextPage: false }),
       // Easy: top 500 at 30-50 (or unrated), top 1000 at 50+.
@@ -118,10 +118,27 @@ describe("createShowPool", () => {
     expect(pool.complete()).toBe(true);
   });
 
+  it("covers every ticked difficulty from one set of bands, and refills only the bands asked for", async () => {
+    const fetchPage = vi.fn(async (bounds: PopularityBounds, page: number) => ({ shows: bounds.min === 1000 ? [show(page)] : [show(100 + page, { popularity: 700 })], hasNextPage: page < 18 }));
+    const pool = createShowPool({
+      filters: { ...EMPTY, scoreMin: 60 }, tiers: ["veryEasy", "easy"], cutoffs: CUTOFFS, fetchPage, random: random(),
+      fetchSongs: async (malIds) => malIds.flatMap((id) => [song(id * 2, id - 5000, 60), song(id * 2 + 1, id - 5000, 40)]),
+    });
+    await pool.extend();
+    expect(new Set(pool.songs.map((s) => s.tier))).toEqual(new Set(["veryEasy", "easy"]));
+    expect(fetchPage.mock.calls.every(([bounds]) => bounds.min !== null)).toBe(true);
+    fetchPage.mockClear();
+    await pool.extend(["veryEasy"]);
+    expect(fetchPage).toHaveBeenCalled();
+    expect(fetchPage.mock.calls.every(([bounds]) => bounds.min === 1000)).toBe(true);
+    while (!pool.completeFor("veryEasy")) await pool.extend(["veryEasy"]);
+    expect(pool.completeFor("easy")).toBe(false);
+  });
+
   it("shares a load in progress, and keeps shows whose songs failed to load", async () => {
     const fetchPage = vi.fn(async () => ({ shows: [show(1)], hasNextPage: false }));
     const fetchSongs = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue([song(1, 1)]);
-    const pool = createShowPool({ filters: { ...EMPTY, scoreMin: 60 }, tier: "random", cutoffs: CUTOFFS, fetchPage, fetchSongs });
+    const pool = createShowPool({ filters: { ...EMPTY, scoreMin: 60 }, tiers: null, cutoffs: CUTOFFS, fetchPage, fetchSongs });
     const both = await Promise.allSettled([pool.extend(), pool.extend()]);
     expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
     expect(fetchPage).toHaveBeenCalledTimes(1);

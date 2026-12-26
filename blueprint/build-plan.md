@@ -1618,6 +1618,16 @@ cleaned-up checkbox version before generating the project overview.
   until turned on, with a per-song status, review, blur strength and usage.
   The endless queue lists the next three songs.
 
+- [x] 136. **Party endless difficulty mix** - tick several difficulties for the party
+  endless queue and set what share of songs comes from each, in and outside the
+  library. Each song rolls its difficulty by weight, like the theme mix, and the
+  two combine. A difficulty with no songs left gives its share to the others and
+  the host panel says so. In a library mix the bands do not overlap (Easy top
+  500, Medium 500-1000, Hard the rest), and Very easy stays outside-library only.
+  One ticked difficulty and Random pick as before. A difficulty change affects
+  the songs added next and leaves the queue alone. No schema change and no
+  `project-plan.md` change, like 112, 128 and 133.
+
 ## Plan maintenance
 
 Not features and not build targets - documentation drift to correct in

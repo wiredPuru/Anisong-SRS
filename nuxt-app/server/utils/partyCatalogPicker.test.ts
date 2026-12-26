@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
+import type { DifficultyWeights } from "./difficultyMix.ts";
 import type { RankedAnime } from "./partyCatalogGrid.ts";
 import type { StudyFilters } from "./studyFilters.ts";
 
@@ -34,7 +35,7 @@ const song = (annSongId: number, aniListId: number | null, animeVintage: string 
 
 // Ranks 1-1000 for AniList ids 1-1000, MAL id = AniList id + 5000.
 const fullRanking: RankedAnime[] = Array.from({ length: 1000 }, (_, i) => ({ aniListId: i + 1, malId: i + 5001, rank: i + 1 }));
-const request = (over = {}) => ({ tier: "veryEasy" as const, options: {}, filters: null, seasons: null, queued: new Set<number>(), count: 5, ...over });
+const request = (over = {}) => ({ difficulties: { veryEasy: 50 } as DifficultyWeights | null, options: {}, filters: null, seasons: null, queued: new Set<number>(), count: 5, ...over });
 
 beforeEach(() => {
   fetchRandomSongs.mockReset();
@@ -76,14 +77,14 @@ describe("pickCatalogSongs", () => {
     fetchRandomSongs.mockResolvedValue([song(1, 5), song(2, 900), song(3, 4000), song(4, null)]);
     // Hard's only band-free cells are rest/mid and rest/low; make top1000/low empty.
     fetchSongsByMalIds.mockResolvedValue([]);
-    const pick = await pickCatalogSongs(request({ tier: "hard" }));
+    const pick = await pickCatalogSongs(request({ difficulties: { hard: 50 } }));
     expect(pick.songs.map((s) => s.annSongId).sort()).toEqual([3, 4]);
   });
 
   it("tries the tier's other cells before giving up, and says no match only when all are empty", async () => {
     fetchSongsByMalIds.mockResolvedValue([]);
     fetchRandomSongs.mockResolvedValue([]);
-    const pick = await pickCatalogSongs(request({ tier: "medium" }));
+    const pick = await pickCatalogSongs(request({ difficulties: { medium: 50 } }));
     expect(fetchSongsByMalIds).toHaveBeenCalledTimes(2);
     expect(fetchRandomSongs).toHaveBeenCalledTimes(1);
     expect(pick).toMatchObject({ songs: [], noMatch: true, usedRanking: true });
@@ -98,7 +99,7 @@ describe("pickCatalogSongs", () => {
   it("is not a no match when a random draw landed only on top-1000 shows", async () => {
     fetchRandomSongs.mockResolvedValue([song(1, 5)]);
     fetchSongsByMalIds.mockResolvedValue([]);
-    expect((await pickCatalogSongs(request({ tier: "hard" }))).noMatch).toBe(false);
+    expect((await pickCatalogSongs(request({ difficulties: { hard: 50 } }))).noMatch).toBe(false);
   });
 
   it("falls back to guess rate alone while the ranking is missing", async () => {
@@ -112,7 +113,7 @@ describe("pickCatalogSongs", () => {
 
   it("leaves Random to the whole catalog", async () => {
     fetchRandomSongs.mockResolvedValue([]);
-    expect(await pickCatalogSongs(request({ tier: "random" }))).toMatchObject({ songs: [], noMatch: true, usedRanking: false });
+    expect(await pickCatalogSongs(request({ difficulties: null }))).toMatchObject({ songs: [], noMatch: true, usedRanking: false });
     expect(fetchRandomSongs.mock.calls[0]!.slice(0, 2)).toEqual([20, null]);
   });
 
@@ -210,5 +211,64 @@ describe("pickCatalogSongs with show filters", () => {
     await expect(pickCatalogSongs(scored(), 40_000_000)).rejects.toThrow("anisongdb down");
     fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
     expect((await pickCatalogSongs(scored(), 40_000_000)).songs).toHaveLength(1);
+  });
+});
+
+describe("pickCatalogSongs with several difficulties", () => {
+  const mixed = { easy: 25, medium: 75 };
+
+  it("rolls each song's tier over the grid", async () => {
+    let id = 0;
+    const byColumn = { 50: "high", 30: "mid", 0: "low" } as Record<number, string>;
+    const column = new Map<number, string>();
+    const make = (band: string, range: { start: number }) =>
+      Array.from({ length: 40 }, () => {
+        id++;
+        column.set(id, `${band}/${byColumn[range.start]}`);
+        return song(id, 10_000 + id);
+      });
+    fetchSongsByMalIds.mockImplementation(async (malIds: number[], range) => make(malIds[0] === 5001 ? "top500" : "top1000", range));
+    fetchRandomSongs.mockImplementation(async (_n, range) => make("rest", range));
+    let easy = 0;
+    for (let i = 0; i < 200; i++) {
+      const pick = await pickCatalogSongs(request({ difficulties: mixed }));
+      expect(pick.songs).toHaveLength(5);
+      expect(pick.dryTiers).toEqual([]);
+      easy += pick.songs.filter((s) => ["top500/mid", "top1000/high"].includes(column.get(s.annSongId)!)).length;
+    }
+    expect(easy / 1000).toBeGreaterThan(0.19);
+    expect(easy / 1000).toBeLessThan(0.31);
+  });
+
+  it("gives an empty tier's share to the others and names it", async () => {
+    fetchSongsByMalIds.mockImplementation(async (_ids, range: { start: number }) => (range.start === 50 ? Array.from({ length: 20 }, (_, i) => song(i + 1, i + 1)) : []));
+    fetchRandomSongs.mockResolvedValue([]);
+    const pick = await pickCatalogSongs(request({ difficulties: { veryEasy: 1, medium: 99 }, random: () => 0.5 }));
+    expect(pick.songs).toHaveLength(5);
+    expect(pick).toMatchObject({ dryTiers: ["medium"], noMatch: false });
+  });
+
+  it("says no match only once every ticked tier is empty", async () => {
+    fetchSongsByMalIds.mockResolvedValue([]);
+    fetchRandomSongs.mockResolvedValue([]);
+    const pick = await pickCatalogSongs(request({ difficulties: mixed }));
+    expect(pick).toMatchObject({ songs: [], noMatch: true });
+    expect([...pick.dryTiers].sort()).toEqual(["easy", "medium"]);
+  });
+
+  it("draws every ticked tier from one show pool, whatever the amounts", async () => {
+    const filters = { ...EMPTY, scoreMin: 65 };
+    fetchShowPage.mockImplementation(async (_f, bounds: { min: number | null }) => ({ shows: bounds.min === 1000 ? Array.from({ length: 40 }, (_, i) => show(i + 1)) : [], hasNextPage: false }));
+    // Top 500 shows: 30-50 is Easy, under 30 is Medium.
+    fetchSongsByMalIds.mockImplementation(async (malIds: number[]) => malIds.map((id) => ({ ...song(id, id - 5000), guessRate: id % 2 ? 40 : 10 })));
+    const at = 50_000_000;
+    const pick = await pickCatalogSongs(request({ difficulties: mixed, filters, count: 30 }), at);
+    expect(new Set(pick.songs.map((s) => s.guessRate))).toEqual(new Set([40, 10]));
+    expect(pick).toMatchObject({ usedShowPool: true, matching: 40, dryTiers: [] });
+    const calls = fetchShowPage.mock.calls.length;
+    const again = await pickCatalogSongs(request({ difficulties: { easy: 90, medium: 10 }, filters, queued: new Set(Array.from({ length: 40 }, (_, i) => 5001 + i).filter((id) => id % 2)) }), at);
+    expect(fetchShowPage).toHaveBeenCalledTimes(calls);
+    expect(again.dryTiers).toEqual(["easy"]);
+    expect(again.songs.every((s) => s.guessRate === 10)).toBe(true);
   });
 });

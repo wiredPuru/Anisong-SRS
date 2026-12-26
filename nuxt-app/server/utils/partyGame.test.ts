@@ -275,17 +275,17 @@ describe("applyPartyCommand", () => {
   });
 
   describe("endless changes", () => {
-    const config = { difficulty: "easy" as const, downloadedOnly: false, outsideLibrary: false, scope: { type: "all" as const }, filtered: false };
+    const config = { difficulties: { easy: 50 }, downloadedOnly: false, outsideLibrary: false, scope: { type: "all" as const }, filtered: false };
     function withManual(state: PartyGameState, index: number): PartyGameState {
       return { ...state, queue: state.queue.map((item, i) => (i === index ? { ...item, manual: true } : item)) };
     }
 
     it("drops endless songs still to come, keeping the current and hand-added ones", () => {
       const running = applyPartyCommand(withManual(applyPartyCommand(loaded(5), { type: "next" }), 3), { type: "endless", config });
-      const changed = applyPartyCommand(running, { type: "endless", config: { ...config, difficulty: "hard" } });
+      const changed = applyPartyCommand(running, { type: "endless", config: { ...config, downloadedOnly: true } });
       expect(changed.queue.map((item) => item.token)).toEqual(["t1", "t2", "t4"]);
       expect(changed.index).toBe(1);
-      expect(changed.endless?.difficulty).toBe("hard");
+      expect(changed.endless?.downloadedOnly).toBe(true);
     });
 
     it("leaves the queue alone when endless starts or stops", () => {

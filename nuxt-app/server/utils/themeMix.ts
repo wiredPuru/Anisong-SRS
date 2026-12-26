@@ -1,4 +1,5 @@
 import { THEME_TYPES, type ThemeType } from "./studyFilters.ts";
+import { pickWeighted } from "./weightedPick.ts";
 
 /** Relative weights per theme type: 70/30/0 means seven openings to three endings, no inserts. */
 export type ThemeMix = Record<ThemeType, number>;
@@ -24,15 +25,7 @@ export function pickMixedType(
   available: ReadonlySet<ThemeType>,
   random: () => number = Math.random,
 ): ThemeType | null {
-  const options = THEME_TYPES.filter((type) => available.has(type) && mix[type] > 0);
-  const total = options.reduce((sum, type) => sum + mix[type], 0);
-  if (!total) return null;
-  let roll = random() * total;
-  for (const type of options) {
-    roll -= mix[type];
-    if (roll < 0) return type;
-  }
-  return options[options.length - 1] ?? null;
+  return pickWeighted(mix, THEME_TYPES, available, random);
 }
 
 /**
