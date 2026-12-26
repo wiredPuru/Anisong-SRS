@@ -7,7 +7,7 @@
 
 Anime openings show their own title, song name and artist in the first
 seconds, which gives a party round away. Before a song plays, the party server
-takes two frames a second from the first 15 seconds of its video with `ffmpeg`,
+takes one frame a second from up to 90 seconds of its video with `ffmpeg`,
 sends them to the host computer's own Claude Code (`claude -p`, so the host's
 subscription pays), and saves the areas Claude finds. The display blurs those
 areas until the reveal.
@@ -44,3 +44,16 @@ This is not the earlier hand-drawn censor, which was removed on 2026-11-22.
   `PartyDisplayPlayer.vue`
 
 The endless queue also lists the next three songs instead of one.
+
+## Follow-up (2026-12-25)
+
+Tested on three real openings. The scan went from the first 15 seconds at two
+frames a second to 90 seconds at one, since Non Non Biyori Repeat's logo shows
+at 20 to 32 seconds, and each time range now reaches a step and a half past the
+frames it was seen in. `party_clip_censor.scanned_seconds` (migration `0051`)
+makes shorter saved scans count as not scanned.
+
+`PartyCensorArea.vue` redraws an area from a tiny copy of the picture in place
+of `backdrop-filter`, which left titles faintly readable at Retina density.
+`PartyCensorPreview.vue` plays a queued clip with its areas on the host panel
+only, through `GET /api/party/host/censor-clip?index=&key=`.

@@ -51,11 +51,11 @@ describe("parseCensorReply", () => {
 });
 
 describe("mergeCensorFrames", () => {
-  it("joins one logo across frames, a step past each end", () => {
-    // Frames 11 to 13 are 5.0s to 6.0s at two a second.
+  it("joins one logo across frames, a step and a half past each end", () => {
+    // Frames 11 to 13 are 10s to 12s at one a second.
     const [box, ...rest] = mergeCensorFrames([at(12), at(11), at(13)]);
     expect(rest).toEqual([]);
-    expect(box).toMatchObject({ start: 4.5, end: 6.5, kind: "anime" });
+    expect(box).toMatchObject({ start: 8.5, end: 13.5, kind: "anime" });
     expect(box!.x).toBeLessThan(0.2);
     expect(box!.w).toBeCloseTo(0.55);
   });
@@ -71,7 +71,7 @@ describe("mergeCensorFrames", () => {
   });
 
   it("stays inside the clip's start and the picture", () => {
-    expect(mergeCensorFrames([at(1, { x: 0, y: 0, w: 1, h: 1 })])).toEqual([{ start: 0, end: 0.5, x: 0, y: 0, w: 1, h: 1, kind: "anime" }]);
+    expect(mergeCensorFrames([at(1, { x: 0, y: 0, w: 1, h: 1 })])).toEqual([{ start: 0, end: 1.5, x: 0, y: 0, w: 1, h: 1, kind: "anime" }]);
   });
 });
 

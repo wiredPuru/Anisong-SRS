@@ -483,7 +483,7 @@ queue. No `project-plan.md` change, like features 108 and 127.
 
 Feature 135 (party title card blur) was added to `build-plan.md` and built on
 2026-12-25. Before a party song plays, `ffmpeg` and the host computer's own
-Claude Code find the anime title, song name and artist in the first 15 seconds
+Claude Code find the anime title, song name and artist in up to 90 seconds
 of its video, and the display blurs them until the reveal. Scans are saved in
 `party_clip_censor` by clip content. Off until turned on. See
 `blueprint/history/features/135-party-title-card-blur.md`.

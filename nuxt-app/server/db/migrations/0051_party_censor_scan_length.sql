@@ -1,0 +1,1 @@
+ALTER TABLE `party_clip_censor` ADD `scanned_seconds` integer DEFAULT 15 NOT NULL;

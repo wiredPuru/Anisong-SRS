@@ -141,10 +141,8 @@ const clipTime = ref(0);
 const currentAspect = computed(() => aspects.value[slots.value.indexOf(props.token)] ?? 16 / 9);
 const censorBoxes = computed(() => {
   if (!props.censor || failed.value || showVeil.value || showCover.value) return [];
-  return props.censor.boxes.filter((box) => clipTime.value >= box.start && clipTime.value < box.end);
+  return censorBoxesAt(props.censor.boxes, clipTime.value);
 });
-// Full strength is an eighth of the picture's height, far past reading a full-screen logo.
-const BLUR_VMIN_PER_STEP = 0.125;
 
 const ambientOn = computed(
   () => props.ambient && props.kind === "video" && !failed.value && picture.value === "video" && !showVeil.value && !peekClip.value && !pixelSource.value && !bubbleSource.value,
@@ -391,11 +389,15 @@ onBeforeUnmount(() => {
     <div
       v-if="censorBoxes.length"
       class="party-censor"
-      :style="{ '--clip-aspect': currentAspect, '--censor-blur': `${(censor?.blur ?? 0) * BLUR_VMIN_PER_STEP}vmin` }"
+      :style="{ '--clip-aspect': currentAspect, '--censor-blur': `${(censor?.blur ?? 0) * CENSOR_BLUR_PER_STEP}vmin`, clipPath: peekClip }"
       aria-hidden="true"
     >
+      <!-- Over the bubbles only their scraps of picture are blurred, not the dark around them. -->
+      <template v-if="!bubbleSource">
+        <PartyCensorArea v-for="(box, i) in censorBoxes" :key="i" :source="media" :box="box" :blur="censor?.blur ?? 0" />
+      </template>
       <span
-        v-for="(box, i) in censorBoxes"
+        v-for="(box, i) in bubbleSource ? censorBoxes : []"
         :key="i"
         class="censor-box"
         :style="{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }"

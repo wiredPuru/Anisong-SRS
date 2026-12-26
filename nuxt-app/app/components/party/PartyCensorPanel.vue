@@ -60,7 +60,7 @@ async function forget(key: string) {
   <section class="censor" aria-labelledby="censor-title">
     <h2 id="censor-title" class="censor-title">Title cards</h2>
     <p class="censor-hint">
-      Claude Code on this computer looks at the first 15 seconds of a video and blurs the anime title, song name and artist until the reveal. It uses your Claude subscription, once per video.
+      Claude Code on this computer looks through a video (up to 90 seconds) and blurs the anime title, song name and artist until the reveal. It uses your Claude subscription, once per video.
     </p>
     <label class="censor-row">
       <input type="checkbox" :checked="settings.auto" @change="update({ auto: ($event.target as HTMLInputElement).checked })" />

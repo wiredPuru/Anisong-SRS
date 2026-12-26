@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { createError, getQuery, type H3Event } from "h3";
 import { assertClipUrlAllowed } from "./clipSourceGuard.ts";
 import { isPathWithinLibrary } from "./mediaLibrary.ts";
+import type { PartyQueueItem } from "./partyGame.ts";
 import { findPartyItemByToken } from "./partyStore.ts";
 import { getMimeType, serveRangedFile } from "./rangedFile.ts";
 import { parseAllowedStreamUrl, resolveCachedPath } from "./streamCache.ts";
@@ -13,7 +14,11 @@ export async function servePartyClip(event: H3Event) {
   if (!item) {
     throw createError({ statusCode: 404, statusMessage: "Clip not found" });
   }
+  return servePartyItemClip(event, item);
+}
 
+/** Serves one queued song's clip, with byte ranges. */
+export async function servePartyItemClip(event: H3Event, item: PartyQueueItem) {
   const { source } = item.clip;
   if (source.type === "local") {
     if (!existsSync(source.path) || !statSync(source.path).isFile() || !isPathWithinLibrary(source.path)) {

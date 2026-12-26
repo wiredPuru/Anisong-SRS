@@ -1,8 +1,12 @@
 import type { PartyAnswer } from "./partyGame.ts";
 
-/** How much of a clip is checked: title cards show up in the first seconds. */
-export const CENSOR_SCAN_SECONDS = 15;
-export const CENSOR_FRAMES_PER_SECOND = 2;
+/**
+ * How much of a clip is checked. A logo can come after a cold open or at the
+ * very end, and random start can land on it, so this covers a full TV-size
+ * song. At one frame a second it stays under Claude's 100 images a request.
+ */
+export const CENSOR_SCAN_SECONDS = 90;
+export const CENSOR_FRAMES_PER_SECOND = 1;
 export const CENSOR_FRAME_WIDTH = 768;
 const FRAME_STEP = 1 / CENSOR_FRAMES_PER_SECOND;
 
@@ -55,7 +59,7 @@ export function jpegSize(data: Uint8Array): ImageSize | null {
 export function censorPrompt(answer: PartyAnswer, frameCount: number, size: ImageSize): string {
   const titles = [...new Set([answer.animeTitleEnglish, answer.animeTitleRomaji, answer.animeTitleNative])].filter(Boolean);
   return [
-    `These are ${frameCount} frames, numbered 1 to ${frameCount}, from the start of an anime opening or ending. Each is ${size.width}x${size.height} pixels.`,
+    `These are ${frameCount} frames, numbered 1 to ${frameCount}, one second apart, from an anime opening or ending. Each is ${size.width}x${size.height} pixels.`,
     "The video is played in a guess-the-anime game, so on-screen text that gives the answer away has to be blurred.",
     `Anime title: ${JSON.stringify(titles)}`,
     `Song: ${JSON.stringify(answer.songTitle)}`,
@@ -126,8 +130,9 @@ const round = (value: number) => Math.round(value * 10000) / 10000;
 
 /**
  * Joins the same text across neighbouring frames into one box with a time
- * range. The range reaches a full step past the first and last frame, since the
- * text may have appeared or gone at any point between two frames.
+ * range. The text may have appeared or gone at any point before the next frame
+ * without it, and ffmpeg takes each frame from up to half a step either side of
+ * its time, so the range reaches a step and a half past both ends.
  */
 export function mergeCensorFrames(found: readonly CensorFrameBox[]): PartyCensorBox[] {
   const spans: (Rect & { kind: PartyCensorKind; first: number; last: number })[] = [];
@@ -140,8 +145,8 @@ export function mergeCensorFrames(found: readonly CensorFrameBox[]): PartyCensor
     const x = Math.max(0, span.x - MARGIN);
     const y = Math.max(0, span.y - MARGIN);
     return {
-      start: Math.max(0, (span.first - 2) * FRAME_STEP),
-      end: span.last * FRAME_STEP,
+      start: Math.max(0, (span.first - 2.5) * FRAME_STEP),
+      end: (span.last + 0.5) * FRAME_STEP,
       x: round(x),
       y: round(y),
       w: round(Math.min(1, span.x + span.w + MARGIN) - x),

@@ -16,7 +16,7 @@ import {
   type PartyCensorBox,
 } from "../utils/partyCensorScan.ts";
 
-const FFMPEG_TIMEOUT_MS = 60_000;
+const FFMPEG_TIMEOUT_MS = 120_000;
 const CLAUDE_TIMEOUT_MS = 180_000;
 
 /** A failure whose message is written for the host panel. */
@@ -102,7 +102,7 @@ async function askClaude(input: string, model: string, cwd: string) {
   return reply;
 }
 
-/** Finds the answer-revealing text at the start of a clip with the local Claude Code. */
+/** Finds the answer-revealing text in a clip with the local Claude Code. */
 export async function scanClipForTitles(videoPath: string, answer: PartyAnswer, model: string): Promise<{ boxes: PartyCensorBox[]; usage: CensorUsage }> {
   const folder = await mkdtemp(join(tmpdir(), "gaq-censor-"));
   try {

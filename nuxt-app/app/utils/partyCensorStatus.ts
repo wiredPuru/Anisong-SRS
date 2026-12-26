@@ -1,4 +1,4 @@
-import type { PartySongCensor } from "~/composables/usePartyHost";
+import type { PartyCensorBox, PartySongCensor } from "~/composables/usePartyHost";
 
 export type QueueCensorKey = PartySongCensor["status"] | "none";
 
@@ -16,6 +16,22 @@ export function queueCensorStatus({ censor }: { censor: PartySongCensor | null }
     default:
       return { key: "ready", mark: "✓", label: count ? `Ready: ${count} area${count === 1 ? "" : "s"} blurred` : "Ready: nothing to blur" };
   }
+}
+
+export const CENSOR_KIND_LABELS: Record<PartyCensorBox["kind"], string> = { anime: "Anime title", song: "Song name", artist: "Artist" };
+
+/** The areas blurred at one moment of a clip. */
+export function censorBoxesAt<T extends { start: number; end: number }>(boxes: readonly T[], seconds: number): T[] {
+  return boxes.filter((box) => seconds >= box.start && seconds < box.end);
+}
+
+/** Full strength is an eighth of the picture's height, far past reading a full-screen logo. */
+export const CENSOR_BLUR_PER_STEP = 0.125;
+
+/** How few pixels an area is redrawn from: each covers the blur strength's share of the picture's height. */
+export function censorAreaCells(box: { w: number; h: number }, aspect: number, blur: number): { cols: number; rows: number } {
+  const cell = Math.max(1, blur * CENSOR_BLUR_PER_STEP) / 100;
+  return { cols: Math.max(1, Math.round((box.w * aspect) / cell)), rows: Math.max(1, Math.round(box.h / cell)) };
 }
 
 /** Clip seconds as "0:05.5". */
