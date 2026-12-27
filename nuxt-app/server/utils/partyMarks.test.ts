@@ -56,7 +56,7 @@ describe("marks", () => {
   it("takes marks as a right buzz, and charges the anime for a risky miss played past", () => {
     const buzzing = (risk: boolean) => game({ type: "buzzer", enabled: true }, { type: "stake", config: { multiplier: 2, risk, playerId: null } }, { type: "buzz", playerId: 1 });
     const right = run(buzzing(false), mark(1, "anime"));
-    expect(right).toMatchObject({ phase: "revealed", buzz: { winnerId: 1 } });
+    expect(right).toMatchObject({ phase: "guessing", buzz: { winnerId: 1 } });
     expect(score(right, 1)).toBe(6);
     expect(run(right, mark(1, "slot"), mark(1, "anime", false)).buzz.winnerId).toBeNull();
     expect(score(run(buzzing(true), { type: "play" }), 1)).toBe(-6);

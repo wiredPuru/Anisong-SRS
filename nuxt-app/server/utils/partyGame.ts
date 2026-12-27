@@ -1244,19 +1244,13 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
   return choiceEarned(state, playerId)?.points ?? (isNameCategory(category) ? state.points.choices[category] : state.points.numbers[category].closest);
 }
 
-/** Points for whoever is answering are the host's yes: a song reveals, a video plays on. */
+/** Points for whoever is answering are the host's yes: it plays on, and the host reveals a song when ready. */
 function answerBuzz(before: PartyGameState, after: PartyGameState): PartyGameState {
   const id = after.buzz.playerId;
   const gained = id !== null && (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
   if (!gained || after.phase !== "guessing") return after;
   if (currentPartyItem(after)?.video) return { ...after, playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
-  return {
-    ...after,
-    buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: id },
-    phase: "revealed",
-    revealedAtElapsed: after.position?.elapsed ?? 0,
-    playing: true,
-  };
+  return { ...after, playing: true, buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
 }
 
 /** Playing on past whoever is answering is the host's no. */

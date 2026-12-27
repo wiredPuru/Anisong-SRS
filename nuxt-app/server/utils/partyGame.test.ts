@@ -937,10 +937,16 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(applyPartyCommand(idle, { type: "buzz", playerId: 1 })).toBe(idle);
   });
 
-  it("points for whoever is answering record the winner, reveal, and resume", () => {
+  it("points for whoever is answering record the winner and play on, with the answer still hidden", () => {
     let state = applyPartyCommand(ready(), { type: "buzz", playerId: 2 });
     state = applyPartyCommand(state, { type: "score", op: "mark", id: 2, mark: "anime", on: true });
-    expect(state).toMatchObject({ phase: "revealed", playing: true, buzz: { playerId: null, winnerId: 2 } });
+    expect(state).toMatchObject({ phase: "guessing", playing: true, buzz: { playerId: null, winnerId: 2 } });
+    expect(toDisplayState(state).answer).toBeNull();
+    const more = applyPartyCommand(state, { type: "score", op: "mark", id: 2, mark: "song", on: true });
+    expect(more).toMatchObject({ phase: "guessing", playing: true });
+    const second = applyPartyCommand(applyPartyCommand(more, { type: "buzz", playerId: 1 }), { type: "score", op: "adjust", id: 1, delta: 1 });
+    expect(second).toMatchObject({ phase: "guessing", playing: true, buzz: { playerId: null, winnerId: 2 } });
+    expect(applyPartyCommand(state, { type: "reveal" })).toMatchObject({ phase: "revealed", buzz: { winnerId: 2 } });
     expect(state.scoreboard.players.find((p) => p.id === 2)?.score).toBe(1);
     expect(toDisplayState(state).buzz).toEqual({ answering: null, waiting: [] });
     expect(toDisplayState(state).roundPoints).toEqual([{ id: 2, name: "Bea", points: 1, marks: ["anime"] }]);

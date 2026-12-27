@@ -3470,6 +3470,9 @@ amount that sets its share of the songs, in and outside the library. No
     and look-only, for any player or a sample one: `/party/phone` on the host port, framed at phone
     size, fed by `GET /api/party/host/phone?player=` (`toPhonePreview`), sharing
     `PartyPlayerScreen.vue` with `/party/play`.
+    Same day: points for whoever is answering a buzz no longer reveal the song. It plays on with the
+    answer hidden until the host reveals it, others may buzz meanwhile, and the first one right stays
+    the winner.
 
 ## Data model
 
