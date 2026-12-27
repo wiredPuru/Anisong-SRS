@@ -10,7 +10,9 @@ type QueueItem = PartyHostState["queue"][number];
 const statusOf = (item: QueueItem) => queueClipStatus(item);
 const PROVIDER_NAMES = { anisongdb: "AnisongDB", animethemes: "AnimeThemes" } as const;
 // Only a song playing now or still to come can be retried or switched.
-const titlesOf = (item: QueueItem) => (item.kind === "video" ? queueCensorStatus(item) : null);
+const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? queueCensorStatus(item) : null);
+const songLine = (item: QueueItem) =>
+  item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
 const isFixable = (index: number) => index >= props.state.index;
 const switchLabel = (item: QueueItem) => `Switch to ${item.provider === "animethemes" ? PROVIDER_NAMES.anisongdb : PROVIDER_NAMES.animethemes}`;
 const emit = defineEmits<{ jump: [index: number]; command: [command: PartyHostCommand] }>();
@@ -167,24 +169,26 @@ function endDrag() {
       <span class="up-next-text">
         <span class="up-next-label">{{ playingLabel }}</span>
         <span class="up-next-title">{{ nowPlaying.answer.animeTitleEnglish }}</span>
-        <span class="up-next-song">{{ nowPlaying.answer.songTitle }} &middot; {{ formatThemeSlotLabel(nowPlaying.answer.themeSlot) }}</span>
+        <span class="up-next-song">{{ songLine(nowPlaying) }}</span>
       </span>
       <span class="now-count">{{ state.index + 1 }} / {{ state.queue.length }}</span>
     </div>
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
         <span class="up-next-label">Up next</span>
+        <span v-if="upNext.item.video" class="up-next-title">{{ upNext.item.answer.animeTitleEnglish }}</span>
         <PartyMainAppLink
+          v-else
           class="up-next-title"
           :path="animeCardsSearchPath(upNext.item.answer.animeTitleRomaji)"
           :label="upNext.item.answer.animeTitleEnglish"
         >{{ upNext.item.answer.animeTitleEnglish }}</PartyMainAppLink>
         <span class="up-next-song">
-          {{ upNext.item.answer.songTitle }} &middot; {{ formatThemeSlotLabel(upNext.item.answer.themeSlot) }}
+          {{ songLine(upNext.item) }}
           <span class="clip-status" :class="`clip-status-${statusOf(upNext.item).key}`" role="img" :aria-label="statusOf(upNext.item).label" :title="statusOf(upNext.item).label">{{ statusOf(upNext.item).mark }}</span>
         </span>
       </span>
-      <button type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
+      <button v-if="!upNext.item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
         &#8635; Reroll
       </button>
       <div v-if="upNextTitles" class="up-next-titles">
@@ -225,7 +229,7 @@ function endDrag() {
             <span class="queue-anime">{{ item.answer.animeTitleEnglish }}</span>
             <span v-if="index === state.index" class="now-chip">{{ playingLabel }}</span>
             <span class="queue-song">
-              {{ item.answer.songTitle }} · {{ formatThemeSlotLabel(item.answer.themeSlot) }}
+              {{ songLine(item) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
               <span v-if="titlesOf(item)" class="titles-status" :class="`titles-${titlesOf(item)!.key}`" :title="titlesOf(item)!.label">Titles <span aria-hidden="true">{{ titlesOf(item)!.mark }}</span><span class="sr-only">: {{ titlesOf(item)!.label }}</span></span>
             </span>
@@ -243,7 +247,7 @@ function endDrag() {
         </span>
         <div v-if="openIndex === index" class="queue-menu">
           <button type="button" class="reroll-btn" @click="playNow(index)">&#9654; Play now</button>
-          <button v-if="isUpcoming(index)" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index })">&#8635; Reroll</button>
+          <button v-if="isUpcoming(index) && !item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index })">&#8635; Reroll</button>
           <button v-if="item.cardId > 0" type="button" class="reroll-btn" @click="editCardId = item.cardId">&#9998; Edit card</button>
           <button v-if="isFixable(index) && item.origin === 'stream'" type="button" class="reroll-btn" :disabled="item.status === 'fetching'" @click="emit('command', { type: 'queueRetry', index })">&#8635; Retry</button>
           <button
@@ -254,7 +258,7 @@ function endDrag() {
             title="Plays this song from the other provider for this game only, even if Clip source excludes it"
             @click="emit('command', { type: 'queueSwapSource', index })"
           >&#8644; {{ switchLabel(item) }}</button>
-          <PartyCensorReview v-if="item.kind === 'video'" :index="index" :title="item.answer.animeTitleEnglish" :censor="item.censor" :blur="state.censorSettings.blur" @command="emit('command', $event)" />
+          <PartyCensorReview v-if="item.kind === 'video' && !item.video" :index="index" :title="item.answer.animeTitleEnglish" :censor="item.censor" :blur="state.censorSettings.blur" @command="emit('command', $event)" />
           <PartyEffectToggles v-if="isUpcoming(index)" :effects="item.effects" label="Effects for this song" @change="setSongEffects(index, $event)" />
         </div>
       </li>

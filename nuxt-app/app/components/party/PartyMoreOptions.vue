@@ -66,7 +66,7 @@ function onClick(command: PartyPaletteCommand) {
             @click="onClick(command)"
           >
             <span v-if="editing && pinned.has(command.id)" class="mo-pin" aria-hidden="true">●</span>
-            {{ command.title }}
+            {{ commandTitle(command, state) }}
             <span v-if="!editing && status(command).on !== null" class="mo-state">{{ status(command).on ? "On" : "Off" }}</span>
             <kbd v-if="!editing && command.hotkey" class="mo-key">{{ command.hotkey }}</kbd>
           </button>

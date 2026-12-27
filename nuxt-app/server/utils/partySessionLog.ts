@@ -11,6 +11,8 @@ export interface PartySessionSong {
   token: string;
   cardId: number;
   answer: PartyAnswer;
+  /** One question of a video, whose own answer nobody wrote down. */
+  video: boolean;
   revealed: boolean;
   /** Net points per player id, with every correction the host made. */
   points: Record<number, number>;
@@ -33,6 +35,11 @@ export interface PartySession {
 export const EMPTY_SESSION: PartySession = { game: 1, songs: [], names: {} };
 
 const currentItem = (state: PartyGameState) => state.queue[state.index] ?? null;
+// Each question of a video is logged like a song of its own.
+const songToken = (state: PartyGameState) => {
+  const { token, video } = currentItem(state)!;
+  return video && state.round > 1 ? `${token}#${state.round}` : token;
+};
 
 /** The session under the names players go by now. */
 export function currentSession(state: PartyGameState): PartySession {
@@ -51,10 +58,11 @@ function scoreChanges(before: PartyGameState, after: PartyGameState): [number, n
   });
 }
 
-function withSong(state: PartyGameState, from: PartyGameState, changes: [number, number][]): PartySession {
+function withSong(state: PartyGameState, from: PartyGameState, changes: [number, number][], lockedOut = from.buzz.lockedOut): PartySession {
   const item = currentItem(from)!;
   const { session } = state;
-  const index = session.songs.findIndex((song) => song.game === session.game && song.token === item.token);
+  const token = songToken(from);
+  const index = session.songs.findIndex((song) => song.game === session.game && song.token === token);
   const held = session.songs[index];
   const points = { ...held?.points };
   for (const [id, change] of changes) points[id] = (points[id] ?? 0) + change;
@@ -63,10 +71,11 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
   const heldWinner = held?.buzzWinner ?? null;
   const song: PartySessionSong = {
     game: session.game,
-    token: item.token,
+    token,
     cardId: item.cardId,
-    answer: item.answer,
-    revealed: held?.revealed === true || from.phase === "revealed",
+    answer: item.video ? { ...item.answer, songTitle: `Question ${from.round}` } : item.answer,
+    video: item.video !== undefined,
+    revealed: item.video !== undefined || held?.revealed === true || from.phase === "revealed",
     points,
     marks,
     typed: { ...held?.typed, ...from.typed },
@@ -74,7 +83,7 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
     // Picks belong to the question they answered.
     picks: from.choices && from.choices.question !== held?.question?.question ? from.choicePicks : { ...held?.picks, ...from.choicePicks },
     buzzWinner: from.buzz.winnerId ?? (heldWinner !== null && marks[heldWinner]?.anime !== undefined ? heldWinner : null),
-    wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...from.buzz.lockedOut])],
+    wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...lockedOut])],
   };
   return { ...session, names: namesOf(from), songs: held ? session.songs.map((other, i) => (i === index ? song : other)) : [...session.songs, song] };
 }
@@ -88,13 +97,17 @@ export function recordSession(before: PartyGameState, after: PartyGameState): Pa
   const was = currentItem(before);
   const item = currentItem(after);
   if (was && item?.token !== was.token) {
+    // A question nobody scored on may only be the video's outro.
+    if (was.video) return after;
     const known = after.session.songs.some((song) => song.game === after.session.game && song.token === was.token);
     return known || (before.position?.elapsed ?? 0) > 0 ? { ...after, session: withSong(after, before, []) } : after;
   }
   if (!item) return after;
   const changes = scoreChanges(before, after);
   if (after.phase !== "revealed" && !changes.length) return after;
-  return { ...after, session: withSong(after, after, changes) };
+  // A right buzz lets everyone back in on a video, so who was wrong is read from just before it.
+  const wrong = item.video ? [...before.buzz.lockedOut, ...after.buzz.lockedOut] : undefined;
+  return { ...after, session: withSong(after, after, changes, wrong) };
 }
 
 /** A song whose clip was replaced plays under a new token but is still the same song. */

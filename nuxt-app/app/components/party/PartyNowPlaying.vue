@@ -37,6 +37,12 @@ async function changeSource() {
     changing.value = false;
   }
 }
+const isVideo = computed(() => current.value?.video === true);
+function nudge(seconds: number) {
+  const at = position.value;
+  if (!at) return;
+  emit("command", { type: "seek", seconds: Math.min(Math.max(0, at.currentTime + seconds), at.duration ?? Infinity) });
+}
 const atStart = computed(() => props.state.index <= 0);
 const atEnd = computed(() => props.state.index >= props.state.queue.length - 1);
 const confirmingClear = ref(false);
@@ -84,7 +90,7 @@ function setSongVolume(volume: number) {
 <template>
   <div class="now-playing">
     <div class="np-head">
-      <p class="np-count">Song {{ state.index + 1 }} of {{ state.queue.length }}</p>
+      <p class="np-count">{{ isVideo ? `Question ${state.round}` : `Song ${state.index + 1} of ${state.queue.length}` }}</p>
       <span class="np-chips">
         <span v-if="loading" class="np-chip chip-loading">Loading...</span>
       </span>
@@ -155,16 +161,23 @@ function setSongVolume(volume: number) {
       <button
         type="button"
         class="tbtn tbtn-icon tbtn-reveal"
-        aria-label="Reveal"
+        :aria-label="isVideo ? 'Next question' : 'Reveal'"
         :disabled="state.phase === 'revealed'"
-        @click="emit('command', { type: 'reveal' })"
+        @click="emit('command', { type: isVideo ? 'newRound' : 'reveal' })"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
-        <span class="tooltip">Reveal &middot; R</span>
+        <svg v-if="isVideo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 3v5h-5" /></svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+        <span class="tooltip">{{ isVideo ? "Next question" : "Reveal" }} &middot; R</span>
       </button>
-      <button type="button" class="tbtn tbtn-icon" aria-label="Skip to end" :disabled="skipSeconds === null" @click="skipToEnd">
+      <button v-if="!isVideo" type="button" class="tbtn tbtn-icon" aria-label="Skip to end" :disabled="skipSeconds === null" @click="skipToEnd">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8 7-8 7z" /><path d="m11 5 8 7-8 7z" /><path d="M21 5v14" /></svg>
         <span class="tooltip">Skip to the last 3 seconds &middot; E</span>
+      </button>
+    </div>
+
+    <div v-if="isVideo" class="np-nudge">
+      <button v-for="seconds in [-30, -10, 10, 30]" :key="seconds" type="button" class="tbtn" :disabled="!position" @click="nudge(seconds)">
+        {{ seconds > 0 ? "+" : "−" }}{{ Math.abs(seconds) }}s
       </button>
     </div>
 
@@ -231,7 +244,7 @@ function setSongVolume(volume: number) {
       >
         {{ state.summaryVisible ? "Hide results" : "Show results" }}
       </button>
-      <PartyAddToDeck v-if="current" :card-id="current.cardId" />
+      <PartyAddToDeck v-if="current && !isVideo" :card-id="current.cardId" />
       <span class="np-spacer" />
       <template v-if="confirmingClear">
         <span class="np-confirm">End this game?</span>
@@ -355,7 +368,8 @@ function setSongVolume(volume: number) {
 
 .np-transport {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -455,6 +469,18 @@ function setSongVolume(volume: number) {
 .tbtn-reveal {
   border-color: var(--pass);
   color: var(--pass);
+}
+
+.np-nudge {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.np-nudge .tbtn {
+  min-height: 40px;
+  padding: 6px;
+  font-size: 14px;
 }
 
 .np-volume {

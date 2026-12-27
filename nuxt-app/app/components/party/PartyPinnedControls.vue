@@ -25,11 +25,11 @@ const buttons = computed(() =>
         class="pin-btn"
         :class="{ on: button.on, panel: button.command.kind === 'jump' }"
         :disabled="Boolean(button.reason)"
-        :title="button.reason ?? (button.command.hotkey ? `${button.command.title} (${button.command.hotkey})` : button.command.title)"
+        :title="button.reason ?? (button.command.hotkey ? `${commandTitle(button.command, state)} (${button.command.hotkey})` : commandTitle(button.command, state))"
         :aria-pressed="button.on ?? undefined"
         @click="emit('pick', button.command)"
       >
-        {{ button.command.title }}
+        {{ commandTitle(button.command, state) }}
       </button>
     </template>
     <button type="button" class="pin-btn more" @click="emit('more')">More...</button>

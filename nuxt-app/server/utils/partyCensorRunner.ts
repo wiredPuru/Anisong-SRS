@@ -31,6 +31,8 @@ export function createCensorRunner(deps: CensorRunnerDeps) {
   const tokensWithKey = (key: string) => Object.entries(deps.getState().censor).filter(([, entry]) => entry.key === key).map(([token]) => token);
 
   function enqueue(item: PartyQueueItem, manual: boolean): void {
+    // A quiz video hides its own titles, and its length would cost a lot to scan.
+    if (item.video) return;
     const path = deps.clipFile(item);
     const key = path && deps.clipKey(path);
     if (!key) {

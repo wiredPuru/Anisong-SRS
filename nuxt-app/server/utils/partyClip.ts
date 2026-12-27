@@ -4,6 +4,7 @@ import { assertClipUrlAllowed } from "./clipSourceGuard.ts";
 import { isPathWithinLibrary } from "./mediaLibrary.ts";
 import type { PartyQueueItem } from "./partyGame.ts";
 import { findPartyItemByToken } from "./partyStore.ts";
+import { partyVideoPath } from "./partyVideos.ts";
 import { getMimeType, serveRangedFile } from "./rangedFile.ts";
 import { parseAllowedStreamUrl, resolveCachedPath } from "./streamCache.ts";
 
@@ -19,6 +20,10 @@ export async function servePartyClip(event: H3Event) {
 
 /** Serves one queued song's clip, with byte ranges. */
 export async function servePartyItemClip(event: H3Event, item: PartyQueueItem) {
+  if (item.video) {
+    const path = partyVideoPath(item.video.id);
+    return serveRangedFile(event, path, getMimeType(path));
+  }
   const { source } = item.clip;
   if (source.type === "local") {
     if (!existsSync(source.path) || !statSync(source.path).isFile() || !isPathWithinLibrary(source.path)) {

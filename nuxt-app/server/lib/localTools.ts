@@ -22,7 +22,7 @@ interface RunResult {
   stderr: string;
 }
 
-export function runTool(command: string, args: string[], options: { cwd?: string; input?: string; timeoutMs: number; missing: string }): Promise<RunResult> {
+export function runTool(command: string, args: string[], options: { cwd?: string; input?: string; timeoutMs: number; missing: string; onOutput?: (text: string) => void }): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd: options.cwd, env: toolEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     const stdout: Buffer[] = [];
@@ -31,7 +31,10 @@ export function runTool(command: string, args: string[], options: { cwd?: string
       child.kill();
       reject(new LocalToolError(`${command} took too long`));
     }, options.timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout.push(chunk);
+      options.onOutput?.(chunk.toString());
+    });
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
     // A tool that quits early closes its input; its exit code tells the story.
     child.stdin.on("error", () => {});

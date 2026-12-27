@@ -204,6 +204,8 @@ export interface PartyQueueItem {
   effects?: PartyEffects;
   // The show's AniList id: the host's AniList link, catalog facts, and Switch source use it.
   aniListId?: number;
+  /** A saved YouTube video: one long item holding many questions, with no answer of its own to reveal. */
+  video?: { id: string };
   // The host switched this song to a provider the Clip source setting excludes; it plays anyway.
   clipOverride?: boolean;
 }
@@ -266,6 +268,8 @@ export interface PartyGameState {
   censor: Record<string, PartySongCensor>;
   censorSettings: PartyCensorSettings;
   index: number;
+  /** Which question of a video is being scored, from 1. Always 1 on a song. */
+  round: number;
   phase: PartyPhase;
   playing: boolean;
   startAt: number;
@@ -363,6 +367,7 @@ export type PartyCommand =
   | { type: "next" }
   | { type: "previous" }
   | { type: "reveal" }
+  | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
   | { type: "settings"; randomStart: boolean }
@@ -426,7 +431,7 @@ export interface PartyJoinInfo {
 export interface PartyDisplayState {
   version: number;
   phase: PartyPhase;
-  item: { token: string; kind: "video" | "audio"; number: number; total: number } | null;
+  item: { token: string; kind: "video" | "audio"; number: number; total: number; round: number } | null;
   /** The next songs' tokens, so the display can buffer them ahead. */
   upcoming: string[];
   playing: boolean;
@@ -472,7 +477,8 @@ export interface PartyPlayerState {
   version: number;
   me: { id: number; name: string; score: number } | null;
   phase: PartyPhase;
-  song: { number: number; total: number } | null;
+  /** `video` is the title of a YouTube video, whose answers are on the screen. */
+  song: { number: number; total: number; video: string | null } | null;
   players: { name: string; score: number; skip: boolean }[];
   /** The vote to skip this song; null while there is none to take part in. */
   skipVote: { voted: boolean; votes: number; needed: number } | null;
@@ -517,6 +523,7 @@ export interface PartyHostState {
   version: number;
   phase: PartyPhase;
   index: number;
+  round: number;
   playing: boolean;
   queue: {
     cardId: number;
@@ -532,6 +539,7 @@ export interface PartyHostState {
     provider: PartyClipProvider;
     canSwap: boolean;
     aniListId: number | null;
+    video: boolean;
     answer: PartyAnswer;
   }[];
   position: PartyPosition | null;
@@ -684,6 +692,7 @@ export function initialPartyState(
     clipStatus: {},
     censor: {},
     index: -1,
+    round: 1,
     phase: "idle",
     playing: false,
     startAt: 0,
@@ -800,6 +809,7 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "next":
     case "previous":
     case "reveal":
+    case "newRound":
     case "clear":
       return { type };
     case "jump": {
@@ -1211,13 +1221,20 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   const id = state.buzz.playerId;
   if (id === null || state.phase !== "guessing") return state;
   const bump = (delta: number) => state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score + delta } : p));
+  const inVideo = currentPartyItem(state)?.video !== undefined;
+  // Someone already got this question right by buzzing, so this buzz is for the one after it.
+  if (inVideo && state.buzz.winnerId !== null) {
+    const { playerId, waiting } = state.buzz;
+    const fresh = newRound(state);
+    return judgeBuzz({ ...fresh, buzz: { ...fresh.buzz, playerId, waiting } }, correct, now);
+  }
   if (correct) {
     // A buzz answers the anime; the host marks anything else they named.
     return {
       ...setMark(state, id, "anime", true, state.points.other.buzz),
-      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
-      phase: "revealed",
-      revealedAtElapsed: state.position?.elapsed ?? 0,
+      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id, lockedOut: inVideo ? [] : state.buzz.lockedOut },
+      // A video shows its own answer, so it just plays on.
+      ...(inVideo ? {} : { phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0 }),
       playing: true,
     };
   }
@@ -1233,8 +1250,16 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   const judged = { ...base, playing: buzz.playerId === null, buzz };
   if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
-  const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
+  const timerExpired = !inVideo && state.timer?.autoReveal === true && now >= state.timer.endsAt;
   return timerExpired ? { ...judged, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
+}
+
+/** The next question of a video: its scores stay, what they were for starts over. */
+function newRound(state: PartyGameState): PartyGameState {
+  const item = currentPartyItem(state);
+  if (!item?.video) return state;
+  const { [item.token]: _held, ...marks } = state.marks;
+  return { ...state, round: state.round + 1, marks, roundPoints: {}, buzz: NO_BUZZ };
 }
 
 /** The boxes phones fill in: a category worth nothing is left out. */
@@ -1243,7 +1268,8 @@ function typedFields(state: PartyGameState): TypedField[] {
 }
 
 function canType(state: PartyGameState): boolean {
-  return state.typingEnabled && state.phase === "guessing" && currentPartyItem(state) !== null && state.choices === null && !state.choicesLoading;
+  const item = currentPartyItem(state);
+  return state.typingEnabled && state.phase === "guessing" && item !== null && !item.video && state.choices === null && !state.choicesLoading;
 }
 
 function moveMarks(marks: PartyGameState["marks"], from: string, to: string): PartyGameState["marks"] {
@@ -1403,16 +1429,20 @@ function resolveRandomEffect(effects: PartyEffects, random: () => number): Party
 // A move keeps a playing game playing, so Next is one tap rather than Next
 // then Play; a paused game stays paused.
 function atItem(state: PartyGameState, index: number, random: () => number): PartyGameState {
+  const item = state.queue[index];
+  // A video is made to be watched as it is, from its start.
+  const kept = item?.video ? null : state.keptEffects;
   return {
     ...state,
     index,
+    round: 1,
     phase: "guessing",
     startAt: 0,
     seekTo: null,
     position: null,
     // A lightning round always plays a random slice of each song.
-    startFraction: state.randomStart || state.lightning ? random() : 0,
-    effects: resolveRandomEffect(state.queue[index]?.effects ?? state.nextEffects ?? state.keptEffects ?? NO_EFFECTS, random),
+    startFraction: !item?.video && (state.randomStart || state.lightning) ? random() : 0,
+    effects: resolveRandomEffect(item?.effects ?? state.nextEffects ?? kept ?? NO_EFFECTS, random),
     nextEffects: null,
     live: null,
     choices: null,
@@ -1676,9 +1706,12 @@ export function applyPartyCommand(
       next = { ...state, keptEffects: command.effects };
       break;
     case "reveal":
-      if (hasItem && state.phase !== "revealed") {
+      if (hasItem && state.phase !== "revealed" && !state.queue[state.index]!.video) {
         next = { ...state, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0, buzz: { ...state.buzz, playerId: null, waiting: [] } };
       }
+      break;
+    case "newRound":
+      next = newRound(state);
       break;
     case "clear":
       if (state.index !== -1 || state.queue.length) {
@@ -1770,7 +1803,7 @@ function hintElapsed(state: PartyGameState): number {
 
 function displayLightning(state: PartyGameState, item: PartyQueueItem | null): PartyDisplayState["lightning"] {
   const round = state.lightning ?? state.live;
-  if (!round) return null;
+  if (!round || item?.video) return null;
   const offset = state.lightning ? 0 : state.live!.offset;
   return {
     mode: round.mode,
@@ -1910,19 +1943,19 @@ export function withSeriesStatus(state: PartyGameState, aniListId: number, statu
 /** True once a guessing song has [AUTO_REVEAL_LEAD_SECONDS] or less left and nothing is holding the reveal. */
 export function shouldRevealEarly(state: PartyGameState): boolean {
   const position = state.position;
-  if (!state.autoAdvance || state.lightning || state.phase !== "guessing" || state.buzz.playerId !== null) return false;
+  if (!state.autoAdvance || state.lightning || currentPartyItem(state)?.video || state.phase !== "guessing" || state.buzz.playerId !== null) return false;
   if (!position || !position.playing || position.duration === null || !(position.duration > 0)) return false;
   return position.duration - position.currentTime <= AUTO_REVEAL_LEAD_SECONDS;
 }
 
 export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null = null): PartyDisplayState {
   const item = currentPartyItem(state);
-  const showScores = state.scoreboard.visible && !(state.scoresOnReveal && item && state.phase !== "revealed");
+  const showScores = state.scoreboard.visible && !(state.scoresOnReveal && item && !item.video && state.phase !== "revealed");
   return {
     version: state.version,
     phase: state.phase,
     item: item
-      ? { token: item.token, kind: item.clip.kind, number: state.index + 1, total: state.queue.length }
+      ? { token: item.token, kind: item.clip.kind, number: state.index + 1, total: state.queue.length, round: state.round }
       : null,
     upcoming: item ? state.queue.slice(state.index + 1, state.index + 1 + PARTY_LOOKAHEAD).map((next) => next.token) : [],
     playing: state.playing,
@@ -2017,7 +2050,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
     version: state.version,
     me: me ? { id: me.id, name: me.name, score: me.score } : null,
     phase: state.phase,
-    song: item ? { number: state.index + 1, total: state.queue.length } : null,
+    song: item ? { number: state.index + 1, total: state.queue.length, video: item.video ? item.answer.animeTitleEnglish : null } : null,
     players: [...state.scoreboard.players].sort((a, b) => b.score - a.score).map((p) => ({ name: p.name, score: p.score, skip: skip?.votes.includes(p.id) ?? false })),
     skipVote: skip && { voted: skip.votes.includes(playerId), votes: skip.votes.length, needed: skip.needed },
     roundPoints: item ? listRoundPoints(state) : [],
@@ -2079,7 +2112,7 @@ function playerTyping(state: PartyGameState, playerId: number): PartyPlayerState
   const slotTypes = playableSlotTypes(state);
   // When only inserts can play there is nothing to tell apart.
   const fields = typedFields(state).filter((id) => id !== "slot" || slotTypes.some((type) => type !== "IN"));
-  if (!state.typingEnabled || !item || !fields.length || state.choices || state.choicesLoading) return null;
+  if (!state.typingEnabled || !item || item.video || !fields.length || state.choices || state.choicesLoading) return null;
   return {
     fields: fields.map((id) => ({ id, points: pointsFor(state, playerId, state.points.answers[id]) })),
     slotTypes,
@@ -2105,6 +2138,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     version: state.version,
     phase: state.phase,
     index: state.index,
+    round: state.round,
     playing: state.playing,
     queue: state.queue.map((item) => ({
       cardId: item.cardId,
@@ -2119,6 +2153,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       provider: clipProvider(item.clip),
       canSwap: item.aniListId !== undefined,
       aniListId: item.aniListId ?? null,
+      video: item.video !== undefined,
       answer: { ...item.answer, coverImageUrl: partyCoverPath("host", item.token, item.answer.coverImageUrl) },
     })),
     position: state.position,
@@ -2173,7 +2208,7 @@ export type LightningStep = "reveal" | "next" | "stop";
 export function lightningStep(state: PartyGameState): LightningStep | null {
   const { lightning, position } = state;
   const item = currentPartyItem(state);
-  if (!lightning || !item || !position || position.token !== item.token || !state.playing || !position.playing || position.blocked) return null;
+  if (!lightning || !item || item.video || !position || position.token !== item.token || !state.playing || !position.playing || position.blocked) return null;
 
   if (state.phase === "guessing") {
     return position.elapsed >= lightning.guessSeconds ? "reveal" : null;

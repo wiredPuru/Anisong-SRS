@@ -67,7 +67,8 @@ export function usePartySettledScores(state: Ref<PartyDisplayState | null>) {
   watch(
     state,
     (value) => {
-      if (value) receive({ token: value.item?.token ?? null, roundPoints: value.roundPoints, scoreboard: value.scoreboard });
+      // Each question of a video scores from zero, like a song of its own.
+      if (value) receive({ token: value.item && `${value.item.token}#${value.item.round}`, roundPoints: value.roundPoints, scoreboard: value.scoreboard });
     },
     { immediate: true },
   );

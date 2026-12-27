@@ -19,6 +19,7 @@ export function choicesOpen(host: Pick<PartyHostState, "choices" | "choicesLoadi
 export function choiceUnavailable(host: Pick<PartyHostState, "queue" | "index" | "phase">, category: ChoiceCategory): string | null {
   const answer = host.queue[host.index]?.answer;
   if (!answer) return "Start a game first";
+  if (host.queue[host.index]?.video) return "A YouTube video asks its own questions";
   if (host.phase !== "guessing") return "The answer is already out";
   const { facts } = answer;
   const known = {

@@ -111,7 +111,7 @@ onMounted(() => input.value?.focus());
             @click="pick(row)"
           >
             <span class="cmd-text">
-              <span class="cmd-title">{{ row.command.title }}</span>
+              <span class="cmd-title">{{ commandTitle(row.command, state) }}</span>
               <span v-if="row.reason" class="cmd-reason">{{ row.reason }}</span>
             </span>
             <span class="cmd-group">{{ row.command.group }}</span>

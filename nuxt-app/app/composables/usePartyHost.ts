@@ -101,6 +101,7 @@ export interface PartyHostState {
   version: number;
   phase: PartyPhase;
   index: number;
+  round: number;
   playing: boolean;
   queue: {
     cardId: number;
@@ -115,6 +116,7 @@ export interface PartyHostState {
     provider: PartyClipProvider;
     canSwap: boolean;
     aniListId: number | null;
+    video: boolean;
     answer: PartyAnswer;
   }[];
   position: PartyPositionReport | null;
@@ -169,6 +171,7 @@ export type PartyHostCommand =
   | { type: "next" }
   | { type: "previous" }
   | { type: "reveal" }
+  | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
   | { type: "settings"; randomStart: boolean }

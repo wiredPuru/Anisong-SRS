@@ -5,6 +5,7 @@ import {
   hostActionById,
   hostActionKeyLabel,
   hostHasGame,
+  playingVideo,
   type HostActionContext,
   type HostActionId,
 } from "./partyHostActions";
@@ -13,7 +14,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -23,6 +24,8 @@ export interface PaletteLocal {
 export interface PartyPaletteCommand {
   id: string;
   title: string;
+  /** What it is called right now, where that depends on the game. */
+  titleNow?(host: PartyHostState): string;
   group: PaletteGroup;
   keywords: readonly string[];
   kind: PaletteKind;
@@ -62,7 +65,7 @@ function jump(id: string, title: string, keywords: readonly string[], extra: Par
 
 export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   fromHostAction("playPause", { title: "Play / pause", group: "Playback", keywords: ["resume", "stop", "start"], kind: "action" }),
-  fromHostAction("reveal", { title: "Reveal", group: "Playback", keywords: ["answer", "show answer"], kind: "action" }),
+  fromHostAction("reveal", { title: "Reveal", group: "Playback", keywords: ["answer", "show answer", "next question"], kind: "action", titleNow: (host) => (playingVideo(host) ? "Next question" : "Reveal") }),
   fromHostAction("next", { title: "Next song", group: "Playback", keywords: ["skip", "forward"], kind: "action" }),
   fromHostAction("previous", { title: "Previous song", group: "Playback", keywords: ["back", "last"], kind: "action" }),
   fromHostAction("skip", { title: "Skip to end", group: "Playback", keywords: ["last seconds", "seek"], kind: "action" }),
@@ -249,6 +252,14 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     local: "exportSession",
     available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),
   },
+  {
+    id: "videos",
+    title: "YouTube videos",
+    group: "Game",
+    keywords: ["youtube", "quiz video", "link", "paste", "download"],
+    kind: "action",
+    local: "videos",
+  },
   { id: "help", title: "Shortcuts list", group: "Game", keywords: ["hotkeys", "keys", "help"], kind: "action", hotkey: "?", local: "help" },
   {
     id: "ambient",
@@ -284,6 +295,8 @@ export const PALETTE_SHORTCUT_LABEL = "Shift+P";
 export function isPaletteShortcut(event: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey">): boolean {
   return event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "p";
 }
+
+export const commandTitle = (command: PartyPaletteCommand, host: PartyHostState | null): string => (host && command.titleNow?.(host)) || command.title;
 
 /** Whether a toggle is on (null for non-toggles) and why the command cannot run now (null when it can). */
 export function commandStatus(

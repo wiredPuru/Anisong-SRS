@@ -38,15 +38,20 @@ export interface HostAction {
 
 export const TIMER_HOTKEY_SECONDS = 15;
 
+/** A YouTube video is on: one long item with a question counter in place of a reveal. */
+export function playingVideo(state: PartyHostState): boolean {
+  return state.queue[state.index]?.video === true;
+}
+
 /** A video that has no scan yet, or whose last one failed; a finished scan is never paid for twice by accident. */
 export function canScanTitles(state: PartyHostState, index: number): boolean {
   const item = state.queue[index];
-  return item?.kind === "video" && (item.censor === null || item.censor.status === "failed");
+  return item?.kind === "video" && !item.video && (item.censor === null || item.censor.status === "failed");
 }
 
 export const HOST_ACTIONS: readonly HostAction[] = [
   { id: "playPause", label: "Play / pause", keys: [" "], needsGame: true, build: (s) => ({ type: s.playing ? "pause" : "play" }) },
-  { id: "reveal", label: "Reveal", keys: ["r"], needsGame: true, build: () => ({ type: "reveal" }) },
+  { id: "reveal", label: "Reveal", keys: ["r"], needsGame: true, build: (s) => ({ type: playingVideo(s) ? "newRound" : "reveal" }) },
   { id: "next", label: "Next song", keys: ["n"], needsGame: true, build: () => ({ type: "next" }) },
   { id: "previous", label: "Previous song", keys: ["p"], needsGame: true, build: () => ({ type: "previous" }) },
   {
@@ -55,7 +60,8 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     keys: ["e"],
     needsGame: true,
     build(s) {
-      const seconds = skipTarget(s.position?.duration);
+      // The end of a video is the end of every question left in it.
+      const seconds = playingVideo(s) ? null : skipTarget(s.position?.duration);
       return seconds === null ? null : { type: "seek", seconds, skip: true };
     },
   },

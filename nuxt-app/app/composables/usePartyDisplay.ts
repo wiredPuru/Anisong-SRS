@@ -129,7 +129,7 @@ export interface PartyCensorArea {
 export interface PartyDisplayState {
   version: number;
   phase: PartyPhase;
-  item: { token: string; kind: "video" | "audio"; number: number; total: number } | null;
+  item: { token: string; kind: "video" | "audio"; number: number; total: number; round: number } | null;
   upcoming: string[];
   playing: boolean;
   startAt: number;

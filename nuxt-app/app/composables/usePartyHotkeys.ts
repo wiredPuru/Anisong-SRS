@@ -5,7 +5,7 @@ import { nextEffectCommand } from "~/utils/partyNextEffects";
 
 export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Space", action: "Play / pause" },
-  { keys: "R", action: "Reveal" },
+  { keys: "R", action: "Reveal (on a YouTube video: next question)" },
   { keys: "N", action: "Next song" },
   { keys: "P", action: "Previous song" },
   { keys: "E", action: "Skip to the last 3 seconds" },

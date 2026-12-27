@@ -134,3 +134,14 @@ describe("effect strength arrows", () => {
     expect(run("effectsUp", withEffects({}), ctx)).toMatchObject({ effects: { blur: 8, pixelate: 0 } });
   });
 });
+
+describe("on a YouTube video", () => {
+  const state = sampleState();
+  const video = { ...state, queue: [{ ...state.queue[0]!, video: true }] };
+
+  it("R moves to the next question, and nothing jumps to the end or scans it", () => {
+    expect(run("reveal", video)).toEqual({ type: "newRound" });
+    expect(run("skip", video)).toBeNull();
+    expect(canScanTitles(video, 0)).toBe(false);
+  });
+});

@@ -3354,6 +3354,21 @@ amount that sets its share of the songs, in and outside the library. No
     seconds share one pop, a later one shows only its own marks, and plain +/- points
     carry no tag (`scorePops`).
 
+142. **Party YouTube videos** - done 2026-12-26. "YouTube" beside Browse library on the
+    host panel saves a video from a pasted link and lists the saved ones with Play now,
+    Add to queue and Delete. `yt-dlp` (`server/lib/youtube.ts`) downloads up to 1080p
+    H.264 into `party-videos/` beside the database, as `<id>.mp4` plus an `<id>.json`
+    with its title, channel and length (`partyVideos.ts`, no migration); live streams and
+    videos over 6 hours are refused. Downloads run in the background and the panel polls.
+    A video is one queue item (`PartyQueueItem.video`) holding many questions: `round`
+    counts them. It never reveals (the video shows its own answers), so R and Reveal
+    become "Next question" (`newRound`), which clears that question's marks, buzzes and
+    lockouts but keeps the points. A right buzz scores and plays on, and the next right or
+    wrong buzz starts a new question by itself. No typing, multiple choice, lightning, title
+    scan, random start or kept effects on a video; -30/-10/+10/+30s buttons replace Skip to
+    end. The session log has a line per scored question ("Question 3"). Features 143 (set
+    lists) and 144 (a set list read from a video) follow.
+
 ## Data model
 
 ### Listen request queue (session-only)

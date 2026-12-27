@@ -63,7 +63,7 @@ export function funStats(session: PartySession, shown: { anime: boolean; artist:
   const streak = top(longestStreaks(songs), 2);
   if (streak) add("streak", "Hottest streak", who(streak.keys), `Scored ${streak.count} songs in a row`);
 
-  const artists = shown.artist ? top(tally(songs.map((song) => song.answer.artistName).filter((name) => name && name.toLowerCase() !== "unknown artist")), 2) : null;
+  const artists = shown.artist ? top(tally(songs.filter((song) => !song.video).map((song) => song.answer.artistName).filter((name) => name && name.toLowerCase() !== "unknown artist")), 2) : null;
   if (artists) add("artist", "Most heard artist", listed(artists.keys), plural(artists.count, "song"));
 
   const hauls = new Map<number, { points: number; song: PartySessionSong }>();
@@ -99,7 +99,7 @@ export function funStats(session: PartySession, shown: { anime: boolean; artist:
     if (shown.anime && scorersOf(crowd).length > 2) add("crowd", "Crowd pleaser", title(crowd), `${scorersOf(crowd).length} players scored on it`);
   }
 
-  const shows = shown.anime ? top(tally(songs.map(title).filter(Boolean)), 2) : null;
+  const shows = shown.anime ? top(tally(songs.filter((song) => !song.video).map(title).filter(Boolean)), 2) : null;
   if (shows) add("anime", "Most played anime", listed(shows.keys), plural(shows.count, "song"));
 
   const years = shown.anime ? songs.flatMap((song) => song.answer.facts.year ?? []) : [];

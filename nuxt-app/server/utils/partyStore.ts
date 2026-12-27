@@ -37,6 +37,7 @@ import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
+import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import type { TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
@@ -235,6 +236,7 @@ async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } 
 /** The clip's file on this computer: a library or downloaded file, or the finished stream cache copy. */
 export function partyClipFile(item: PartyQueueItem): string | null {
   const { source } = item.clip;
+  if (item.video) return existsSync(partyVideoPath(item.video.id)) ? partyVideoPath(item.video.id) : null;
   if (source.type === "remote") return cachedFilePathIfPresent(source.url);
   return localFileUsable(source.path) ? source.path : null;
 }
@@ -584,7 +586,8 @@ const seriesShows = new Map<number, SeriesShow[]>();
 const seriesLookups = new Map<number, Promise<SeriesShow[]>>();
 const SERIES_RETRY_MS = 4000;
 
-function themeHistoryOf({ aniListId, answer }: PartyQueueItem, shows: SeriesShow[]) {
+function themeHistoryOf({ aniListId, answer, video }: PartyQueueItem, shows: SeriesShow[]) {
+  if (video) return [];
   return buildThemeHistory(shows, {
     aniListId: aniListId ?? null,
     animeTitle: answer.animeTitleRomaji,
@@ -813,7 +816,7 @@ let choiceRequest = 0;
 
 function openChoices(command: Extract<PartyCommand, { type: "choices" }>): { changed: boolean } {
   const item = currentPartyItem(state);
-  if (!item || state.phase !== "guessing") return { changed: false };
+  if (!item || item.video || state.phase !== "guessing") return { changed: false };
   const category = command.category ?? state.choiceCategory;
   if (!isNameCategory(category)) {
     const choices = numberChoices(category, item.answer, new Date().getFullYear());
@@ -994,6 +997,46 @@ export const partyPlayers = createPlayerRegistry({
   getPlayers: () => state.scoreboard.players,
   apply: (command) => commit(applyPartyCommand(state, command)),
 });
+
+function videoItem(video: PartyVideo): PartyQueueItem {
+  return {
+    token: randomBytes(12).toString("hex"),
+    cardId: partyVideoCardId(video.id),
+    video: { id: video.id },
+    clip: { kind: "video", source: { type: "local", path: partyVideoPath(video.id) } },
+    details: EMPTY_DETAILS,
+    manual: true,
+    answer: {
+      animeTitleEnglish: video.title,
+      animeTitleRomaji: video.title,
+      animeTitleNative: video.title,
+      songTitle: "YouTube video",
+      artistName: video.channel,
+      themeSlot: "",
+      coverImageUrl: null,
+      facts: EMPTY_ANSWER_FACTS,
+    },
+  };
+}
+
+/** Plays a saved video now or puts it at the end of the queue; false when it is already playing. */
+export function queuePartyVideo(video: PartyVideo, when: "now" | "end"): boolean {
+  ensureRulesLoaded();
+  const item = videoItem(video);
+  const current = currentPartyItem(state);
+  if (current?.cardId === item.cardId) return false;
+  commit(applyPartyCommand(state, { type: "load", cardIds: [item.cardId], append: true, position: when === "now" ? "next" : "end" }, { loaded: [item] }));
+  if (when === "now") {
+    if (current && state.queue[state.index + 1]?.cardId === item.cardId) commit(applyPartyCommand(state, { type: "next" }));
+    commit(applyPartyCommand(state, { type: "play" }));
+  }
+  return true;
+}
+
+/** Whether a saved video is on screen or still to come. */
+export function isVideoInGame(id: string): boolean {
+  return state.queue.slice(Math.max(state.index, 0)).some((item) => item.video?.id === id);
+}
 
 /** What the display shows: the online address alone when there is one, since it works for everyone. */
 export function partyDisplayJoinInfo(): PartyJoinInfo {

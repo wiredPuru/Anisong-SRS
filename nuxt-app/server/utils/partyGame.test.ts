@@ -384,7 +384,7 @@ describe("toDisplayState", () => {
   it("carries no answer, path, URL, or card id before reveal", () => {
     const display = toDisplayState(loaded());
     expect(display.answer).toBeNull();
-    expect(display.item).toEqual({ token: "t1", kind: "video", number: 1, total: 3 });
+    expect(display.item).toEqual({ token: "t1", kind: "video", number: 1, total: 3, round: 1 });
     expect(display.skipSeq).toBe(0);
     const json = JSON.stringify(display);
     expect(json).not.toContain("animemusicquiz");

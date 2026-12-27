@@ -28,7 +28,7 @@ export interface PartyPlayerState {
   version: number;
   me: { id: number; name: string; score: number } | null;
   phase: "idle" | "guessing" | "revealed";
-  song: { number: number; total: number } | null;
+  song: { number: number; total: number; video: string | null } | null;
   players: { name: string; score: number; skip: boolean }[];
   skipVote: { voted: boolean; votes: number; needed: number } | null;
   roundPoints: PartyRoundPoint[];

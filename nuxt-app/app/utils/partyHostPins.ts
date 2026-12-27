@@ -43,6 +43,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   skip: "playback",
   timer: "playback",
   exportSession: "playback",
+  videos: "queue",
   help: "playback",
   "panel-now-playing": "playback",
   "panel-show": "playback",

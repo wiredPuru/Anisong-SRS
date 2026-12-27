@@ -1652,6 +1652,15 @@ cleaned-up checkbox version before generating the project overview.
   answered); the results screen becomes a podium, the other scores and fun
   stats; tapping a song in a phone's log shows its show's openings and endings;
   and the player page uses a computer's whole window.
+- [x] 142. **Party YouTube videos** - paste a link on the host panel to save a
+  guess-the-anime video with `yt-dlp` and play it on the display like a song,
+  with the host giving points question by question.
+- [ ] 143. **Party set lists** - fixed, ordered playlists of songs, made by
+  typing songs in and loaded into the queue in order. Songs need not be in the
+  library, and no study card changes.
+- [ ] 144. **Set list from a YouTube video** - read a saved video's own answer
+  screens, match each song, and save them as a set list after the host has
+  checked the ones that did not match.
 
 ## Plan maintenance
 

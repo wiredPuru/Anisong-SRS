@@ -138,16 +138,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </header>
 
         <div class="progress">
-          <p v-if="state?.song" class="song">Song {{ state.song.number }} of {{ state.song.total }}</p>
+          <p v-if="state?.song" class="song">{{ state.song.video ?? `Song ${state.song.number} of ${state.song.total}` }}</p>
           <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
           <p v-else-if="stage === 'listen'" class="play-note">
-            {{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
+            <template v-if="state?.song?.video">{{ state.buzzer.enabled ? "Watch the screen and guess!" : "Watch the screen and call out your guess!" }}</template>
+            <template v-else>{{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}</template>
           </p>
           <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
           <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
             <strong>{{ state.buzzer.answering }}</strong> is answering. Buzz to get in line!
           </p>
-          <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next song.</p>
+          <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next {{ state?.song?.video ? "question" : "song" }}.</p>
         </div>
 
         <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">

@@ -28,60 +28,67 @@ const showNative = computed(
     <div class="si-chips">
       <span v-if="state.lightning" class="si-chip chip-lightning">Lightning: {{ state.lightning.mode }}</span>
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
-        {{ state.phase === "revealed" ? "Revealed" : "Hidden" }}
+        {{ current?.video ? `Question ${state.round}` : state.phase === "revealed" ? "Revealed" : "Hidden" }}
       </span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
     </div>
 
     <template v-if="current && answer">
       <PartyUncensoredPreview v-if="hasPreview" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
-      <div class="si-theme">
-        <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" class="si-cover" :src="answer.coverImageUrl" alt="" />
-        <div class="si-theme-text">
-          <p class="si-slot">{{ formatThemeSlotLabel(answer.themeSlot) }} · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
-          <p class="si-song">{{ answer.songTitle }}</p>
-          <p class="si-artist">
-            by <PartyMainAppLink :path="artistLinkPath(current.artistId, answer.artistName)" :label="answer.artistName">{{
-              answer.artistName
-            }}</PartyMainAppLink>
-          </p>
+      <div v-if="current.video" class="si-titles">
+        <p class="si-title">{{ answer.animeTitleEnglish }}</p>
+        <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
+        <p class="si-alt">The video shows its own answers. Give points on the scoreboard, then press R for the next question so everyone starts fresh.</p>
+      </div>
+      <template v-else>
+        <div class="si-theme">
+          <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" class="si-cover" :src="answer.coverImageUrl" alt="" />
+          <div class="si-theme-text">
+            <p class="si-slot">{{ formatThemeSlotLabel(answer.themeSlot) }} · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
+            <p class="si-song">{{ answer.songTitle }}</p>
+            <p class="si-artist">
+              by <PartyMainAppLink :path="artistLinkPath(current.artistId, answer.artistName)" :label="answer.artistName">{{
+                answer.artistName
+              }}</PartyMainAppLink>
+            </p>
+          </div>
         </div>
-      </div>
 
-      <div class="si-titles">
-        <p class="si-title">
-          <PartyMainAppLink :path="animeCardsSearchPath(answer.animeTitleRomaji)" :label="answer.animeTitleEnglish">
-            {{ answer.animeTitleEnglish }}
-          </PartyMainAppLink>
-        </p>
-        <p v-if="showRomaji" class="si-alt">{{ answer.animeTitleRomaji }}</p>
-        <p v-if="showNative" class="si-alt" lang="ja">{{ answer.animeTitleNative }}</p>
-        <a
-          v-if="current.aniListId !== null"
-          class="si-anilist"
-          :href="`https://anilist.co/anime/${current.aniListId}`"
-          target="_blank"
-          rel="noopener noreferrer"
-        >View on AniList</a>
-      </div>
+        <div class="si-titles">
+          <p class="si-title">
+            <PartyMainAppLink :path="animeCardsSearchPath(answer.animeTitleRomaji)" :label="answer.animeTitleEnglish">
+              {{ answer.animeTitleEnglish }}
+            </PartyMainAppLink>
+          </p>
+          <p v-if="showRomaji" class="si-alt">{{ answer.animeTitleRomaji }}</p>
+          <p v-if="showNative" class="si-alt" lang="ja">{{ answer.animeTitleNative }}</p>
+          <a
+            v-if="current.aniListId !== null"
+            class="si-anilist"
+            :href="`https://anilist.co/anime/${current.aniListId}`"
+            target="_blank"
+            rel="noopener noreferrer"
+          >View on AniList</a>
+        </div>
 
-      <PartyThemeHistory
-        v-if="state.themeHistory"
-        :key="state.currentToken ?? ''"
-        :shows="state.themeHistory"
-        queueable
-        :busy="busy"
-        :note="note"
-        @add="queueTheme"
-      />
-      <p v-else class="si-alt">Looking up this show's openings and endings...</p>
+        <PartyThemeHistory
+          v-if="state.themeHistory"
+          :key="state.currentToken ?? ''"
+          :shows="state.themeHistory"
+          queueable
+          :busy="busy"
+          :note="note"
+          @add="queueTheme"
+        />
+        <p v-else class="si-alt">Looking up this show's openings and endings...</p>
 
-      <dl v-if="rows.length" class="si-facts">
-        <template v-for="row in rows" :key="row.label">
-          <dt>{{ row.label }}</dt>
-          <dd>{{ row.value }}</dd>
-        </template>
-      </dl>
+        <dl v-if="rows.length" class="si-facts">
+          <template v-for="row in rows" :key="row.label">
+            <dt>{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </template>
+        </dl>
+      </template>
     </template>
     <p v-else class="si-empty">The current song's answer shows here once a game starts.</p>
   </div>
