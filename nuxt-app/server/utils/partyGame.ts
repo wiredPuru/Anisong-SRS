@@ -12,6 +12,7 @@ import { funStats, type PartyFunStat } from "./partyFunStats.ts";
 import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, startSessionGame, type PartySession } from "./partySessionLog.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
+import { DEFAULT_SCAN_LEVELS, parseScanLevels, SCAN_LEVELS, type ScanLevel } from "./scanLevels.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
 
@@ -236,18 +237,22 @@ export interface PartyCensorSettings {
   /** Blur strength, 10 to 100. */
   blur: number;
   model: (typeof CENSOR_MODELS)[number];
+  /** Automatic scans only take shows this well known. */
+  levels: ScanLevel[];
 }
-export const DEFAULT_CENSOR_SETTINGS: PartyCensorSettings = { auto: false, blur: 50, model: "sonnet" };
+export const DEFAULT_CENSOR_SETTINGS: PartyCensorSettings = { auto: false, blur: 50, model: "sonnet", levels: DEFAULT_SCAN_LEVELS };
 const CENSOR_BLUR_MIN = 10;
 const CENSOR_BLUR_MAX = 100;
 
 export function parseCensorSettings(raw: unknown): PartyCensorSettings | { error: string } {
   if (typeof raw !== "object" || raw === null) return { error: "settings must be an object" };
-  const { auto, blur, model } = raw as Record<string, unknown>;
+  const { auto, blur, model, levels: rawLevels } = raw as Record<string, unknown>;
   if (typeof auto !== "boolean") return { error: "auto must be a boolean" };
   if (typeof blur !== "number" || !Number.isFinite(blur)) return { error: "blur must be a number" };
   if (!CENSOR_MODELS.includes(model as PartyCensorSettings["model"])) return { error: `model must be one of ${CENSOR_MODELS.join(", ")}` };
-  return { auto, blur: Math.round(clamp(blur, CENSOR_BLUR_MIN, CENSOR_BLUR_MAX)), model: model as PartyCensorSettings["model"] };
+  const levels = parseScanLevels(rawLevels);
+  if (!levels) return { error: `levels must be a list of ${SCAN_LEVELS.join(", ")}` };
+  return { auto, blur: Math.round(clamp(blur, CENSOR_BLUR_MIN, CENSOR_BLUR_MAX)), model: model as PartyCensorSettings["model"], levels };
 }
 
 export interface PartyPosition {

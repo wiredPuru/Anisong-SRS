@@ -66,6 +66,14 @@ async function forget(key: string) {
       <input type="checkbox" :checked="settings.auto" @change="update({ auto: ($event.target as HTMLInputElement).checked })" />
       Scan the next 3 songs automatically
     </label>
+    <fieldset class="censor-levels" :disabled="!settings.auto">
+      <legend class="censor-hint">Only shows this well known (one season at a time):</legend>
+      <label v-for="level in SCAN_LEVELS" :key="level" class="censor-row">
+        <input type="checkbox" :checked="settings.levels.includes(level)" @change="update({ levels: toggleScanLevel(settings.levels, level) })" />
+        <span>{{ SCAN_LEVEL_LABELS[level].name }} <span class="censor-hint">{{ SCAN_LEVEL_LABELS[level].shows }}</span></span>
+      </label>
+      <p class="censor-hint">A song you scan yourself, or one already scanned, is blurred either way.</p>
+    </fieldset>
     <label class="censor-row">
       Blur strength
       <input class="censor-range" type="range" min="10" max="100" step="5" :value="settings.blur" @change="update({ blur: Number(($event.target as HTMLInputElement).value) })" />
@@ -130,6 +138,19 @@ async function forget(key: string) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.censor-levels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 24px;
+  border: 0;
+}
+
+.censor-levels:disabled {
+  opacity: 0.55;
 }
 
 .censor-range {

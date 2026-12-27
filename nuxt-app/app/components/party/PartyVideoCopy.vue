@@ -6,7 +6,7 @@ import type { PartyHostState } from "~/composables/usePartyHost";
 // is sent to the display.
 const props = defineProps<{ state: PartyHostState; token: string }>();
 
-const JUMPS = [-10, 10, 30];
+const JUMPS = [-10, -5, 5, 10];
 const TICK_MS = 200;
 
 const { shown, toggle } = usePartyPreview();

@@ -407,6 +407,13 @@
       "when": 1798354113005,
       "tag": "0057_party_set_missing",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1798403099922,
+      "tag": "0058_party_scan_levels",
+      "breakpoints": true
     }
   ]
 }

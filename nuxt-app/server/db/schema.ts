@@ -5,6 +5,7 @@ import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
 import type { PartyPoints } from "../utils/partyPoints.ts";
+import type { ScanLevel } from "../utils/scanLevels.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
 
 export const anime = sqliteTable("anime", {
@@ -229,6 +230,7 @@ export const partySettings = sqliteTable("party_settings", {
   censorAuto: integer("censor_auto", { mode: "boolean" }).notNull().default(false),
   censorBlur: integer("censor_blur").notNull().default(50),
   censorModel: text("censor_model").notNull().default("sonnet"),
+  censorLevels: text("censor_levels", { mode: "json" }).$type<ScanLevel[]>().notNull().default(["medium", "hard"]),
   scoresOnReveal: integer("scores_on_reveal", { mode: "boolean" }).notNull().default(false),
   // What each category is worth; null until the host changes one.
   points: text("points", { mode: "json" }).$type<PartyPoints>(),

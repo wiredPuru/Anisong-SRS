@@ -47,6 +47,7 @@ import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
 import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
+import { scanLevelOf } from "./partyScanLevel.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
 import { localMediaAvailable } from "./localMedia.ts";
@@ -251,6 +252,7 @@ const censorRunner = createCensorRunner({
   save: storeSavedCensor,
   scan: scanClipForTitles,
   canScan: () => !getOfflineMode(),
+  level: scanLevelOf,
 });
 
 /** Drops a saved scan; a queued copy of the song counts as not scanned again. */

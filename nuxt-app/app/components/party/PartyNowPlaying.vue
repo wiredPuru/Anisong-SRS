@@ -170,7 +170,7 @@ function setSongVolume(volume: number) {
     </div>
 
     <div v-if="isVideo" class="np-nudge">
-      <button v-for="seconds in [-30, -10, 10, 30]" :key="seconds" type="button" class="tbtn" :disabled="!position" @click="nudge(seconds)">
+      <button v-for="seconds in [-10, -5, 5, 10]" :key="seconds" type="button" class="tbtn" :disabled="!position" @click="nudge(seconds)">
         {{ seconds > 0 ? "+" : "−" }}{{ Math.abs(seconds) }}s
       </button>
     </div>

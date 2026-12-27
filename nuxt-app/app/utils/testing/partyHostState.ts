@@ -50,7 +50,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     voteSkip: false,
     skipVote: null,
     displayTheme: "neutral",
-    censorSettings: { auto: false, blur: 50, model: "sonnet" },
+    censorSettings: { auto: false, blur: 50, model: "sonnet", levels: ["medium", "hard"] },
     buzz: { playerId: null, waiting: [], lockedOut: [], winnerId: null },
     roundPoints: [],
     summaryVisible: false,

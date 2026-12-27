@@ -1314,11 +1314,11 @@ describe("round points (feature 91a)", () => {
 
 describe("title card settings", () => {
   it("clamps the blur and refuses unknown models", () => {
-    expect(parsePartyCommand({ type: "censorSettings", settings: { auto: true, blur: 500, model: "opus" } })).toEqual({
+    expect(parsePartyCommand({ type: "censorSettings", settings: { auto: true, blur: 500, model: "opus", levels: ["hard", "easy"] } })).toEqual({
       type: "censorSettings",
-      settings: { auto: true, blur: 100, model: "opus" },
+      settings: { auto: true, blur: 100, model: "opus", levels: ["easy", "hard"] },
     });
-    for (const settings of [null, { auto: 1, blur: 50, model: "opus" }, { auto: true, blur: "50", model: "opus" }, { auto: true, blur: 50, model: "gpt" }]) {
+    for (const settings of [null, { auto: 1, blur: 50, model: "opus", levels: [] }, { auto: true, blur: "50", model: "opus", levels: [] }, { auto: true, blur: 50, model: "gpt", levels: [] }, { auto: true, blur: 50, model: "opus" }]) {
       expect(parsePartyCommand({ type: "censorSettings", settings })).toHaveProperty("error");
     }
   });

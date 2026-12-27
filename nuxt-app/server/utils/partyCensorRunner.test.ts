@@ -32,6 +32,7 @@ function setup(tokens: string[], over: Partial<CensorRunnerDeps> = {}, auto = tr
     save: (key, _label, boxes) => void saved.set(key, [...boxes]),
     scan,
     canScan: () => true,
+    level: async () => "hard",
     ...over,
   });
   return { runner, scan, saved, state: () => state, set: (patch: Partial<PartyGameState>) => (state = { ...state, ...patch }) };
@@ -133,6 +134,43 @@ describe("createCensorRunner", () => {
     expect(scanned(scan)).toEqual(["a", "b"]);
   });
 
+  it("scans only shows at a ticked difficulty, but always a requested one", async () => {
+    const level = async (item: PartyQueueItem) => (item.token === "a" ? "easy" as const : item.token === "b" ? "medium" as const : "hard" as const);
+    const { runner, scan, saved, state, set } = setup(["a", "b", "c", "d"], { level });
+    set({ censorSettings: { ...state().censorSettings, levels: ["medium"] } });
+    saved.set("key-d", [BOX]);
+    await runner.sync();
+    expect(scanned(scan)).toEqual(["b"]);
+    expect(state().censor.a).toBeUndefined();
+    expect(state().censor.d).toMatchObject({ status: "ready", boxes: [BOX] });
+    await runner.request(0);
+    expect(scanned(scan)).toEqual(["b", "a"]);
+  });
+
+  it("goes by the settings as they are once the difficulty is known", async () => {
+    let known = (_level: "hard") => {};
+    const { runner, scan, saved, state, set } = setup(["a", "b"], { level: () => new Promise((resolve) => (known = resolve)) });
+    set({ queue: [song("a"), song("b")].slice(0, 1) });
+    const done = runner.sync();
+    set({ censorSettings: { ...state().censorSettings, levels: ["easy"] } });
+    known("hard");
+    await done;
+    expect(scan).not.toHaveBeenCalled();
+    expect(saved.size).toBe(0);
+  });
+
+  it("scans every difficulty without looking any up, and none when none is ticked", async () => {
+    const level = vi.fn(async () => "hard" as const);
+    const { runner, scan, state, set } = setup(["a"], { level });
+    set({ censorSettings: { ...state().censorSettings, levels: [] } });
+    await runner.sync();
+    expect(scan).not.toHaveBeenCalled();
+    set({ censorSettings: { ...state().censorSettings, levels: ["easy", "medium", "hard"] } });
+    await runner.sync();
+    expect(scanned(scan)).toEqual(["a"]);
+    expect(level).not.toHaveBeenCalled();
+  });
+
   it("removes one box or all, and remembers it", async () => {
     const { runner, scan, saved, state } = setup(["a"]);
     await runner.sync();
@@ -149,6 +187,7 @@ describe("createCensorRunner", () => {
     const scan = vi.fn(() => new Promise<{ boxes: PartyCensorBox[]; usage: typeof USAGE }>((resolve) => (finish = () => resolve({ boxes: [], usage: USAGE }))));
     const { runner, state, set } = setup(["a", "b"], { scan });
     const done = runner.sync();
+    await vi.waitFor(() => expect(scan).toHaveBeenCalled());
     set({ censorSettings: { ...state().censorSettings, auto: false } });
     runner.settingsChanged();
     finish();

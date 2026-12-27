@@ -3,6 +3,7 @@ import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficu
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
+import type { PartyScanLevel } from "~/utils/scanLevels";
 import type {
   PartyAnswer,
   PartyBanner,
@@ -85,6 +86,7 @@ export interface PartyCensorSettings {
   auto: boolean;
   blur: number;
   model: "haiku" | "sonnet" | "opus";
+  levels: PartyScanLevel[];
 }
 
 export interface PartyLive {

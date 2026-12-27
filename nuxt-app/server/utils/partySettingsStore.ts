@@ -30,7 +30,7 @@ export function storeSavedDisplayTheme(theme: PartyDisplayTheme): void {
 export function loadCensorSettings(): PartyCensorSettings | null {
   try {
     const row = db
-      .select({ auto: partySettings.censorAuto, blur: partySettings.censorBlur, model: partySettings.censorModel })
+      .select({ auto: partySettings.censorAuto, blur: partySettings.censorBlur, model: partySettings.censorModel, levels: partySettings.censorLevels })
       .from(partySettings)
       .where(eq(partySettings.id, ROW_ID))
       .get();
@@ -42,7 +42,7 @@ export function loadCensorSettings(): PartyCensorSettings | null {
 }
 
 export function storeCensorSettings(settings: PartyCensorSettings): void {
-  const set = { censorAuto: settings.auto, censorBlur: settings.blur, censorModel: settings.model };
+  const set = { censorAuto: settings.auto, censorBlur: settings.blur, censorModel: settings.model, censorLevels: settings.levels };
   try {
     db.insert(partySettings)
       .values({ id: ROW_ID, ...set })

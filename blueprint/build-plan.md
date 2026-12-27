@@ -1669,8 +1669,13 @@ cleaned-up checkbox version before generating the project overview.
   online songs, saved with a setup.
 - [x] 147. **Party host video copy** - on a YouTube video the host panel
   shows a private copy that follows the display until the host uses its own
-  controls (play, scrub, -10/+10/+30s, 2x, sound), then says how far ahead or
+  controls (play, scrub, -10/-5/+5/+10s, 2x, sound), then says how far ahead or
   behind it is until Sync. For checking a buzz against an answer shown later.
+- [x] 148. **Party title scans by difficulty** - automatic title card scans only
+  take shows at a ticked difficulty (Easy: AniList's 500 most popular shows,
+  Medium: the next 500, Hard: the rest), Medium and Hard by default, to use
+  less of the Claude allowance. Saved scans and ones the host asks for are not
+  affected. YouTube jump buttons become -10/-5/+5/+10s.
 
 ## Plan maintenance
 

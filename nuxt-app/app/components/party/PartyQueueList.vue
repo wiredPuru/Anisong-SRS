@@ -163,7 +163,7 @@ function endDrag() {
         @change="emit('command', { type: 'censorSettings', settings: { ...state.censorSettings, auto: ($event.target as HTMLInputElement).checked } })"
       />
       Auto-scan title cards
-      <span class="auto-scan-hint">next 3 songs, uses your Claude allowance</span>
+      <span class="auto-scan-hint">next 3 songs, {{ scanLevelsSummary(state.censorSettings.levels) }}, uses your Claude allowance</span>
     </label>
     <div v-if="nowPlaying" class="up-next now">
       <span class="up-next-text">

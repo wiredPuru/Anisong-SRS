@@ -3368,7 +3368,7 @@ amount that sets its share of the songs, in and outside the library. No
     (`scheduleVideoMarks`), so a click lights up, fades, and can be given again. A buzz has no
     Correct or Wrong on a video: points for whoever is answering play it on, and so does Play,
     at no cost. No typing, multiple choice, lightning, title
-    scan, random start or kept effects on a video; -30/-10/+10/+30s buttons replace Skip to
+    scan, random start or kept effects on a video; -10/-5/+5/+10s buttons replace Skip to
     end. The session log has a line per scored question ("Question 3").
 
 143. **Party set lists** - done 2026-12-26. "Set lists" beside YouTube on the host panel
@@ -3424,10 +3424,18 @@ amount that sets its share of the songs, in and outside the library. No
 
 147. **Party host video copy** - done 2026-12-27. On a YouTube video the song panel shows
     `PartyVideoCopy.vue`, a private copy for checking a buzz against an answer the video only
-    shows later. It follows the display until one of its controls (play, bar, -10/+10/+30s,
+    shows later. It follows the display until one of its controls (play, bar, -10/-5/+5/+10s,
     2x) is used, then runs on its own, says how far ahead or behind it is, and Sync puts it back
     in step. Muted until Sound is pressed; nothing it does reaches the display. Songs keep the
     uncensored view. Client only (`app/utils/partyVideoCopy.ts`).
+
+148. **Party title scans by difficulty** - done 2026-12-27. Settings > Title cards has Easy
+    (AniList's 500 most popular shows), Medium (the next 500) and Hard (the rest, and any
+    unknown show) checkboxes, Medium and Hard by default, saved in
+    `party_settings.censor_levels` (migration `0058`). Automatic scans only take shows at a
+    ticked difficulty, by the show alone and never the song's guess rate (`scanLevels.ts`,
+    `partyScanLevel.ts`); a saved scan or one the host asks for ignores it. Same day: the
+    YouTube jump buttons became -10/-5/+5/+10s in both places.
 
 ## Data model
 
