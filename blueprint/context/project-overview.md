@@ -3459,6 +3459,7 @@ amount that sets its share of the songs, in and outside the library. No
     (`PartyClipFix.vue`); the same buttons are in every song's menu, songs already played included.
     Retrying a failed song drops its cached copy first, so a broken file is not played again. A
     local file looks at both providers.
+    Same day: each scoreboard row has a -N button beside its repeatable +N.
 
 ## Data model
 

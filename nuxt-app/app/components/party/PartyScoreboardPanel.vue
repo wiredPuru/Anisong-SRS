@@ -114,12 +114,12 @@ function buzzBadge(id: number): string | null {
 const isVideo = computed(() => props.state.queue[props.state.index]?.video === true);
 
 const FLASH_MS = 700;
-const flashed = ref<number | null>(null);
+const flashed = ref<{ id: number; sign: 1 | -1 } | null>(null);
 let flashHandle: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(flashHandle));
-function giveStep(id: number) {
-  emit("command", { type: "score", op: "adjust", id, delta: step.value });
-  flashed.value = id;
+function giveStep(id: number, sign: 1 | -1) {
+  emit("command", { type: "score", op: "adjust", id, delta: sign * step.value });
+  flashed.value = { id, sign };
   clearTimeout(flashHandle);
   flashHandle = setTimeout(() => (flashed.value = null), FLASH_MS);
 }
@@ -286,7 +286,8 @@ function resetScores() {
           >
             <span v-if="item.on" aria-hidden="true">✓</span> {{ item.label }} <span class="mark-points">+{{ item.points }}</span>
           </button>
-          <button type="button" class="mark" :class="{ flash: flashed === player.id }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id)">+{{ step }}</button>
+          <button type="button" class="mark" :class="{ 'flash-minus': flashed?.id === player.id && flashed.sign < 0 }" :aria-label="`Take ${step} from ${player.name}`" title="Each click takes more" @click="giveStep(player.id, -1)">−{{ step }}</button>
+          <button type="button" class="mark" :class="{ flash: flashed?.id === player.id && flashed.sign > 0 }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id, 1)">+{{ step }}</button>
         </div>
 
         <p v-if="state.buzz.playerId === player.id" class="buzz-hint">Right? Give points. Wrong? Press play.</p>
@@ -632,7 +633,8 @@ button.score:hover {
 }
 
 .video .mark.on,
-.mark.flash {
+.mark.flash,
+.mark.flash-minus {
   transition-duration: 0ms;
 }
 
@@ -640,6 +642,12 @@ button.score:hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+.mark.flash-minus {
+  border-color: var(--fail);
+  background: var(--fail);
+  color: var(--bg);
 }
 
 .mark-points {
