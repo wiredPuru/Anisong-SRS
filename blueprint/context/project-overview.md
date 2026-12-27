@@ -3412,6 +3412,16 @@ amount that sets its share of the songs, in and outside the library. No
     party server; one already running is found, shown, and can be stopped too, but is not
     closed on the way out. Never started on its own.
 
+146. **Party song popularity** - done 2026-12-26. Endless playlists have a Song popularity
+    choice (`PartyEndless.popularity`, saved with a setup): Any, Liked (in 20+ AnimeThemes
+    playlists, about 5,900 themes) or Favorites (100+, about 1,400), since AnisongDB has no
+    likes. `fetchPlaylistThemes` (`server/lib/animethemesPlaylists.ts`) reads them a page at a
+    time, up to a minute the first time, and keeps them two weeks in `api_cache`. Songs match
+    by show and title, never slot (`songPopularity.ts`); library cards also by AnimeThemes id.
+    Online songs go through 133's show pool, narrowed to shows with a popular song. Songs wait
+    for the first lookup, and a failed one plays any song, both said on the panel
+    (`popularityNote`). Few insert songs have a count.
+
 ## Data model
 
 ### Listen request queue (session-only)

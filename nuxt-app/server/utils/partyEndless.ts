@@ -1,5 +1,6 @@
 import { pickTier, tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { pickMixedType, type ThemeMix } from "./themeMix.ts";
+import type { SongRef } from "./songPopularity.ts";
 import { THEME_TYPES, type ThemeType } from "./studyFilters.ts";
 
 export type EndlessDifficulty = EndlessTier | "random";
@@ -44,6 +45,8 @@ export interface EndlessCandidate {
   popularity: number | null;
   /** Has a local video or audio file. */
   downloaded: boolean;
+  /** What the song popularity choice matches on. */
+  song?: SongRef;
   /** Only read when a theme mix is set. */
   themeType?: ThemeType | null;
 }

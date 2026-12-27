@@ -1,5 +1,5 @@
 import type { AnimeSeason } from "../lib/anilist.ts";
-import { fetchShowPage } from "../lib/anilistShows.ts";
+import { fetchShowPage, type ShowIds } from "../lib/anilistShows.ts";
 import { fetchRandomSongs, fetchSongsByMalIds, type AnisongRandomSong } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { matchesSeasons, typeOfSongType, type AnisongSongFilterOptions } from "./partyCatalogFilters.ts";
@@ -10,7 +10,8 @@ import { lazyShowIds } from "./partyShowIds.ts";
 import { createShowPool, hasShowFilters, ShowSourceError, type PoolSongEntry, type ShowPool } from "./partyShowPool.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { rankingWithin } from "./popularityRanking.ts";
-import type { StudyFilters } from "./studyFilters.ts";
+import { EMPTY_STUDY_FILTERS, type StudyFilters } from "./studyFilters.ts";
+import type { PopularSongs } from "./songPopularity.ts";
 
 const POOL_TTL_MS = 30 * 60 * 1000;
 const RECENT_SHOWS = 60;
@@ -29,6 +30,8 @@ export interface CatalogPickRequest {
   options: AnisongSongFilterOptions;
   /** The host's filters; show filters are matched on AniList, the theme mix per song. */
   filters: StudyFilters | null;
+  /** Only these songs, when the host asked for well-liked ones. */
+  popular?: PopularSongs | null;
   /** Seasons to check song by song; null when the request's range covers them. */
   seasons: AnimeSeason[] | null;
   /** AMQ song ids already in the queue. */
@@ -120,17 +123,28 @@ function retryDelay(error: ShowSourceError): number {
   return Math.max(ANILIST_RETRY_MS, asked) + 1000;
 }
 
+const isPopular = (popular: PopularSongs, song: AnisongRandomSong) => popular.has({ aniListId: song.aniListId, titles: [song.songTitle] });
+
+/** Asking only for shows with a popular song keeps a pool from filling up with shows that have none. */
+function withinPopular(ids: ShowIds, popular: PopularSongs | null | undefined): ShowIds {
+  if (!popular) return ids;
+  const allowed = new Set(popular.aniListIds);
+  return { ...ids, aniListIds: ids.aniListIds ? ids.aniListIds.filter((id) => allowed.has(id)) : popular.aniListIds };
+}
+
 function poolFor(request: CatalogPickRequest, filters: StudyFilters): ShowPool {
+  const { popular } = request;
   const tiers = request.difficulties && tickedTiers(request.difficulties);
-  const key = JSON.stringify([tiers, request.options.song_types, filters]);
+  const key = JSON.stringify([tiers, request.options.song_types, filters, popular?.aniListIds.length ?? null]);
   if (showPool?.key !== key) {
     const showIds = lazyShowIds(filters);
     const pool = createShowPool({
       filters,
       tiers,
       cutoffs: popularityCutoffs(),
-      fetchPage: (bounds, page) => throughRecovery(async () => fetchShowPage(filters, bounds, page, await showIds())),
+      fetchPage: (bounds, page) => throughRecovery(async () => fetchShowPage(filters, bounds, page, withinPopular(await showIds(), popular))),
       fetchSongs: (malIds) => fetchPoolSongs(malIds, request.options),
+      accepts: popular ? (song) => isPopular(popular, song) : undefined,
       random: request.random,
     });
     showPool = { key, pool };
@@ -182,14 +196,14 @@ function refill(pool: ShowPool, left: PoolSongEntry[], ticked: EndlessTier[]): v
 }
 
 /**
- * The next catalog songs. With a show filter set, AniList matches the shows and
+ * The next catalog songs. With a show filter or a popularity choice set, AniList matches the shows and
  * songs come from that pool; without one, or for a minute after AniList fails,
  * the grid below picks them.
  */
 export async function pickCatalogSongs(request: CatalogPickRequest, now = Date.now()): Promise<CatalogPick> {
-  if (hasShowFilters(request.filters) && now >= aniListRetryAt) {
+  if ((hasShowFilters(request.filters) || request.popular) && now >= aniListRetryAt) {
     try {
-      return await pickFromShowPool(request, request.filters);
+      return await pickFromShowPool(request, request.filters ?? EMPTY_STUDY_FILTERS);
     } catch (error) {
       if (!(error instanceof ShowSourceError)) throw error;
       aniListRetryAt = now + retryDelay(error);
@@ -206,16 +220,16 @@ type GridPick = Pick<CatalogPick, "songs" | "noMatch" | "usedRanking" | "triedTi
  * ranking (still loading, or AniList down) a tier uses its guess rate alone.
  */
 async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] | null, request: CatalogPickRequest, now: number): Promise<{ songs: AnisongRandomSong[]; found: boolean }> {
-  const { options, seasons, queued, count } = request;
+  const { options, seasons, queued, count, popular } = request;
   const random = request.random ?? Math.random;
   const mix = request.filters?.themeMix ?? null;
   const draw = (songs: AnisongRandomSong[]) =>
     drawMixed(
-      songs.filter((song) => matchesSeasons(song.animeVintage, seasons)).map((song) => ({ ...song, themeType: typeOfSongType(song.songType) })),
+      songs.filter((song) => matchesSeasons(song.animeVintage, seasons) && (!popular || isPopular(popular, song))).map((song) => ({ ...song, themeType: typeOfSongType(song.songType) })),
       { queued, recentShows, count, mix, random },
     );
   // A mix needs enough of each type to choose from, however few songs are wanted.
-  const ask = Math.max(count * (seasons ? 8 : 4), mix ? 100 : 0);
+  const ask = Math.max(count * (seasons ? 8 : 4), mix || popular ? 100 : 0);
 
   if (!tier || !ranking) {
     const songs = await fetchRandomSongs(ask, catalogDifficultyRange(tier ?? "random"), options);

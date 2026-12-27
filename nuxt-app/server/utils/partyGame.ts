@@ -11,6 +11,7 @@ import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
 import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, startSessionGame, type PartySession } from "./partySessionLog.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
+import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
 
@@ -25,6 +26,10 @@ export interface PartyEndless {
   /** A weight per ticked difficulty; null is Random. */
   difficulties: DifficultyWeights | null;
   downloadedOnly: boolean;
+  /** Only songs people on AnimeThemes save to their playlists, or any. */
+  popularity: SongPopularity;
+  /** Set by the server while that choice cannot be followed: still looking the songs up, no answer, or none left in the library. */
+  popularityNote?: "loading" | "unavailable" | "none" | null;
   /** Draw from AnisongDB's whole catalog instead of the library's cards. */
   outsideLibrary: boolean;
   /** Which cards a library queue draws from. */
@@ -855,10 +860,11 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "endless": {
       const { config, filters } = body as { config?: unknown; filters?: unknown };
       if (config === null) return { type, config: null };
-      const { difficulties, downloadedOnly, outsideLibrary, scope } = (config ?? {}) as {
+      const { difficulties, downloadedOnly, outsideLibrary, scope, popularity } = (config ?? {}) as {
         difficulties?: unknown;
         downloadedOnly?: unknown;
         outsideLibrary?: unknown;
+        popularity?: unknown;
         scope?: { type?: unknown; id?: unknown };
       };
       if (filters !== undefined && typeof filters !== "string") return { error: "filters must be a JSON string" };
@@ -873,7 +879,9 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       if ("error" in parsed) return parsed;
       if (typeof downloadedOnly !== "boolean") return { error: "downloadedOnly must be a boolean" };
       if (outsideLibrary !== undefined && typeof outsideLibrary !== "boolean") return { error: "outsideLibrary must be a boolean" };
-      return { type, config: { difficulties: parsed.difficulties, downloadedOnly, outsideLibrary: outsideLibrary === true, scope: parsedScope, filtered: Boolean(filters) }, ...(filters ? { filters } : {}) };
+      const parsedPopularity = parseSongPopularity(popularity);
+      if (!parsedPopularity) return { error: "popularity must be any, liked or favorites" };
+      return { type, config: { difficulties: parsed.difficulties, downloadedOnly, popularity: parsedPopularity, outsideLibrary: outsideLibrary === true, scope: parsedScope, filtered: Boolean(filters) }, ...(filters ? { filters } : {}) };
     }
     case "revealFields": {
       const { fields } = body as { fields?: Record<string, unknown> };

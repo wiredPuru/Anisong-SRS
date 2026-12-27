@@ -128,7 +128,7 @@ describe("AMQ mode", () => {
     const queueOf = (...slots: string[]) => ({ ...open, queue: slots.map((themeSlot, n) => ({ ...open.queue[0]!, token: `q${n}`, answer: { ...open.queue[0]!.answer, themeSlot } })) });
     expect(types(queueOf("OP1", "IN-5"))).toEqual(["OP", "ED", "IN"]);
     expect(types(queueOf("OP1", "OP2", "OP1", "OP3", "OP1"))).toEqual(["OP"]);
-    const endless = (themeTypes: ("OP" | "ED" | "IN")[]) => ({ difficulties: null, downloadedOnly: false, outsideLibrary: false, scope: { type: "all" as const }, filtered: true, themeTypes });
+    const endless = (themeTypes: ("OP" | "ED" | "IN")[]) => ({ difficulties: null, downloadedOnly: false, popularity: "any" as const, outsideLibrary: false, scope: { type: "all" as const }, filtered: true, themeTypes });
     expect(types({ ...queueOf("ED1"), endless: endless(["ED"]) })).toEqual(["ED"]);
     expect(types({ ...queueOf("OP1"), endless: endless(["ED"]) })).toEqual(["OP", "ED"]);
     const inserts = { ...queueOf("IN-5"), endless: endless(["IN"]) };

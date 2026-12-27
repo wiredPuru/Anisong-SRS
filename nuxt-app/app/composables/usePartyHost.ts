@@ -1,3 +1,4 @@
+import type { SongPopularity } from "~/utils/endlessPresets";
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
@@ -24,6 +25,8 @@ export interface PartyEndless {
   /** A weight per ticked difficulty; null is Random. */
   difficulties: PartyDifficulties;
   downloadedOnly: boolean;
+  popularity: SongPopularity;
+  popularityNote?: "loading" | "unavailable" | "none" | null;
   outsideLibrary: boolean;
   scope: { type: "all" } | { type: "created"; id: number };
   filtered: boolean;

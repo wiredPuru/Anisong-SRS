@@ -2,12 +2,14 @@ import { and, count, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { deck, deckCard, partyEndlessPreset } from "../db/schema.ts";
 import { parseDifficulties, type DifficultyWeights } from "./difficultyMix.ts";
+import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
 import { parseStudyFilters, type StudyFilters } from "./studyFilters.ts";
 
 export interface EndlessPresetSettings {
   difficulties: DifficultyWeights | null;
   downloadedOnly: boolean;
   outsideLibrary: boolean;
+  popularity: SongPopularity;
   /** Null draws from all cards. */
   deckId: number | null;
   filters: StudyFilters | null;
@@ -35,13 +37,15 @@ export function parsePresetName(value: unknown): { name: string } | EndlessPrese
 /** Settings that do nothing outside the library (deck, downloaded only) are stored as unset. */
 export function parsePresetSettings(value: unknown): { settings: EndlessPresetSettings } | EndlessPresetError {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return { error: "settings must be an object", status: 400 };
-  const { difficulties, downloadedOnly, outsideLibrary, deckId, filters } = value as Record<string, unknown>;
+  const { difficulties, downloadedOnly, outsideLibrary, popularity, deckId, filters } = value as Record<string, unknown>;
   if (typeof downloadedOnly !== "boolean" || typeof outsideLibrary !== "boolean") {
     return { error: "downloadedOnly and outsideLibrary must be booleans", status: 400 };
   }
   if (deckId !== null && (!Number.isSafeInteger(deckId) || (deckId as number) <= 0)) {
     return { error: "deckId must be a positive integer or null", status: 400 };
   }
+  const parsedPopularity = parseSongPopularity(popularity);
+  if (!parsedPopularity) return { error: "popularity must be any, liked or favorites", status: 400 };
   const parsedDifficulties = parseDifficulties(difficulties, outsideLibrary);
   if ("error" in parsedDifficulties) return { error: parsedDifficulties.error, status: 400 };
   const parsedFilters = parseStudyFilters(filters == null ? undefined : JSON.stringify(filters));
@@ -51,6 +55,7 @@ export function parsePresetSettings(value: unknown): { settings: EndlessPresetSe
       difficulties: parsedDifficulties.difficulties,
       downloadedOnly: !outsideLibrary && downloadedOnly,
       outsideLibrary,
+      popularity: parsedPopularity,
       deckId: outsideLibrary ? null : (deckId as number | null),
       filters: parsedFilters.filters,
     },
@@ -69,7 +74,8 @@ export function listEndlessPresets(): EndlessPreset[] {
         .groupBy(deck.id)
         .all()
     : [];
-  return rows.map((row) => ({ ...row, deck: decks.find((entry) => entry.id === row.settings.deckId) ?? null }));
+  // Setups saved before the popularity choice have none stored.
+  return rows.map((row) => ({ ...row, settings: { ...row.settings, popularity: row.settings.popularity ?? "any" }, deck: decks.find((entry) => entry.id === row.settings.deckId) ?? null }));
 }
 
 function nameTaken(name: string, exceptId = 0): boolean {

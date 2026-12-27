@@ -275,8 +275,15 @@ describe("applyPartyCommand", () => {
     });
   });
 
+  it("reads the endless song popularity, any when left out", () => {
+    const send = (popularity?: unknown) => parsePartyCommand({ type: "endless", config: { difficulties: null, downloadedOnly: false, popularity } });
+    expect(send()).toMatchObject({ config: { popularity: "any" } });
+    expect(send("liked")).toMatchObject({ config: { popularity: "liked" } });
+    expect(send("loved")).toHaveProperty("error");
+  });
+
   describe("endless changes", () => {
-    const config = { difficulties: { easy: 50 }, downloadedOnly: false, outsideLibrary: false, scope: { type: "all" as const }, filtered: false };
+    const config = { difficulties: { easy: 50 }, downloadedOnly: false, popularity: "any" as const, outsideLibrary: false, scope: { type: "all" as const }, filtered: false };
     function withManual(state: PartyGameState, index: number): PartyGameState {
       return { ...state, queue: state.queue.map((item, i) => (i === index ? { ...item, manual: true } : item)) };
     }

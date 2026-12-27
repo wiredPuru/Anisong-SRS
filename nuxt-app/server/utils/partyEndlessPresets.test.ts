@@ -29,7 +29,7 @@ afterEach(() => {
 describe("endless presets", () => {
   it("saves and lists a setup with its filters", () => {
     const id = create("  2000s  ");
-    expect(listEndlessPresets()).toMatchObject([{ id, name: "2000s", deck: null, settings: { difficulties: { easy: 60, hard: 40 }, downloadedOnly: true, filters: { yearMin: 2000, yearMax: 2009 } } }]);
+    expect(listEndlessPresets()).toMatchObject([{ id, name: "2000s", deck: null, settings: { difficulties: { easy: 60, hard: 40 }, downloadedOnly: true, popularity: "any", filters: { yearMin: 2000, yearMax: 2009 } } }]);
   });
 
   it("names the deck as it is now, and none once it is deleted", () => {

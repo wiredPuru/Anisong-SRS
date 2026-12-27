@@ -1664,6 +1664,9 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 145. **Party online join link** - start, watch and stop the Cloudflare
   tunnel that lets players join from anywhere on the host panel, closing it
   with the party server.
+- [x] 146. **Party song popularity** - an endless choice of Any, Liked or
+  Favorites, from how many AnimeThemes playlists a song is in, for library and
+  online songs, saved with a setup.
 
 ## Plan maintenance
 

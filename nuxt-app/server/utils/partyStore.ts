@@ -33,6 +33,8 @@ import {
   type NameCategory,
 } from "./partyChoices.ts";
 import { ENDLESS_TIERS, type EndlessTier } from "./difficultyMix.ts";
+import { createPopularSongsLoader } from "./popularSongsLoader.ts";
+import type { PopularSongs } from "./songPopularity.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
@@ -474,9 +476,41 @@ function setDryTiers(tried: EndlessTier[], dry: EndlessTier[]): void {
   if (dryTiers.join() !== known.join()) commit({ ...state, endless: { ...state.endless, dryTiers } });
 }
 
+const popularSongs = createPopularSongsLoader();
+
+function setPopularityNote(note: PartyEndless["popularityNote"]): void {
+  if (!state.endless || (state.endless.popularityNote ?? null) === note) return;
+  commit({ ...state, endless: { ...state.endless, popularityNote: note } });
+}
+
+/** The songs the popularity choice allows: null allows any, undefined has yet to be looked up. */
+function endlessPopular(): PopularSongs | null | undefined {
+  const level = state.endless?.popularity ?? "any";
+  return level === "any" ? null : popularSongs.current(level);
+}
+
+/** Songs wait for the lookup; when it fails, any song beats a stopped playlist. */
+async function lookUpPopular(): Promise<void> {
+  const level = state.endless?.popularity ?? "any";
+  if (level === "any") return;
+  setPopularityNote("loading");
+  const songs = await popularSongs.load(level);
+  if (state.endless?.popularity !== level) return;
+  setPopularityNote(songs ? null : "unavailable");
+  topUpEndless();
+}
+
+/** The library's songs for the endless settings, or the whole library without them. */
+function endlessCandidates(config: PartyEndless | null) {
+  const popular = config ? endlessPopular() : null;
+  const candidates = listEndlessCandidates(config?.scope, config ? endlessFilters : null);
+  return popular ? candidates.filter(({ song: ref }) => ref && popular.has(ref)) : candidates;
+}
+
 async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
   const difficulties = state.endless?.difficulties ?? null;
   const filters = endlessFilters;
+  const popular = endlessPopular() ?? null;
   const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
   let note: Partial<PartyCatalogNote> = {};
   let tiers: Pick<CatalogBatch, "triedTiers" | "dryTiers"> = { triedTiers: [], dryTiers: [] };
@@ -484,7 +518,7 @@ async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
     const queued = queuedAnnSongIds();
     let pick;
     try {
-      pick = await pickCatalogSongs({ difficulties, filters, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
+      pick = await pickCatalogSongs({ difficulties, filters, popular, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
     } catch (error) {
       if (!(error instanceof AnisongUnknownLabelsError)) throw error;
       for (const label of error.labels) unknownCatalogLabels.add(label);
@@ -571,6 +605,11 @@ function topUpEndless(): void {
   const upcoming = hasGame ? state.queue.length - 1 - state.index : 0;
   if (hasGame && upcoming >= ENDLESS_AHEAD) return;
   if (state.queue.length >= PARTY_LOAD_MAX) return;
+  if (endlessPopular() === undefined) {
+    // Each change while it loads comes through here; the first one started the lookup.
+    if (config.popularityNote !== "loading") void lookUpPopular();
+    return;
+  }
   if (config.outsideLibrary) {
     // Nothing left to find waits for new filters rather than asking again.
     if (!fetchingCatalog && !config.catalogNote?.noMatch && !config.catalogNote?.usedUp) void topUpCatalog(hasGame);
@@ -580,7 +619,7 @@ function topUpEndless(): void {
   try {
     // A few spare picks cover songs the clip settings drop.
     const { cardIds, dryTiers } = pickEndlessSongs({
-      candidates: listEndlessCandidates(config.scope, endlessFilters),
+      candidates: endlessCandidates(config),
       cutoffs: popularityCutoffs(),
       difficulties: config.difficulties,
       downloadedOnly: config.downloadedOnly,
@@ -589,6 +628,7 @@ function topUpEndless(): void {
       mix: endlessFilters?.themeMix ?? null,
     });
     setDryTiers([...ENDLESS_TIERS], dryTiers);
+    if (config.popularity !== "any" && endlessPopular()) setPopularityNote(cardIds.length ? null : "none");
     if (!cardIds.length) return;
     runPartyCommand({ type: "load", cardIds, append: hasGame, downloadedOnly: config.downloadedOnly }, "endless");
   } finally {
@@ -911,10 +951,10 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     catalogGeneration++;
     // Start loading the popularity ranking now, so it is usually ready by the second batch.
     // A show pool goes by popularity cutoffs instead, and the ranking's 20 requests would eat its AniList allowance.
-    if (command.config?.outsideLibrary && command.config.difficulties !== null && !hasShowFilters(endlessFilters)) currentRanking();
+    if (command.config?.outsideLibrary && command.config.difficulties !== null && command.config.popularity === "any" && !hasShowFilters(endlessFilters)) currentRanking();
     const { filters, config, ...plain } = command;
     const key = config
-      ? JSON.stringify([config.downloadedOnly, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
+      ? JSON.stringify([config.downloadedOnly, config.popularity, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
       : null;
     const keepUpcoming = key !== null && key === endlessKey;
     endlessKey = key;
@@ -1004,7 +1044,7 @@ function rerollQueueItem(index: number): { loaded: number } {
   }
   const downloadedOnly = config?.downloadedOnly ?? false;
   const { cardIds } = pickEndlessSongs({
-    candidates: listEndlessCandidates(config?.scope, config ? endlessFilters : null),
+    candidates: endlessCandidates(config),
     cutoffs: popularityCutoffs(),
     difficulties: config?.difficulties ?? null,
     downloadedOnly,

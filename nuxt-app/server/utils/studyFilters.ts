@@ -52,6 +52,12 @@ export interface StudyFilters {
   listSource: StudyListSource | null;
 }
 
+export const EMPTY_STUDY_FILTERS: StudyFilters = {
+  yearMin: null, yearMax: null, seasons: [], scoreMin: null, scoreMax: null, formats: [], studios: [],
+  themeTypes: [], themeMix: null, genresInclude: [], genresExclude: [], tagsInclude: [], tagsExclude: [],
+  tagMinRank: DEFAULT_TAG_MIN_RANK, listAniListIds: null, listSource: null,
+};
+
 type Parsed<T> = { value: T } | { error: string };
 
 function parseBound(raw: unknown, name: string, min: number, max: number): Parsed<number | null> {

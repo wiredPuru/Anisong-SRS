@@ -3,6 +3,7 @@ import { ProviderUnavailableError } from "../lib/graphql.ts";
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
 import type { DifficultyWeights } from "./difficultyMix.ts";
 import type { RankedAnime } from "./partyCatalogGrid.ts";
+import { popularSongs } from "./songPopularity.ts";
 import type { StudyFilters } from "./studyFilters.ts";
 
 const fetchRandomSongs = vi.fn();
@@ -211,6 +212,35 @@ describe("pickCatalogSongs with show filters", () => {
     await expect(pickCatalogSongs(scored(), 40_000_000)).rejects.toThrow("anisongdb down");
     fetchSongsByMalIds.mockResolvedValue([song(1, 1)]);
     expect((await pickCatalogSongs(scored(), 40_000_000)).songs).toHaveLength(1);
+  });
+});
+
+describe("pickCatalogSongs with a popularity choice", () => {
+  const popular = popularSongs([
+    { themeId: 1, aniListIds: [1], titles: ["Song 1"] },
+    { themeId: 2, aniListIds: [2], titles: ["Song 2"] },
+  ]);
+
+  it("asks AniList only for shows with a popular song, and keeps only those songs", async () => {
+    fetchShowPage.mockResolvedValue({ shows: [show(1), show(2)], hasNextPage: false });
+    fetchSongsByMalIds.mockResolvedValue([song(1, 1), song(11, 1), song(2, 2)]);
+    const pick = await pickCatalogSongs(request({ difficulties: null, popular }));
+    expect(fetchShowPage.mock.calls[0]![3]).toEqual({ aniListIds: [1, 2], malIds: null });
+    expect(pick.songs.map((s) => s.annSongId).sort()).toEqual([1, 2]);
+  });
+
+  it("stays inside a list filter's shows", async () => {
+    resolveIds.mockResolvedValue({ aniListIds: [2, 3], malIds: null });
+    fetchShowPage.mockResolvedValue({ shows: [], hasNextPage: false });
+    await pickCatalogSongs(request({ difficulties: null, popular }));
+    expect(fetchShowPage.mock.calls[0]![3]).toEqual({ aniListIds: [2], malIds: null });
+  });
+
+  it("still filters when AniList is down", async () => {
+    fetchShowPage.mockRejectedValue(new Error("down"));
+    fetchRandomSongs.mockResolvedValue([song(1, 1), song(5, 5)]);
+    const pick = await pickCatalogSongs(request({ difficulties: null, popular }), 0);
+    expect(pick.songs.map((s) => s.annSongId)).toEqual([1]);
   });
 });
 

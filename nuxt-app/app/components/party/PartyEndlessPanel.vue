@@ -2,7 +2,7 @@
 import { dryTiersNote, DEFAULT_AMOUNT, ENDLESS_TIERS, forLibrary, parseAmount, tickedTiers, TIER_LABELS, tierShare, toggleTier, type PartyDifficulties, type PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { PartyEndless, PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import type { PartyEndlessSource } from "~/components/party/partyEndlessSource";
-import { toPresetSettings, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
+import { SONG_POPULARITIES, toPresetSettings, type SongPopularity, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
 import { readStoredFilters } from "~/utils/studyFilters";
 
 const props = defineProps<{ state: PartyHostState; source: PartyEndlessSource }>();
@@ -28,6 +28,8 @@ const HINTS: Record<PartyEndlessTier, { library: string; catalog: string }> = {
 
 const difficulties = ref<PartyDifficulties>(props.state.endless ? props.state.endless.difficulties : { easy: DEFAULT_AMOUNT });
 const downloadedOnly = ref(props.state.endless?.downloadedOnly ?? false);
+const popularity = ref<SongPopularity>(props.state.endless?.popularity ?? "any");
+const popularityHint = computed(() => SONG_POPULARITIES.find(({ id }) => id === popularity.value)!.hint);
 const { offlineMode } = useNetworkMode();
 const outsideLibrary = ref(props.state.endless?.outsideLibrary ?? false);
 const outsideBlocked = computed(() => offlineMode.value === true);
@@ -65,10 +67,10 @@ async function setDownloadSongs(enabled: boolean) {
   }
 }
 
-type Settings = Pick<PartyEndless, "difficulties" | "downloadedOnly" | "outsideLibrary">;
+type Settings = Pick<PartyEndless, "difficulties" | "downloadedOnly" | "outsideLibrary" | "popularity">;
 const catalogNote = computed(() => (props.state.endless?.outsideLibrary ? (props.state.endless.catalogNote ?? null) : null));
 const notApplied = computed(() => catalogNote.value?.notApplied ?? []);
-const settings = computed<Settings>(() => ({ difficulties: difficulties.value, downloadedOnly: downloadedOnly.value, outsideLibrary: outsideLibrary.value }));
+const settings = computed<Settings>(() => ({ difficulties: difficulties.value, downloadedOnly: downloadedOnly.value, outsideLibrary: outsideLibrary.value, popularity: popularity.value }));
 const needsDeck = computed(() => !outsideLibrary.value && props.source.scope === null);
 
 function send(config: Settings | null, source: PartyEndlessSource = props.source) {
@@ -111,6 +113,7 @@ function applyPreset({ settings: saved, deck }: EndlessPreset) {
   difficulties.value = saved.difficulties && { ...saved.difficulties };
   downloadedOnly.value = saved.downloadedOnly;
   outsideLibrary.value = saved.outsideLibrary;
+  popularity.value = saved.popularity;
   sourceType.value = saved.deckId === null ? "all" : "created";
   selectedDeck.value = deck && { ...deck };
   deckQuery.value = deck?.label ?? "";
@@ -119,6 +122,11 @@ function applyPreset({ settings: saved, deck }: EndlessPreset) {
   // A deleted deck leaves no source to send, so the playlist keeps its old one.
   sentSource.value = JSON.stringify(endlessSource.value);
   if (saved.outsideLibrary || endlessSource.value.scope) send(settings.value, endlessSource.value);
+}
+
+function setPopularity(value: SongPopularity) {
+  popularity.value = value;
+  resend();
 }
 
 function setAmount(tier: PartyEndlessTier, input: HTMLInputElement) {
@@ -228,6 +236,23 @@ function setOutside(value: boolean) {
       Popularity ranking unavailable, using guess rate only.
     </p>
 
+    <div class="levels" role="group" aria-label="Song popularity">
+      <span class="levels-label">Song popularity</span>
+      <button
+        v-for="level in SONG_POPULARITIES"
+        :key="level.id"
+        type="button"
+        class="level-pill"
+        :class="{ active: popularity === level.id }"
+        :aria-pressed="popularity === level.id"
+        @click="setPopularity(level.id)"
+      >
+        {{ level.label }}
+      </button>
+    </div>
+    <p class="endless-hint">{{ popularityHint }}{{ popularity === "any" ? "" : " Insert songs rarely have a count, so few come up." }}</p>
+    <PartyEndlessPopularityNote :endless="state.endless" />
+
     <label v-if="!outsideLibrary" class="endless-check">
       <input type="checkbox" :checked="downloadedOnly" @change="setDownloaded(($event.target as HTMLInputElement).checked)" />
       Only songs I've downloaded
@@ -285,6 +310,15 @@ function setOutside(value: boolean) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.levels {
+  align-items: center;
+}
+
+.levels-label {
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .level-pill {

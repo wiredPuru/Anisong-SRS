@@ -149,6 +149,8 @@ export function createShowPool(options: {
   cutoffs: PopularityCutoffs;
   fetchPage: (bounds: PopularityBounds, page: number) => Promise<ShowPage>;
   fetchSongs: (malIds: number[]) => Promise<AnisongRandomSong[]>;
+  /** Which of those songs may be used; every one when left out. */
+  accepts?: (song: AnisongRandomSong) => boolean;
   random?: () => number;
 }): ShowPool {
   const { filters, tiers, cutoffs } = options;
@@ -173,7 +175,7 @@ export function createShowPool(options: {
   let running: Promise<void> | null = null;
 
   function add(song: AnisongRandomSong, show: CatalogShow): void {
-    if (songIds.has(song.annSongId)) return;
+    if (songIds.has(song.annSongId) || options.accepts?.(song) === false) return;
     const band = bandOf(show.popularity, cutoffs);
     const column = columnOf(song.guessRate);
     const cell = cells?.find((entry) => entry.band === band && entry.column === column);
