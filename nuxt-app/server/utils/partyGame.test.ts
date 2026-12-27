@@ -242,10 +242,13 @@ describe("applyPartyCommand", () => {
       expect(applyPartyCommand(start, { type: "queueClip", index: 2 })).toBe(start);
     });
 
-    it("never swaps a song already played", () => {
+    it("puts a new clip on a song already played, leaving the current one's position alone", () => {
       const moved = applyPartyCommand(loaded(3), { type: "next" });
       const replacement = { ...moved.queue[0]!, token: "t1b" };
-      expect(applyPartyCommand(moved, { type: "queueClip", index: 0 }, { loaded: [replacement] })).toBe(moved);
+      const playing = { ...moved, position: { token: "t2", currentTime: 9 } as never };
+      const swapped = applyPartyCommand(playing, { type: "queueClip", index: 0 }, { loaded: [replacement] });
+      expect(swapped.queue[0]!.token).toBe("t1b");
+      expect(swapped).toMatchObject({ index: 1, position: { currentTime: 9 } });
     });
 
     it("lists each song's status, provider and whether it can switch for the host", () => {

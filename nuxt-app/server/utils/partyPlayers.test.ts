@@ -41,6 +41,19 @@ describe("createPlayerRegistry kick", () => {
     expect(game.registry.kick(joined.player.id)).toBe(false);
   });
 
+  it("takes everyone off at once, phones and typed-in players, and lets them join again", () => {
+    const game = setup();
+    const aki = game.registry.join({ name: "Aki" });
+    if (!aki.ok) throw new Error("join failed");
+    game.host({ type: "score", op: "add", name: "Couch" });
+    expect(game.registry.kickAll()).toBe(2);
+    expect(game.state.scoreboard.players).toEqual([]);
+    expect(game.registry.playerFor(aki.token)).toBeNull();
+    expect(game.registry.wasKicked(aki.player.id)).toBe(true);
+    expect(game.registry.kickAll()).toBe(0);
+    expect(game.registry.join({ name: "Aki" })).toMatchObject({ ok: true, player: { name: "Aki", score: 0 } });
+  });
+
   it("does not mark a plain removal as a kick", () => {
     const game = setup();
     const joined = game.registry.join({ name: "Aki" });

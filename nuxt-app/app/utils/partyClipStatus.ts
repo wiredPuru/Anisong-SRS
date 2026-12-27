@@ -26,3 +26,10 @@ export function queueClipStatus(item: { status: PartyClipStatus | null; origin: 
   const label = key === "ready" && item.origin === "local" ? "Downloaded to your library" : STATUS[key].label;
   return { key, mark: STATUS[key].mark, label };
 }
+
+/** What went wrong with a song's clip, in words, or null when nothing did. */
+export function clipProblem({ status }: { status: PartyClipStatus | null }): string | null {
+  if (status === "failed") return "This song failed to load.";
+  if (status === "noSource") return "The other source doesn't have this song.";
+  return null;
+}

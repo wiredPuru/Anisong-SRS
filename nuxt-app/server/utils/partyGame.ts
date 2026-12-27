@@ -1844,11 +1844,11 @@ function displayLightning(state: PartyGameState, item: PartyQueueItem | null): P
 
 /**
  * Puts another clip (under a new token, so the display reloads it) on a song
- * that is playing or still to come. Points already given for it stay with it,
+ * in the queue, played ones included. Points already given for it stay with it,
  * and its old status goes with the old token.
  */
 function swapQueueClip(state: PartyGameState, index: number, replacement: PartyQueueItem | undefined): PartyGameState {
-  if (!replacement || index < Math.max(state.index, 0) || index >= state.queue.length) return state;
+  if (!replacement || index < 0 || index >= state.queue.length) return state;
   const replaced = state.queue[index]!;
   const { [replaced.token]: held, ...awards } = state.awards;
   const { [replaced.token]: _status, ...clipStatus } = state.clipStatus;

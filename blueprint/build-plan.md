@@ -1681,6 +1681,13 @@ cleaned-up checkbox version before generating the project overview.
   song and what for. One large square buzzer stays in the same place through
   every state, panels get the host panel's lifted colours, and each song in the
   log lists who got which points.
+- [x] 150. **Party remove everyone** - a "Remove everyone" button beside Reset
+  scores takes every player off the scoreboard, signs their phones out and
+  starts a new game. Kick is now called Remove, the same for phones and
+  typed-in players.
+- [x] 151. **Party failed song fixes** - Retry download and Switch source show
+  right on a failed song in Now playing and Up next, and in the menu of any
+  song in the queue, played ones included.
 
 ## Plan maintenance
 

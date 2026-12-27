@@ -4,17 +4,12 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { downloadSession } from "~/utils/partySongExport";
 
 const props = defineProps<{ state: PartyHostState }>();
-const { offlineMode } = useNetworkMode();
 
 type QueueItem = PartyHostState["queue"][number];
 const statusOf = (item: QueueItem) => queueClipStatus(item);
-const PROVIDER_NAMES = { anisongdb: "AnisongDB", animethemes: "AnimeThemes" } as const;
-// Only a song playing now or still to come can be retried or switched.
 const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? queueCensorStatus(item) : null);
 const songLine = (item: QueueItem) =>
   item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
-const isFixable = (index: number) => index >= props.state.index;
-const switchLabel = (item: QueueItem) => `Switch to ${item.provider === "animethemes" ? PROVIDER_NAMES.anisongdb : PROVIDER_NAMES.animethemes}`;
 const emit = defineEmits<{ jump: [index: number]; command: [command: PartyHostCommand] }>();
 
 // Only songs still to come can move or go; the current one moves on with Next.
@@ -172,6 +167,7 @@ function endDrag() {
         <span class="up-next-song">{{ songLine(nowPlaying) }}</span>
       </span>
       <span class="now-count">{{ state.index + 1 }} / {{ state.queue.length }}</span>
+      <PartyClipFix v-if="!nowPlaying.video && clipProblem(nowPlaying)" class="up-next-fix" :item="nowPlaying" :index="state.index" @command="emit('command', $event)" />
     </div>
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
@@ -191,6 +187,7 @@ function endDrag() {
       <button v-if="!upNext.item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
         &#8635; Reroll
       </button>
+      <PartyClipFix v-if="!upNext.item.video && clipProblem(upNext.item)" class="up-next-fix" :item="upNext.item" :index="upNext.index" @command="emit('command', $event)" />
       <div v-if="upNextTitles" class="up-next-titles">
         <span class="up-next-titles-text" :class="`titles-${upNextTitles.key}`">Title cards <span aria-hidden="true">{{ upNextTitles.mark }}</span> {{ upNextTitles.label }}</span>
         <button type="button" class="reroll-btn" :disabled="upNextTitles.key === 'queued' || upNextTitles.key === 'scanning'" @click="emit('command', { type: 'censorScan', index: upNext.index })">
@@ -249,15 +246,7 @@ function endDrag() {
           <button type="button" class="reroll-btn" @click="playNow(index)">&#9654; Play now</button>
           <button v-if="isUpcoming(index) && !item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index })">&#8635; Reroll</button>
           <button v-if="item.cardId > 0" type="button" class="reroll-btn" @click="editCardId = item.cardId">&#9998; Edit card</button>
-          <button v-if="isFixable(index) && item.origin === 'stream'" type="button" class="reroll-btn" :disabled="item.status === 'fetching'" @click="emit('command', { type: 'queueRetry', index })">&#8635; Retry</button>
-          <button
-            v-if="isFixable(index) && item.canSwap && !offlineMode"
-            type="button"
-            class="reroll-btn"
-            :disabled="item.status === 'fetching'"
-            title="Plays this song from the other provider for this game only, even if Clip source excludes it"
-            @click="emit('command', { type: 'queueSwapSource', index })"
-          >&#8644; {{ switchLabel(item) }}</button>
+          <PartyClipFix v-if="!item.video" :item="item" :index="index" @command="emit('command', $event)" />
           <PartyCensorReview v-if="item.kind === 'video' && !item.video" :index="index" :title="item.answer.animeTitleEnglish" :censor="item.censor" :blur="state.censorSettings.blur" @command="emit('command', $event)" />
           <PartyEffectToggles v-if="isUpcoming(index)" :effects="item.effects" label="Effects for this song" @change="setSongEffects(index, $event)" />
         </div>
@@ -391,6 +380,10 @@ function endDrag() {
 .auto-scan-hint {
   color: var(--muted);
   font-size: 12px;
+}
+
+.up-next-fix {
+  flex-basis: 100%;
 }
 
 .up-next-titles {

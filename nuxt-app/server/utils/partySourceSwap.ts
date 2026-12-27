@@ -29,20 +29,34 @@ export function matchAlternateClip(themes: ThemeClips[], songTitle: string, pref
   return null;
 }
 
-/** A local or AnisongDB clip switches to AnimeThemes, an AnimeThemes one to AnisongDB. */
-export function swapTarget(current: PartyClip): Exclude<PartyClipProvider, "local"> {
-  return clipProvider(current) === "animethemes" ? "anisongdb" : "animethemes";
+type RemoteProvider = Exclude<PartyClipProvider, "local">;
+
+/** Where to look instead, in order: the other provider, or either one for a local file. */
+export function swapTargets(current: PartyClip): RemoteProvider[] {
+  const provider = clipProvider(current);
+  if (provider === "local") return ["animethemes", "anisongdb"];
+  return [provider === "animethemes" ? "anisongdb" : "animethemes"];
 }
 
-/** Looks the song up at the other provider; null when it has no matching clip. */
-export async function findAlternateClip(options: {
+interface SwapRequest {
   aniListId: number;
   songTitle: string;
   current: PartyClip;
   audioOnly: boolean;
-}): Promise<PartyClip | null> {
+}
+
+/** Looks the song up elsewhere; null when nowhere has a matching clip. One provider being down does not stop the next. */
+export async function findAlternateClip(options: SwapRequest): Promise<PartyClip | null> {
+  for (const provider of swapTargets(options.current)) {
+    const clip = await clipFrom(provider, options).catch(() => null);
+    if (clip) return clip;
+  }
+  return null;
+}
+
+async function clipFrom(provider: RemoteProvider, options: SwapRequest): Promise<PartyClip | null> {
   const { aniListId, songTitle, current, audioOnly } = options;
-  if (swapTarget(current) === "animethemes") {
+  if (provider === "animethemes") {
     const result = await fetchAnimeThemesByAniListId(aniListId);
     return matchAlternateClip(result?.themes ?? [], songTitle, current.kind, audioOnly);
   }

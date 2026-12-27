@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { queueClipStatus } from "./partyClipStatus";
+import { clipProblem, queueClipStatus } from "./partyClipStatus";
 
 describe("queueClipStatus", () => {
   it("uses the server's status when there is one", () => {
@@ -22,5 +22,12 @@ describe("queueClipStatus", () => {
     expect(queueClipStatus({ ...local, history: "loading" }).key).toBe("fetching");
     expect(queueClipStatus({ ...local, history: "partial" }).key).toBe("partial");
     expect(queueClipStatus({ status: "failed", origin: "stream", history: "loading" }).key).toBe("failed");
+  });
+});
+
+describe("clipProblem", () => {
+  it("speaks up only when a clip needs the host", () => {
+    expect((["failed", "noSource"] as const).every((status) => clipProblem({ status }))).toBe(true);
+    expect(([null, "ready", "fetching"] as const).map((status) => clipProblem({ status }))).toEqual([null, null, null]);
   });
 });

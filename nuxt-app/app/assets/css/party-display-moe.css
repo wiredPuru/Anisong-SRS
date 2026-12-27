@@ -212,6 +212,20 @@
   box-shadow: 0 0 0 3px #e6a400, 4px 5px 0 3px rgba(201, 138, 0, 0.35);
 }
 
+/* Score pops land on the clip itself, so they are see-through; the lettering keeps its outline. */
+.display.moe-theme .score-pop {
+  --kai-banner-fill: color-mix(in srgb, var(--moe-pink) 45%, transparent);
+  --mark-ground: rgba(255, 255, 255, 0.8);
+}
+
+.display.moe-theme .score-pop.kai-banner-pass {
+  --kai-banner-fill: rgba(70, 168, 245, 0.45);
+}
+
+.display.moe-theme .score-pop::after {
+  opacity: 0.45;
+}
+
 /* Sticker panels: dark plum with a thick pink outline and an offset shadow. */
 .display.moe-theme .reveal,
 .display.moe-theme .scoreboard,

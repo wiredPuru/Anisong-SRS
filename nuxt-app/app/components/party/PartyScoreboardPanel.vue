@@ -11,10 +11,10 @@ const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 const PLAYER_LIMIT = 20;
 
 const newName = ref("");
-/** The player whose name was clicked; their row shows rename, team, kick, ban and remove. */
+/** The player whose name was clicked; their row shows rename, team, remove and ban. */
 const openId = ref<number | null>(null);
 const editName = ref("");
-const confirmingReset = ref(false);
+const confirming = ref<"reset" | "removeAll" | null>(null);
 const kickingId = ref<number | null>(null);
 const kickError = ref<string | null>(null);
 
@@ -23,9 +23,19 @@ async function kick(id: number) {
   try {
     await $fetch("/api/party/host/kick", { method: "POST", body: { id } });
   } catch {
-    kickError.value = "Couldn't kick that player.";
+    kickError.value = "Couldn't remove that player.";
   }
   kickingId.value = null;
+}
+
+async function removeEveryone() {
+  confirming.value = null;
+  kickError.value = null;
+  try {
+    await $fetch("/api/party/host/kick-all", { method: "POST" });
+  } catch {
+    kickError.value = "Couldn't remove everyone.";
+  }
 }
 
 interface PartyBan {
@@ -194,7 +204,7 @@ function readyLabel(id: number): string {
 const teamName = (id: number | null) => props.state.scoreboard.teams.find((team) => team.id === id)?.name;
 
 function resetScores() {
-  confirmingReset.value = false;
+  confirming.value = null;
   emit("command", { type: "score", op: "reset" });
 }
 </script>
@@ -240,7 +250,7 @@ function resetScores() {
           <button
             type="button"
             class="name"
-            title="Adjust score, rename, team, kick or ban"
+            title="Adjust score, rename, team, remove or ban"
             :aria-expanded="openId === player.id"
             @click="toggleOptions(player.id, player.name)"
           >
@@ -302,7 +312,7 @@ function resetScores() {
           </select>
           <div class="tools">
             <template v-if="kickingId === player.id">
-              <button type="button" class="tool danger" @click="kick(player.id)">Kick {{ player.name }}?</button>
+              <button type="button" class="tool danger" @click="kick(player.id)">Remove {{ player.name }}?</button>
               <button type="button" class="tool" @click="kickingId = null">Cancel</button>
             </template>
             <template v-else-if="banningId === player.id">
@@ -310,17 +320,15 @@ function resetScores() {
               <button type="button" class="tool" @click="banningId = null">Cancel</button>
             </template>
             <template v-else>
-              <template v-if="player.phone">
-                <button type="button" class="tool" @click="kickingId = player.id">Kick</button>
-                <button
-                  type="button"
-                  class="tool"
-                  :disabled="!addressOf(player.id)?.ip"
-                  :title="addressOf(player.id)?.ip ? 'Block this connection from rejoining' : 'No address was recorded for this phone'"
-                  @click="banningId = player.id"
-                >Ban</button>
-              </template>
-              <button v-else type="button" class="tool" @click="emit('command', { type: 'score', op: 'remove', id: player.id })">Remove</button>
+              <button type="button" class="tool" :title="player.phone ? 'Signs their phone out. They can join again.' : undefined" @click="kickingId = player.id">Remove</button>
+              <button
+                v-if="player.phone"
+                type="button"
+                class="tool"
+                :disabled="!addressOf(player.id)?.ip"
+                :title="addressOf(player.id)?.ip ? 'Block this connection from rejoining' : 'No address was recorded for this phone'"
+                @click="banningId = player.id"
+              >Ban</button>
             </template>
           </div>
           <p v-if="banningId === player.id && banningInfo?.ip" class="ban-warning" role="alert">
@@ -367,12 +375,20 @@ function resetScores() {
     </div>
 
     <div v-if="players.length" class="reset">
-      <template v-if="confirmingReset">
+      <template v-if="confirming === 'reset'">
         <span>Set every score to 0?</span>
         <button type="button" class="link danger" @click="resetScores">Reset scores</button>
-        <button type="button" class="link" @click="confirmingReset = false">Cancel</button>
+        <button type="button" class="link" @click="confirming = null">Cancel</button>
       </template>
-      <button v-else type="button" class="link" @click="confirmingReset = true">Reset scores</button>
+      <template v-else-if="confirming === 'removeAll'">
+        <span>Take all {{ players.length }} off and clear their scores? Phones have to join again.</span>
+        <button type="button" class="link danger" @click="removeEveryone">Remove everyone</button>
+        <button type="button" class="link" @click="confirming = null">Cancel</button>
+      </template>
+      <template v-else>
+        <button type="button" class="link" @click="confirming = 'reset'">Reset scores</button>
+        <button type="button" class="link" @click="confirming = 'removeAll'">Remove everyone</button>
+      </template>
     </div>
   </section>
 </template>
@@ -778,6 +794,7 @@ button.score:hover {
 
 .reset {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   font-size: 14px;

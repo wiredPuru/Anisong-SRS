@@ -205,6 +205,22 @@
   box-shadow: 0 0 0 3px var(--xmas-gold-deep), 0 5px 0 3px rgba(0, 0, 0, 0.2);
 }
 
+/* Score pops land on the clip itself, so they are see-through like the panels. */
+.display.theme-christmas .score-pop {
+  --kai-banner-fill: var(--xmas-panel);
+  --kai-banner-ink: var(--xmas-ink);
+  --mark-ground: rgba(255, 255, 255, 0.7);
+  text-shadow: 0 0 4px #fffaf0, 0 0 10px #fffaf0;
+}
+
+.display.theme-christmas .score-pop-points {
+  color: var(--xmas-green-deep);
+}
+
+.display.theme-christmas .score-pop-points.minus {
+  color: var(--xmas-red-deep);
+}
+
 .display.theme-christmas .reveal-title {
   font-family: var(--font-display);
   color: var(--xmas-green-deep);

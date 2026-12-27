@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchAlternateClip, swapTarget } from "./partySourceSwap.ts";
+import { matchAlternateClip, swapTargets } from "./partySourceSwap.ts";
 
 const THEMES = [
   { songTitle: "Other Song", videoUrl: "https://v.animethemes.moe/Show-OP2.webm", audioUrl: null },
@@ -27,10 +27,10 @@ describe("matchAlternateClip", () => {
   });
 });
 
-describe("swapTarget", () => {
+describe("swapTargets", () => {
   it("goes to the provider the clip is not on", () => {
-    expect(swapTarget({ kind: "video", source: { type: "remote", url: "https://v.animethemes.moe/a.webm" } })).toBe("anisongdb");
-    expect(swapTarget({ kind: "video", source: { type: "remote", url: "https://naedist.animemusicquiz.com/a.webm" } })).toBe("animethemes");
-    expect(swapTarget({ kind: "audio", source: { type: "local", path: "/x.mp3" } })).toBe("animethemes");
+    expect(swapTargets({ kind: "video", source: { type: "remote", url: "https://v.animethemes.moe/a.webm" } })).toEqual(["anisongdb"]);
+    expect(swapTargets({ kind: "video", source: { type: "remote", url: "https://naedist.animemusicquiz.com/a.webm" } })).toEqual(["animethemes"]);
+    expect(swapTargets({ kind: "audio", source: { type: "local", path: "/x.mp3" } })).toEqual(["animethemes", "anisongdb"]);
   });
 });

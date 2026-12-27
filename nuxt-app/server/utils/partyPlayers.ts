@@ -87,6 +87,14 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
     /** Signs the phone out and drops the player; false when no such player. */
     kick: kickPlayer,
 
+    /** Clears the scoreboard for a new group: the scores reset too, so what follows counts as a new game. */
+    kickAll(): number {
+      const ids = getPlayers().map((player) => player.id);
+      if (ids.length) apply({ type: "score", op: "reset" });
+      for (const id of ids) kickPlayer(id);
+      return ids.length;
+    },
+
     ipOf: (playerId: number): string | null => addressOf.get(playerId) ?? null,
 
     isBanned: (ip: string | null | undefined): boolean => {

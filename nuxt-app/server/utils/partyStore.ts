@@ -12,7 +12,7 @@ import { noteCatalogShows, pickCatalogSongs, resetCatalogPicker } from "./partyC
 import { currentRanking } from "./popularityRanking.ts";
 import { getClipSource, getDefaultDownloadFolder, getIncludeInsertSongs, getPartyAutoDownload, getPlaybackMode } from "./mediaLibrary.ts";
 import { downloadCatalogClip, selectDownloadTargets, withLocalClip } from "./partyDownload.ts";
-import { cachedFilePathIfPresent, isStreamCached, resolveCachedPath } from "./streamCache.ts";
+import { cachedFilePathIfPresent, isStreamCached, removeCachedStream, resolveCachedPath } from "./streamCache.ts";
 import { scanClipForTitles } from "../lib/censorScanner.ts";
 import { writeChoiceDecoys } from "../lib/choiceWriter.ts";
 import { createCensorRunner } from "./partyCensorRunner.ts";
@@ -191,10 +191,12 @@ function fetchClip(item: PartyQueueItem): void {
     .catch(() => commit(withClipStatus(state, item.token, "failed")));
 }
 
-/** Gives a playing or upcoming song a fresh try: a new token, so the display reloads it. */
+/** Gives a song a fresh try: a new token, so the display reloads it, and a new copy when the last one failed. */
 function retryQueueItem(index: number): void {
   const item = state.queue[index];
-  if (!item || index < Math.max(state.index, 0)) return;
+  if (!item) return;
+  const { source } = item.clip;
+  if (source.type === "remote" && state.clipStatus[item.token] === "failed" && !getOfflineMode()) removeCachedStream(source.url);
   const replacement = { ...item, token: randomBytes(12).toString("hex") };
   commit(applyPartyCommand(state, { type: "queueClip", index }, { loaded: [replacement] }));
   if (!getOfflineMode()) fetchClip(replacement);
@@ -207,7 +209,7 @@ function retryQueueItem(index: number): void {
  */
 async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } = {}): Promise<void> {
   const item = state.queue[index];
-  if (!item || index < Math.max(state.index, 0) || getOfflineMode()) return;
+  if (!item || getOfflineMode()) return;
   const { aniListId } = item;
   if (aniListId === undefined) return;
   const { token } = item;
@@ -220,7 +222,7 @@ async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } 
   }
   // The queue may have moved while this was out; the song is found by its token.
   const at = state.queue.findIndex((queued) => queued.token === token);
-  if (at < Math.max(state.index, 0)) return;
+  if (at < 0) return;
   if (!clip || clip.source.type !== "remote") {
     // An automatic switch that finds nothing lets the song keep its own clip
     // rather than leave a hole in the game; the warning says why.

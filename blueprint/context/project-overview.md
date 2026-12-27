@@ -3448,6 +3448,18 @@ amount that sets its share of the songs, in and outside the library. No
     added up, and none for a score the host typed in, which belongs to no song. On a phone the log
     comes before the show's openings and endings.
 
+150. **Party remove everyone** - done 2026-12-27. "Remove everyone" beside Reset scores on the
+    host scoreboard asks first, then resets the scores and takes every player off (`kickAll`,
+    `POST /api/party/host/kick-all`), so phones have to join again and what follows counts as a
+    new game. Kick is called Remove for everyone, phone or typed in; Ban is unchanged.
+    Same day: score pops on the display are see-through in the Christmas and Moe themes too.
+
+151. **Party failed song fixes** - done 2026-12-27. A song that failed to load says so in the
+    host queue's Now playing and Up next boxes, with Retry download and Switch source right there
+    (`PartyClipFix.vue`); the same buttons are in every song's menu, songs already played included.
+    Retrying a failed song drops its cached copy first, so a broken file is not played again. A
+    local file looks at both providers.
+
 ## Data model
 
 ### Listen request queue (session-only)
