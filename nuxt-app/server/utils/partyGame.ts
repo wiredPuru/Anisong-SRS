@@ -9,7 +9,7 @@ import { typeOfSlot } from "./themeMix.ts";
 import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedField } from "./partyTyping.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
-import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, startSessionGame, type PartySession } from "./partySessionLog.ts";
+import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
 import { DEFAULT_SCAN_LEVELS, parseScanLevels, SCAN_LEVELS, type ScanLevel } from "./scanLevels.ts";
@@ -489,11 +489,10 @@ export interface PartyPlayerState {
   phase: PartyPhase;
   /** `video` is the title of a YouTube video, whose answers are on the screen. */
   song: { number: number; total: number; video: string | null } | null;
-  players: { name: string; score: number; skip: boolean }[];
   /** The vote to skip this song; null while there is none to take part in. */
   skipVote: { voted: boolean; votes: number; needed: number } | null;
-  /** Points gained or lost on this song, most first. */
-  roundPoints: PartyRoundPoint[];
+  /** What this player gained or lost on this song, and for what; null before either. */
+  earned: Pick<PartyRoundPoint, "points" | "marks"> | null;
   /** Multiple choice for this phone; the right one is named only after the reveal. */
   choices: { question: string; options: string[]; guess: NumberGuess | null; picked: number | null; correct: number | null; right: boolean | null;
     /** How a year or score guess scored, only once revealed. */
@@ -527,7 +526,7 @@ export interface PartyPlayerState {
   /** The show's openings and endings, only once revealed; null when there is no list. */
   themeHistory: PartyHistoryShow[] | null;
   /** Songs already behind the game, newest first. */
-  log: { number: number; anime: string; song: string; artist: string; scored: boolean }[];
+  log: { number: number; anime: string; song: string; artist: string; scored: boolean; scorers: PartySongScorer[] }[];
 }
 export interface PartyHostState {
   version: number;
@@ -2066,6 +2065,11 @@ function listRoundPoints(state: PartyGameState): PartyRoundPoint[] {
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
 }
 
+function earnedBy(state: PartyGameState, playerId: number): PartyPlayerState["earned"] {
+  const mine = listRoundPoints(state).find((row) => row.id === playerId);
+  return mine ? { points: mine.points, marks: mine.marks } : null;
+}
+
 function playerName(state: PartyGameState, id: number | null): string | null {
   return id === null ? null : state.scoreboard.players.find((p) => p.id === id)?.name ?? null;
 }
@@ -2081,9 +2085,8 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
     me: me ? { id: me.id, name: me.name, score: me.score } : null,
     phase: state.phase,
     song: item ? { number: state.index + 1, total: state.queue.length, video: item.video ? item.answer.animeTitleEnglish : null } : null,
-    players: [...state.scoreboard.players].sort((a, b) => b.score - a.score).map((p) => ({ name: p.name, score: p.score, skip: skip?.votes.includes(p.id) ?? false })),
     skipVote: skip && { voted: skip.votes.includes(playerId), votes: skip.votes.length, needed: skip.needed },
-    roundPoints: item ? listRoundPoints(state) : [],
+    earned: item ? earnedBy(state, playerId) : null,
     buzzer: {
       enabled: state.buzzerEnabled,
       canBuzz: canBuzz(state, playerId),
@@ -2153,11 +2156,12 @@ function playerTyping(state: PartyGameState, playerId: number): PartyPlayerState
 }
 
 function buildPhoneLog(state: PartyGameState, playerId: number): PartyPlayerState["log"] {
+  const scorers = songScorers(state);
   return state.queue
     .slice(0, playedCount(state))
     .map((item, i) => {
       const masked = maskPhoneAnswer(item.answer, state.revealFields);
-      return { number: i + 1, anime: masked.anime, song: masked.song, artist: masked.artist, scored: (state.awards[item.token] ?? []).includes(playerId) };
+      return { number: i + 1, anime: masked.anime, song: masked.song, artist: masked.artist, scored: (state.awards[item.token] ?? []).includes(playerId), scorers: scorers.get(item.token) ?? [] };
     })
     .reverse();
 }

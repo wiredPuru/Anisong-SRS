@@ -89,6 +89,23 @@ describe("AMQ mode", () => {
     expect(toPlayerState(revealed, 1).typing).toMatchObject({ saved: { artist: "Aimer" }, results: { anime: 3, song: 2 } });
   });
 
+  it("tells a phone what it earned until the next song, and who got what in its song log", () => {
+    const revealed = game(mark(1, "anime"), mark(1, "song"), { type: "score", op: "adjust", id: 2, delta: 1 } as Command, { type: "reveal" });
+    expect(toPlayerState(revealed, 1).earned).toEqual({ points: 5, marks: ["anime", "song"] });
+    const next = run(revealed, { type: "next" });
+    expect(toPlayerState(next, 1).earned).toBeNull();
+    expect(toPlayerState(next, 2).log[0]!.scorers).toEqual([
+      { id: 1, name: "Aki", points: 5, parts: [{ mark: "anime", points: 3 }, { mark: "song", points: 2 }] },
+      { id: 2, name: "Bea", points: 1, parts: [{ mark: "other", points: 1 }] },
+    ]);
+  });
+
+  it("drops a corrected mark from the song log, and a reset game's points", () => {
+    const fixed = game(mark(1, "anime"), mark(1, "anime", false), mark(2, "anime"), { type: "reveal" });
+    expect(toPlayerState(fixed, 1).log[0]!.scorers.map((s) => s.name)).toEqual(["Bea"]);
+    expect(toPlayerState(run(fixed, { type: "score", op: "reset" }), 1).log[0]!.scorers).toEqual([]);
+  });
+
   it("does not pay twice for a mark the host already gave", () => {
     expect(score(game({ type: "typing", enabled: true }, typed(1, { anime: "Naruto" }), mark(1, "anime"), { type: "reveal" }), 1)).toBe(3);
   });

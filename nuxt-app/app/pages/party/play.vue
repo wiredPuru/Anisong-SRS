@@ -51,6 +51,31 @@ const stage = computed<Stage>(() => {
   return "listen";
 });
 
+const roundWord = computed(() => (state.value?.song?.video ? "question" : "song"));
+
+const buzzerShown = computed(() => {
+  const current = state.value;
+  return Boolean(current?.song && current.buzzer.enabled && !current.choices && !current.typing && stage.value !== "revealed");
+});
+
+const buzzerText = computed(() => {
+  const { answering, place } = state.value!.buzzer;
+  switch (stage.value) {
+    case "mine":
+      return { title: "You buzzed!", note: "Say your answer out loud." };
+    case "queued":
+      return { title: place === 1 ? "You're next!" : `Number ${place} in line`, note: `${answering} is answering now.` };
+    case "other":
+      return { title: "Hang on", note: `${answering} is answering.` };
+    case "locked":
+      return { title: "Not this one", note: `Wait for the next ${roundWord.value}.` };
+    case "ready":
+      return { title: "Buzz!", note: answering ? `${answering} is answering. Buzz to get in line!` : "Tap anywhere here" };
+    default:
+      return { title: "Get ready", note: "Buzzing opens in a moment." };
+  }
+});
+
 const choiceResult = computed(() => {
   const choices = state.value?.choices;
   if (!choices || choices.picked === null || choices.correct === null) return null;
@@ -125,30 +150,46 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     <section v-else class="play-card in-game">
       <p v-if="!connected" class="play-pill" role="status">Reconnecting...</p>
       <div class="play-main">
-        <header class="play-header">
-          <MascotKai pose="clap" size="companion" />
-          <div class="me">
-            <p class="play-note">You're in!</p>
-            <h1 class="play-title">{{ state?.me?.name ?? savedName }}</h1>
+        <header class="me-panel">
+          <div class="play-header">
+            <div class="me">
+              <h1 class="play-title">{{ state?.me?.name ?? savedName }}</h1>
+              <button v-if="!renaming" type="button" class="link-btn" @click="startRename">Change name</button>
+            </div>
+            <div class="score">
+              <strong>{{ state?.me?.score ?? 0 }}</strong>
+              <span>points</span>
+            </div>
           </div>
-          <div class="score">
-            <strong>{{ state?.me?.score ?? 0 }}</strong>
-            <span>points</span>
-          </div>
+          <!-- Always takes up its line, so points arriving never move the buzzer. -->
+          <p class="earned" role="status">
+            <template v-if="state?.earned">
+              <strong :class="{ minus: state.earned.points < 0 }">{{ signedPoints(state.earned.points) }}</strong>
+              <PartyMarkTags v-if="state.earned.marks.length" :marks="state.earned.marks" :labelled="state.earned.marks.length < 4" />
+              <span v-else>this {{ roundWord }}</span>
+            </template>
+            <span v-else-if="stage === 'revealed'">No points this time</span>
+          </p>
+          <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
+            <label class="play-field">
+              <span>New name</span>
+              <input v-model="newName" maxlength="24" autocomplete="nickname" required />
+            </label>
+            <p v-if="renameError" class="play-error" role="alert">{{ renameError }}</p>
+            <div class="play-actions">
+              <button type="submit" class="play-btn" :disabled="!newName.trim()">Save</button>
+              <button type="button" class="play-btn play-btn-secondary" @click="renaming = false">Cancel</button>
+            </div>
+          </form>
         </header>
 
         <div class="progress">
           <p v-if="state?.song" class="song">{{ state.song.video ?? `Song ${state.song.number} of ${state.song.total}` }}</p>
           <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
-          <p v-else-if="stage === 'listen'" class="play-note">
-            <template v-if="state?.song?.video">{{ state.buzzer.enabled ? "Watch the screen and guess!" : "Watch the screen and call out your guess!" }}</template>
-            <template v-else>{{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}</template>
+          <p v-else-if="stage === 'listen' && !buzzerShown" class="play-note">
+            <template v-if="state?.song?.video">Watch the screen and call out your guess!</template>
+            <template v-else>{{ state?.typing ? "Listen and type your answers!" : "Listen and guess! Buzzers are off for now." }}</template>
           </p>
-          <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
-          <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
-            <strong>{{ state.buzzer.answering }}</strong> is answering. Buzz to get in line!
-          </p>
-          <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next {{ state?.song?.video ? "question" : "song" }}.</p>
         </div>
 
         <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">
@@ -181,23 +222,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
         <PartyTypedAnswers v-if="state?.typing && state.song" :key="state.song.number" :typing="state.typing" :song="state.song.number" :save="saveTyped" />
 
-        <button
-          v-if="stage === 'ready'"
-          type="button"
-          class="buzz-btn"
-          :disabled="buzzing"
-          @click="buzz"
-        >
-          Buzz! <span class="buzz-key">Space</span>
+        <!-- One button for the whole song: it changes what it says, never where it is. -->
+        <button v-if="buzzerShown" type="button" class="buzz-btn" :class="`is-${stage}`" :disabled="stage !== 'ready' || buzzing" @click="buzz">
+          <strong>{{ buzzerText.title }}</strong>
+          <span aria-live="polite">{{ buzzerText.note }}</span>
         </button>
-        <div v-else-if="stage === 'mine'" class="buzz-mine" role="status">
-          <strong>You buzzed!</strong>
-          <span>Say your answer out loud.</span>
-        </div>
-        <div v-else-if="stage === 'queued'" class="buzz-mine" role="status">
-          <strong>{{ state?.buzzer.place === 1 ? "You're next!" : `You're number ${state?.buzzer.place} in line` }}</strong>
-          <span>{{ state?.buzzer.answering }} is answering now.</span>
-        </div>
         <div v-else-if="stage === 'revealed' && state?.answer" class="reveal" role="status">
           <p class="reveal-anime">{{ state.answer.anime }}</p>
           <p v-if="state.answer.animeRomaji !== state.answer.anime" class="reveal-extra">{{ state.answer.animeRomaji }}</p>
@@ -224,56 +253,53 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </button>
       </div>
 
-      <div class="play-side">
-        <div class="play-scores">
-          <section v-if="state && (state.roundPoints.length || stage === 'revealed')" class="round-points" aria-labelledby="round-points-title">
-            <h2 id="round-points-title" class="log-title">Points this round</h2>
-            <ul v-if="state.roundPoints.length">
-              <li v-for="row in state.roundPoints" :key="row.id" :class="{ mine: row.id === state.me?.id }">
-                <span>{{ row.id === state.me?.id ? "You" : row.name }}</span>
-                <span class="round-gain"><PartyMarkTags :marks="row.marks" /><strong>{{ signedPoints(row.points) }}</strong></span>
-              </li>
-            </ul>
-            <p v-else class="play-note">Nobody has scored yet.</p>
-          </section>
+      <div class="play-songs">
+        <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
 
-          <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
-            <label class="play-field">
-              <span>New name</span>
-              <input v-model="newName" maxlength="24" autocomplete="nickname" required />
-            </label>
-            <p v-if="renameError" class="play-error" role="alert">{{ renameError }}</p>
-            <div class="play-actions">
-              <button type="submit" class="play-btn" :disabled="!newName.trim()">Save</button>
-              <button type="button" class="play-btn play-btn-secondary" @click="renaming = false">Cancel</button>
-            </div>
-          </form>
-          <button v-else type="button" class="link-btn" @click="startRename">Change name</button>
-
-          <ol v-if="state && state.players.length > 1" class="standings" aria-label="Standings">
-            <li v-for="player in state.players" :key="player.name" :class="{ mine: player.name === state.me?.name }">
-              <span>{{ player.name }} <span v-if="player.skip" class="skip-tag" role="img" aria-label="Voted to skip">&gt;&gt;</span></span>
-              <strong>{{ player.score }}</strong>
-            </li>
-          </ol>
-        </div>
-        <div class="play-songs">
-          <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
-
-          <PartySongLog v-if="state" :entries="state.log" />
-        </div>
+        <PartySongLog v-if="state" :entries="state.log" :my-id="state.me?.id ?? null" />
       </div>
     </section>
   </main>
 </template>
 
 <style scoped>
+/* The host panel's lifted greys and toned panels, so each part stands out by colour. */
 .play {
+  --bg: #191c25;
+  --surface: #232733;
+  --surface-raised: #323747;
+  --surface-sunken: #161922;
+  --border: rgba(255, 255, 255, 0.22);
+  --tone-me: #ff9ec4;
+  --tone-status: #6cb2ff;
+  --tone-answer: #b79bff;
+  --tone-reveal: #7ee0a1;
+  --tone-songs: #ffd166;
+  --buzzer: #ff6f7f;
+  --buzzer-edge: #c23b4d;
+  --buzzer-ink: #2b070d;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+  background: var(--bg);
+}
+
+/* Centred, a growing song log would push the buzzer up. */
+.play:has(.in-game) {
+  align-items: flex-start;
+}
+
+.me-panel,
+.progress,
+.choice-list,
+.reveal,
+.play-songs {
+  padding: 14px 16px;
+  border: 2px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tone) 13%, var(--surface));
 }
 
 .play-card {
@@ -287,6 +313,47 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-soft);
+}
+
+.play-card.in-game {
+  padding: 0;
+  gap: 14px;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+.me-panel {
+  --tone: var(--tone-me);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.earned {
+  min-height: 34px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.earned strong {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--pass);
+}
+
+.earned strong.minus {
+  color: var(--fail);
+}
+
+.earned :deep(.mark-tags) {
+  flex-wrap: nowrap;
+  font-size: 13px;
 }
 
 .play-header {
@@ -417,20 +484,22 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .progress {
+  --tone: var(--tone-status);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
 }
 
 .song {
   margin: 0;
+  overflow: hidden;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .choice-list {
+  --tone: var(--tone-answer);
   display: grid;
   gap: 10px;
 }
@@ -485,99 +554,81 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   color: var(--accent);
 }
 
-.round-points {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border: 2px solid var(--pass);
-  border-radius: var(--radius-sm);
-}
-
-.round-points ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.round-points li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  overflow-wrap: anywhere;
-}
-
-.round-gain {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: 8px;
-}
-
-.round-points .mine,
-.round-points strong {
-  color: var(--pass);
-  font-weight: 700;
-}
-
 .choice-result {
   margin: 0;
   text-align: center;
   font-weight: 700;
 }
 
-.buzz-btn {
-  align-self: center;
-  width: min(240px, 70vw);
-  aspect-ratio: 1;
-  border: 6px solid var(--outline);
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-display);
-  font-size: 40px;
-  box-shadow: 0 10px 0 var(--outline);
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.buzz-btn:active:not(:disabled) {
-  transform: translateY(6px);
-  box-shadow: 0 4px 0 var(--outline);
-}
-
-.buzz-key {
-  display: block;
-  margin-top: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  opacity: 0.7;
-}
-
-.buzz-btn:disabled {
-  opacity: 0.7;
-}
-
-.buzz-mine,
+/* The reveal takes the buzzer's place at the same size, so nothing below it jumps either. */
+.buzz-btn,
 .reveal {
+  min-height: clamp(280px, 52dvh, 560px);
+}
+
+.buzz-btn {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 18px;
-  border: 3px solid var(--accent);
-  border-radius: var(--radius);
-  text-align: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  border: 3px solid var(--buzzer-edge);
+  border-radius: 24px;
+  background: var(--buzzer);
+  color: var(--buzzer-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: inset 0 -12px 0 var(--buzzer-edge);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.buzz-mine strong {
+.buzz-btn strong {
   font-family: var(--font-display);
-  font-size: 30px;
-  color: var(--accent);
+  font-size: 34px;
+}
+
+.buzz-btn.is-ready strong {
+  font-size: 64px;
+}
+
+.buzz-btn:active:not(:disabled) {
+  filter: brightness(1.12);
+  box-shadow: inset 0 -4px 0 var(--buzzer-edge);
+}
+
+.buzz-btn:not(.is-ready) {
+  border-color: var(--border);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: none;
+  cursor: default;
+}
+
+.buzz-btn.is-mine {
+  border-color: var(--pass);
+  background: color-mix(in srgb, var(--pass) 24%, var(--surface));
+}
+
+.buzz-btn.is-queued {
+  border-color: var(--tone-songs);
+  background: color-mix(in srgb, var(--tone-songs) 18%, var(--surface));
+}
+
+.reveal {
+  --tone: var(--tone-reveal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
 }
 
 .reveal p {
@@ -598,12 +649,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   color: var(--accent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .buzz-btn:active:not(:disabled) {
-    transform: none;
-  }
-}
-
 .play-pill {
   position: absolute;
   top: -12px;
@@ -617,73 +662,44 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   font-weight: 700;
 }
 
-.skip-tag {
-  color: var(--pass);
-  font-family: var(--font-display);
-  letter-spacing: -0.08em;
-}
-
-.standings {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.standings li > :first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.standings li {
-  display: flex;
-  justify-content: space-between;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-}
-
-.standings li.mine {
-  background: var(--surface-sunken);
-  font-weight: 700;
-}
-
-.log-title {
-  margin: 0;
-  font-size: 1rem;
-}
-
 .play-main,
-.play-side,
-.play-scores,
 .play-songs {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
-/* A computer or a tablet on its side: the game on the left, scores and songs beside it, each scrolling on its own. */
+.play-songs {
+  --tone: var(--tone-songs);
+}
+
+/* On one column the show's long list would bury who got the points. */
+@media (max-width: 859px) {
+  .play-songs :deep(.song-log) {
+    order: -1;
+  }
+}
+
+/* A computer or a tablet on its side: the game on the left, songs beside it, each scrolling on its own. */
 @media (min-width: 860px) {
   .play-card.in-game {
-    width: min(1500px, 100%);
+    width: min(1400px, 100%);
     height: calc(100dvh - 32px);
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
     grid-template-rows: minmax(0, 1fr);
-    gap: 28px;
+    gap: 18px;
   }
 
   .in-game .play-main,
-  .in-game .play-side {
+  .in-game .play-songs {
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
 
-  .in-game .play-side {
-    padding-left: 24px;
-    border-left: 2px solid var(--border);
+  .in-game .play-main > * {
+    flex: none;
   }
 
   .in-game .choice-list {
@@ -694,39 +710,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     grid-column: 1 / -1;
   }
 
-  .in-game .buzz-btn {
-    width: min(380px, 48vh, 100%);
-    margin: auto;
-  }
-
-  .in-game .reveal {
-    padding: 32px 24px;
-  }
-
   .in-game .reveal-anime {
     font-size: 34px;
   }
 
   .in-game .reveal-song {
     font-size: 20px;
-  }
-}
-
-@media (min-width: 1240px) {
-  .play-card.in-game {
-    grid-template-columns: minmax(0, 1.25fr) minmax(230px, 0.6fr) minmax(340px, 1fr);
-  }
-
-  .in-game .play-side {
-    display: contents;
-  }
-
-  .in-game .play-scores,
-  .in-game .play-songs {
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    padding-left: 24px;
-    border-left: 2px solid var(--border);
   }
 }
 </style>

@@ -3292,7 +3292,7 @@ amount that sets its share of the songs, in and outside the library. No
     name, artist, studio, year or AniList score. Year and score have no options:
     the display shows only the question, and phones enter the number with a
     slider, -/+ or typing, changeable after locking in until the reveal; right on, closest, and optionally near enough each score their own points (`numberResult`,
-    `PartyNumberAnswer.vue`). Phones list who got points on the song. Wrong names come from the local Claude Code
+    `PartyNumberAnswer.vue`). Phones listed who got points on the song until 149 moved that to the song log. Wrong names come from the local Claude Code
     (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
     written ahead), topped up or replaced by library names when it is offline or
     fails. Right picks score on the reveal; the right index stays on the server
@@ -3436,6 +3436,17 @@ amount that sets its share of the songs, in and outside the library. No
     ticked difficulty, by the show alone and never the song's guess rate (`scanLevels.ts`,
     `partyScanLevel.ts`); a saved scan or one the host asks for ignores it. Same day: the
     YouTube jump buttons became -10/-5/+5/+10s in both places.
+
+149. **Party player page: big buzzer and points** - done 2026-12-27. `/party/play` no longer
+    shows the scoreboard, the round's points or who voted to skip. Under the player's own name a
+    line that is always there says what they got on this song and what for
+    (`PartyPlayerState.earned`), until the next one. One large square buzzer is the same element
+    for every state (ready, in line, answering, locked out), and the reveal takes its place at the
+    same size, so it never moves. Panels are lifted greys tinted by job, like the host panel. Each
+    song in the log lists who got what ("+2 Anime, Mika") without opening it (`songScorers` in
+    `partySessionLog.ts`): this game's points only, wrong buzzes included, a video's questions
+    added up, and none for a score the host typed in, which belongs to no song. On a phone the log
+    comes before the show's openings and endings.
 
 ## Data model
 

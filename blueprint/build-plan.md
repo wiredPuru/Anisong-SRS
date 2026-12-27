@@ -1676,6 +1676,11 @@ cleaned-up checkbox version before generating the project overview.
   Medium: the next 500, Hard: the rest), Medium and Hard by default, to use
   less of the Claude allowance. Saved scans and ones the host asks for are not
   affected. YouTube jump buttons become -10/-5/+5/+10s.
+- [x] 149. **Party player page: big buzzer and points** - phones drop the
+  scoreboard for a line under the player's name with the points they got on this
+  song and what for. One large square buzzer stays in the same place through
+  every state, panels get the host panel's lifted colours, and each song in the
+  log lists who got which points.
 
 ## Plan maintenance
 

@@ -52,6 +52,49 @@ function namesOf(state: PartyGameState): Record<number, string> {
   return { ...state.session.names, ...Object.fromEntries(state.scoreboard.players.map((p) => [p.id, p.name])) };
 }
 
+/** What a player's points on a song were for; `other` is points given without saying. */
+export interface PartySongPart {
+  mark: PartyMark | "wrongBuzz" | "other";
+  points: number;
+}
+export interface PartySongScorer {
+  id: number;
+  name: string;
+  points: number;
+  parts: PartySongPart[];
+}
+
+function songParts(song: PartySessionSong, id: number): PartySongPart[] {
+  const marks = MARK_COLUMNS.flatMap((mark): PartySongPart[] => {
+    const points = song.marks[id]?.[mark];
+    return points === undefined ? [] : [{ mark, points }];
+  });
+  const rest = (song.points[id] ?? 0) - marks.reduce((sum, part) => sum + part.points, 0);
+  if (!rest) return marks;
+  return [...marks, { mark: rest < 0 && song.wrongBuzzes.includes(id) ? "wrongBuzz" : "other", points: rest }];
+}
+
+/** Who got what on each song of this game, by queue token, best first; a video's questions are added up. */
+export function songScorers(state: PartyGameState): Map<string, PartySongScorer[]> {
+  const { game, songs, names } = currentSession(state);
+  const totals = new Map<string, Map<number, Map<PartySongPart["mark"], number>>>();
+  for (const song of songs) {
+    if (song.game !== game) continue;
+    const token = song.token.split("#")[0]!;
+    const players = totals.get(token) ?? new Map<number, Map<PartySongPart["mark"], number>>();
+    totals.set(token, players);
+    for (const id of new Set([...Object.keys(song.points), ...Object.keys(song.marks)].map(Number))) {
+      const held = players.get(id) ?? new Map<PartySongPart["mark"], number>();
+      for (const { mark, points } of songParts(song, id)) held.set(mark, (held.get(mark) ?? 0) + points);
+      players.set(id, held);
+    }
+  }
+  return new Map([...totals].map(([token, players]) => [token, [...players].flatMap(([id, held]): PartySongScorer[] => {
+    const parts = [...held].flatMap(([mark, points]): PartySongPart[] => (points ? [{ mark, points }] : []));
+    return parts.length ? [{ id, name: names[id] ?? "Player", points: parts.reduce((sum, part) => sum + part.points, 0), parts }] : [];
+  }).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))]));
+}
+
 function scoreChanges(before: PartyGameState, after: PartyGameState): [number, number][] {
   const held = new Map(before.scoreboard.players.map((p) => [p.id, p.score]));
   return after.scoreboard.players.flatMap((p): [number, number][] => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyPartyCommand, buildSummary, initialPartyState, phoneSongDetail, playedPartyItem, toHostState, toQueueItem, type PartyGameState } from "./partyGame.ts";
 import { funStats, longestDroughts, longestStreaks } from "./partyFunStats.ts";
-import { currentSession, sessionCsv } from "./partySessionLog.ts";
+import { currentSession, sessionCsv, songScorers } from "./partySessionLog.ts";
 
 type Command = Parameters<typeof applyPartyCommand>[1];
 const clip = { kind: "video" as const, source: { type: "remote" as const, url: "https://naedist.animemusicquiz.com/a.webm" } };
@@ -52,6 +52,22 @@ describe("session log", () => {
     const rows = [row(state, 1), row(state, 2)];
     expect(rows.find((r) => r.Player === "Bea")).toMatchObject({ Buzz: "Right", "Anime points": "1" });
     expect(rows.find((r) => r.Player === "Aki")).toMatchObject({ Buzz: "Wrong", Points: "0" });
+  });
+
+  it("tells the phones a wrong buzz from other points, and adds up a video's questions", () => {
+    const song = { game: 1, cardId: 1, answer: {} as never, video: true, revealed: true, present: [], typed: {}, question: null, picks: {}, buzzWinner: null, wrongBuzzes: [] };
+    const base = game();
+    const songs = [
+      { ...song, token: "t1", points: { 1: 2, 2: -1 }, marks: { 1: { anime: 2 } }, wrongBuzzes: [2] },
+      { ...song, token: "t1#2", points: { 1: 3 }, marks: { 1: { anime: 2 } } },
+      { ...song, game: 0, token: "t2", points: { 1: 9 }, marks: {} },
+    ];
+    const scorers = songScorers({ ...base, session: { ...base.session, songs } });
+    expect(scorers.get("t2")).toBeUndefined();
+    expect(scorers.get("t1")).toEqual([
+      { id: 1, name: "Aki", points: 5, parts: [{ mark: "anime", points: 4 }, { mark: "other", points: 1 }] },
+      { id: 2, name: "Bea", points: -1, parts: [{ mark: "wrongBuzz", points: -1 }] },
+    ]);
   });
 
   it("leaves out a song passed over before it played, and lists one nobody got", () => {

@@ -195,7 +195,8 @@ describe("multiple choice answers", () => {
     expect(JSON.stringify(toPlayerState(both, 1))).not.toContain("2013");
     const revealed = applyPartyCommand(both, { type: "reveal" });
     expect(toPlayerState(revealed, 1).choices).toMatchObject({ picked: 2014, correct: 2013, right: true, result: "closest" });
-    expect(toPlayerState(revealed, 2)).toMatchObject({ choices: { right: false }, roundPoints: [{ name: "Aki", points: 1 }] });
+    expect(toPlayerState(revealed, 2)).toMatchObject({ choices: { right: false }, earned: null });
+    expect(toPlayerState(revealed, 1).earned).toMatchObject({ points: 1 });
   });
 
   it("gives more for right on, and only the best of what a guess qualifies for", () => {

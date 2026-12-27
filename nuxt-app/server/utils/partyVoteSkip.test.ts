@@ -58,7 +58,6 @@ describe("vote to skip", () => {
     const voted = run(game(3), { type: "reveal" }, vote(2));
     expect(toDisplayState(voted).skipVote).toEqual({ votes: [2], needed: 2 });
     expect(toPlayerState(voted, 2).skipVote).toEqual({ voted: true, votes: 1, needed: 2 });
-    expect(toPlayerState(voted, 1).players.filter((p) => p.skip).map((p) => p.name)).toEqual(["P2"]);
     expect(run(voted, { type: "clear" })).toMatchObject({ voteSkip: true, skipVotes: [] });
   });
 

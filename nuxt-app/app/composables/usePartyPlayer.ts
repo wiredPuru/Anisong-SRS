@@ -1,4 +1,4 @@
-import type { NumberPoints, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
+import type { NumberPoints, PartyMark, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
 export interface PartyNumberGuess {
@@ -22,6 +22,14 @@ export interface PartyLogEntry {
   song: string;
   artist: string;
   scored: boolean;
+  scorers: PartySongScorer[];
+}
+
+export interface PartySongScorer {
+  id: number;
+  name: string;
+  points: number;
+  parts: { mark: PartyMark | "wrongBuzz" | "other"; points: number }[];
 }
 
 export interface PartyPlayerState {
@@ -29,9 +37,8 @@ export interface PartyPlayerState {
   me: { id: number; name: string; score: number } | null;
   phase: "idle" | "guessing" | "revealed";
   song: { number: number; total: number; video: string | null } | null;
-  players: { name: string; score: number; skip: boolean }[];
   skipVote: { voted: boolean; votes: number; needed: number } | null;
-  roundPoints: PartyRoundPoint[];
+  earned: Pick<PartyRoundPoint, "points" | "marks"> | null;
   choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null; result: "exact" | "closest" | "near" | null; scoring: NumberPoints | null } | null;
   typing: { fields: { id: TypedField; points: number }[]; slotTypes: ("OP" | "ED" | "IN")[]; saved: TypedAnswer | null; ready: boolean; results: PartyMarks | null } | null;
   buzzer: {

@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import type { PartyHistoryShow } from "~/composables/usePartyDisplay";
-import type { PartyLogEntry, PartyPhoneAnswer } from "~/composables/usePartyPlayer";
+import type { PartyLogEntry, PartyPhoneAnswer, PartySongScorer } from "~/composables/usePartyPlayer";
+import { MARK_ICONS } from "~/utils/partyMarks";
 import { revealFactLine } from "~/utils/partyRevealFacts";
+import { signedPoints } from "~/utils/partyRoundPoints";
 import { downloadFile, songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 
-const props = defineProps<{ entries: PartyLogEntry[] }>();
+const props = defineProps<{ entries: PartyLogEntry[]; myId: number | null }>();
+
+const PART_LABELS = { wrongBuzz: "Wrong buzz", other: "Points" };
+type Part = PartySongScorer["parts"][number];
+const partIcon = ({ mark }: Part) => (mark === "wrongBuzz" || mark === "other" ? null : MARK_ICONS[mark].icon);
+const partLabel = ({ mark }: Part) => (mark === "wrongBuzz" || mark === "other" ? PART_LABELS[mark] : MARK_ICONS[mark].label);
 
 interface SongDetail {
   answer: PartyPhoneAnswer;
@@ -77,9 +84,18 @@ function exportSongs() {
             <strong>{{ entry.anime || "Hidden" }}</strong>
             <small>{{ [entry.song, entry.artist].filter(Boolean).join(" - ") }}</small>
           </span>
-          <span v-if="entry.scored" class="log-point" role="img" aria-label="You scored">+</span>
           <span class="log-arrow" aria-hidden="true">{{ openKey === keyOf(entry) ? "▾" : "▸" }}</span>
         </button>
+        <ul v-if="entry.scorers.length" class="log-scorers" aria-label="Points on this song">
+          <li v-for="scorer in entry.scorers" :key="scorer.id" :class="{ me: scorer.id === myId }">
+            <span v-for="part in scorer.parts" :key="part.mark" class="log-part" :class="{ minus: part.points < 0 }">
+              <PartyIcon v-if="partIcon(part)" :name="partIcon(part)!" />
+              {{ signedPoints(part.points) }} {{ partLabel(part) }}
+            </span>
+            <span class="log-who">{{ scorer.name }}{{ scorer.id === myId ? " (you)" : "" }}</span>
+          </li>
+        </ul>
+        <p v-else class="log-nobody">Nobody got points</p>
         <div v-if="openKey === keyOf(entry)" class="log-detail">
           <template v-if="details[keyOf(entry)]">
             <p v-if="details[keyOf(entry)]!.answer.animeRomaji !== entry.anime">{{ details[keyOf(entry)]!.answer.animeRomaji }}</p>
@@ -182,8 +198,53 @@ function exportSongs() {
   color: var(--muted);
 }
 
-.log-point {
-  color: var(--pass);
+.log-scorers,
+.log-nobody {
+  margin: 0;
+  padding: 0 10px 10px calc(1.5em + 20px);
+  font-size: 14px;
+}
+
+.log-nobody {
+  color: var(--muted);
+}
+
+.log-scorers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+}
+
+.log-scorers li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.log-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.1em 0.5em;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--pass) 22%, var(--surface));
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.log-part.minus {
+  background: color-mix(in srgb, var(--fail) 26%, var(--surface));
+}
+
+.log-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.me .log-who {
+  color: var(--accent);
   font-weight: 700;
 }
 
