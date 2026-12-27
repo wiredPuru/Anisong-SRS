@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TypedField } from "~/utils/partyMarks";
 
-const props = defineProps<{ field: TypedField; label: string; points: number }>();
+const props = defineProps<{ field: Exclude<TypedField, "slot">; label: string; points: number }>();
 const text = defineModel<string>({ required: true });
 const emit = defineEmits<{ enter: [] }>();
 
@@ -73,7 +73,7 @@ onBeforeUnmount(clear);
 
 <template>
   <div class="answer-field">
-    <label :for="`${listId}-input`">{{ label }} <span class="worth">+{{ points }}</span></label>
+    <label :for="`${listId}-input`"><span><PartyMarkTags :marks="[field]" aria-hidden="true" /> {{ label }}</span> <span class="worth">+{{ points }}</span></label>
     <input
       :id="`${listId}-input`"
       ref="input"

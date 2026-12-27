@@ -24,6 +24,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   keepEffects: "toggles",
   randomStart: "toggles",
   autoAdvance: "toggles",
+  scoresOnReveal: "scoreboard",
   autoScan: "toggles",
   buzzer: "toggles",
   typing: "toggles",

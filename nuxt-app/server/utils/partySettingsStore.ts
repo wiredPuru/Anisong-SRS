@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
 import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
-import { parsePartyPoints, type PartyPoints } from "./partyPoints.ts";
+import { parsePartyPoints, upgradeSavedPoints, type PartyPoints } from "./partyPoints.ts";
 
 const ROW_ID = 1;
 
@@ -53,11 +53,11 @@ export function storeCensorSettings(settings: PartyCensorSettings): void {
   }
 }
 
-/** The saved point values, or null when none are saved or a category has since been added. */
+/** The saved point values, or null when none are saved. */
 export function loadSavedPoints(): PartyPoints | null {
   try {
     const saved = db.select({ points: partySettings.points }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.points;
-    const parsed = parsePartyPoints(saved);
+    const parsed = parsePartyPoints(upgradeSavedPoints(saved));
     return "error" in parsed ? null : parsed;
   } catch {
     return null;
@@ -72,5 +72,24 @@ export function storeSavedPoints(points: PartyPoints): void {
       .run();
   } catch {
     // A failed save only means the values are not remembered next time.
+  }
+}
+
+export function loadScoresOnReveal(): boolean {
+  try {
+    return db.select({ on: partySettings.scoresOnReveal }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.on ?? false;
+  } catch {
+    return false;
+  }
+}
+
+export function storeScoresOnReveal(enabled: boolean): void {
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, scoresOnReveal: enabled })
+      .onConflictDoUpdate({ target: partySettings.id, set: { scoresOnReveal: enabled } })
+      .run();
+  } catch {
+    // A failed save only means the choice is not remembered next time.
   }
 }

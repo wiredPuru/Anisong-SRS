@@ -1,3 +1,4 @@
+import type { PartyMark } from "~/utils/partyMarks";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 export type PartyPhase = "idle" | "guessing" | "revealed";
 export type PartyPicture = "video" | "blackout" | "cover" | "bubbles" | "music";
@@ -86,6 +87,7 @@ export interface PartyRoundPoint {
   id: number;
   name: string;
   points: number;
+  marks: PartyMark[];
 }
 export interface PartySummary {
   standings: { rank: number; name: string; score: number }[];

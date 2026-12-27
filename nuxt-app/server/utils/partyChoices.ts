@@ -86,8 +86,6 @@ export interface NumberGuess {
   max: number;
   /** Where the slider starts; the same for every song, so it hints at nothing. */
   start: number;
-  /** How far off still counts. */
-  within: number;
 }
 
 export interface PartyChoices {
@@ -130,9 +128,9 @@ export function numberChoices(category: ChoiceCategory, answer: PartyAnswer, thi
   const { year, averageScore } = answer.facts;
   const ask = (correct: number, guess: NumberGuess): PartyChoices => ({ category, question: QUESTIONS[category], options: [], correct, guess, source: null });
   if (category === "year" && year !== null) {
-    return ask(year, { min: Math.min(FIRST_YEAR, year), max: Math.max(thisYear, year), start: YEAR_START, within: 1 });
+    return ask(year, { min: Math.min(FIRST_YEAR, year), max: Math.max(thisYear, year), start: YEAR_START });
   }
-  if (category === "score" && averageScore !== null) return ask(averageScore, { min: 1, max: 100, start: SCORE_START, within: 5 });
+  if (category === "score" && averageScore !== null) return ask(averageScore, { min: 1, max: 100, start: SCORE_START });
   return null;
 }
 
@@ -140,10 +138,6 @@ export function numberChoices(category: ChoiceCategory, answer: PartyAnswer, thi
 export function pickAllowed(choices: PartyChoices, pick: number): boolean {
   if (!Number.isInteger(pick)) return false;
   return choices.guess ? pick >= choices.guess.min && pick <= choices.guess.max : pick >= 0 && pick < choices.options.length;
-}
-
-export function pickIsRight(choices: PartyChoices, pick: number): boolean {
-  return Math.abs(pick - choices.correct) <= (choices.guess?.within ?? 0);
 }
 
 /** The right name, and every other name that would be right too. */

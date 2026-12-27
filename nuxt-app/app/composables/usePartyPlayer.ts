@@ -1,11 +1,10 @@
-import type { PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
+import type { NumberPoints, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
 export interface PartyNumberGuess {
   min: number;
   max: number;
   start: number;
-  within: number;
 }
 
 // Hand-kept copy of the server's PartyPlayerState (server/utils/partyGame.ts).
@@ -16,8 +15,8 @@ export interface PartyPlayerState {
   song: { number: number; total: number } | null;
   players: { name: string; score: number }[];
   roundPoints: PartyRoundPoint[];
-  choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null } | null;
-  typing: { fields: { id: TypedField; points: number }[]; saved: TypedAnswer | null; results: PartyMarks | null } | null;
+  choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null; result: "exact" | "closest" | "near" | null; scoring: NumberPoints | null } | null;
+  typing: { fields: { id: TypedField; points: number }[]; slotTypes: ("OP" | "ED" | "IN")[]; saved: TypedAnswer | null; ready: boolean; results: PartyMarks | null } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;
@@ -296,10 +295,22 @@ export function usePartyPlayer() {
     }
   }
 
-  /** Sends what is typed so far; false when it did not get through. */
-  async function saveTyped(song: number, answer: TypedAnswer): Promise<boolean> {
+  /** A year or score guess, which can be sent again to change it; false when it did not get through. */
+  async function saveNumber(pick: number): Promise<boolean> {
     try {
-      await $fetch("/api/party/player/answer", { method: "POST", body: { song, answer }, retry: 0 });
+      await $fetch("/api/party/player/choice", { method: "POST", body: { pick }, retry: 0 });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      pollSoon();
+    }
+  }
+
+  /** Sends what is typed so far; false when it did not get through. */
+  async function saveTyped(song: number, answer: TypedAnswer, ready: boolean): Promise<boolean> {
+    try {
+      await $fetch("/api/party/player/answer", { method: "POST", body: { song, answer, ready }, retry: 0 });
       return true;
     } catch {
       return false;
@@ -321,5 +332,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveTyped };
+  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped };
 }

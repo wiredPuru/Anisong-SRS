@@ -16,6 +16,7 @@ const props = defineProps<{
 
 const board = computed(() => props.scoreboard ?? (props.arranging ? SAMPLE_PLAYERS : null));
 const round = computed(() => roundPointsByRow(board.value ?? [], props.scoreboard ? props.roundPoints : SAMPLE_ROUND));
+const marks = computed(() => new Map((props.scoreboard ? props.roundPoints : SAMPLE_ROUND).map((row) => [row.id, row.marks])));
 const rulesShown = computed(() => props.rules?.trim() || (props.arranging ? SAMPLE_RULES : null));
 const joinShown = computed(() => props.join ?? (props.arranging ? SAMPLE_JOIN : null));
 const joinAddress = computed(() => joinShown.value?.urls[0]?.replace(/^https?:\/\//, "") ?? null);
@@ -50,14 +51,24 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
             <li v-for="(player, index) in board" :key="player.id" class="scoreboard-item" :class="{ team: player.memberRows }">
               <div class="scoreboard-row" :class="{ leader: index === 0 && player.score > 0, 'team-row': player.memberRows }">
                 <span class="scoreboard-rank">{{ index + 1 }}</span>
-                <span class="scoreboard-name">{{ player.name }}</span>
-                <span v-if="round.get(player.id)" class="scoreboard-round" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
+                <span class="scoreboard-who">
+                  <span class="scoreboard-name">{{ player.name }}</span>
+                  <span v-if="round.get(player.id) || marks.get(player.id)?.length" class="scoreboard-gain">
+                    <span v-if="round.get(player.id)" class="scoreboard-round" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
+                    <PartyMarkTags :marks="marks.get(player.id) ?? []" />
+                  </span>
+                </span>
                 <span class="scoreboard-score">{{ player.score }}</span>
               </div>
               <ol v-if="player.memberRows?.length" class="team-members">
                 <li v-for="member in player.memberRows" :key="member.id" class="team-member">
+                  <span class="scoreboard-who">
                   <span class="scoreboard-name">{{ member.name }}</span>
-                  <span v-if="round.get(member.id)" class="scoreboard-round" :class="{ minus: round.get(member.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(member.id)!) }}</span>
+                  <span v-if="round.get(member.id) || marks.get(member.id)?.length" class="scoreboard-gain">
+                    <span v-if="round.get(member.id)" class="scoreboard-round" :class="{ minus: round.get(member.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(member.id)!) }}</span>
+                    <PartyMarkTags :marks="marks.get(member.id) ?? []" />
+                  </span>
+                </span>
                   <span class="scoreboard-score">{{ member.score }}</span>
                 </li>
               </ol>
@@ -112,11 +123,11 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 }
 
 .scoreboard {
-  width: min(33.3vh, 40vw);
+  width: min(26vh, 32vw);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: clamp(12px, 1.6vw, 2.22vh);
+  padding: clamp(10px, 1.2vw, 1.6vh);
   border: 2px solid var(--outline);
   border-radius: var(--radius);
   background: var(--glass-surface-panel);
@@ -134,7 +145,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-row {
   display: grid;
-  grid-template-columns: 1.1em 1fr auto auto;
+  grid-template-columns: 1.1em 1fr auto;
   align-items: center;
   gap: 8px;
   font-size: clamp(16px, 1.6vw, 2.59vh);
@@ -163,7 +174,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .team-member {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto;
   gap: 8px;
   font-size: 0.85em;
 }
@@ -178,6 +189,29 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-rank {
   color: var(--muted);
+}
+
+.scoreboard-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.scoreboard-gain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0.2em;
+}
+
+.scoreboard-gain .scoreboard-round {
+  padding: 0 0.4em;
+  font-size: 0.65em;
+}
+
+.scoreboard-gain .mark-tags {
+  font-size: 0.56em;
 }
 
 .scoreboard-name {
@@ -205,10 +239,6 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-round.minus {
   color: var(--fail);
-}
-
-.scoreboard-score {
-  grid-column: -2;
 }
 
 .scoreboard-empty {

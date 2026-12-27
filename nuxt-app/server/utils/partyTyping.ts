@@ -1,21 +1,26 @@
 import type { PartyAnswer } from "./partyGame.ts";
+import { isInsertSlot } from "./themeSlot.ts";
 
 /** AMQ mode: what players type on their own devices. */
-export const TYPED_FIELDS = ["anime", "song", "artist"] as const;
+export const TYPED_FIELDS = ["anime", "slot", "song", "artist"] as const;
 export type TypedField = (typeof TYPED_FIELDS)[number];
+/** The slot is picked rather than typed, so it has no suggestions. */
+export type SuggestField = Exclude<TypedField, "slot">;
 export type TypedAnswer = Record<TypedField, string>;
 
 const TYPED_MAX = 200;
+const TYPED_SLOT = /^(?:(?:OP|ED)[1-9]\d?|IN)?$/;
 
-export function isTypedField(value: unknown): value is TypedField {
-  return TYPED_FIELDS.includes(value as TypedField);
+export function isSuggestField(value: unknown): value is SuggestField {
+  return value !== "slot" && TYPED_FIELDS.includes(value as TypedField);
 }
 
 export function parseTypedAnswer(raw: unknown): TypedAnswer | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const values = raw as Record<string, unknown>;
+  const values: Record<string, unknown> = { slot: "", ...raw };
   if (!TYPED_FIELDS.every((field) => typeof values[field] === "string" && (values[field] as string).length <= TYPED_MAX)) return null;
-  return { anime: (values.anime as string).trim(), song: (values.song as string).trim(), artist: (values.artist as string).trim() };
+  if (!TYPED_SLOT.test(values.slot as string)) return null;
+  return { anime: (values.anime as string).trim(), slot: values.slot as string, song: (values.song as string).trim(), artist: (values.artist as string).trim() };
 }
 
 /** Case, spacing, punctuation and Latin accents never decide an answer. */
@@ -39,7 +44,15 @@ function artistIsRight(artistName: string, typed: string): boolean {
   return named.length > 0 && named.every((name) => credited.has(name));
 }
 
+/** Stored slots can carry a suffix ("ED1-EN"), and an insert has no number to get right. */
+function slotIsRight(themeSlot: string, picked: string): boolean {
+  const stored = themeSlot.trim().toUpperCase();
+  if (picked === "IN") return stored === "IN" || isInsertSlot(stored);
+  return picked !== "" && /^(?:OP|ED)\d+/.exec(stored)?.[0] === picked;
+}
+
 export function typedIsRight(field: TypedField, answer: PartyAnswer, typed: string): boolean {
+  if (field === "slot") return slotIsRight(answer.themeSlot, typed);
   const key = answerKey(typed);
   if (!key) return false;
   if (field === "artist") return artistIsRight(answer.artistName, typed);

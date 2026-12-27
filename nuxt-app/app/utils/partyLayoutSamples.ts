@@ -44,8 +44,8 @@ export const SAMPLE_SUMMARY: PartySummary = {
   total: 10,
 };
 export const SAMPLE_ROUND: PartyRoundPoint[] = [
-  { id: -1, name: "Player one", points: 2 },
-  { id: -2, name: "Player two", points: 1 },
+  { id: -1, name: "Player one", points: 2, marks: ["anime"] },
+  { id: -2, name: "Player two", points: 1, marks: ["song"] },
 ];
 export const SAMPLE_JOIN: PartyJoinInfo = { code: "ABCD", urls: [] };
 export const SAMPLE_HINTS: NonNullable<PartyHints> = {

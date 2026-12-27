@@ -104,6 +104,12 @@
   gap: 5px;
 }
 
+.display:is(.moe-theme, .theme-christmas) .scoreboard-gain .mark-tags {
+  gap: 0.05em;
+  padding-inline: 0.25em;
+  font-size: 0.5em;
+}
+
 .display:is(.moe-theme, .theme-christmas) .scoreboard-name {
   font-size: 0.86em;
 }

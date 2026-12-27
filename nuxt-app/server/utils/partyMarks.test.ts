@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyPartyCommand, initialPartyState, parsePartyCommand, toHostState, toPlayerState, toQueueItem, type PartyGameState } from "./partyGame.ts";
-import { DEFAULT_POINTS, parsePartyPoints } from "./partyPoints.ts";
+import { applyPartyCommand, initialPartyState, parsePartyCommand, toDisplayState, toHostState, toPlayerState, toQueueItem, type PartyGameState } from "./partyGame.ts";
+import { DEFAULT_POINTS, parsePartyPoints, upgradeSavedPoints } from "./partyPoints.ts";
 
 type Command = Parameters<typeof applyPartyCommand>[1];
 const clip = { kind: "video" as const, source: { type: "remote" as const, url: "https://naedist.animemusicquiz.com/a.webm" } };
@@ -8,7 +8,7 @@ const card = { id: 1, songId: 1, localVideoPath: null, localAudioPath: null, ani
   box: 1, streak: 0, nextReviewAt: new Date(), createdAt: new Date(), songTitle: "Blue Bird", songTitleNative: "Blue Bird", themeSlot: "OP3",
   artistId: 1, artistName: "Ikimono-gakari", animeId: 1, animeTitleEnglish: "Naruto", animeTitleRomaji: "Naruto", animeTitleNative: "Naruto",
   animeCoverImageUrl: null, animeYear: null, animeStudios: [], animeTags: [] } as never;
-const points = { answers: { anime: 3, slot: 1, song: 2, artist: 4 }, choices: { ...DEFAULT_POINTS.choices, artist: 5 } };
+const points = { ...DEFAULT_POINTS, other: { ...DEFAULT_POINTS.other, buzz: 3 }, answers: { anime: 3, slot: 1, song: 2, artist: 4 }, choices: { ...DEFAULT_POINTS.choices, artist: 5 } };
 
 const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((current, command) => applyPartyCommand(current, command), state);
 const game = (...commands: Command[]) =>
@@ -22,7 +22,7 @@ const game = (...commands: Command[]) =>
   );
 const score = (state: PartyGameState, id: number) => state.scoreboard.players.find((p) => p.id === id)!.score;
 const mark = (id: number, name: string, on = true) => ({ type: "score", op: "mark", id, mark: name, on }) as Command;
-const typed = (playerId: number, answer: Partial<Record<"anime" | "song" | "artist", string>>, song = 1): Command => ({ type: "typedAnswer", playerId, song, answer: { anime: "", song: "", artist: "", ...answer } });
+const typed = (playerId: number, answer: Partial<Record<"anime" | "slot" | "song" | "artist", string>>, song = 1, ready = false): Command => ({ type: "typedAnswer", playerId, song, ready, answer: { anime: "", slot: "", song: "", artist: "", ...answer } });
 
 describe("marks", () => {
   it("gives each category its own points once, and takes exactly those back", () => {
@@ -105,13 +105,55 @@ describe("AMQ mode", () => {
 
   it("shows a phone only its own answer, and nothing about what is right before the reveal", () => {
     const view = toPlayerState(game({ type: "typing", enabled: true }, typed(2, { anime: "Secret guess" })), 1);
-    expect(view.typing).toEqual({ fields: [{ id: "anime", points: 3 }, { id: "song", points: 2 }, { id: "artist", points: 4 }], saved: null, results: null });
+    expect(view.typing).toEqual({ fields: [{ id: "anime", points: 3 }, { id: "slot", points: 1 }, { id: "song", points: 2 }, { id: "artist", points: 4 }], slotTypes: ["OP", "ED"], saved: null, ready: false, results: null });
     expect(JSON.stringify(view)).not.toMatch(/Secret guess|Naruto|Blue Bird/);
+  });
+
+  it("marks who submitted until they change something or the song moves on", () => {
+    const open = game({ type: "typing", enabled: true }, typed(1, { anime: "Naruto" }, 1, true), typed(2, {}, 1, true));
+    expect(open.typedReady).toEqual([1, 2]);
+    expect(toPlayerState(open, 1).typing?.ready).toBe(true);
+    expect(run(open, typed(1, { anime: "Bleach" })).typedReady).toEqual([2]);
+    expect(run(open, { type: "next" }).typedReady).toEqual([]);
+  });
+
+  it("grades what is typed whether or not it was submitted", () => {
+    const open = game({ type: "typing", enabled: true }, typed(1, { anime: "Naruto" }), typed(2, { anime: "Naruto" }, 1, true), { type: "reveal" });
+    expect([score(open, 1), score(open, 2)]).toEqual([3, 3]);
+  });
+
+  it("offers only the kinds of song this game can play", () => {
+    const open = game({ type: "typing", enabled: true });
+    const types = (state: PartyGameState) => toPlayerState(state, 1).typing?.slotTypes;
+    const queueOf = (...slots: string[]) => ({ ...open, queue: slots.map((themeSlot, n) => ({ ...open.queue[0]!, token: `q${n}`, answer: { ...open.queue[0]!.answer, themeSlot } })) });
+    expect(types(queueOf("OP1", "IN-5"))).toEqual(["OP", "ED", "IN"]);
+    expect(types(queueOf("OP1", "OP2", "OP1", "OP3", "OP1"))).toEqual(["OP"]);
+    const endless = (themeTypes: ("OP" | "ED" | "IN")[]) => ({ difficulties: null, downloadedOnly: false, outsideLibrary: false, scope: { type: "all" as const }, filtered: true, themeTypes });
+    expect(types({ ...queueOf("ED1"), endless: endless(["ED"]) })).toEqual(["ED"]);
+    expect(types({ ...queueOf("OP1"), endless: endless(["ED"]) })).toEqual(["OP", "ED"]);
+    const inserts = { ...queueOf("IN-5"), endless: endless(["IN"]) };
+    expect(toPlayerState(inserts, 1).typing?.fields.map(({ id }) => id)).not.toContain("slot");
+  });
+
+  it("tells the display what each player was marked for", () => {
+    const marked = game(mark(1, "song"), mark(1, "anime"), mark(2, "slot"), mark(2, "slot", false));
+    expect(toDisplayState(marked).roundPoints).toEqual([{ id: 1, name: "Aki", points: 5, marks: ["anime", "song"] }, { id: 2, name: "Bea", points: 0, marks: [] }]);
+    expect(toDisplayState(run(marked, { type: "next" })).roundPoints).toEqual([]);
+  });
+
+  it("can keep the scoreboard and rules off the display until the reveal", () => {
+    const open = game({ type: "score", op: "show", visible: true }, { type: "rules", text: "Be nice" }, { type: "scoresOnReveal", enabled: true });
+    expect(toDisplayState(open)).toMatchObject({ scoreboard: null, rules: null });
+    const revealed = run(open, { type: "reveal" });
+    expect(toDisplayState(revealed)).toMatchObject({ scoreboard: [{ name: "Aki" }, { name: "Bea" }], rules: "Be nice" });
+    expect(toDisplayState(run(revealed, { type: "next" })).scoreboard).toBeNull();
+    expect(toDisplayState(run(open, { type: "clear" })).scoreboard).not.toBeNull();
+    expect(toDisplayState(run(revealed, { type: "score", op: "show", visible: false })).scoreboard).toBeNull();
   });
 
   it("leaves out a box worth nothing", () => {
     const free = { ...points, answers: { ...points.answers, artist: 0 } };
-    expect(toPlayerState(game({ type: "typing", enabled: true }, { type: "points", points: free }), 1).typing?.fields.map(({ id }) => id)).toEqual(["anime", "song"]);
+    expect(toPlayerState(game({ type: "typing", enabled: true }, { type: "points", points: free }), 1).typing?.fields.map(({ id }) => id)).toEqual(["anime", "slot", "song"]);
   });
 });
 
@@ -120,6 +162,9 @@ describe("parsing", () => {
     expect(parsePartyPoints(points)).toEqual(points);
     for (const anime of [-1, 101, 1.5, "2", undefined]) expect(parsePartyPoints({ ...points, answers: { ...points.answers, anime } })).toHaveProperty("error");
     expect(parsePartyPoints(null)).toHaveProperty("error");
+    expect(parsePartyPoints({ ...points, other: { ...points.other, step: 0 } })).toHaveProperty("error");
+    const old = { answers: points.answers, choices: { ...points.choices, year: 1, score: 1 } };
+    expect(parsePartyPoints(upgradeSavedPoints(old))).toEqual({ ...points, other: { ...points.other, buzz: 3 } });
   });
 
   it("refuses an unknown mark", () => {

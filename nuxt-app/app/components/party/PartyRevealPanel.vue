@@ -38,6 +38,11 @@ function setAll(value: boolean) {
       {{ field.label }}
     </label>
     <p class="reveal-panel-hint">Unchecked parts are never sent to the screen or phones.</p>
+    <label class="reveal-check" data-palette-target="option-scores-on-reveal">
+      <input type="checkbox" :checked="state.scoresOnReveal" @change="emit('command', { type: 'scoresOnReveal', enabled: ($event.target as HTMLInputElement).checked })" />
+      Only show the scoreboard at the reveal
+    </label>
+    <p class="reveal-panel-hint">Hides the scores and rules on the screen while a song is being guessed.</p>
   </section>
 </template>
 

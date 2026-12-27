@@ -36,7 +36,7 @@ import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs }
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
-import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints } from "./partySettingsStore.ts";
+import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import type { TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
@@ -45,7 +45,8 @@ import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
 import { localMediaAvailable } from "./localMedia.ts";
-import { parseStudyFilters, type StudyFilters } from "./studyFilters.ts";
+import { parseStudyFilters, THEME_TYPES, type StudyFilters, type ThemeType } from "./studyFilters.ts";
+import { effectiveThemeTypes } from "./themeMix.ts";
 import { EMPTY_DETAILS, type PartyAnimeDetails } from "./partyLightning.ts";
 import { createPlayerRegistry } from "./partyPlayers.ts";
 import {
@@ -68,6 +69,7 @@ import {
   upcomingCardIds,
   type PartyAddPosition,
   type PartyCatalogNote,
+  type PartyEndless,
   type PartyCommand,
   type PartyGameState,
   type PartyJoinInfo,
@@ -92,6 +94,7 @@ function ensureRulesLoaded(): void {
   if (censorSettings) state = applyPartyCommand(state, { type: "censorSettings", settings: censorSettings });
   const points = loadSavedPoints();
   if (points) state = applyPartyCommand(state, { type: "points", points });
+  if (loadScoresOnReveal()) state = applyPartyCommand(state, { type: "scoresOnReveal", enabled: true });
 }
 
 export function getPartyState(): PartyGameState {
@@ -510,6 +513,15 @@ let endlessFilters: StudyFilters | null = null;
 // difficulty change is left out: it steers the songs added next.
 let endlessKey: string | null = null;
 
+// Which kinds of song the filters let through, for the phones' opening / ending / insert box.
+function endlessThemeTypes(config: PartyEndless): ThemeType[] {
+  const chosen = endlessFilters ? effectiveThemeTypes(endlessFilters.themeTypes, endlessFilters.themeMix) : [];
+  const allowed = chosen.length ? chosen : [...THEME_TYPES];
+  if (config.outsideLibrary) return allowed.filter((type) => type !== "IN" || getIncludeInsertSongs());
+  const found = new Set(listEndlessCandidates(config.scope, endlessFilters).map(({ themeType }) => themeType));
+  return allowed.filter((type) => found.has(type));
+}
+
 // An endless queue keeps a few songs ready ahead of the current one. It runs
 // after every change, so a skip, a jump or a removal refills it too.
 function topUpEndless(): void {
@@ -817,6 +829,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
   if (command.type === "rules") storeSavedRules(command.text);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
   if (command.type === "points") storeSavedPoints(command.points);
+  if (command.type === "scoresOnReveal") storeScoresOnReveal(command.enabled);
   if (command.type === "censorSettings") {
     storeCensorSettings(command.settings);
     commit(applyPartyCommand(state, command));
@@ -856,7 +869,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     // What the filters could not do still holds; the song counts belong to the old choice.
     const { notApplied = [], unknownLabels = [] } = (keepUpcoming && state.endless?.catalogNote) || {};
     const catalogNote: PartyCatalogNote | null = config?.outsideLibrary ? { ...EMPTY_CATALOG_NOTE, notApplied, unknownLabels } : null;
-    commit(applyPartyCommand(state, { ...plain, config: config ? { ...config, catalogNote } : null }, { keepUpcoming }));
+    commit(applyPartyCommand(state, { ...plain, config: config ? { ...config, catalogNote, themeTypes: endlessThemeTypes(config) } : null }, { keepUpcoming }));
     return {};
   }
   if (command.type === "queueReroll") return rerollQueueItem(command.index);
@@ -989,8 +1002,8 @@ export function pickPartyChoice(playerId: number, pick: number): boolean {
 }
 
 /** What a phone has typed so far; true when it was kept for the song on screen. */
-export function typePartyAnswer(playerId: number, song: number, answer: TypedAnswer): boolean {
-  commit(applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer }));
+export function typePartyAnswer(playerId: number, song: number, answer: TypedAnswer, ready: boolean): boolean {
+  commit(applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer, ready }));
   return state.typed[playerId] === answer;
 }
 

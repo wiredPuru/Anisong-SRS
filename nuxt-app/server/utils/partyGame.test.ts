@@ -909,7 +909,7 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(state).toMatchObject({ phase: "revealed", playing: true, buzz: { playerId: null, winnerId: 2 } });
     expect(state.scoreboard.players.find((p) => p.id === 2)?.score).toBe(1);
     expect(toDisplayState(state).buzz).toEqual({ answering: null, waiting: [] });
-    expect(toDisplayState(state).roundPoints).toEqual([{ id: 2, name: "Bea", points: 1 }]);
+    expect(toDisplayState(state).roundPoints).toEqual([{ id: 2, name: "Bea", points: 1, marks: ["anime"] }]);
     expect(toPlayerState(state, 1).buzzer.winner).toBe("Bea");
   });
 
@@ -1267,17 +1267,17 @@ describe("round points (feature 91a)", () => {
     for (let i = 0; i < 4; i++) state = plus(state, 1);
     state = plus(state, 2);
     expect(round(state)).toEqual([
-      { id: 1, name: "Aki", points: 4 },
-      { id: 2, name: "Bea", points: 1 },
+      { id: 1, name: "Aki", points: 4, marks: [] },
+      { id: 2, name: "Bea", points: 1, marks: [] },
     ]);
   });
 
   it("keeps a net zero, so the display can show the point going, and a negative net", () => {
     let state = applyPartyCommand(applyPartyCommand(game(), { type: "reveal" }), { type: "score", op: "adjust", id: 2, delta: 1 });
-    expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 1 }]);
+    expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 1, marks: [] }]);
     state = applyPartyCommand(state, { type: "score", op: "adjust", id: 2, delta: -1 });
-    expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 0 }]);
-    expect(round(plus(state, 1, -1))).toContainEqual({ id: 1, name: "Aki", points: -1 });
+    expect(round(state)).toEqual([{ id: 2, name: "Bea", points: 0, marks: [] }]);
+    expect(round(plus(state, 1, -1))).toContainEqual({ id: 1, name: "Aki", points: -1, marks: [] });
     expect(toHostState(state).roundPoints).toEqual(round(state));
   });
 
@@ -1295,7 +1295,7 @@ describe("round points (feature 91a)", () => {
     const reloaded = applyPartyCommand(scored, { type: "load", cardIds: [1] }, { loaded: items(2) });
     expect(round(reloaded)).toEqual([]);
     const appended = applyPartyCommand(scored, { type: "load", cardIds: [9], append: true }, { loaded: items(5).slice(3) });
-    expect(round(appended)).toEqual([{ id: 1, name: "Aki", points: 1 }]);
+    expect(round(appended)).toEqual([{ id: 1, name: "Aki", points: 1, marks: [] }]);
   });
 
   it("counts no round without a song, and Reset scores or removing a player clears theirs", () => {
@@ -1305,7 +1305,7 @@ describe("round points (feature 91a)", () => {
     expect(adjusted.roundPoints).toEqual({});
     const scored = plus(plus(game(), 1), 2);
     expect(round(applyPartyCommand(scored, { type: "score", op: "reset" }))).toEqual([]);
-    expect(round(applyPartyCommand(scored, { type: "score", op: "remove", id: 1 }))).toEqual([{ id: 2, name: "Bea", points: 1 }]);
+    expect(round(applyPartyCommand(scored, { type: "score", op: "remove", id: 1 }))).toEqual([{ id: 2, name: "Bea", points: 1, marks: [] }]);
   });
 });
 

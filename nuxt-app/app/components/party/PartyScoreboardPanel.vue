@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { markToggles, typedLines } from "~/utils/partyMarks";
+import { markToggles, typedLines, answerReadiness } from "~/utils/partyMarks";
 import { signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -119,8 +119,25 @@ function saveRename() {
 }
 
 const round = computed(() => new Map(props.state.roundPoints.map((row) => [row.id, row.points])));
-const typedCount = computed(() => Object.keys(props.state.typed).length);
-const phoneCount = computed(() => players.value.filter((player) => player.phone).length);
+const readiness = computed(() => answerReadiness(props.state));
+const everyoneReady = computed(() => readiness.value !== null && readiness.value.total > 0 && readiness.value.ready.length === readiness.value.total);
+const answerNote = computed(() => {
+  const { choices, choicesLoading, typingEnabled, phase, currentToken } = props.state;
+  if (!currentToken || (!choices && !typingEnabled) || choicesLoading) return null;
+  if (phase === "revealed") return "Right answers are marked below.";
+  if (!readiness.value) return null;
+  const { ready, total } = readiness.value;
+  if (everyoneReady.value) return `Everyone is ${choices ? "locked in" : "ready"} (${total} of ${total}).`;
+  return choices ? `${ready.length} of ${total} locked in.` : `${ready.length} of ${total} ready. Whatever is typed counts when you reveal.`;
+});
+const isReady = (id: number) => readiness.value?.ready.includes(id) ?? false;
+const step = computed(() => props.state.points.other.step);
+
+function readyLabel(id: number): string {
+  if (props.state.choices) return isReady(id) ? "✓ Locked in" : "Waiting";
+  if (isReady(id)) return "✓ Ready";
+  return props.state.typed[id] ? "Typing" : "Waiting";
+}
 const teamName = (id: number | null) => props.state.scoreboard.teams.find((team) => team.id === id)?.name;
 
 function resetScores() {
@@ -143,8 +160,8 @@ function resetScores() {
       </label>
     </div>
 
-    <p v-if="state.typingEnabled && state.currentToken" class="typed-count" role="status">
-      {{ state.choices || state.choicesLoading ? "Multiple choice replaces typing on this song." : `${typedCount} of ${phoneCount} answered. Right answers are marked at the reveal.` }}
+    <p v-if="answerNote" class="typed-count" :class="{ all: everyoneReady }" role="status">
+      {{ answerNote }}
     </p>
 
     <ul class="players">
@@ -162,6 +179,7 @@ function resetScores() {
             <span v-if="round.get(player.id)" class="round-badge" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
             <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
           </button>
+          <span v-if="readiness && player.phone && (player.connected || isReady(player.id))" class="ready-badge" :class="{ on: isReady(player.id) }">{{ readyLabel(player.id) }}</span>
           <span
             v-if="player.phone"
             class="dot"
@@ -191,8 +209,8 @@ function resetScores() {
 
         <div v-if="openId === player.id" class="options">
           <div class="adjust" role="group" :aria-label="`Adjust ${player.name}'s score`">
-            <button type="button" class="step" :aria-label="`Take 1 from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -1 })">−1</button>
-            <button type="button" class="step plus" :aria-label="`Give ${player.name} 1`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: 1 })">+1</button>
+            <button type="button" class="step" :aria-label="`Take ${step} from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -step })">−{{ step }}</button>
+            <button type="button" class="step plus" :aria-label="`Give ${player.name} ${step}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: step })">+{{ step }}</button>
           </div>
           <form class="rename" @submit.prevent="saveRename">
             <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
@@ -322,11 +340,16 @@ function resetScores() {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  max-height: clamp(220px, 45vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 /* The name is what the host scans for, so it takes all the room left and is
    never cut short. Sizes follow the panel's width, not the window's. */
 .player {
+  flex: none;
   border-bottom: 1px solid var(--border);
 }
 
@@ -410,6 +433,27 @@ function resetScores() {
   font-size: 13px;
 }
 
+.typed-count.all {
+  color: var(--pass);
+  font-weight: 700;
+}
+
+.ready-badge {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.ready-badge.on {
+  border-color: var(--pass);
+  color: var(--pass);
+  font-weight: 700;
+}
+
 .typed {
   display: flex;
   flex-wrap: wrap;
@@ -428,21 +472,21 @@ function resetScores() {
 .adjust {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .marks {
-  padding: 0 4px 8px;
+  padding: 0 4px 6px;
 }
 
 .mark {
-  padding: 4px 11px;
+  padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }

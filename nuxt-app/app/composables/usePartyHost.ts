@@ -29,6 +29,7 @@ export interface PartyEndless {
   filtered: boolean;
   catalogNote?: PartyCatalogNote | null;
   dryTiers?: PartyEndlessTier[];
+  themeTypes?: ("OP" | "ED" | "IN")[];
 }
 
 export interface PartyCatalogNote {
@@ -139,11 +140,15 @@ export interface PartyHostState {
   buzzerEnabled: boolean;
   typingEnabled: boolean;
   typed: Record<number, TypedAnswer>;
+  typedReady: number[];
   points: PartyPoints;
+  /** What marking each player right for the open question gives, before any stake. */
+  choiceWorth: Record<number, number>;
   marks: Record<number, PartyMarks>;
   endless: PartyEndless | null;
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
+  scoresOnReveal: boolean;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
@@ -173,6 +178,7 @@ export type PartyHostCommand =
   | { type: "endless"; config: PartyEndless | null; filters?: string }
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
+  | { type: "scoresOnReveal"; enabled: boolean }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }

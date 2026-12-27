@@ -1,9 +1,9 @@
 import { db } from "../db/client.ts";
 import { anime, artist, song } from "../db/schema.ts";
 import type { PartyQueueItem } from "./partyGame.ts";
-import { suggestNames, type SuggestionSource, type TypedField } from "./partyTyping.ts";
+import { suggestNames, type SuggestionSource, type SuggestField } from "./partyTyping.ts";
 
-type Sources = Record<TypedField, SuggestionSource[]>;
+type Sources = Record<SuggestField, SuggestionSource[]>;
 
 // Every phone asks on nearly every letter, so the library is read once a minute.
 const REFRESH_MS = 60_000;
@@ -24,13 +24,13 @@ function librarySources(): Sources {
   return sources;
 }
 
-function queueNames(field: TypedField, { answer }: PartyQueueItem): string[] {
+function queueNames(field: SuggestField, { answer }: PartyQueueItem): string[] {
   if (field === "song") return [answer.songTitle];
   if (field === "artist") return [answer.artistName];
   return [answer.animeTitleEnglish, answer.animeTitleRomaji, answer.animeTitleNative];
 }
 
 /** The queue joins the library, or a song from outside it would be the one name never suggested. */
-export function partySuggestions(field: TypedField, query: string, queue: readonly PartyQueueItem[]): string[] {
+export function partySuggestions(field: SuggestField, query: string, queue: readonly PartyQueueItem[]): string[] {
   return suggestNames([...librarySources()[field], ...queue.map((item) => ({ names: queueNames(field, item) }))], query);
 }

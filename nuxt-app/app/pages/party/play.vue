@@ -6,7 +6,7 @@ import { songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 definePageMeta({ layout: "party" });
 useHead({ title: "GAQ Party - Join" });
 
-const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveTyped } = usePartyPlayer();
+const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped } = usePartyPlayer();
 
 const name = ref("");
 const joinError = ref<string | null>(null);
@@ -25,6 +25,26 @@ async function submitJoin() {
 const renaming = ref(false);
 const newName = ref("");
 const renameError = ref<string | null>(null);
+
+const LOG_OPEN_KEY = "gaqParty:songLogOpen";
+const logOpen = ref(true);
+
+onMounted(() => {
+  try {
+    logOpen.value = localStorage.getItem(LOG_OPEN_KEY) !== "0";
+  } catch {
+    // Without storage it just starts open.
+  }
+});
+
+function onLogToggle(event: Event) {
+  logOpen.value = (event.target as HTMLDetailsElement).open;
+  try {
+    localStorage.setItem(LOG_OPEN_KEY, logOpen.value ? "1" : "0");
+  } catch {
+    // The choice then lasts until a reload.
+  }
+}
 
 function exportSongs() {
   const log = state.value?.log ?? [];
@@ -68,7 +88,8 @@ const choiceResult = computed(() => {
   if (!choices || choices.picked === null || choices.correct === null) return null;
   if (!choices.guess) return choices.right ? "Your pick was right!" : `Not that one. It was ${choices.options[choices.correct]}.`;
   const said = choices.picked === choices.correct ? `It was ${choices.correct}.` : `You said ${choices.picked}, it was ${choices.correct}.`;
-  return `${choices.right ? "You got it!" : "Not quite."} ${said}`;
+  const verdict = choices.result ? { exact: "Right on!", closest: "You were the closest!", near: "Close enough!" }[choices.result] : "Not quite.";
+  return `${verdict} ${said}`;
 });
 
 const alsoUsed = computed(() => otherUseLabels(state.value?.themeHistory ?? []));
@@ -167,8 +188,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           :key="`${state.song?.number} ${state.choices.question}`"
           :guess="state.choices.guess"
           :picked="state.choices.picked"
-          :disabled="picking"
-          @submit="pickChoice"
+          :scoring="state.choices.scoring"
+          :save="saveNumber"
         />
         <button
           v-for="(option, index) in state.choices.options"
@@ -182,7 +203,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <span class="choice-letter">{{ "ABCDEF"[index] }}</span>
           {{ option }}
         </button>
-        <p v-if="state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
+        <p v-if="!state.choices.guess && state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
       </div>
       <p v-else-if="choiceResult" class="choice-result" role="status">
         {{ choiceResult }}
@@ -225,7 +246,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <ul v-if="state.roundPoints.length">
           <li v-for="row in state.roundPoints" :key="row.id" :class="{ mine: row.id === state.me?.id }">
             <span>{{ row.id === state.me?.id ? "You" : row.name }}</span>
-            <strong>{{ signedPoints(row.points) }}</strong>
+            <span class="round-gain"><PartyMarkTags :marks="row.marks" /><strong>{{ signedPoints(row.points) }}</strong></span>
           </li>
         </ul>
         <p v-else class="play-note">Nobody has scored yet.</p>
@@ -253,11 +274,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
       <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
 
-      <section v-if="state?.log.length" class="song-log" aria-label="Song log">
-        <div class="log-head">
-          <h2 class="log-title">Song log</h2>
-          <button type="button" class="link-btn" @click="exportSongs">Export songs</button>
-        </div>
+      <details v-if="state?.log.length" class="song-log" :open="logOpen" @toggle="onLogToggle">
+        <summary class="log-title">Song log ({{ state.log.length }})</summary>
+        <button type="button" class="link-btn" @click="exportSongs">Export songs</button>
         <ol>
           <li v-for="entry in state.log" :key="entry.number" :class="{ scored: entry.scored }">
             <span class="log-num">{{ entry.number }}</span>
@@ -268,7 +287,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             <span v-if="entry.scored" class="log-point">+</span>
           </li>
         </ol>
-      </section>
+      </details>
     </section>
   </main>
 </template>
@@ -513,6 +532,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   overflow-wrap: anywhere;
 }
 
+.round-gain {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
 .round-points .mine,
 .round-points strong {
   color: var(--pass);
@@ -647,11 +672,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   gap: 4px;
 }
 
-.log-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+.song-log summary {
+  padding: 10px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.song-log .link-btn {
   margin-bottom: 6px;
 }
 

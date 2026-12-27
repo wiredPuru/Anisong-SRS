@@ -11,6 +11,7 @@ import {
   type PartyCommand,
   type PartyGameState,
 } from "./partyGame.ts";
+import { DEFAULT_POINTS } from "./partyPoints.ts";
 
 const clip = { kind: "video" as const, source: { type: "remote" as const, url: "https://naedist.animemusicquiz.com/a.webm" } };
 const card = { id: 1, songId: 1, localVideoPath: null, localAudioPath: null, animethemesVideoUrl: null, animethemesAudioUrl: null,
@@ -149,7 +150,7 @@ describe("multiple choice answers", () => {
     const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 0 });
     const revealed = applyPartyCommand(answered, { type: "reveal" });
     expect(score(revealed, 1)).toBe(0);
-    expect(toPlayerState(answered, 1).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"], guess: null, picked: 0, correct: null, right: null });
+    expect(toPlayerState(answered, 1).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"], guess: null, picked: 0, correct: null, right: null, result: null, scoring: null });
     expect(toPlayerState(revealed, 1).choices?.correct).toBe(1);
   });
 
@@ -181,16 +182,41 @@ describe("multiple choice answers", () => {
     expect(parsePartyCommand({ type: "choices", enabled: true, category: "secret" })).toHaveProperty("error");
   });
 
-  it("takes a number on the phones, gives one point when it is close enough, and lists it for every phone", () => {
-    const choices = { category: "year" as const, question: "What year?", options: [], correct: 2013, guess: { min: 1960, max: 2026, start: 2010, within: 1 }, source: null };
+  it("takes a number on the phones, lets them change it until the reveal, and gives the closest a point", () => {
+    const choices = { category: "year" as const, question: "What year?", options: [], correct: 2013, guess: { min: 1960, max: 2026, start: 2010 }, source: null };
     const asked = applyPartyCommand(game(), { type: "choices", enabled: true, category: "year" }, { choices });
     expect(toDisplayState(asked, null).choices).toEqual({ question: "What year?", options: [] });
     expect(applyPartyCommand(asked, { type: "choicePick", playerId: 1, pick: 1900 })).toBe(asked);
     const one = applyPartyCommand(asked, { type: "choicePick", playerId: 1, pick: 2014 });
+    const changed = applyPartyCommand(one, { type: "choicePick", playerId: 1, pick: 2010 });
+    expect(changed.choicePicks).toEqual({ 1: 2010 });
+    expect(applyPartyCommand(applyPartyCommand(changed, { type: "reveal" }), { type: "choicePick", playerId: 1, pick: 2014 }).choicePicks).toEqual({ 1: 2010 });
     const both = applyPartyCommand(one, { type: "choicePick", playerId: 2, pick: 2010 });
     expect(JSON.stringify(toPlayerState(both, 1))).not.toContain("2013");
     const revealed = applyPartyCommand(both, { type: "reveal" });
-    expect(toPlayerState(revealed, 1).choices).toMatchObject({ picked: 2014, correct: 2013, right: true });
+    expect(toPlayerState(revealed, 1).choices).toMatchObject({ picked: 2014, correct: 2013, right: true, result: "closest" });
     expect(toPlayerState(revealed, 2)).toMatchObject({ choices: { right: false }, roundPoints: [{ name: "Aki", points: 1 }] });
+  });
+
+  it("gives more for right on, and only the best of what a guess qualifies for", () => {
+    const choices = { category: "score" as const, question: "?", options: [], correct: 80, guess: { min: 1, max: 100, start: 70 }, source: null };
+    const rules = { exact: 5, closest: 3, near: 1, within: 4 };
+    const reveal = (picks: number[], numbers = rules) => {
+      const base = run(game(), { type: "score", op: "add", name: "Cid" }, { type: "points", points: { ...DEFAULT_POINTS, numbers: { ...DEFAULT_POINTS.numbers, score: numbers } } });
+      const asked = applyPartyCommand(base, { type: "choices", enabled: true, category: "score" }, { choices });
+      const picked = picks.reduce((at, pick, i) => applyPartyCommand(at, { type: "choicePick", playerId: i + 1, pick }), asked);
+      const done = applyPartyCommand(picked, { type: "reveal" });
+      return picks.map((_, i) => [score(done, i + 1), toPlayerState(done, i + 1).choices!.result]);
+    };
+    expect(reveal([80, 77, 60])).toEqual([[5, "exact"], [1, "near"], [0, null]]);
+    expect(reveal([50, 50, 20])).toEqual([[3, "closest"], [3, "closest"], [0, null]]);
+    expect(reveal([78, 77, 60], { ...rules, closest: 0 })).toEqual([[1, "near"], [1, "near"], [0, null]]);
+  });
+
+  it("prices a correct and a wrong buzz on their own", () => {
+    const points = { ...DEFAULT_POINTS, other: { buzz: 4, wrongBuzz: 2, step: 1 } };
+    const buzzed = applyPartyCommand(run(game(), { type: "points", points }, { type: "buzzer", enabled: true }, { type: "play" }), { type: "buzz", playerId: 1 });
+    expect(score(applyPartyCommand(buzzed, { type: "buzzJudge", correct: true }), 1)).toBe(4);
+    expect(score(applyPartyCommand(buzzed, { type: "buzzJudge", correct: false }), 1)).toBe(-2);
   });
 });

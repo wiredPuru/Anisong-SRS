@@ -1638,9 +1638,12 @@ cleaned-up checkbox version before generating the project overview.
   Plus Shift+B/X/V/L/M to set effects for the next song only.
 - [x] 139. **Party AMQ mode and point values** - a host toggle that replaces the
   phones' buzzer with boxes for the anime, song and artist, with suggestions,
+  plus an Opening / Ending / Insert choice with its number, and a Submit button
+  that shows the host who is ready,
   graded at the reveal. The scoreboard's +1/-1 become per-song toggles for the
   anime, OP/ED number, song and artist, and Settings > Round sets what each of
-  them, and each multiple choice question, is worth.
+  them, each multiple choice question, a right on, closest or near year or
+  score guess, a correct or wrong buzz, and the scoreboard's +/- is worth.
 
 ## Plan maintenance
 

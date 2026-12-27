@@ -6,7 +6,7 @@ const player = (id: number, name: string, score: number): PartyPlayer => ({ id, 
 
 function view(token: string | null, points: Record<string, number>, board: PartyPlayer[] | null = null): PartyScoreView {
   const names = ["", "Mika", "Ren", "Yui"];
-  const roundPoints: PartyRoundPoint[] = Object.entries(points).map(([id, pts]) => ({ id: Number(id), name: names[Number(id)]!, points: pts }));
+  const roundPoints: PartyRoundPoint[] = Object.entries(points).map(([id, pts]) => ({ id: Number(id), name: names[Number(id)]!, points: pts, marks: [] }));
   return { token, roundPoints, scoreboard: board };
 }
 
@@ -29,20 +29,20 @@ describe("needsSettle", () => {
 
 describe("scorePops", () => {
   it("turns four +1s into one +4", () => {
-    expect(scorePops(view("t1", {}), view("t1", { 1: 4 }))).toEqual([{ id: 1, name: "Mika", points: 4 }]);
+    expect(scorePops(view("t1", {}), view("t1", { 1: 4 }))).toEqual([{ id: 1, name: "Mika", points: 4, marks: [] }]);
   });
 
   it("pops only the change, per player", () => {
     expect(scorePops(view("t1", { 1: 1 }), view("t1", { 1: 3, 2: 1 }))).toEqual([
-      { id: 1, name: "Mika", points: 2 },
-      { id: 2, name: "Ren", points: 1 },
+      { id: 1, name: "Mika", points: 2, marks: [] },
+      { id: 2, name: "Ren", points: 1, marks: [] },
     ]);
   });
 
   it("pops points taken away, even back to zero", () => {
     expect(scorePops(view("t1", { 1: 2 }), view("t1", { 1: 0, 2: -1 }))).toEqual([
-      { id: 1, name: "Mika", points: -2 },
-      { id: 2, name: "Ren", points: -1 },
+      { id: 1, name: "Mika", points: -2, marks: [] },
+      { id: 2, name: "Ren", points: -1, marks: [] },
     ]);
   });
 

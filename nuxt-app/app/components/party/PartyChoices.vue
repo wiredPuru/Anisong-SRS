@@ -9,8 +9,7 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
 <template>
   <section class="question" :class="`is-${variant ?? 'grid'}`">
     <h2 class="question-text">{{ question }}</h2>
-    <p v-if="!options.length" class="on-device">Answer on your device!</p>
-    <ol v-else class="choices">
+    <ol v-if="options.length" class="choices">
       <li v-for="(option, index) in options" :key="option" class="choice">
         <span class="choice-letter">{{ LETTERS[index] }}</span>
         <span class="choice-title">{{ option }}</span>
@@ -48,18 +47,6 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
   text-align: center;
 }
 
-.on-device {
-  margin: 0;
-  padding: 0.6em 1.4em;
-  border: 2px solid var(--outline);
-  border-radius: var(--radius);
-  background: var(--glass-surface-panel);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--shadow-soft);
-  font-size: clamp(18px, 2.8vw, 4.2vh);
-  font-weight: 700;
-  text-align: center;
-}
 
 .choices {
   width: 100%;

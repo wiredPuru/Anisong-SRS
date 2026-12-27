@@ -20,7 +20,7 @@ watch(() => JSON.stringify(endlessSource.value), (key) => {
   const running = state.value?.endless;
   const { scope, filters } = endlessSource.value;
   if (!running || (!scope && !running.outsideLibrary)) return;
-  const { catalogNote: _note, dryTiers: _dry, ...config } = running;
+  const { catalogNote: _note, dryTiers: _dry, themeTypes: _types, ...config } = running;
   send({ type: "endless", config: { ...config, scope: scope ?? { type: "all" }, filtered: Boolean(filters) }, ...(filters ? { filters } : {}) });
 });
 const lastLoad = ref<{ loaded: number; skipped: number; total: number } | null>(null);

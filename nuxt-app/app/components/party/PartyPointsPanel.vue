@@ -1,28 +1,16 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { ANSWER_CATEGORIES, CHOICE_POINT_LABELS, parsePointsInput, POINTS_MAX, type PartyPoints } from "~/utils/partyMarks";
+import { parsePointsInput, POINT_GROUPS, POINTS_MAX, pointValue, withPointValue } from "~/utils/partyMarks";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
-const GROUPS = [
-  { key: "answers", title: "Answers", hint: "For typed answers, the scoreboard toggles, and a correct buzz (which counts as the anime). Set one to 0 to leave it out.", rows: ANSWER_CATEGORIES },
-  { key: "choices", title: "Multiple choice", hint: "For a right answer, by what the question asks.", rows: CHOICE_POINT_LABELS },
-] as const;
-
-function valueOf(group: keyof PartyPoints, id: string): number {
-  return (props.state.points[group] as Record<string, number>)[id]!;
-}
-
-function save(group: keyof PartyPoints, id: string, event: Event) {
+function save(path: readonly string[], id: string, min: number, event: Event) {
   const input = event.target as HTMLInputElement;
-  const value = parsePointsInput(input.value);
-  if (value === null) {
-    input.value = String(valueOf(group, id));
-    return;
-  }
-  if (value === valueOf(group, id)) return;
-  emit("command", { type: "points", points: { ...props.state.points, [group]: { ...props.state.points[group], [id]: value } } });
+  const current = pointValue(props.state.points, path, id);
+  const value = parsePointsInput(input.value, min);
+  if (value === null) input.value = String(current);
+  else if (value !== current) emit("command", { type: "points", points: withPointValue(props.state.points, path, id, value) });
 }
 </script>
 
@@ -31,17 +19,17 @@ function save(group: keyof PartyPoints, id: string, event: Event) {
     <h2 id="points-title" class="points-title">Points</h2>
     <p class="points-hint">Saved for next time. A change counts from the next mark; points already given stay.</p>
     <div class="points-groups">
-      <fieldset v-for="group in GROUPS" :key="group.key" class="points-group">
+      <fieldset v-for="group in POINT_GROUPS" :key="group.title" class="points-group">
         <legend>{{ group.title }}</legend>
         <label v-for="row in group.rows" :key="row.id" class="points-row">
           <span>{{ row.label }}</span>
           <input
             type="number"
             inputmode="numeric"
-            min="0"
+            :min="row.min ?? 0"
             :max="POINTS_MAX"
-            :value="valueOf(group.key, row.id)"
-            @change="save(group.key, row.id, $event)"
+            :value="pointValue(state.points, group.path, row.id)"
+            @change="save(group.path, row.id, row.min ?? 0, $event)"
             @keydown.stop
           />
         </label>
@@ -101,6 +89,7 @@ function save(group: keyof PartyPoints, id: string, event: Event) {
 }
 
 .points-row input {
+  flex: none;
   width: 72px;
   padding: 6px 8px;
   border: 1px solid var(--border);

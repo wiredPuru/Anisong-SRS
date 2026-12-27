@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choicePrompt, nameChoices, numberChoices, parseChoiceReply, pickAllowed, pickChoices, pickIsRight, similarity, type ChoiceCandidate } from "./partyChoices.ts";
+import { choicePrompt, nameChoices, numberChoices, parseChoiceReply, pickAllowed, pickChoices, similarity, type ChoiceCandidate } from "./partyChoices.ts";
 import { EMPTY_ANSWER_FACTS, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import type { PartyAnswer } from "./partyGame.ts";
 import { EMPTY_DETAILS, type PartyAnimeDetails } from "./partyLightning.ts";
@@ -63,13 +63,6 @@ const answer = (facts: Partial<PartyAnswerFacts> = {}, overrides: Partial<PartyA
 });
 
 describe("number questions", () => {
-  it("counts a year one off and a score five off, and no further", () => {
-    const year = numberChoices("year", answer({ year: 2013 }), 2026)!;
-    expect([2011, 2012, 2013, 2014, 2015].map((pick) => pickIsRight(year, pick))).toEqual([false, true, true, true, false]);
-    const score = numberChoices("score", answer({ averageScore: 80 }), 2026)!;
-    expect([74, 75, 85, 86].map((pick) => pickIsRight(score, pick))).toEqual([false, true, true, false]);
-  });
-
   it("takes only whole numbers in range, and always includes the right one", () => {
     const year = numberChoices("year", answer({ year: 2013 }), 2026)!;
     expect([1959, 1960, 2026, 2027, 2013.5].map((pick) => pickAllowed(year, pick))).toEqual([false, true, true, false, false]);
@@ -81,10 +74,9 @@ describe("number questions", () => {
     for (const category of ["year", "score"] as const) expect(numberChoices(category, answer(), 2026)).toBeNull();
   });
 
-  it("takes only the exact option on a multiple choice question", () => {
+  it("takes only a listed option on a multiple choice question", () => {
     const artist = nameChoices("artist", answer(), ["LiSA", "Aimer", "YUI"], [], "t")!;
-    expect([0, 1, 2, 3].filter((pick) => pickIsRight(artist, pick))).toEqual([artist.correct]);
-    expect(pickAllowed(artist, 4)).toBe(false);
+    expect([-1, 0, 3, 4].map((pick) => pickAllowed(artist, pick))).toEqual([false, true, true, false]);
   });
 });
 

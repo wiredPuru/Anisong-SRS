@@ -3290,8 +3290,8 @@ amount that sets its share of the songs, in and outside the library. No
     controls, More options, Settings > Round, and the command bar) asks the
     phones and the display one question about the current song: anime title, song
     name, artist, studio, year or AniList score. Year and score have no options:
-    the display says to answer on their device, and phones enter the number with a
-    slider, -/+ or typing; within 1 year or 5 points scores (`numberChoices`,
+    the display shows only the question, and phones enter the number with a
+    slider, -/+ or typing, changeable after locking in until the reveal; right on, closest, and optionally near enough each score their own points (`numberResult`,
     `PartyNumberAnswer.vue`). Phones list who got points on the song. Wrong names come from the local Claude Code
     (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
     written ahead), topped up or replaced by library names when it is offline or
@@ -3302,19 +3302,27 @@ amount that sets its share of the songs, in and outside the library. No
 
 139. **Party AMQ mode and point values** - done 2026-12-26. AMQ mode
     (`typingEnabled`, never on together with the buzzer) gives phones boxes for the
-    anime, song and artist. They save as they are typed (`POST
+    anime, song and artist, plus Opening / Ending / Insert with a number (an insert has none),
+    offering only the kinds the game's filters or queue can play (`slotTypes`). They save as they are typed (`POST
     /api/party/player/answer`, with the song's number so a late one is refused) and
     are graded at the reveal by `typedIsRight` (`server/utils/partyTyping.ts`): any
     of the show's titles, case, spacing, punctuation and Latin accents ignored, and
-    one of several credited artists is enough. Suggestions (`GET
+    one of several credited artists is enough. Submit marks a
+    player ready on the host scoreboard (`typedReady`) until they edit again; an
+    unsubmitted answer still counts at the reveal. Suggestions (`GET
     /api/party/player/suggest`) come from the library plus the queue, no provider
     calls. A multiple choice question replaces typing on its song. The scoreboard
     marks each player for Anime, OP/ED number, Song, Artist and Multiple choice
     (`score` op `mark`); a mark remembers the points it gave (`marks`, by queue
     token), so taking it back returns exactly those. A correct buzz marks the anime.
-    +1/-1 moved under the player's name. `PartyPoints` (0-100 each, 0 leaves an
+    The +/- buttons moved under the player's name. The display's scoreboard tags each player
+    with what they were marked for (`MARK_ICONS`), and Settings > Screen can keep it (and the
+    rules) hidden until the reveal (`party_settings.scoresOnReveal`, migration `0055`). `PartyPoints` (0-100 each, 0 leaves an
     answer category out) is set in Settings > Round and saved in
-    `party_settings.points` (migration `0054`).
+    `party_settings.points` (migration `0054`): answers, multiple choice by
+    question, year and AniList score (`numbers`: right on 2, closest 1, near
+    enough 0 within a set distance; a guess gets the best one it fits), and
+    `other` (correct buzz, wrong buzz, the +/- step).
 
 ## Data model
 

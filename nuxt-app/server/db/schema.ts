@@ -228,6 +228,7 @@ export const partySettings = sqliteTable("party_settings", {
   censorAuto: integer("censor_auto", { mode: "boolean" }).notNull().default(false),
   censorBlur: integer("censor_blur").notNull().default(50),
   censorModel: text("censor_model").notNull().default("sonnet"),
+  scoresOnReveal: integer("scores_on_reveal", { mode: "boolean" }).notNull().default(false),
   // What each category is worth; null until the host changes one.
   points: text("points", { mode: "json" }).$type<PartyPoints>(),
 });

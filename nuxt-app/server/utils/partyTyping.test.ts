@@ -30,6 +30,12 @@ describe("typedIsRight", () => {
     expect(typedIsRight("artist", { ...answer, artistName: "Unknown Artist" }, "unknown artist")).toBe(false);
   });
 
+  it("needs the kind and its number, except for an insert", () => {
+    const right = (themeSlot: string, picked: string) => typedIsRight("slot", { ...answer, themeSlot }, picked);
+    for (const [stored, picked] of [["OP1", "OP1"], ["ED1-EN", "ED1"], ["OP12", "OP12"], ["IN-21049", "IN"], ["IN", "IN"]] as const) expect(right(stored, picked)).toBe(true);
+    for (const [stored, picked] of [["OP1", "ED1"], ["OP1", "OP2"], ["OP12", "OP1"], ["OP1", "IN"], ["IN-1", "OP1"], ["OP1", ""]] as const) expect(right(stored, picked)).toBe(false);
+  });
+
   it("keeps seasons and names made of symbols apart", () => {
     expect(answerKey("K-ON!!")).toBe(answerKey("k-on"));
     expect(answerKey("Show 2")).not.toBe(answerKey("Show 3"));
@@ -58,7 +64,9 @@ describe("suggestNames", () => {
 
 describe("parseTypedAnswer", () => {
   it("trims the three boxes and refuses anything else", () => {
-    expect(parseTypedAnswer({ anime: " A ", song: "", artist: "B" })).toEqual({ anime: "A", song: "", artist: "B" });
+    expect(parseTypedAnswer({ anime: " A ", song: "", artist: "B" })).toEqual({ anime: "A", slot: "", song: "", artist: "B" });
+    for (const slot of ["OP1", "ED12", "IN", ""]) expect(parseTypedAnswer({ anime: "", slot, song: "", artist: "" })?.slot).toBe(slot);
+    for (const slot of ["OP", "OP0", "op1", "IN-5", "XX1", 1]) expect(parseTypedAnswer({ anime: "", slot, song: "", artist: "" })).toBeNull();
     for (const bad of [null, {}, { anime: "A", song: 1, artist: "" }, { anime: "x".repeat(201), song: "", artist: "" }]) expect(parseTypedAnswer(bad)).toBeNull();
   });
 });

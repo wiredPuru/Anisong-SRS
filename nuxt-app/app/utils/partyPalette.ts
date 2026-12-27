@@ -124,6 +124,17 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (host) => host.scoreboard.visible,
   }),
   {
+    id: "scoresOnReveal",
+    title: "Only show the scoreboard at the reveal",
+    group: "Players",
+    keywords: ["scores on reveal", "hide scores", "rules"],
+    kind: "toggle",
+    target: "option-scores-on-reveal",
+    tab: "screen",
+    state: (host) => host.scoresOnReveal,
+    run: (host) => ({ type: "scoresOnReveal", enabled: !host.scoresOnReveal }),
+  },
+  {
     id: "buzzer",
     title: "Buzzer mode",
     group: "Players",

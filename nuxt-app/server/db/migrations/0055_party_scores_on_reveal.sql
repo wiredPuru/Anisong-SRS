@@ -1,0 +1,1 @@
+ALTER TABLE `party_settings` ADD `scores_on_reveal` integer DEFAULT false NOT NULL;
