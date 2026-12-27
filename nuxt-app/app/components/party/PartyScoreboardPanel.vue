@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { markToggles, typedLines, answerReadiness } from "~/utils/partyMarks";
-import { buzzLine, buzzedFirst } from "~/utils/partyBuzzOrder";
+import { buzzersUsed, buzzLine, buzzedFirst } from "~/utils/partyBuzzOrder";
 import { signedPoints } from "~/utils/partyRoundPoints";
 import { parseScoreInput } from "~/utils/partyScoreInput";
 
@@ -93,9 +93,11 @@ async function unban(ip: string) {
 
 /** Who buzzed, first to last. They stay on top until the next song, question or buzz, so no row moves between two clicks. */
 const buzzed = ref<number[]>(buzzLine(props.state));
+/** Still guessing with no buzz at all to show for it: a new song, or the buzzers were reset. */
+const wasReset = computed(() => props.state.phase === "guessing" && props.state.buzz.winnerId === null && !buzzersUsed(props.state));
 const listEl = useTemplateRef<HTMLElement>("listEl");
 watch(
-  () => [buzzLine(props.state).join(","), props.state.index, props.state.round] as const,
+  () => [buzzLine(props.state).join(","), props.state.index, props.state.round, wasReset.value] as const,
   async ([line, ...now], [heldLine, ...was]) => {
     if (line) buzzed.value = buzzLine(props.state);
     else if (now.some((value, i) => value !== was[i])) buzzed.value = [];
@@ -221,6 +223,16 @@ function resetScores() {
         />
         Show on screen
       </label>
+      <button
+        v-if="state.buzzerEnabled"
+        type="button"
+        class="buzz-reset"
+        :disabled="!buzzersUsed(state)"
+        title="Clears everyone's buzz on this song, so they can all buzz again. Scores stay."
+        @click="emit('command', { type: 'buzzReset' })"
+      >
+        Reset buzzers
+      </button>
     </div>
 
     <p v-if="answerNote" class="typed-count" :class="{ all: everyoneReady }" role="status">
@@ -422,6 +434,23 @@ function resetScores() {
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
+}
+
+.buzz-reset {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.buzz-reset:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .players {

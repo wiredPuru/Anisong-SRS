@@ -18,6 +18,8 @@ import {
   planJoin,
   planRename,
   toPlayerState,
+  toPhonePreview,
+  canBuzz,
   buildSummary,
   timerMayReveal,
   toHostState,
@@ -902,6 +904,26 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(applyPartyCommand(queued, { type: "buzz", playerId: 2 })).toBe(queued);
     expect(toDisplayState(queued).buzz).toEqual({ answering: "Aki", waiting: ["Bea"] });
     expect(toPlayerState(queued, 2).buzzer).toMatchObject({ canBuzz: false, place: 1 });
+  });
+
+  it("resets the buzzers: everyone may buzz again, at no cost, and the song plays on", () => {
+    const buzzed = applyPartyCommand(applyPartyCommand(ready(), { type: "buzz", playerId: 1 }), { type: "buzz", playerId: 2 });
+    const reset = applyPartyCommand(buzzed, { type: "buzzReset" });
+    expect(reset).toMatchObject({ playing: true, phase: "guessing", buzz: { playerId: null, waiting: [], lockedOut: [], winnerId: null } });
+    expect(reset.scoreboard).toEqual(buzzed.scoreboard);
+    const wrong = applyPartyCommand(applyPartyCommand(ready(), { type: "buzz", playerId: 1 }), { type: "play" });
+    expect(canBuzz(wrong, 1)).toBe(false);
+    expect(canBuzz(applyPartyCommand(wrong, { type: "buzzReset" }), 1)).toBe(true);
+    const paused = applyPartyCommand(applyPartyCommand(wrong, { type: "pause" }), { type: "buzzReset" });
+    expect(paused.playing).toBe(false);
+    expect(applyPartyCommand(reset, { type: "buzzReset" })).toBe(reset);
+    expect(parsePartyCommand({ type: "buzzReset" })).toEqual({ type: "buzzReset" });
+  });
+
+  it("shows the host a player's phone, or a sample one when nobody has joined", () => {
+    const state = ready();
+    expect(toPhonePreview(state, 1)).toEqual(toPlayerState(state, 1));
+    expect(toPhonePreview(state, 99)).toMatchObject({ me: { name: "Player", score: 0 }, buzzer: { canBuzz: true } });
   });
 
   it("refuses a buzz with the buzzer off, after the reveal, or from an unknown player", () => {

@@ -1688,6 +1688,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 151. **Party failed song fixes** - Retry download and Switch source show
   right on a failed song in Now playing and Up next, and in the menu of any
   song in the queue, played ones included.
+- [x] 152. **Party wider scoreboard, buzzer reset and phone view** - the display scoreboard starts wider and its width can be dragged during a game; "Reset buzzers" lets everyone buzz again on the same song; "Phone view" on the host panel shows any player's phone live, look-only.
 
 ## Plan maintenance
 

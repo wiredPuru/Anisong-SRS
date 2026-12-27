@@ -21,6 +21,8 @@ export interface PartyPlacement {
   x: number;
   y: number;
   scale: number;
+  /** Times its normal width, for pieces that can be widened; absent means 1. */
+  width?: number;
 }
 /** The point of a piece that stays put: 0 is its left/top edge, 1 its right/bottom. */
 export interface PartyAnchor {
@@ -33,6 +35,10 @@ export const LAYOUT_STORAGE_KEY = "gaqSrs:partyLayout";
 const LAYOUT_VERSION = 1;
 export const SCALE_MIN = 0.4;
 export const SCALE_MAX = 3;
+export const WIDTH_MIN = 0.5;
+export const WIDTH_MAX = 2.5;
+/** Pieces whose width can be changed on its own, without scaling their text. */
+export const WIDTH_PIECES: readonly PartyPieceId[] = ["scoreboard"];
 // Below this many pixels from the anchor, a resize has no direction to read.
 const RESIZE_DEAD_ZONE_PX = 4;
 
@@ -73,10 +79,11 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 
 function validPlacement(value: unknown): PartyPlacement | null {
   if (!value || typeof value !== "object") return null;
-  const { x, y, scale } = value as Record<string, unknown>;
+  const { x, y, scale, width } = value as Record<string, unknown>;
   const inRange = (n: unknown, min: number, max: number): n is number =>
     typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
-  return inRange(x, 0, 1) && inRange(y, 0, 1) && inRange(scale, SCALE_MIN, SCALE_MAX) ? { x, y, scale } : null;
+  if (!inRange(x, 0, 1) || !inRange(y, 0, 1) || !inRange(scale, SCALE_MIN, SCALE_MAX)) return null;
+  return inRange(width, WIDTH_MIN, WIDTH_MAX) ? { x, y, scale, width } : { x, y, scale };
 }
 
 /** A saved layout, piece by piece, with anything unreadable left at its default. */
@@ -99,7 +106,8 @@ export function parseLayout(raw: string | null): PartyLayout {
   return layout;
 }
 
-const samePlacement = (a: PartyPlacement, b: PartyPlacement) => a.x === b.x && a.y === b.y && a.scale === b.scale;
+const samePlacement = (a: PartyPlacement, b: PartyPlacement) =>
+  a.x === b.x && a.y === b.y && a.scale === b.scale && (a.width ?? 1) === (b.width ?? 1);
 
 /** Groups the host edits one at a time, so arranging stays manageable. */
 export const PIECE_CATEGORIES = [
@@ -199,6 +207,26 @@ export function resizePlacement(start: PartyPlacement, anchorPx: Point, startPoi
   if (from < RESIZE_DEAD_ZONE_PX) return start;
   const scale = clamp(start.scale * (distance(anchorPx, pointerPx) / from), SCALE_MIN, SCALE_MAX);
   return { ...start, scale };
+}
+
+/**
+ * Widens or narrows a piece by dragging one side; the other side stays put.
+ * `pieceWidthPx` is its width on screen when the drag began.
+ */
+export function resizeWidth(
+  start: PartyPlacement,
+  anchor: PartyAnchor,
+  side: "left" | "right",
+  pieceWidthPx: number,
+  dxPx: number,
+  displayWidthPx: number,
+): PartyPlacement {
+  if (pieceWidthPx <= 0 || displayWidthPx <= 0) return start;
+  const from = start.width ?? 1;
+  const width = clamp(from * ((pieceWidthPx + (side === "right" ? dxPx : -dxPx)) / pieceWidthPx), WIDTH_MIN, WIDTH_MAX);
+  const grown = (pieceWidthPx * (width / from - 1)) / displayWidthPx;
+  const shift = side === "right" ? anchor.ax * grown : -(1 - anchor.ax) * grown;
+  return { ...start, width, x: clamp(start.x + shift, 0, 1) };
 }
 
 /** CSS that puts the anchor at (x, y) and scales around it. */

@@ -30,7 +30,7 @@ describe("decideDoorRequest", () => {
   });
 
   it("limits the control door to the host page and party API", () => {
-    for (const path of ["/party/host", "/api/party/status", "/api/party/login", "/api/party/host/ping"]) {
+    for (const path of ["/party/host", "/party/phone", "/api/party/status", "/api/party/login", "/api/party/host/ping"]) {
       expect(decideDoorRequest("control", path)).toEqual({ kind: "proxy" });
     }
     for (const path of ["/party/display", "/api/party/display/stream", "/cards", "/api/cards", "/api/media", "/api/update/restart"]) {
@@ -52,6 +52,7 @@ describe("decideDoorRequest", () => {
     }
     for (const path of [
       "/party/host",
+      "/party/phone",
       "/party/display",
       "/api/party/status",
       "/api/party/login",

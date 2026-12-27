@@ -8,7 +8,9 @@ import {
   type PartyPieceId,
   type PartyPlacement,
   resizePlacement,
+  resizeWidth,
   snapPlacement,
+  WIDTH_PIECES,
 } from "~/utils/partyLayout";
 
 const props = defineProps<{ piece: PartyPieceId }>();
@@ -24,28 +26,33 @@ const anchor = computed(() => PIECE_ANCHORS[props.piece]);
 const placement = computed(() => ({
   ...frameStyle(layout.value[props.piece], anchor.value),
   "--piece-scale": String(layout.value[props.piece].scale),
+  "--piece-width": String(layout.value[props.piece].width ?? 1),
 }));
 // The resize handle sits on the corner away from the anchor, so pulling it
 // always moves away from the point that stays put.
 const handleCorner = computed(() => `${anchor.value.ay === 1 ? "top" : "bottom"}-${anchor.value.ax === 1 ? "left" : "right"}`);
 
+const canWiden = computed(() => WIDTH_PIECES.includes(props.piece));
+
+type DragMode = "move" | "resize" | "left" | "right";
 const frame = ref<HTMLElement | null>(null);
 let drag: {
-  mode: "move" | "resize";
+  mode: DragMode;
   pointerId: number;
   start: PartyPlacement;
   startX: number;
   startY: number;
   box: DOMRect;
+  widthPx: number;
 } | null = null;
 
-function begin(event: PointerEvent, mode: "move" | "resize") {
+function begin(event: PointerEvent, mode: DragMode) {
   const box = frame.value?.offsetParent?.getBoundingClientRect();
   if (!editing.value || inactive.value || !box || event.button !== 0) return;
   event.preventDefault();
   selected.value = props.piece;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  drag = { mode, pointerId: event.pointerId, start: layout.value[props.piece], startX: event.clientX, startY: event.clientY, box };
+  drag = { mode, pointerId: event.pointerId, start: layout.value[props.piece], startX: event.clientX, startY: event.clientY, box, widthPx: frame.value!.getBoundingClientRect().width };
 }
 
 function onMove(event: PointerEvent) {
@@ -54,6 +61,10 @@ function onMove(event: PointerEvent) {
   if (drag.mode === "move") {
     const moved = movePlacement(start, (event.clientX - drag.startX) / box.width, (event.clientY - drag.startY) / box.height);
     place(props.piece, snap.value && !event.altKey ? snapPlacement(moved) : moved);
+    return;
+  }
+  if (drag.mode !== "resize") {
+    place(props.piece, resizeWidth(start, anchor.value, drag.mode, drag.widthPx, event.clientX - drag.startX, box.width));
     return;
   }
   const anchorPx = { x: box.left + start.x * box.width, y: box.top + start.y * box.height };
@@ -88,6 +99,16 @@ function end(event: PointerEvent) {
         :aria-label="`Resize ${PIECE_LABELS[piece]}`"
         @pointerdown.stop="begin($event, 'resize')"
       />
+      <template v-if="canWiden">
+        <span
+          v-for="side in (['left', 'right'] as const)"
+          :key="side"
+          class="width-handle"
+          :class="side"
+          :aria-label="`Change the width of ${PIECE_LABELS[piece]}`"
+          @pointerdown.stop="begin($event, side)"
+        />
+      </template>
     </template>
   </div>
 </template>
@@ -150,6 +171,27 @@ function end(event: PointerEvent) {
   border-radius: 50%;
   background: var(--accent);
   transform: scale(calc(1 / var(--piece-scale)));
+}
+
+.width-handle {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 56px;
+  margin-top: -28px;
+  border: 3px solid var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transform: scale(calc(1 / var(--piece-scale)));
+  cursor: ew-resize;
+}
+
+.width-handle.left {
+  left: -12px;
+}
+
+.width-handle.right {
+  right: -12px;
 }
 
 .layout-handle.bottom-right {

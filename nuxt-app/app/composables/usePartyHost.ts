@@ -220,6 +220,7 @@ export type PartyHostCommand =
   | { type: "songVolume"; volume: number }
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
+  | { type: "buzzReset" }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
   | { type: "queueRemove"; index: number }

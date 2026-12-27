@@ -5,7 +5,7 @@ describe("browser network bootstrap", () => {
   it.each([
     ["/settings", "/api/network-mode"], ["/", "/api/network-mode"],
     ["/party/display", "/api/party/display/network-mode"],
-    ["/party/host", "/api/party/host/network-mode"], ["/party/play", "/api/party/player/network-mode"],
+    ["/party/host", "/api/party/host/network-mode"], ["/party/phone", "/api/party/host/network-mode"], ["/party/play", "/api/party/player/network-mode"],
   ])("uses the scoped status endpoint for %s", (path, endpoint) => {
     expect(networkModeEndpoint(path)).toBe(endpoint);
   });

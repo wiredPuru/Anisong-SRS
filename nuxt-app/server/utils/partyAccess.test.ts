@@ -32,7 +32,7 @@ describe("partyRouteAccess", () => {
   });
 
   it("serves the host page and auth routes publicly on the control door", () => {
-    for (const path of ["/party/host", "/party/host/", "/api/party/status", "/api/party/login", "/api/party/logout", "/api/party/password"]) {
+    for (const path of ["/party/host", "/party/host/", "/party/phone", "/api/party/status", "/api/party/login", "/api/party/logout", "/api/party/password"]) {
       expect(partyRouteAccess(path, "control", true)).toBe("public");
     }
   });
@@ -65,7 +65,7 @@ describe("partyRouteAccess", () => {
   });
 
   it("hides every host, display, and auth route on the player door", () => {
-    for (const path of ["/party/host", "/party/display", "/api/party/status", "/api/party/login", "/api/party/password", "/api/party/host/command", "/api/party/display/stream"]) {
+    for (const path of ["/party/host", "/party/phone", "/api/party/host/phone", "/party/display", "/api/party/status", "/api/party/login", "/api/party/password", "/api/party/host/command", "/api/party/display/stream"]) {
       expect(partyRouteAccess(path, "player", true)).toBe("notFound");
     }
   });

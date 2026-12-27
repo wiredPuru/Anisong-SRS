@@ -412,6 +412,7 @@ export type PartyCommand =
   | { type: "joinInfo"; visible: boolean }
   | { type: "rules"; text: string }
   | { type: "buzzer"; enabled: boolean }
+  | { type: "buzzReset" }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
   | { type: "summary"; visible: boolean };
@@ -820,6 +821,7 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "previous":
     case "reveal":
     case "newRound":
+    case "buzzReset":
     case "clear":
       return { type };
     case "jump": {
@@ -1208,6 +1210,8 @@ export function canBuzz(state: PartyGameState, playerId: number): boolean {
     state.scoreboard.players.some((p) => p.id === playerId)
   );
 }
+
+const isFreshBuzz = (buzz: PartyBuzz) => buzz.playerId === null && !buzz.waiting.length && !buzz.lockedOut.length;
 
 /** An auto-reveal timer holds off while a player is answering. */
 export function timerMayReveal(state: PartyGameState): boolean {
@@ -1676,6 +1680,12 @@ export function applyPartyCommand(
     case "buzzer":
       if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, typingEnabled: state.typingEnabled && !command.enabled, buzz: { ...state.buzz, waiting: [] } };
       break;
+    case "buzzReset":
+      if (state.phase === "guessing" && !isFreshBuzz(state.buzz)) {
+        // Playback only stopped for whoever was answering, so it carries on.
+        next = { ...state, playing: state.playing || state.buzz.playerId !== null, buzz: { ...NO_BUZZ, winnerId: state.buzz.winnerId } };
+      }
+      break;
     case "typing":
       // Typing takes the buzzer's place on the phones, so only one is ever on.
       if (state.typingEnabled !== command.enabled) {
@@ -2119,6 +2129,13 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
     themeHistory: revealedHistory(state),
     log: buildPhoneLog(state, playerId),
   };
+}
+
+/** A player's phone for the host to look at; with nobody to show, a sample player who has just joined. */
+export function toPhonePreview(state: PartyGameState, playerId: number): PartyPlayerState {
+  if (state.scoreboard.players.some((p) => p.id === playerId)) return toPlayerState(state, playerId);
+  const sample: PartyPlayer = { id: 0, name: "Player", score: 0, phone: false, connected: false, teamId: null };
+  return toPlayerState({ ...state, scoreboard: { ...state.scoreboard, players: [...state.scoreboard.players, sample] } }, 0);
 }
 
 function numberScoring(state: PartyGameState, playerId: number): NumberPoints | null {

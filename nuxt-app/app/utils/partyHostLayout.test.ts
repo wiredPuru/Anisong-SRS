@@ -24,7 +24,7 @@ describe("parseHostLayout", () => {
 describe("movePanel", () => {
   it("moves across columns above a panel or to the bottom", () => {
     expect(movePanel(defaultHostLayout(), "effects", 1, "pinned")[1]).toEqual(["songInfo", "effects", "pinned", "transport"]);
-    expect(movePanel(defaultHostLayout(), "scoreboard", 1, null)).toEqual([["endless", "addSongs", "queue"], ["songInfo", "pinned", "transport", "scoreboard"], ["rules", "effects"]]);
+    expect(movePanel(defaultHostLayout(), "scoreboard", 1, null)).toEqual([["endless", "addSongs", "queue"], ["songInfo", "pinned", "transport", "scoreboard"], ["rules", "effects", "phone"]]);
   });
 
   it("changes nothing when dropped on itself or outside the columns", () => {
@@ -36,10 +36,10 @@ describe("movePanel", () => {
 
 describe("stepPanel", () => {
   it("steps up, down and sideways, stopping at the edges", () => {
-    expect(stepPanel(defaultHostLayout(), "scoreboard", "down", all)[2]).toEqual(["rules", "scoreboard", "effects"]);
-    expect(stepPanel(defaultHostLayout(), "effects", "up", all)[2]).toEqual(["scoreboard", "effects", "rules"]);
+    expect(stepPanel(defaultHostLayout(), "scoreboard", "down", all)[2]).toEqual(["rules", "scoreboard", "effects", "phone"]);
+    expect(stepPanel(defaultHostLayout(), "effects", "up", all)[2]).toEqual(["scoreboard", "effects", "rules", "phone"]);
     expect(stepPanel(defaultHostLayout(), "rules", "left", all)[1]).toEqual(["songInfo", "pinned", "transport", "rules"]);
-    for (const [id, step] of [["scoreboard", "up"], ["effects", "down"], ["effects", "right"], ["queue", "left"]] as const) {
+    for (const [id, step] of [["scoreboard", "up"], ["phone", "down"], ["effects", "right"], ["queue", "left"]] as const) {
       expect(isDefaultLayout(stepPanel(defaultHostLayout(), id, step, all))).toBe(true);
     }
   });

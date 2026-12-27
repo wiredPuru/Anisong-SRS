@@ -38,7 +38,7 @@ export function decideDoorRequest(door: Door, path: string): DoorDecision {
       : { kind: "notFound" };
   }
 
-  if (path === "/party/host") return { kind: "proxy" };
+  if (path === "/party/host" || path === "/party/phone") return { kind: "proxy" };
   const otherDoorsApi = path.startsWith("/api/party/display/") || path.startsWith("/api/party/player/");
   if (path.startsWith("/api/party/") && !otherDoorsApi) return { kind: "proxy" };
   return { kind: "notFound" };

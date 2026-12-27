@@ -4,7 +4,7 @@ import { NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, p
 import { sampleHostState } from "./testing/partyHostState";
 
 const idle = sampleHostState({ index: -1, queue: [] });
-const local = { ambientOn: true };
+const local = { ambientOn: true, phoneOpen: false };
 
 function command(id: string): PartyPaletteCommand {
   const found = paletteCommandById(id);
@@ -95,22 +95,27 @@ describe("toggle state", () => {
   });
 
   it("reads the ambient glow from the page, not the party", () => {
-    expect(command("ambient").state?.(idle, { ambientOn: false })).toBe(false);
-    expect(command("ambient").state?.(idle, { ambientOn: true })).toBe(true);
+    expect(command("ambient").state?.(idle, { ambientOn: false, phoneOpen: false })).toBe(false);
+    expect(command("ambient").state?.(idle, { ambientOn: true, phoneOpen: false })).toBe(true);
   });
 });
 
 describe("availability", () => {
   it("exports a session once there is one, with or without a game", () => {
-    const local = { ambientOn: false };
+    const local = { ambientOn: false, phoneOpen: false };
     expect(commandStatus(command("exportSession"), sampleHostState(), local).reason).toBe("Nothing has been played yet");
     expect(commandStatus(command("exportSession"), sampleHostState({ sessionSongs: 3 }), local).reason).toBeNull();
     expect(commandStatus(command("help"), null, local).reason).toBeNull();
   });
 
+  it("offers to reset the buzzers only once someone has buzzed", () => {
+    expect(command("buzzReset").available?.(sampleHostState())).toBe("Nobody has buzzed on this song");
+  });
+
   it("says Start a game first only without a game", () => {
+    const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
-      expect(entry.available?.(sampleHostState({ sessionSongs: 1 })) ?? null, entry.id).toBeNull();
+      expect(entry.available?.(sampleHostState({ sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("panel-queue").available?.(idle)).toBe(NEEDS_GAME);
@@ -173,7 +178,7 @@ describe("isPaletteShortcut", () => {
 });
 
 describe("commandStatus", () => {
-  const local = { ambientOn: true };
+  const local = { ambientOn: true, phoneOpen: false };
   const byId = (id: string) => paletteCommandById(id)!;
 
   it("reads a toggle's state and has no reason when it can run", () => {

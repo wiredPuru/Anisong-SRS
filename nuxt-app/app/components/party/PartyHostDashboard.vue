@@ -84,12 +84,32 @@ function toggleAmbient() {
   }
 }
 
+const PHONE_KEY = "gaqSrs:partyHostPhone";
+const phoneOpen = ref(false);
+onMounted(() => {
+  try {
+    phoneOpen.value = localStorage.getItem(PHONE_KEY) === "1";
+  } catch {
+    // It just starts closed.
+  }
+});
+function togglePhone() {
+  phoneOpen.value = !phoneOpen.value;
+  try {
+    localStorage.setItem(PHONE_KEY, phoneOpen.value ? "1" : "0");
+  } catch {
+    // The choice still holds until the page reloads.
+  }
+  if (phoneOpen.value) void jumpTo({ id: "phone", target: "phone", kind: "toggle" });
+}
+
 const columns = usePartyHostColumns();
 const { gridRef: columnsGrid } = columns;
 
 // The controls show while connecting; every other panel needs the game's state.
 function panelShows(id: HostPanelId): boolean {
   if (id === "endless") return Boolean(state.value?.endless);
+  if (id === "phone") return phoneOpen.value && state.value !== null;
   return state.value !== null || id === "pinned" || id === "transport" || id === "songInfo";
 }
 const layout = usePartyHostLayout(columnsGrid, panelShows);
@@ -112,7 +132,7 @@ const commandBar = usePartyCommandBar(() => {
   helpOpen.value = false;
 });
 const onlineLink = usePartyTunnel();
-const paletteLocal = computed(() => ({ ambientOn: ambientOn.value }));
+const paletteLocal = computed(() => ({ ambientOn: ambientOn.value, phoneOpen: phoneOpen.value }));
 
 const FLASH_MS = 1200;
 const FIELD_SELECTOR = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not(:disabled), textarea:not(:disabled)";
@@ -143,6 +163,7 @@ async function jumpTo(command: Pick<PartyPaletteCommand, "id" | "target" | "kind
 function runCommand(command: PartyPaletteCommand) {
   if (command.local === "help") helpOpen.value = true;
   else if (command.local === "ambient") toggleAmbient();
+  else if (command.local === "phone") togglePhone();
   else if (command.local === "videos") videosOpen.value = true;
   else if (command.local === "setLists") setListsOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
@@ -207,6 +228,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
         class="link-btn"
         :title="`Where players join: ${playerUrls[0]}`"
       >Player page ↗</a>
+      <button type="button" class="link-btn" :aria-pressed="phoneOpen" title="See what a player sees on their phone" @click="togglePhone">Phone view: {{ phoneOpen ? "on" : "off" }}</button>
       <button v-if="layout.changed.value" type="button" class="link-btn" title="Put every panel back where it started" @click="layout.reset()">Reset layout</button>
       <button type="button" class="link-btn" :aria-pressed="ambientOn" @click="toggleAmbient">Ambient: {{ ambientOn ? "on" : "off" }}</button>
       <button type="button" class="link-btn" @click="commandBar.show()">Commands ({{ PALETTE_SHORTCUT_LABEL }})</button>
@@ -301,6 +323,9 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             </section>
             <section v-else-if="id === 'effects' && state" class="panel">
               <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
+            </section>
+            <section v-else-if="id === 'phone' && state" class="panel" data-palette-target="phone">
+              <PartyPhoneView :state="state" @close="togglePhone" />
             </section>
           </div>
           <p v-if="!ids.length" class="column-empty">Drag a panel here by the grip at its top.</p>
@@ -569,6 +594,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 .slot-scoreboard { --tone: #7ee0a1; }
 .slot-rules { --tone: #c3cad8; }
 .slot-effects { --tone: #ff8f7a; }
+.slot-phone { --tone: #8fd3ff; }
 
 .panel-slot.lifted {
   opacity: 0.45;
@@ -849,7 +875,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
   .slot-scoreboard,
   .slot-rules,
-  .slot-effects {
+  .slot-effects,
+  .slot-phone {
     order: 3;
   }
 

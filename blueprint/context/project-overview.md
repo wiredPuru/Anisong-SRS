@@ -3461,6 +3461,16 @@ amount that sets its share of the songs, in and outside the library. No
     local file looks at both providers.
     Same day: each scoreboard row has a -N button beside its repeatable +N.
 
+152. **Party wider scoreboard, buzzer reset and phone view** - done 2026-12-27. The display's
+    scoreboard starts about half again as wide, and while arranging the screen (L) side bars change
+    its width without changing its text size (`PartyPlacement.width`, `resizeWidth`), kept in that
+    browser. "Reset buzzers" on the host scoreboard (also More options and Shift+P) clears every buzz
+    on the current song so everyone can buzz again; scores stay, and a song stopped for an answer
+    plays on (`buzzReset`). "Phone view" in the host header opens a panel with a player's phone, live
+    and look-only, for any player or a sample one: `/party/phone` on the host port, framed at phone
+    size, fed by `GET /api/party/host/phone?player=` (`toPhonePreview`), sharing
+    `PartyPlayerScreen.vue` with `/party/play`.
+
 ## Data model
 
 ### Listen request queue (session-only)

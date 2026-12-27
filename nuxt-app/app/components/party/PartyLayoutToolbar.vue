@@ -108,7 +108,7 @@ const active = computed(() => PIECE_CATEGORIES.find((entry) => entry.id === cate
     </div>
 
     <p class="layout-toolbar-hint">
-      Click a piece or its name to edit just that one (click empty space to go back). Drag to move (snaps to the grid, hold Alt to place freely), corner dot to resize, untick to hide.
+      Click a piece or its name to edit just that one (click empty space to go back). Drag to move (snaps to the grid, hold Alt to place freely), corner dot to resize, side bars to make the scoreboard wider or narrower, untick to hide.
     </p>
     <div class="layout-actions">
       <label class="layout-snap"><input v-model="snap" type="checkbox" /> Snap to grid</label>
@@ -131,7 +131,8 @@ const active = computed(() => PIECE_CATEGORIES.find((entry) => entry.id === cate
   justify-content: center;
   gap: 8px 14px;
   width: max-content;
-  max-width: calc(100vw - 24px);
+  /* Narrow enough to leave the scoreboard in its corner uncovered. */
+  max-width: min(calc(100vw - 24px), max(46vw, 420px));
   padding: 10px 14px;
   border: 2px solid var(--outline);
   border-radius: var(--radius);

@@ -10,6 +10,7 @@ import {
   PARTY_PIECES,
   parseLayout,
   resizePlacement,
+  resizeWidth,
   snapPlacement,
   serializeLayout,
 } from "./partyLayout";
@@ -80,6 +81,38 @@ describe("resizePlacement", () => {
 
   it("does nothing when the drag starts on the anchor", () => {
     expect(resizePlacement(start, anchor, { x: 101, y: 101 }, { x: 500, y: 500 })).toBe(start);
+  });
+});
+
+describe("resizeWidth", () => {
+  const start = { x: 0.9, y: 0.1, scale: 1 };
+  const right = { ax: 1, ay: 0 } as const;
+
+  it("widens from the left side, leaving the right edge where it was", () => {
+    expect(resizeWidth(start, right, "left", 200, -100, 1000)).toEqual({ ...start, width: 1.5 });
+  });
+
+  it("widens from the right side, leaving the left edge where it was", () => {
+    const wider = resizeWidth({ ...start, x: 0.3 }, right, "right", 200, 100, 1000);
+    expect(wider.width).toBe(1.5);
+    expect(wider.x).toBeCloseTo(0.4);
+  });
+
+  it("carries on from an earlier width and stops at the limits", () => {
+    expect(resizeWidth({ ...start, width: 1.5 }, right, "left", 300, 100, 1000).width).toBeCloseTo(1);
+    expect(resizeWidth(start, right, "left", 200, 5000, 1000).width).toBe(0.5);
+    expect(resizeWidth(start, right, "left", 200, -5000, 1000).width).toBe(2.5);
+  });
+
+  it("does nothing for a piece with no size", () => {
+    expect(resizeWidth(start, right, "left", 0, -100, 1000)).toBe(start);
+  });
+
+  it("is saved with the layout, and an unreadable width is dropped", () => {
+    const layout = { ...DEFAULT_LAYOUT, scoreboard: { ...DEFAULT_LAYOUT.scoreboard, width: 1.4 } };
+    expect(parseLayout(serializeLayout(layout))).toEqual(layout);
+    const raw = JSON.stringify({ v: 1, pieces: { scoreboard: { x: 0.2, y: 0.2, scale: 1, width: 40 } } });
+    expect(parseLayout(raw).scoreboard).toEqual({ x: 0.2, y: 0.2, scale: 1 });
   });
 });
 

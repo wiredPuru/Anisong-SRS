@@ -1,4 +1,5 @@
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { buzzersUsed } from "./partyBuzzOrder";
 import { choicesOpen, choiceUnavailable } from "./partyChoiceCategories";
 import {
   buildHostAction,
@@ -14,11 +15,12 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "tunnel";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "tunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
   ambientOn: boolean;
+  phoneOpen: boolean;
 }
 
 export interface PartyPaletteCommand {
@@ -146,6 +148,26 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     target: "option-buzzer",
     state: (host) => host.buzzerEnabled,
     run: (host) => ({ type: "buzzer", enabled: !host.buzzerEnabled }),
+  },
+  {
+    id: "buzzReset",
+    title: "Reset buzzers",
+    group: "Players",
+    keywords: ["rebuzz", "buzz again", "clear", "unlock", "locked out", "wrong"],
+    kind: "action",
+    target: "scoreboard",
+    available: (host) => (buzzersUsed(host) ? null : "Nobody has buzzed on this song"),
+    run: () => ({ type: "buzzReset" }),
+  },
+  {
+    id: "phone",
+    title: "Phone view",
+    group: "Players",
+    keywords: ["mobile", "player page", "what players see", "preview", "screen"],
+    kind: "toggle",
+    target: "phone",
+    local: "phone",
+    state: (_host, local) => local.phoneOpen,
   },
   {
     id: "voteSkip",

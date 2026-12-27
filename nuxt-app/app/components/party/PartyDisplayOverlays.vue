@@ -126,7 +126,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 }
 
 .scoreboard {
-  width: min(26vh, 32vw);
+  width: calc(min(40vh, 34vw) * var(--piece-width, 1));
   display: flex;
   flex-direction: column;
   gap: 10px;

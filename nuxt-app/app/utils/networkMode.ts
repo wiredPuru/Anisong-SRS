@@ -4,7 +4,7 @@ export const NETWORK_MODE_EVENT = "gaqSrs:networkModeChanged";
 
 export function networkModeEndpoint(path: string): string {
   if (path === "/party/display") return "/api/party/display/network-mode";
-  if (path === "/party/host") return "/api/party/host/network-mode";
+  if (path === "/party/host" || path === "/party/phone") return "/api/party/host/network-mode";
   if (path === "/party/play") return "/api/party/player/network-mode";
   return "/api/network-mode";
 }
