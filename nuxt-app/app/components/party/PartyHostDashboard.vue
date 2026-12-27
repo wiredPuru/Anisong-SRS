@@ -143,6 +143,7 @@ function runCommand(command: PartyPaletteCommand) {
   if (command.local === "help") helpOpen.value = true;
   else if (command.local === "ambient") toggleAmbient();
   else if (command.local === "videos") videosOpen.value = true;
+  else if (command.local === "setLists") setListsOpen.value = true;
   else if (command.local === "exportSession") downloadSession();
   else if (command.run && state.value) {
     const sent = command.run(state.value, actionContext());
@@ -160,6 +161,7 @@ function onPick(command: PartyPaletteCommand) {
 const moreOpen = ref(false);
 const libraryOpen = ref(false);
 const videosOpen = ref(false);
+const setListsOpen = ref(false);
 
 /** From More options or a pinned control: a toggle just flips (the pop-up stays open), anything else closes the pop-up. */
 function onMoreOptionsPick(command: PartyPaletteCommand) {
@@ -240,6 +242,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                 </button>
                 <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
                 <button type="button" class="link-btn" @click="videosOpen = true">YouTube</button>
+                <button type="button" class="link-btn" @click="setListsOpen = true">Set lists</button>
               </div>
               <div v-show="addSongsOpen" class="add-songs-body">
                 <PartyQueueSearch :state="state" />
@@ -346,6 +349,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </template>
     </PartyHostDialog>
 
+    <PartySetListPanel :open="setListsOpen" :has-game="hasGame" @close="setListsOpen = false" />
     <PartyVideoPanel :open="videosOpen" @close="videosOpen = false" />
     <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
     <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" @command="send" />
@@ -664,8 +668,14 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 .add-songs-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.add-songs-head > .panel-toggle {
+  flex: 1 1 150px;
+  width: auto;
 }
 
 .add-songs-head > .link-btn {

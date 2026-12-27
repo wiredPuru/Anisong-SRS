@@ -3341,10 +3341,11 @@ amount that sets its share of the songs, in and outside the library. No
     (queue header, More options, Shift+P) downloads `GET
     /api/party/host/session-export`, a CSV with a line per player per song, which
     replaced "Export played CSV". The results screen is now "Thanks for playing!":
-    a podium for the top three with points, the rest below, and up to 8 fun stats
-    (`partyFunStats.ts`: longest scoring streak, most heard artist, biggest haul
-    and more) from the current game's revealed songs, honouring `revealFields`.
-    Its layout pieces are `thanks`, `podium`, `leaderboard` and `funStats`. A song
+    a podium for the top three with points, the rest right below it, and five fun stats
+    (`partyFunStats.ts`: longest streak, voice detective, most played artist, most
+    played anime, longest drought) from the current game's revealed songs, honouring
+    `revealFields`; one with nothing to say is left out.
+    Its layout pieces are `thanks`, `podium`, `standings` and `funStats`. A song
     in the phone's log opens `GET /api/party/player/song?number=` (played songs
     only) with the host's facts and openings and endings list. `/party/play` has
     two columns from 860px and three from 1240px.
@@ -3363,11 +3364,25 @@ amount that sets its share of the songs, in and outside the library. No
     A video is one queue item (`PartyQueueItem.video`) holding many questions: `round`
     counts them. It never reveals (the video shows its own answers), so R and Reveal
     become "Next question" (`newRound`), which clears that question's marks, buzzes and
-    lockouts but keeps the points. A right buzz scores and plays on, and the next right or
-    wrong buzz starts a new question by itself. No typing, multiple choice, lightning, title
+    lockouts but keeps the points. The store also sends it 5 seconds after the last points
+    (`scheduleVideoMarks`), so a click lights up, fades, and can be given again. A buzz has no
+    Correct or Wrong on a video: points for whoever is answering play it on, and so does Play,
+    at no cost. No typing, multiple choice, lightning, title
     scan, random start or kept effects on a video; -30/-10/+10/+30s buttons replace Skip to
-    end. The session log has a line per scored question ("Question 3"). Features 143 (set
-    lists) and 144 (a set list read from a video) follow.
+    end. The session log has a line per scored question ("Question 3"). Feature 144 (a set
+    list read from a video) follows.
+
+143. **Party set lists** - done 2026-12-26. "Set lists" beside YouTube on the host panel
+    (also More options and Shift+P) opens a window of fixed, ordered playlists: create,
+    rename, delete, and edit one by searching the library and AnisongDB and dragging songs
+    into order. Play replaces the queue in list order and turns endless off; Play next and
+    Add to end queue it. Songs need no card, and no study data changes. Tables
+    `party_set_list` and `party_set_song` (migration `0056`; each song keeps its own copy of
+    its titles and clip, so it survives its card being deleted), `partySetLists.ts`,
+    `queueSetList` in `partyStore.ts`, routes under `/api/party/host/set-lists/`.
+    Same day: clicking a score on the host scoreboard edits it (`score` op `set`; "8+4" adds
+    up), players who buzz move to the top of it highlighted, and each has a repeatable +N
+    button (the Points step). An edited score is a correction, so it counts for no song, pop, or fun stat.
 
 ## Data model
 

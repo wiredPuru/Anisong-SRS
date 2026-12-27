@@ -7,18 +7,10 @@ const props = defineProps<{ summary: PartySummary; sample?: boolean }>();
 
 const STAT_ICONS: Record<string, { icon: PartyIconName; color: string }> = {
   streak: { icon: "fire", color: "anime" },
-  artist: { icon: "microphone3", color: "artist" },
-  haul: { icon: "dollar", color: "song" },
-  solo: { icon: "userHandUp", color: "slot" },
-  "mark-anime": { icon: "tv", color: "anime" },
-  "mark-slot": { icon: "hashtagSquare", color: "slot" },
-  "mark-song": { icon: "musicNotes", color: "song" },
-  "mark-artist": { icon: "headphonesRound", color: "artist" },
-  wrong: { icon: "sirenRounded", color: "anime" },
-  stumper: { icon: "maskSad", color: "slot" },
-  crowd: { icon: "confetti", color: "choice" },
+  voice: { icon: "headphonesRound", color: "artist" },
+  artist: { icon: "microphone3", color: "song" },
   anime: { icon: "clapperboardPlay", color: "choice" },
-  decade: { icon: "calendar", color: "song" },
+  drought: { icon: "maskSad", color: "slot" },
 };
 const statIcon = (id: string) => STAT_ICONS[id] ?? { icon: "cupStar" as const, color: "song" };
 const board = computed(() => splitPodium(props.summary.standings));
@@ -49,7 +41,7 @@ const board = computed(() => splitPodium(props.summary.standings));
       </ol>
     </PartyLayoutFrame>
 
-    <PartyLayoutFrame v-if="board.rest.length" piece="leaderboard">
+    <PartyLayoutFrame v-if="board.rest.length" piece="standings">
       <ol class="rest" :class="{ many: board.rest.length > 8 }" aria-label="Everyone else">
         <li v-for="player in board.rest" :key="player.id">
           <span class="rest-rank">{{ player.rank }}</span>

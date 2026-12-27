@@ -202,6 +202,7 @@ export type PartyHostCommand =
   | { type: "score"; op: "rename"; id: number; name: string }
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
+  | { type: "score"; op: "set"; id: number; score: number }
   | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import type { PartySetSongData } from "../utils/partySetLists.ts";
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
@@ -238,6 +239,26 @@ export const partyEndlessPreset = sqliteTable("party_endless_preset", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   settings: text("settings", { mode: "json" }).$type<EndlessPresetSettings>().notNull(),
+});
+
+// A fixed, ordered playlist for party mode (feature 143). Its songs need no
+// library card, and playing one never touches a card's schedule.
+export const partySetList = sqliteTable("party_set_list", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+});
+
+export const partySetSong = sqliteTable("party_set_song", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  setListId: integer("set_list_id")
+    .notNull()
+    .references(() => partySetList.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  // Null for a song outside the library, or one whose card was deleted since.
+  cardId: integer("card_id").references(() => card.id, { onDelete: "set null" }),
+  /** The song as it was added, so it still plays without a card. */
+  song: text("song", { mode: "json" }).$type<PartySetSongData>().notNull(),
 });
 
 // Title card scans for party videos: where the picture shows the answer, and

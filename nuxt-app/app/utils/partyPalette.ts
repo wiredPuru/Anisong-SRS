@@ -14,7 +14,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -259,6 +259,14 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["youtube", "quiz video", "link", "paste", "download"],
     kind: "action",
     local: "videos",
+  },
+  {
+    id: "setLists",
+    title: "Set lists",
+    group: "Game",
+    keywords: ["playlist", "fixed", "order", "deck", "setlist"],
+    kind: "action",
+    local: "setLists",
   },
   { id: "help", title: "Shortcuts list", group: "Game", keywords: ["hotkeys", "keys", "help"], kind: "action", hotkey: "?", local: "help" },
   {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { markToggles, typedLines, answerReadiness } from "~/utils/partyMarks";
+import { buzzLine, buzzedFirst } from "~/utils/partyBuzzOrder";
 import { signedPoints } from "~/utils/partyRoundPoints";
+import { parseScoreInput } from "~/utils/partyScoreInput";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -79,10 +81,36 @@ async function unban(ip: string) {
   await loadModeration();
 }
 
-const players = computed(() => props.state.scoreboard.players);
+/** Who buzzed, first to last. They stay on top until their points have faded or the next buzz. */
+const buzzed = ref<number[]>(buzzLine(props.state));
+const listEl = useTemplateRef<HTMLElement>("listEl");
+watch(
+  () => [buzzLine(props.state).join(","), props.state.currentToken, props.state.round, props.state.phase] as const,
+  async ([line, ...now], [heldLine, ...was]) => {
+    if (line) buzzed.value = buzzLine(props.state);
+    else if (now.some((value, i) => value !== was[i])) buzzed.value = [];
+    if (line && !heldLine) {
+      await nextTick();
+      listEl.value?.scrollTo({ top: 0 });
+    }
+  },
+);
+const players = computed(() => buzzedFirst(props.state.scoreboard.players, buzzed.value));
+const isVideo = computed(() => props.state.queue[props.state.index]?.video === true);
+
+const FLASH_MS = 700;
+const flashed = ref<number | null>(null);
+let flashHandle: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(flashHandle));
+function giveStep(id: number) {
+  emit("command", { type: "score", op: "adjust", id, delta: step.value });
+  flashed.value = id;
+  clearTimeout(flashHandle);
+  flashHandle = setTimeout(() => (flashed.value = null), FLASH_MS);
+}
 
 onMounted(loadModeration);
-watch(() => players.value.map((p) => p.id).join(","), loadModeration);
+watch(() => props.state.scoreboard.players.map((p) => p.id).join(","), loadModeration);
 const teams = computed(() => props.state.scoreboard.teams);
 const newTeam = ref("");
 
@@ -116,6 +144,26 @@ function saveRename() {
   const name = editName.value.trim();
   if (openId.value !== null && name) emit("command", { type: "score", op: "rename", id: openId.value, name });
   openId.value = null;
+}
+
+const scoringId = ref<number | null>(null);
+const scoreText = ref("");
+const scoreInputs = useTemplateRef<HTMLInputElement[]>("scoreInputs");
+
+async function editScore(id: number, score: number) {
+  scoringId.value = id;
+  scoreText.value = String(score);
+  await nextTick();
+  scoreInputs.value?.[0]?.select();
+}
+
+/** Also runs as the field loses focus, where anything that is not a number is dropped. */
+function saveScore() {
+  const id = scoringId.value;
+  if (id === null) return;
+  scoringId.value = null;
+  const score = parseScoreInput(scoreText.value);
+  if (score !== null && score !== players.value.find((p) => p.id === id)?.score) emit("command", { type: "score", op: "set", id, score });
 }
 
 const round = computed(() => new Map(props.state.roundPoints.map((row) => [row.id, row.points])));
@@ -166,10 +214,24 @@ function resetScores() {
 
     <p v-if="state.skipVote" class="typed-count" role="status">{{ state.skipVote.votes.length }} of {{ state.skipVote.needed }} votes to skip.</p>
 
-    <ul class="players">
-      <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id }">
+    <ul ref="listEl" class="players" :class="{ video: isVideo }">
+      <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id, buzzed: buzzed.includes(player.id), answering: state.buzz.playerId === player.id }">
         <div class="player-row">
-          <span class="score">{{ player.score }}</span>
+          <input
+            v-if="scoringId === player.id"
+            ref="scoreInputs"
+            v-model="scoreText"
+            class="score score-input"
+            type="text"
+            autocomplete="off"
+            maxlength="20"
+            title="Enter saves, Esc cancels. 8+4 adds up."
+            :aria-label="`Score for ${player.name}`"
+            @keydown.enter.prevent="saveScore"
+            @keydown.esc.stop.prevent="scoringId = null"
+            @blur="saveScore"
+          />
+          <button v-else type="button" class="score" title="Change this score" :aria-label="`Change ${player.name}'s score, now ${player.score}`" @click="editScore(player.id, player.score)">{{ player.score }}</button>
           <button
             type="button"
             class="name"
@@ -181,6 +243,7 @@ function resetScores() {
             <span v-if="round.get(player.id)" class="round-badge" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
             <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
           </button>
+          <span v-if="buzzed.includes(player.id)" class="ready-badge on">{{ buzzed[0] === player.id ? "Buzzed" : `Buzzed #${buzzed.indexOf(player.id) + 1}` }}</span>
           <span v-if="state.skipVote?.votes.includes(player.id)" class="ready-badge on" title="Voted to skip" aria-label="Voted to skip" role="img">&gt;&gt;</span>
           <span v-if="readiness && player.phone && (player.connected || isReady(player.id))" class="ready-badge" :class="{ on: isReady(player.id) }">{{ readyLabel(player.id) }}</span>
           <span
@@ -208,6 +271,7 @@ function resetScores() {
           >
             <span v-if="item.on" aria-hidden="true">✓</span> {{ item.label }} <span class="mark-points">+{{ item.points }}</span>
           </button>
+          <button type="button" class="mark" :class="{ flash: flashed === player.id }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id)">+{{ step }}</button>
         </div>
 
         <div v-if="openId === player.id" class="options">
@@ -360,6 +424,16 @@ function resetScores() {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
+.player.buzzed {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--star) 14%, transparent);
+  box-shadow: inset 4px 0 0 var(--star);
+}
+
+.player.answering {
+  background: color-mix(in srgb, var(--star) 26%, transparent);
+}
+
 .player-row {
   display: flex;
   align-items: center;
@@ -414,6 +488,30 @@ function resetScores() {
   font-size: clamp(16px, 4.4cqi, 22px);
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+button.score {
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.score:hover {
+  border-color: var(--border);
+  color: var(--accent);
+}
+
+.score-input {
+  box-sizing: border-box;
+  width: 84px;
+  padding: 4px 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
 }
 
 .step {
@@ -498,6 +596,21 @@ function resetScores() {
   border-color: var(--pass);
   background: var(--pass);
   color: var(--bg);
+}
+
+.video .mark {
+  transition: background-color 900ms ease-out, border-color 900ms ease-out, color 900ms ease-out;
+}
+
+.video .mark.on,
+.mark.flash {
+  transition-duration: 0ms;
+}
+
+.mark.flash {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .mark-points {

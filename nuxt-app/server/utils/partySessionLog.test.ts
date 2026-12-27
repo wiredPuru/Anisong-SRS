@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyPartyCommand, buildSummary, initialPartyState, phoneSongDetail, playedPartyItem, toHostState, toQueueItem, type PartyGameState } from "./partyGame.ts";
-import { funStats, longestStreaks } from "./partyFunStats.ts";
+import { funStats, longestDroughts, longestStreaks } from "./partyFunStats.ts";
 import { currentSession, sessionCsv } from "./partySessionLog.ts";
 
 type Command = Parameters<typeof applyPartyCommand>[1];
@@ -98,11 +98,35 @@ describe("fun stats", () => {
 
   it("counts only revealed songs, and nothing the host keeps hidden", () => {
     expect(funStats(currentSession(run(game(1), mark(1))), all)).toEqual([]);
-    const state = run(game(2), reveal, mark(1), mark(1, "song"), next, reveal);
-    expect(statsOf(state)).toMatchObject({ haul: { detail: "+2 on Show 1" }, stumper: { winner: "Show 2" } });
-    const hidden = statsOf(state, { anime: false, artist: false });
-    expect(hidden.artist).toBeUndefined();
-    expect(hidden).toMatchObject({ haul: { detail: "+2 on one song" }, stumper: { winner: "1 song" } });
+    const twice = applyPartyCommand(game(1), { type: "load", cardIds: [1] }, { loaded: [item(1), { ...item(1), token: "again" }] });
+    const state = run(twice, { type: "playerConnection", id: 2, connected: true }, reveal, mark(1), next, reveal, mark(1));
+    expect(funStats(currentSession(state), all).map((stat) => stat.title)).toEqual(["Longest streak", "Most played artist", "Most played anime", "Longest drought"]);
+    expect(statsOf(state).anime).toMatchObject({ winner: "Show 1", detail: "2 songs" });
+    expect(Object.keys(statsOf(state, { anime: false, artist: false }))).toEqual(["streak", "drought"]);
+  });
+
+  it("names whoever got the most artists, and no anime played only once", () => {
+    const state = run(game(2), reveal, mark(2, "artist"), next, reveal);
+    expect(statsOf(state).voice).toMatchObject({ winner: "Bea", detail: "1 artist right" });
+    expect(statsOf(state).anime).toBeUndefined();
+  });
+
+  it("finds the longest run without points, through a locked phone but not after someone leaves", () => {
+    const phone = (id: number, connected: boolean): Command => ({ type: "playerConnection", id, connected });
+    const online = run(game(6), phone(1, true), phone(2, true), phone(3, true));
+    const state = run(online, reveal, mark(1), next, phone(2, false), reveal, mark(1), next, phone(3, false), reveal, mark(1), next, phone(2, true), reveal, next, reveal, mark(1), next, reveal, mark(2));
+    expect(longestDroughts(currentSession(state).songs)).toEqual(new Map([[1, 1], [2, 5], [3, 2]]));
+    expect(statsOf(state).drought).toMatchObject({ winner: "Bea", detail: "5 songs in a row without a point" });
+    expect(statsOf(run(online, reveal, next, reveal)).drought).toBeUndefined();
+  });
+
+  it("leaves a corrected score out of the song it was corrected on", () => {
+    const before = run(game(1), reveal, mark(1));
+    const state = run(before, { type: "score", op: "set", id: 2, score: 9 });
+    expect(state.scoreboard.players.map((p) => p.score)).toEqual([before.scoreboard.players[0]!.score, 9, 0]);
+    expect(state.roundPoints).toEqual(before.roundPoints);
+    expect(state.session).toEqual(before.session);
+    expect(run(state, { type: "score", op: "set", id: 2, score: 9 })).toBe(state);
   });
 });
 

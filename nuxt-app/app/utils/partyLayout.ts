@@ -11,7 +11,7 @@ export const PARTY_PIECES = [
   "skip",
   "thanks",
   "podium",
-  "leaderboard",
+  "standings",
   "funStats",
 ] as const;
 export type PartyPieceId = (typeof PARTY_PIECES)[number];
@@ -48,7 +48,7 @@ export const PIECE_ANCHORS: Record<PartyPieceId, PartyAnchor> = {
   skip: { ax: 0.5, ay: 0.5 },
   thanks: { ax: 0.5, ay: 0 },
   podium: { ax: 0, ay: 0 },
-  leaderboard: { ax: 0, ay: 1 },
+  standings: { ax: 0, ay: 0 },
   funStats: { ax: 1, ay: 0 },
 };
 
@@ -65,7 +65,7 @@ export const DEFAULT_LAYOUT: PartyLayout = {
   skip: { x: 0.5, y: 0.5, scale: 1 },
   thanks: { x: 0.5, y: 0.03, scale: 1 },
   podium: { x: 0.03, y: 0.2, scale: 1 },
-  leaderboard: { x: 0.03, y: 0.97, scale: 1 },
+  standings: { x: 0.03, y: 0.68, scale: 1 },
   funStats: { x: 0.97, y: 0.2, scale: 1 },
 };
 
@@ -106,7 +106,7 @@ export const PIECE_CATEGORIES = [
   { id: "main", label: "Main", pieces: ["reveal", "scoreboard"] },
   { id: "game", label: "Game", pieces: ["stake", "hints", "join", "buzz", "banner", "skip"] },
   { id: "choices", label: "Multiple choice", pieces: ["choices"] },
-  { id: "results", label: "Results", pieces: ["thanks", "podium", "leaderboard", "funStats"] },
+  { id: "results", label: "Results", pieces: ["thanks", "podium", "standings", "funStats"] },
 ] as const satisfies readonly { id: string; label: string; pieces: readonly PartyPieceId[] }[];
 export type PartyCategoryId = (typeof PIECE_CATEGORIES)[number]["id"];
 
@@ -122,7 +122,7 @@ export const PIECE_LABELS: Record<PartyPieceId, string> = {
   skip: "Skipping label",
   thanks: "Thanks for playing",
   podium: "Podium",
-  leaderboard: "Everyone else",
+  standings: "Everyone else",
   funStats: "Fun stats",
 };
 

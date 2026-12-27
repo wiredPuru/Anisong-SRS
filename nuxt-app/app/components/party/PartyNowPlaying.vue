@@ -90,7 +90,7 @@ function setSongVolume(volume: number) {
 <template>
   <div class="now-playing">
     <div class="np-head">
-      <p class="np-count">{{ isVideo ? `Question ${state.round}` : `Song ${state.index + 1} of ${state.queue.length}` }}</p>
+      <p class="np-count">{{ isVideo ? "Video" : "Song" }} {{ state.index + 1 }} of {{ state.queue.length }}</p>
       <span class="np-chips">
         <span v-if="loading" class="np-chip chip-loading">Loading...</span>
       </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPartyCommand, initialPartyState, lightningStep, shouldRevealEarly, toDisplayState, toHostState, toPlayerState, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
+import { applyPartyCommand, initialPartyState, lightningStep, shouldRevealEarly, toDisplayState, toHostState, toPlayerState, videoMarksUp, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
 import { currentSession, sessionCsv } from "./partySessionLog.ts";
 import { partyVideoCardId } from "./partyVideos.ts";
 
@@ -16,8 +16,8 @@ const video = {
 const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((at, command) => applyPartyCommand(at, command), state);
 const score = (state: PartyGameState, id: number) => state.scoreboard.players.find((p) => p.id === id)!.score;
 const buzz = (playerId: number): Command => ({ type: "buzz", playerId });
-const judge = (correct: boolean): Command => ({ type: "buzzJudge", correct });
 const mark = (id: number): Command => ({ type: "score", op: "mark", id, mark: "anime", on: true });
+const plus = (id: number): Command => ({ type: "score", op: "adjust", id, delta: 1 });
 
 function game(): PartyGameState {
   const joined = run(initialPartyState(), ...["Aki", "Bea"].map((name): Command => ({ type: "playerJoin", name, claimId: null })), { type: "buzzer", enabled: true });
@@ -31,26 +31,39 @@ describe("a YouTube video in the queue", () => {
     expect(run(state, { type: "reveal" }).phase).toBe("guessing");
     expect(shouldRevealEarly({ ...state, position: { token: "v", currentTime: 99, duration: 100, playing: true, blocked: false, elapsed: 99 } })).toBe(false);
     expect(lightningStep({ ...state, lightning: { mode: "blind", guessSeconds: 5, revealSeconds: 5 }, position: { token: "v", currentTime: 9, duration: 100, playing: true, blocked: false, elapsed: 9 } })).toBeNull();
-    const timed = applyPartyCommand({ ...run(state, buzz(1)), timer: { seconds: 5, endsAt: 1, autoReveal: true } }, judge(false));
-    expect(timed.phase).toBe("guessing");
   });
 
-  it("a right buzz scores and plays on, and the next one is a new question", () => {
-    const first = run(game(), buzz(1), judge(true));
-    expect(first).toMatchObject({ phase: "guessing", playing: true, round: 1 });
-    expect(score(first, 1)).toBe(1);
-    const second = run(first, buzz(1), judge(true));
-    expect(second.round).toBe(2);
-    expect(score(second, 1)).toBe(2);
+  it("points for whoever is answering play the video on, and more can follow", () => {
+    const first = run(game(), buzz(1), mark(1));
+    expect(first).toMatchObject({ phase: "guessing", playing: true, round: 1, buzz: { playerId: null, winnerId: 1 } });
+    const more = run(first, plus(1), plus(1), plus(1));
+    expect(more).toMatchObject({ playing: true, round: 1 });
+    expect(score(more, 1)).toBe(4);
+    const second = run(more, buzz(1));
+    expect(second).toMatchObject({ playing: false, round: 2, roundPoints: {}, buzz: { playerId: 1, winnerId: null } });
+    expect(score(run(second, plus(1)), 1)).toBe(5);
     expect(toDisplayState(second).item).toMatchObject({ token: "v", round: 2 });
   });
 
-  it("a wrong buzz locks that player out until someone gets it or the host moves on", () => {
-    const wrong = run(game(), buzz(1), judge(false));
-    expect(wrong.playing).toBe(true);
-    expect(toPlayerState(wrong, 1).buzzer.canBuzz).toBe(false);
-    expect(toPlayerState(run(wrong, buzz(2), judge(true)), 1).buzzer.canBuzz).toBe(true);
-    expect(toPlayerState(run(wrong, { type: "newRound" }), 1).buzzer.canBuzz).toBe(true);
+  it("keeps waiting while points go to someone else, are taken away or are corrected", () => {
+    const state = run(game(), buzz(1), mark(2), { type: "score", op: "adjust", id: 1, delta: -1 }, { type: "score", op: "set", id: 1, score: 9 });
+    expect(state).toMatchObject({ playing: false, buzz: { playerId: 1 } });
+  });
+
+  it("playing on after a buzz costs nothing and lets everyone buzz again", () => {
+    const state = run(game(), buzz(1), buzz(2), { type: "play" });
+    expect(state).toMatchObject({ playing: true, buzz: { playerId: null, waiting: [] } });
+    expect([score(state, 1), score(state, 2)]).toEqual([0, 0]);
+    expect(toPlayerState(state, 1).buzzer.canBuzz).toBe(true);
+    const held = run(game(), buzz(1));
+    expect(run(held, { type: "buzzJudge", correct: false })).toBe(held);
+  });
+
+  it("clearing the marks leaves someone's turn to answer alone", () => {
+    const state = run(game(), mark(2), buzz(1), { type: "newRound" });
+    expect(state).toMatchObject({ round: 2, roundPoints: {}, playing: false, buzz: { playerId: 1 } });
+    expect(videoMarksUp(run(game(), mark(2)))).toBe(true);
+    expect(videoMarksUp(state)).toBe(false);
   });
 
   it("the host's marks start over with each question, keeping the points", () => {
@@ -60,12 +73,11 @@ describe("a YouTube video in the queue", () => {
     expect(state.roundPoints).toEqual({ 1: 1 });
   });
 
-  it("logs each scored question on its own line, with who was wrong", () => {
-    const state = run(game(), buzz(2), judge(false), buzz(1), judge(true), { type: "newRound" }, { type: "newRound" }, mark(2));
-    expect(rows(state)).toHaveLength(3);
+  it("logs each scored question on its own line, with who buzzed", () => {
+    const state = run(game(), buzz(1), mark(1), { type: "newRound" }, { type: "newRound" }, mark(2));
+    expect(rows(state)).toHaveLength(2);
     expect(rows(state)[0]).toMatch(/100 Openings,.*Question 1,Akaki,Aki,1,1.*Right/);
-    expect(rows(state)[1]).toMatch(/Question 1,Akaki,Bea,0.*Wrong/);
-    expect(rows(state)[2]).toMatch(/Question 3,Akaki,Bea,1,1/);
+    expect(rows(state)[1]).toMatch(/Question 3,Akaki,Bea,1,1/);
   });
 
   it("shows phones its title but no answer boxes", () => {

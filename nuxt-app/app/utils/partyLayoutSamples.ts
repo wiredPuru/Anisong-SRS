@@ -40,10 +40,11 @@ export const SAMPLE_SUMMARY: PartySummary = {
     { id: -5, rank: 5, name: "Player five", score: 0 },
   ],
   stats: [
-    { id: "streak", title: "Hottest streak", winner: "Player one", detail: "Scored 4 songs in a row" },
-    { id: "artist", title: "Most heard artist", winner: "Sample Artist", detail: "3 songs" },
-    { id: "haul", title: "Biggest haul", winner: "Player two", detail: "+4 on Sample Anime Title" },
-    { id: "stumper", title: "Stumped everyone", winner: "2 songs", detail: "Nobody scored" },
+    { id: "streak", title: "Longest streak", winner: "Player one", detail: "Scored 4 songs in a row" },
+    { id: "voice", title: "Voice detective", winner: "Player two", detail: "3 artists right" },
+    { id: "artist", title: "Most played artist", winner: "Sample Artist", detail: "3 songs" },
+    { id: "anime", title: "Most played anime", winner: "Sample Anime Title", detail: "2 songs" },
+    { id: "drought", title: "Longest drought", winner: "Player five", detail: "6 songs in a row without a point" },
   ],
   played: 10,
 };

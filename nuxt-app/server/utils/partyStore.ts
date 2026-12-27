@@ -38,6 +38,7 @@ import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
+import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
 import type { TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
@@ -67,6 +68,7 @@ import {
   withSeriesStatus,
   withThemeHistory,
   timerMayReveal,
+  videoMarksUp,
   toHostState,
   toQueueItem,
   upcomingCardIds,
@@ -299,6 +301,22 @@ function scheduleTimer(): void {
   }, Math.max(0, timer.endsAt - Date.now()));
 }
 
+/** How long a video's marks stay up after the last one, so a click can be seen and taken back. */
+const VIDEO_MARKS_MS = 5000;
+let videoMarksHandle: ReturnType<typeof setTimeout> | null = null;
+
+// A video runs through many questions with nothing between them, so its marks
+// clear on their own and the same ones can be given again.
+function scheduleVideoMarks(): void {
+  if (videoMarksHandle) clearTimeout(videoMarksHandle);
+  videoMarksHandle = null;
+  if (!videoMarksUp(state)) return;
+  videoMarksHandle = setTimeout(() => {
+    videoMarksHandle = null;
+    commit(applyPartyCommand(state, { type: "newRound" }));
+  }, VIDEO_MARKS_MS);
+}
+
 let toppingUp = false;
 let fetchingCatalog = false;
 let staleCatalogBatch = false;
@@ -381,7 +399,10 @@ export function addHistorySong(found: HistorySong, position: PartyAddPosition): 
   return placeCatalogItems([found.catalog.annSongId], [item && found.fixedClip ? { ...item, clipOverride: true } : item], position);
 }
 
-function placeCatalogItems(annSongIds: number[], found: (PartyQueueItem | null)[], position: PartyAddPosition): { loaded: number; moved: number } {
+const placeCatalogItems = (annSongIds: number[], found: (PartyQueueItem | null)[], position: PartyAddPosition) =>
+  placeItems(annSongIds.map((id) => -id), found, position);
+
+function placeItems(cardIds: number[], found: (PartyQueueItem | null)[], position: PartyAddPosition): { loaded: number; moved: number } {
   const upcoming = upcomingCardIds(state);
   const currentId = state.queue[state.index]?.cardId;
   const items = found
@@ -389,9 +410,8 @@ function placeCatalogItems(annSongIds: number[], found: (PartyQueueItem | null)[
     .map((item) => (state.index >= 0 ? { ...item, manual: true } : item))
     .slice(0, Math.max(0, PARTY_LOAD_MAX - state.queue.length));
   // A song can only be waiting if it was found before, so its id is known.
-  const moved = annSongIds.filter((id) => upcoming.has(-id)).length;
+  const moved = cardIds.filter((id) => upcoming.has(id)).length;
   if (!items.length && !moved) return { loaded: 0, moved: 0 };
-  const cardIds = annSongIds.map((id) => -id);
   commit(
     applyPartyCommand(
       state,
@@ -400,6 +420,24 @@ function placeCatalogItems(annSongIds: number[], found: (PartyQueueItem | null)[
     ),
   );
   return { loaded: items.length, moved };
+}
+
+/** Plays a set list in its own order as a new game, or puts it in the queue; songs with no clip are left out. */
+export function queueSetList(songs: SetListEntry[], when: "now" | PartyAddPosition): { loaded: number; moved: number; skipped: number } {
+  ensureRulesLoaded();
+  const cards = new Map(resolveQueue(songs.flatMap((song) => song.cardId ?? []), false).items.map((item) => [item.cardId, item]));
+  const items = songs
+    .map((song) => (song.cardId !== null ? (cards.get(song.cardId) ?? null) : catalogItem({ ...song.song, annSongId: setSongCatalogId(song) })))
+    .filter((item): item is PartyQueueItem => item !== null);
+  const skipped = songs.length - items.length;
+  if (!items.length) return { loaded: 0, moved: 0, skipped };
+  const cardIds = items.map((item) => item.cardId);
+  if (when !== "now") return { ...placeItems(cardIds, items, when), skipped };
+  // An endless queue would keep adding songs after the list's last one.
+  if (state.endless) runPartyCommand({ type: "endless", config: null });
+  commit(applyPartyCommand(state, { type: "load", cardIds }, { loaded: items }));
+  commit(applyPartyCommand(state, { type: "play" }));
+  return { loaded: items.length, moved: 0, skipped };
 }
 
 // Genres and tags AnisongDB refused for the current endless filters.
@@ -568,12 +606,14 @@ function commit(changed: PartyGameState): void {
   const moved = next.index !== state.index || next.queue !== state.queue;
   const clipsChanged = moved || next.clipStatus !== state.clipStatus;
   const timerChanged = next.timer !== state.timer;
+  const marksChanged = next.roundPoints !== state.roundPoints || next.marks !== state.marks;
   state = next;
   if (moved) {
     prefetchAround(state);
     void downloadUpcoming();
   }
   if (timerChanged) scheduleTimer();
+  if (marksChanged) scheduleVideoMarks();
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();

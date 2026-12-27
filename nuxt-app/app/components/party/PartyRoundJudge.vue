@@ -10,11 +10,13 @@ const answering = computed(() => nameOf(props.state.buzz.playerId));
 const waiting = computed(() => props.state.buzz.waiting.map(nameOf).filter((name) => name !== null));
 const winner = computed(() => nameOf(props.state.buzz.winnerId));
 const lockedOut = computed(() => props.state.buzz.lockedOut.map(nameOf).filter((name) => name !== null));
+// A video has nothing to judge: the scoreboard row lights up instead, and a box here would shift it mid-click.
+const isVideo = computed(() => props.state.queue[props.state.index]?.video === true);
 const showLog = computed(() => props.state.buzzerEnabled && Boolean(winner.value || lockedOut.value.length));
 </script>
 
 <template>
-  <div v-if="answering || showLog" class="round-judge">
+  <div v-if="!isVideo && (answering || showLog)" class="round-judge">
     <div v-if="answering" class="rj-buzz" role="status">
       <p class="rj-buzz-name"><strong>{{ answering }}</strong> buzzed in</p>
       <p v-if="waiting.length" class="rj-buzz-waiting">Next in line: {{ waiting.join(", ") }}</p>

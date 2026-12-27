@@ -393,6 +393,13 @@
       "when": 1798348433632,
       "tag": "0055_party_scores_on_reveal",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1798352241091,
+      "tag": "0056_party_set_lists",
+      "breakpoints": true
     }
   ]
 }

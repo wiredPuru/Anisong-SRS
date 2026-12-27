@@ -752,6 +752,8 @@ describe("timer, scoreboard, banner, and music", () => {
     expect(parsePartyCommand({ type: "score", op: "add", name: "" })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "score", op: "add", name: "x".repeat(25) })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "score", op: "adjust", id: 1, delta: 0.5 })).toHaveProperty("error");
+    expect(parsePartyCommand({ type: "score", op: "set", id: 1, score: -4 })).toEqual({ type: "score", op: "set", id: 1, score: -4 });
+    for (const score of [0.5, "4", 100_000, null]) expect(parsePartyCommand({ type: "score", op: "set", id: 1, score })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "score", op: "remove", id: 0 })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "score", op: "explode" })).toHaveProperty("error");
   });

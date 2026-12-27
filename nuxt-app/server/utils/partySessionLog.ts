@@ -14,7 +14,9 @@ export interface PartySessionSong {
   /** One question of a video, whose own answer nobody wrote down. */
   video: boolean;
   revealed: boolean;
-  /** Net points per player id, with every correction the host made. */
+  /** Who could have scored: everyone on the scoreboard whose phone, if they joined on one, was connected. */
+  present: number[];
+  /** Net points per player id, with every correction the host made on the song. */
   points: Record<number, number>;
   marks: Record<number, PartyMarks>;
   typed: Record<number, TypedAnswer>;
@@ -58,7 +60,7 @@ function scoreChanges(before: PartyGameState, after: PartyGameState): [number, n
   });
 }
 
-function withSong(state: PartyGameState, from: PartyGameState, changes: [number, number][], lockedOut = from.buzz.lockedOut): PartySession {
+function withSong(state: PartyGameState, from: PartyGameState, changes: [number, number][]): PartySession {
   const item = currentItem(from)!;
   const { session } = state;
   const token = songToken(from);
@@ -76,6 +78,7 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
     answer: item.video ? { ...item.answer, songTitle: `Question ${from.round}` } : item.answer,
     video: item.video !== undefined,
     revealed: item.video !== undefined || held?.revealed === true || from.phase === "revealed",
+    present: [...new Set([...(held?.present ?? []), ...from.scoreboard.players.filter((p) => !p.phone || p.connected).map((p) => p.id)])],
     points,
     marks,
     typed: { ...held?.typed, ...from.typed },
@@ -83,7 +86,7 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
     // Picks belong to the question they answered.
     picks: from.choices && from.choices.question !== held?.question?.question ? from.choicePicks : { ...held?.picks, ...from.choicePicks },
     buzzWinner: from.buzz.winnerId ?? (heldWinner !== null && marks[heldWinner]?.anime !== undefined ? heldWinner : null),
-    wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...lockedOut])],
+    wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...from.buzz.lockedOut])],
   };
   return { ...session, names: namesOf(from), songs: held ? session.songs.map((other, i) => (i === index ? song : other)) : [...session.songs, song] };
 }
@@ -105,9 +108,7 @@ export function recordSession(before: PartyGameState, after: PartyGameState): Pa
   if (!item) return after;
   const changes = scoreChanges(before, after);
   if (after.phase !== "revealed" && !changes.length) return after;
-  // A right buzz lets everyone back in on a video, so who was wrong is read from just before it.
-  const wrong = item.video ? [...before.buzz.lockedOut, ...after.buzz.lockedOut] : undefined;
-  return { ...after, session: withSong(after, after, changes, wrong) };
+  return { ...after, session: withSong(after, after, changes) };
 }
 
 /** A song whose clip was replaced plays under a new token but is still the same song. */

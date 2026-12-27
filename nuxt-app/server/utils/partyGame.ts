@@ -347,6 +347,7 @@ export type PartyScoreCommand =
   | { type: "score"; op: "rename"; id: number; name: string }
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
+  | { type: "score"; op: "set"; id: number; score: number }
   | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }
@@ -597,6 +598,7 @@ export const PARTY_LOOKAHEAD = 2;
 /** How many songs past the current one are fetched to disk and scanned for title cards. */
 export const PARTY_READY_AHEAD = 3;
 export const PLAYER_LIMIT = 20;
+const SCORE_LIMIT = 99_999;
 export const PLAYER_NAME_MAX = 24;
 const BANNER_MAX = 60;
 export const DEFAULT_MUSIC: PartyMusic = { enabled: false, volume: 0.4 };
@@ -1062,6 +1064,10 @@ function parseScoreCommand(body: Record<string, unknown>): PartyScoreCommand | {
       if (!isId(body.id)) return { error: "id must be a player id" };
       if (!Number.isInteger(body.delta)) return { error: "delta must be a whole number" };
       return { type: "score", op: "adjust", id: body.id, delta: body.delta as number };
+    case "set":
+      if (!isId(body.id)) return { error: "id must be a player id" };
+      if (!Number.isInteger(body.score) || Math.abs(body.score as number) > SCORE_LIMIT) return { error: `score must be a whole number up to ${SCORE_LIMIT}` };
+      return { type: "score", op: "set", id: body.id, score: body.score as number };
     case "mark":
       if (!isId(body.id)) return { error: "id must be a player id" };
       if (!isPartyMark(body.mark)) return { error: "mark is not something a player can be marked for" };
@@ -1113,6 +1119,11 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       // Points given between songs belong to no round.
       return currentPartyItem(state) ? countForSong(adjusted, command.id, command.delta) : adjusted;
     }
+    case "set":
+      // A correction, so it is not points for the song that happens to be on.
+      return players.some((p) => p.id === command.id && p.score !== command.score)
+        ? withPlayers(players.map((p) => (p.id === command.id ? { ...p, score: command.score } : p)))
+        : state;
     case "mark":
       return setMark(state, command.id, command.mark, command.on);
     case "reset":
@@ -1219,22 +1230,15 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
 
 function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyGameState {
   const id = state.buzz.playerId;
-  if (id === null || state.phase !== "guessing") return state;
+  if (id === null || state.phase !== "guessing" || currentPartyItem(state)?.video) return state;
   const bump = (delta: number) => state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score + delta } : p));
-  const inVideo = currentPartyItem(state)?.video !== undefined;
-  // Someone already got this question right by buzzing, so this buzz is for the one after it.
-  if (inVideo && state.buzz.winnerId !== null) {
-    const { playerId, waiting } = state.buzz;
-    const fresh = newRound(state);
-    return judgeBuzz({ ...fresh, buzz: { ...fresh.buzz, playerId, waiting } }, correct, now);
-  }
   if (correct) {
     // A buzz answers the anime; the host marks anything else they named.
     return {
       ...setMark(state, id, "anime", true, state.points.other.buzz),
-      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id, lockedOut: inVideo ? [] : state.buzz.lockedOut },
-      // A video shows its own answer, so it just plays on.
-      ...(inVideo ? {} : { phase: "revealed", revealedAtElapsed: state.position?.elapsed ?? 0 }),
+      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
+      phase: "revealed",
+      revealedAtElapsed: state.position?.elapsed ?? 0,
       playing: true,
     };
   }
@@ -1250,16 +1254,30 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   const judged = { ...base, playing: buzz.playerId === null, buzz };
   if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
-  const timerExpired = !inVideo && state.timer?.autoReveal === true && now >= state.timer.endsAt;
+  const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
   return timerExpired ? { ...judged, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
 }
 
-/** The next question of a video: its scores stay, what they were for starts over. */
+/** On a video there is no judging: points for whoever is answering are the yes, and it plays on. */
+function answerVideoBuzz(before: PartyGameState, after: PartyGameState): PartyGameState {
+  const id = after.buzz.playerId;
+  if (id === null || !currentPartyItem(after)?.video) return after;
+  const gained = (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
+  return gained ? { ...after, playing: true, buzz: { ...NO_BUZZ, winnerId: id } } : after;
+}
+
+/** Whether points or marks for a video's question are still up, to be cleared once the host stops giving them. */
+export function videoMarksUp(state: PartyGameState): boolean {
+  const item = currentPartyItem(state);
+  return item?.video !== undefined && (Object.keys(state.roundPoints).length > 0 || state.marks[item.token] !== undefined);
+}
+
+/** The next question of a video: its scores stay, what they were for starts over. Whoever is answering keeps their turn. */
 function newRound(state: PartyGameState): PartyGameState {
   const item = currentPartyItem(state);
   if (!item?.video) return state;
   const { [item.token]: _held, ...marks } = state.marks;
-  return { ...state, round: state.round + 1, marks, roundPoints: {}, buzz: NO_BUZZ };
+  return { ...state, round: state.round + 1, marks, roundPoints: {}, buzz: { ...NO_BUZZ, playerId: state.buzz.playerId, waiting: state.buzz.waiting } };
 }
 
 /** The boxes phones fill in: a category worth nothing is left out. */
@@ -1330,6 +1348,8 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
   }
   if (command.type === "buzz") {
     if (!canBuzz(state, command.playerId)) return state;
+    // Someone already got this question of the video, so this buzz is for the one after it.
+    if (currentPartyItem(state)?.video && state.buzz.winnerId !== null) return applyInternal(newRound(state), command);
     return state.buzz.playerId === null
       ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId } }
       : { ...state, buzz: { ...state.buzz, waiting: [...state.buzz.waiting, command.playerId] } };
@@ -1505,7 +1525,10 @@ export function applyPartyCommand(
     }
     case "play":
     case "pause":
-      if (hasItem && state.playing !== (command.type === "play")) next = { ...state, playing: command.type === "play" };
+      // Playing a video on is how the host moves past a buzz: there is no wrong answer to record.
+      if (command.type === "play" && state.buzz.playerId !== null && state.queue[state.index]?.video) {
+        next = { ...state, playing: true, buzz: { ...state.buzz, playerId: null, waiting: [] } };
+      } else if (hasItem && state.playing !== (command.type === "play")) next = { ...state, playing: command.type === "play" };
       break;
     case "seek":
       if (hasItem) {
@@ -1629,7 +1652,7 @@ export function applyPartyCommand(
       if (state.timer) next = { ...state, timer: null };
       break;
     case "score":
-      next = applyScore(state, command);
+      next = answerVideoBuzz(state, applyScore(state, command));
       break;
     case "banner":
       if (command.text !== null) next = { ...state, banner: { text: command.text, shownAt: now() } };
@@ -1744,8 +1767,8 @@ export function applyPartyCommand(
 
   if (next === state) return state;
   const settled = settleAnswers(state, next);
-  // Neither plays or scores anything: one swaps the clip, the other clears the board.
-  const unrecorded = command.type === "changeSource" || (command.type === "score" && command.op === "reset");
+  // None of these plays or scores a song: one swaps the clip, the others correct or clear the board.
+  const unrecorded = command.type === "changeSource" || (command.type === "score" && (command.op === "reset" || command.op === "set"));
   return { ...(unrecorded ? settled : recordSession(state, settled)), version: state.version + 1 };
 }
 

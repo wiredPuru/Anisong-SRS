@@ -28,7 +28,7 @@ const showNative = computed(
     <div class="si-chips">
       <span v-if="state.lightning" class="si-chip chip-lightning">Lightning: {{ state.lightning.mode }}</span>
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
-        {{ current?.video ? `Question ${state.round}` : state.phase === "revealed" ? "Revealed" : "Hidden" }}
+        {{ current?.video ? "YouTube video" : state.phase === "revealed" ? "Revealed" : "Hidden" }}
       </span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
     </div>
@@ -38,7 +38,7 @@ const showNative = computed(
       <div v-if="current.video" class="si-titles">
         <p class="si-title">{{ answer.animeTitleEnglish }}</p>
         <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
-        <p class="si-alt">The video shows its own answers. Give points on the scoreboard, then press R for the next question so everyone starts fresh.</p>
+        <p class="si-alt">The video shows its own answers. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again. After a buzz, giving that player points or pressing play carries on.</p>
       </div>
       <template v-else>
         <div class="si-theme">
