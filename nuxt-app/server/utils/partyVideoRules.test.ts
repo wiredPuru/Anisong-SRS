@@ -55,8 +55,6 @@ describe("a YouTube video in the queue", () => {
     expect(state).toMatchObject({ playing: true, buzz: { playerId: null, waiting: [] } });
     expect([score(state, 1), score(state, 2)]).toEqual([0, 0]);
     expect(toPlayerState(state, 1).buzzer.canBuzz).toBe(true);
-    const held = run(game(), buzz(1));
-    expect(run(held, { type: "buzzJudge", correct: false })).toBe(held);
   });
 
   it("clearing the marks leaves someone's turn to answer alone", () => {

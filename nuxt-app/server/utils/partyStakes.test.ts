@@ -53,13 +53,13 @@ describe("stakes", () => {
       { type: "play" },
     );
     const buzzed = applyPartyCommand(state, { type: "buzz", playerId: 1 });
-    expect(score(applyPartyCommand(buzzed, { type: "buzzJudge", correct: true }), 1)).toBe(3);
+    expect(score(applyPartyCommand(buzzed, { type: "score", op: "mark", id: 1, mark: "anime", on: true }), 1)).toBe(3);
   });
 
   it("charges the same multiple for a wrong buzz under Hyper Risk, but not for a plain challenge", () => {
     const buzz = (risk: boolean, playerId: number) => {
       const state = run(game(), { type: "buzzer", enabled: true }, { type: "stake", config: { multiplier: 3, risk, playerId: 1 } }, { type: "play" });
-      return applyPartyCommand(applyPartyCommand(state, { type: "buzz", playerId }), { type: "buzzJudge", correct: false });
+      return applyPartyCommand(applyPartyCommand(state, { type: "buzz", playerId }), { type: "play" });
     };
     expect(score(buzz(true, 1), 1)).toBe(-3);
     expect(score(buzz(false, 1), 1)).toBe(0);
@@ -214,9 +214,9 @@ describe("multiple choice answers", () => {
   });
 
   it("prices a correct and a wrong buzz on their own", () => {
-    const points = { ...DEFAULT_POINTS, other: { buzz: 4, wrongBuzz: 2, step: 1 } };
+    const points = { ...DEFAULT_POINTS, answers: { ...DEFAULT_POINTS.answers, anime: 4 }, other: { wrongBuzz: 2, step: 1 } };
     const buzzed = applyPartyCommand(run(game(), { type: "points", points }, { type: "buzzer", enabled: true }, { type: "play" }), { type: "buzz", playerId: 1 });
-    expect(score(applyPartyCommand(buzzed, { type: "buzzJudge", correct: true }), 1)).toBe(4);
-    expect(score(applyPartyCommand(buzzed, { type: "buzzJudge", correct: false }), 1)).toBe(-2);
+    expect(score(applyPartyCommand(buzzed, { type: "score", op: "mark", id: 1, mark: "anime", on: true }), 1)).toBe(4);
+    expect(score(applyPartyCommand(buzzed, { type: "play" }), 1)).toBe(-2);
   });
 });

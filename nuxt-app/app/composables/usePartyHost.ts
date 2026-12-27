@@ -216,7 +216,6 @@ export type PartyHostCommand =
   | { type: "buzzer"; enabled: boolean }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
-  | { type: "buzzJudge"; correct: boolean }
   | { type: "queueRemove"; index: number }
   | { type: "queueMove"; from: number; to: number }
   | { type: "queueEffects"; index: number; effects: PartyEffects | null }

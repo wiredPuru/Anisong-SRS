@@ -404,7 +404,6 @@ export type PartyCommand =
   | { type: "buzzer"; enabled: boolean }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
-  | { type: "buzzJudge"; correct: boolean }
   | { type: "summary"; visible: boolean };
 /**
  * Commands only the server itself issues, on a phone's behalf. parsePartyCommand
@@ -922,10 +921,6 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       const points = parsePartyPoints((body as { points?: unknown }).points);
       return "error" in points ? points : { type, points };
     }
-    case "buzzJudge": {
-      const { correct } = body as { correct?: unknown };
-      return typeof correct === "boolean" ? { type, correct } : { error: "correct must be a boolean" };
-    }
     case "summary": {
       const { visible } = body as { visible?: unknown };
       return typeof visible === "boolean" ? { type, visible } : { error: "visible must be a boolean" };
@@ -1228,27 +1223,33 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
   return choiceEarned(state, playerId)?.points ?? (isNameCategory(category) ? state.points.choices[category] : state.points.numbers[category].closest);
 }
 
-function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyGameState {
+/** Points for whoever is answering are the host's yes: a song reveals, a video plays on. */
+function answerBuzz(before: PartyGameState, after: PartyGameState): PartyGameState {
+  const id = after.buzz.playerId;
+  const gained = id !== null && (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
+  if (!gained || after.phase !== "guessing") return after;
+  if (currentPartyItem(after)?.video) return { ...after, playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
+  return {
+    ...after,
+    buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: id },
+    phase: "revealed",
+    revealedAtElapsed: after.position?.elapsed ?? 0,
+    playing: true,
+  };
+}
+
+/** Playing on past whoever is answering is the host's no. */
+function passBuzz(state: PartyGameState, now: number): PartyGameState {
   const id = state.buzz.playerId;
-  if (id === null || state.phase !== "guessing" || currentPartyItem(state)?.video) return state;
-  const bump = (delta: number) => state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score + delta } : p));
-  if (correct) {
-    // A buzz answers the anime; the host marks anything else they named.
-    return {
-      ...setMark(state, id, "anime", true, state.points.other.buzz),
-      buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
-      phase: "revealed",
-      revealedAtElapsed: state.position?.elapsed ?? 0,
-      playing: true,
-    };
-  }
+  if (id === null) return state;
+  // A video holds many questions, so nobody is locked out of the rest of it.
+  if (currentPartyItem(state)?.video) return { ...state, playing: true, buzz: { ...state.buzz, playerId: null, waiting: [] } };
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
-  const { buzz: buzzWorth, wrongBuzz } = state.points.other;
+  const { answers, other } = state.points;
   const atRisk = state.stake?.risk === true && stakeApplies(state, id);
-  const penalty = atRisk ? pointsFor(state, id, Math.max(buzzWorth, wrongBuzz)) : wrongBuzz;
-  const base = penalty
-    ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players: bump(-penalty) } }, id, -penalty)
-    : state;
+  const penalty = atRisk ? pointsFor(state, id, Math.max(answers.anime, other.wrongBuzz)) : other.wrongBuzz;
+  const players = state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score - penalty } : p));
+  const base = penalty ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players } }, id, -penalty) : state;
   const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
   // The song stays paused until everyone in line has answered.
   const judged = { ...base, playing: buzz.playerId === null, buzz };
@@ -1256,14 +1257,6 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   // The timer held its reveal for this answer; once it is wrong, it lands.
   const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
   return timerExpired ? { ...judged, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
-}
-
-/** On a video there is no judging: points for whoever is answering are the yes, and it plays on. */
-function answerVideoBuzz(before: PartyGameState, after: PartyGameState): PartyGameState {
-  const id = after.buzz.playerId;
-  if (id === null || !currentPartyItem(after)?.video) return after;
-  const gained = (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
-  return gained ? { ...after, playing: true, buzz: { ...NO_BUZZ, winnerId: id } } : after;
 }
 
 /** Whether points or marks for a video's question are still up, to be cleared once the host stops giving them. */
@@ -1525,9 +1518,8 @@ export function applyPartyCommand(
     }
     case "play":
     case "pause":
-      // Playing a video on is how the host moves past a buzz: there is no wrong answer to record.
-      if (command.type === "play" && state.buzz.playerId !== null && state.queue[state.index]?.video) {
-        next = { ...state, playing: true, buzz: { ...state.buzz, playerId: null, waiting: [] } };
+      if (command.type === "play" && hasItem && !state.playing && state.buzz.playerId !== null && state.phase === "guessing") {
+        next = passBuzz(state, now());
       } else if (hasItem && state.playing !== (command.type === "play")) next = { ...state, playing: command.type === "play" };
       break;
     case "seek":
@@ -1652,7 +1644,7 @@ export function applyPartyCommand(
       if (state.timer) next = { ...state, timer: null };
       break;
     case "score":
-      next = answerVideoBuzz(state, applyScore(state, command));
+      next = answerBuzz(state, applyScore(state, command));
       break;
     case "banner":
       if (command.text !== null) next = { ...state, banner: { text: command.text, shownAt: now() } };
@@ -1676,9 +1668,6 @@ export function applyPartyCommand(
     case "points":
       // Marks already given keep their points; new ones use the new values.
       next = { ...state, points: command.points };
-      break;
-    case "buzzJudge":
-      next = judgeBuzz(state, command.correct, now());
       break;
     case "summary":
       if (hasItem && state.summaryVisible !== command.visible) next = { ...state, summaryVisible: command.visible };

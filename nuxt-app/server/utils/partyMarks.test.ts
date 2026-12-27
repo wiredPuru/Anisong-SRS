@@ -8,7 +8,7 @@ const card = { id: 1, songId: 1, localVideoPath: null, localAudioPath: null, ani
   box: 1, streak: 0, nextReviewAt: new Date(), createdAt: new Date(), songTitle: "Blue Bird", songTitleNative: "Blue Bird", themeSlot: "OP3",
   artistId: 1, artistName: "Ikimono-gakari", animeId: 1, animeTitleEnglish: "Naruto", animeTitleRomaji: "Naruto", animeTitleNative: "Naruto",
   animeCoverImageUrl: null, animeYear: null, animeStudios: [], animeTags: [] } as never;
-const points = { ...DEFAULT_POINTS, other: { ...DEFAULT_POINTS.other, buzz: 3 }, answers: { anime: 3, slot: 1, song: 2, artist: 4 }, choices: { ...DEFAULT_POINTS.choices, artist: 5 } };
+const points = { ...DEFAULT_POINTS, answers: { anime: 3, slot: 1, song: 2, artist: 4 }, choices: { ...DEFAULT_POINTS.choices, artist: 5 } };
 
 const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((current, command) => applyPartyCommand(current, command), state);
 const game = (...commands: Command[]) =>
@@ -53,13 +53,13 @@ describe("marks", () => {
     expect(score(run(swapped, mark(1, "anime", false)), 1)).toBe(0);
   });
 
-  it("marks a correct buzz as the anime, and charges its worth for a risky miss", () => {
+  it("takes marks as a right buzz, and charges the anime for a risky miss played past", () => {
     const buzzing = (risk: boolean) => game({ type: "buzzer", enabled: true }, { type: "stake", config: { multiplier: 2, risk, playerId: null } }, { type: "buzz", playerId: 1 });
-    const right = run(buzzing(false), { type: "buzzJudge", correct: true });
+    const right = run(buzzing(false), mark(1, "anime"));
     expect(right).toMatchObject({ phase: "revealed", buzz: { winnerId: 1 } });
     expect(score(right, 1)).toBe(6);
     expect(run(right, mark(1, "slot"), mark(1, "anime", false)).buzz.winnerId).toBeNull();
-    expect(score(run(buzzing(true), { type: "buzzJudge", correct: false }), 1)).toBe(-6);
+    expect(score(run(buzzing(true), { type: "play" }), 1)).toBe(-6);
   });
 
   it("scores multiple choice by what it asked", () => {
@@ -164,7 +164,7 @@ describe("parsing", () => {
     expect(parsePartyPoints(null)).toHaveProperty("error");
     expect(parsePartyPoints({ ...points, other: { ...points.other, step: 0 } })).toHaveProperty("error");
     const old = { answers: points.answers, choices: { ...points.choices, year: 1, score: 1 } };
-    expect(parsePartyPoints(upgradeSavedPoints(old))).toEqual({ ...points, other: { ...points.other, buzz: 3 } });
+    expect(parsePartyPoints(upgradeSavedPoints(old))).toEqual(points);
   });
 
   it("refuses an unknown mark", () => {

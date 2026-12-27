@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { anime, artist, card, partySetList, song } from "../db/schema.ts";
 import type { AnisongSongResult } from "../lib/anisongdb.ts";
-import { addSetSong, createSetList, deleteSetList, getSetList, listSetLists, orderSetSongs, rememberSetSongs, removeSetSong, renameSetList, setListEntries, setSongCatalogId } from "./partySetLists.ts";
+import { addSetSong, createSetList, createSetListFromVideo, deleteSetList, getSetList, listSetLists, orderSetSongs, rememberSetSongs, removeSetSong, renameSetList, setListEntries, setSongCatalogId, skipMissingSong } from "./partySetLists.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -101,5 +101,30 @@ describe("set lists", () => {
     expect(addSetSong(id, {})).toMatchObject({ status: 404 });
     rememberSetSongs([found(1)]);
     expect(addSetSong(9999, { annSongId: 1 })).toMatchObject({ status: 404 });
+  });
+
+  it("puts a song looked up for a video where the video had it, in whatever order they are filled in", () => {
+    const lost = (songTitle: string) => ({ animeTitle: "Show", themeSlot: "OP1", songTitle, artistName: null });
+    rememberSetSongs([2, 5, 1, 3, 4, 6].map(found));
+    const made = createSetListFromVideo("Quiz", [lost("a"), { annSongId: 2 }, lost("b"), lost("c"), { annSongId: 5 }, { annSongId: 5 }, lost("d")]);
+    expect(made).toMatchObject({ name: "Quiz", found: 2, missing: 4 });
+    const { id } = made;
+    expect(getSetList(id)!.missing.map((entry) => entry.number)).toEqual([1, 3, 4, 7]);
+    addSetSong(id, { annSongId: 4, missing: 4 });
+    addSetSong(id, { annSongId: 3, missing: 3 });
+    addSetSong(id, { annSongId: 1, missing: 1 });
+    expect(titles(id)).toEqual(["Song 1", "Song 2", "Song 3", "Song 4", "Song 5"]);
+    removeSetSong(id, getSetList(id)!.songs[4]!.id);
+    addSetSong(id, { annSongId: 6, missing: 7 });
+    expect(titles(id)).toEqual(["Song 1", "Song 2", "Song 3", "Song 4", "Song 6"]);
+    expect(getSetList(id)!.missing).toEqual([]);
+  });
+
+  it("skips a missing song, and names a video's list so it is free and fits", () => {
+    const answer = [{ animeTitle: "Show", themeSlot: null, songTitle: null, artistName: null }];
+    const { id } = createSetListFromVideo("y".repeat(80), answer);
+    skipMissingSong(id, 1);
+    expect(getSetList(id)).toMatchObject({ name: "y".repeat(60), missing: [] });
+    expect(createSetListFromVideo("y".repeat(80), answer).name).toBe(`${"y".repeat(58)} 2`);
   });
 });

@@ -18,7 +18,6 @@ export interface NumberPoints {
   within: number;
 }
 export interface OtherPoints {
-  buzz: number;
   /** Taken away for a wrong buzz. */
   wrongBuzz: number;
   /** What the scoreboard's plus and minus buttons change. */
@@ -42,7 +41,7 @@ export const DEFAULT_POINTS: PartyPoints = {
     year: { exact: 2, closest: 1, near: 0, within: 1 },
     score: { exact: 2, closest: 1, near: 0, within: 5 },
   },
-  other: { buzz: 1, wrongBuzz: 0, step: 1 },
+  other: { wrongBuzz: 0, step: 1 },
 };
 
 export function isPartyMark(value: unknown): value is PartyMark {
@@ -57,7 +56,7 @@ function parseGroup<K extends string>(raw: unknown, keys: readonly K[]): Record<
 }
 
 const NUMBER_KEYS = ["exact", "closest", "near", "within"] as const;
-const OTHER_KEYS = ["buzz", "wrongBuzz", "step"] as const;
+const OTHER_KEYS = ["wrongBuzz", "step"] as const;
 
 export function parsePartyPoints(raw: unknown): PartyPoints | { error: string } {
   const body = (raw ?? {}) as Record<string, unknown>;
@@ -75,12 +74,7 @@ export function parsePartyPoints(raw: unknown): PartyPoints | { error: string } 
 /** Saved values from before years, scores and buzzes had their own, with those filled in. */
 export function upgradeSavedPoints(raw: unknown): unknown {
   if (typeof raw !== "object" || raw === null) return raw;
-  const saved = raw as { answers?: { anime?: number } };
-  return {
-    numbers: DEFAULT_POINTS.numbers,
-    other: { ...DEFAULT_POINTS.other, buzz: saved.answers?.anime ?? DEFAULT_POINTS.other.buzz },
-    ...saved,
-  };
+  return { numbers: DEFAULT_POINTS.numbers, other: DEFAULT_POINTS.other, ...raw };
 }
 
 export interface NumberResult {

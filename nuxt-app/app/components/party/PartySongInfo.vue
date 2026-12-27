@@ -38,7 +38,7 @@ const showNative = computed(
       <div v-if="current.video" class="si-titles">
         <p class="si-title">{{ answer.animeTitleEnglish }}</p>
         <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
-        <p class="si-alt">The video shows its own answers. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again. After a buzz, giving that player points or pressing play carries on.</p>
+        <p class="si-alt">The video shows its own answers. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again.</p>
       </div>
       <template v-else>
         <div class="si-theme">

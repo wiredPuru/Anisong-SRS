@@ -1,0 +1,1 @@
+ALTER TABLE `party_set_list` ADD `missing` text DEFAULT '[]' NOT NULL;

@@ -38,7 +38,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
       answers: { anime: 1, slot: 1, song: 1, artist: 1 },
       choices: { title: 1, song: 1, artist: 1, studio: 1 },
       numbers: { year: { exact: 2, closest: 1, near: 0, within: 1 }, score: { exact: 2, closest: 1, near: 0, within: 5 } },
-      other: { buzz: 1, wrongBuzz: 0, step: 1 },
+      other: { wrongBuzz: 0, step: 1 },
     },
     choiceWorth: {},
     marks: {},

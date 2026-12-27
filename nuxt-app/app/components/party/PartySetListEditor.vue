@@ -10,10 +10,19 @@ interface SetSong {
   themeSlot: string;
   inLibrary: boolean;
 }
+/** An answer read from a video that no song was found for. */
+interface MissingSong {
+  number: number;
+  animeTitle: string | null;
+  themeSlot: string | null;
+  songTitle: string | null;
+  artistName: string | null;
+}
 interface SetList {
   id: number;
   name: string;
   songs: SetSong[];
+  missing: MissingSong[];
 }
 interface SongResult {
   cardId?: number;
@@ -120,15 +129,32 @@ const nameOf = (song: SetSong | SongResult) => [song.animeTitle, song.themeSlot,
 const inList = computed(() => new Set(setList.value?.songs.map(nameOf)));
 // The library and the catalog can title a show differently, so what was just added is remembered as well.
 const isAdded = (song: SongResult) => added.value.has(keyOf(song)) || inList.value.has(nameOf(song));
+/** The missing song the search is for: what is added next takes its place in the order. */
+const filling = ref<number | null>(null);
+const searchEl = useTemplateRef<HTMLInputElement>("searchEl");
+function lookUp(song: MissingSong) {
+  filling.value = song.number;
+  query.value = song.songTitle ?? song.animeTitle ?? "";
+  clearTimeout(debounce);
+  void search();
+  searchEl.value?.focus();
+}
+const missingLine = (song: MissingSong) =>
+  [song.themeSlot === "IN" ? "Insert" : song.themeSlot, song.songTitle, song.artistName && `by ${song.artistName}`].filter(Boolean).join(" · ") || "Only the anime was shown";
 const listEl = useTemplateRef<HTMLElement>("listEl");
 
 async function add(song: SongResult) {
+  const missing = filling.value ?? undefined;
   const ok = await act(async () => {
     const { cardId, annSongId } = song;
-    show((await $fetch<{ setList: SetList }>(`${BASE}/songs`, { method: "POST", body: { id: props.setListId, cardId, annSongId } })).setList);
+    show((await $fetch<{ setList: SetList }>(`${BASE}/songs`, { method: "POST", body: { id: props.setListId, cardId, annSongId, missing } })).setList);
   });
   if (!ok) return;
   added.value = new Set(added.value).add(keyOf(song));
+  if (missing !== undefined) {
+    filling.value = null;
+    return;
+  }
   await nextTick();
   listEl.value?.scrollTo({ top: listEl.value.scrollHeight });
 }
@@ -137,6 +163,12 @@ const remove = (song: SetSong) =>
   act(async () => {
     show((await $fetch<{ setList: SetList }>(`${BASE}/songs`, { method: "DELETE", body: { id: props.setListId, songId: song.id } })).setList);
     added.value = new Set();
+  });
+
+const skip = (song: MissingSong) =>
+  act(async () => {
+    show((await $fetch<{ setList: SetList }>(`${BASE}/songs`, { method: "DELETE", body: { id: props.setListId, missing: song.number } })).setList);
+    if (filling.value === song.number) filling.value = null;
   });
 
 async function move(from: number, to: number) {
@@ -172,6 +204,22 @@ const line = (song: { songTitle: string; artistName: string; themeSlot: string }
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
+    <section v-if="setList.missing.length" class="column missing">
+      <h3 class="heading">Not found yet ({{ setList.missing.length }})</h3>
+      <p class="hint">The video named these, but no song was a sure match. Look one up and add the right song: it goes where the video had it.</p>
+      <ul class="rows">
+        <li v-for="song in setList.missing" :key="song.number" class="row" :class="{ filling: filling === song.number }">
+          <span class="number">{{ song.number }}</span>
+          <span class="text">
+            <span class="anime">{{ song.animeTitle ?? song.songTitle }}</span>
+            <span class="hint">{{ missingLine(song) }}</span>
+          </span>
+          <button type="button" class="btn" :disabled="busy" :aria-label="`Look up number ${song.number}`" @click="lookUp(song)">Look up</button>
+          <button type="button" class="btn" :disabled="busy" :aria-label="`Skip number ${song.number}`" @click="skip(song)">Skip</button>
+        </li>
+      </ul>
+    </section>
+
     <div class="columns">
       <section class="column">
         <h3 class="heading">Songs in order ({{ setList.songs.length }})</h3>
@@ -202,7 +250,11 @@ const line = (song: { songTitle: string; artistName: string; themeSlot: string }
 
       <section class="column">
         <h3 class="heading">Add songs</h3>
-        <input v-model="query" class="field" type="search" autocomplete="off" placeholder="Anime, song or artist" aria-label="Search for a song to add" @input="onInput" />
+        <p v-if="filling !== null" class="hint" role="status">
+          Pick the song for number {{ filling }}.
+          <button type="button" class="link" @click="filling = null">Never mind</button>
+        </p>
+        <input ref="searchEl" v-model="query" class="field" type="search" autocomplete="off" placeholder="Anime, song or artist" aria-label="Search for a song to add" @input="onInput" />
         <p v-if="searching" class="hint" role="status">Searching...</p>
         <p v-else-if="searched && !groups.length" class="hint">Nothing matches that.</p>
         <p v-if="searched && catalogFailed" class="hint">Only your library was searched: songs from elsewhere need online mode and a connection.</p>
@@ -308,6 +360,24 @@ const line = (song: { songTitle: string; artistName: string; themeSlot: string }
 
 .row + .row {
   border-top: 1px solid var(--border);
+}
+
+.missing .rows {
+  max-height: min(240px, 30vh);
+}
+
+.row.filling {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .row[draggable] {

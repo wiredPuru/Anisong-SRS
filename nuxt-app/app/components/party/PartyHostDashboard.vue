@@ -162,6 +162,17 @@ const moreOpen = ref(false);
 const libraryOpen = ref(false);
 const videosOpen = ref(false);
 const setListsOpen = ref(false);
+/** The set list a video was just made into, for the window to open on. */
+const freshSetList = ref<number | null>(null);
+function openSetList(id: number) {
+  videosOpen.value = false;
+  freshSetList.value = id;
+  setListsOpen.value = true;
+}
+function closeSetLists() {
+  setListsOpen.value = false;
+  freshSetList.value = null;
+}
 
 /** From More options or a pinned control: a toggle just flips (the pop-up stays open), anything else closes the pop-up. */
 function onMoreOptionsPick(command: PartyPaletteCommand) {
@@ -281,7 +292,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               <p v-if="commandError" class="panel-error" role="alert">{{ commandError }}</p>
             </section>
             <section v-else-if="id === 'scoreboard' && state" class="panel">
-              <PartyRoundJudge :state="state" @command="send" />
               <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
             </section>
             <section v-else-if="id === 'rules' && state" class="panel">
@@ -349,8 +359,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </template>
     </PartyHostDialog>
 
-    <PartySetListPanel :open="setListsOpen" :has-game="hasGame" @close="setListsOpen = false" />
-    <PartyVideoPanel :open="videosOpen" @close="videosOpen = false" />
+    <PartySetListPanel :open="setListsOpen" :has-game="hasGame" :start-with="freshSetList" @close="closeSetLists" @youtube="closeSetLists(); videosOpen = true" />
+    <PartyVideoPanel :open="videosOpen" @close="videosOpen = false" @open-set-list="openSetList" />
     <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
     <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" @command="send" />
     <PartyHotkeyHelp v-if="helpOpen" @close="helpOpen = false" />

@@ -905,9 +905,9 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(applyPartyCommand(idle, { type: "buzz", playerId: 1 })).toBe(idle);
   });
 
-  it("Correct scores, records the winner, reveals, and resumes", () => {
+  it("points for whoever is answering record the winner, reveal, and resume", () => {
     let state = applyPartyCommand(ready(), { type: "buzz", playerId: 2 });
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: true });
+    state = applyPartyCommand(state, { type: "score", op: "mark", id: 2, mark: "anime", on: true });
     expect(state).toMatchObject({ phase: "revealed", playing: true, buzz: { playerId: null, winnerId: 2 } });
     expect(state.scoreboard.players.find((p) => p.id === 2)?.score).toBe(1);
     expect(toDisplayState(state).buzz).toEqual({ answering: null, waiting: [] });
@@ -915,9 +915,9 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(toPlayerState(state, 1).buzzer.winner).toBe("Bea");
   });
 
-  it("Wrong locks the player out, resumes, and lets another player buzz", () => {
+  it("playing on locks the player out, resumes, and lets another player buzz", () => {
     let state = applyPartyCommand(ready(), { type: "buzz", playerId: 1 });
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: false });
+    state = applyPartyCommand(state, { type: "play" });
     expect(state).toMatchObject({ phase: "guessing", playing: true, buzz: { playerId: null, lockedOut: [1] } });
     expect(state.scoreboard.players.every((p) => p.score === 0)).toBe(true);
     expect(applyPartyCommand(state, { type: "buzz", playerId: 1 })).toBe(state);
@@ -925,20 +925,20 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(applyPartyCommand(state, { type: "buzz", playerId: 2 }).buzz.playerId).toBe(2);
   });
 
-  it("holds an auto-reveal timer while someone answers and reveals on a later Wrong", () => {
+  it("holds an auto-reveal timer while someone answers and reveals once they are wrong", () => {
     let state = applyPartyCommand(ready(), { type: "timer", seconds: 10, autoReveal: true }, { now: () => 1_000 });
     state = applyPartyCommand(state, { type: "buzz", playerId: 1 });
     expect(timerMayReveal(state)).toBe(false);
-    const late = applyPartyCommand(state, { type: "buzzJudge", correct: false }, { now: () => 20_000 });
+    const late = applyPartyCommand(state, { type: "play" }, { now: () => 20_000 });
     expect(late).toMatchObject({ phase: "revealed", buzz: { lockedOut: [1] } });
-    const early = applyPartyCommand(state, { type: "buzzJudge", correct: false }, { now: () => 5_000 });
+    const early = applyPartyCommand(state, { type: "play" }, { now: () => 5_000 });
     expect(early.phase).toBe("guessing");
     expect(timerMayReveal(early)).toBe(true);
   });
 
   it("clears the buzz on a move and on End game, and keeps the buzzer setting", () => {
     let state = applyPartyCommand(ready(), { type: "buzz", playerId: 1 });
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: false });
+    state = applyPartyCommand(state, { type: "play" });
     const moved = applyPartyCommand(state, { type: "next" });
     expect(moved.buzz).toEqual({ playerId: null, waiting: [], lockedOut: [], winnerId: null });
     const cleared = applyPartyCommand(state, { type: "clear" });
@@ -948,16 +948,16 @@ describe("buzzer rounds (feature 90b)", () => {
 
   const lineUp = () => [1, 2].reduce((state, playerId) => applyPartyCommand(state, { type: "buzz", playerId }), ready());
 
-  it("Wrong hands the answer to the next in line, and the song resumes after the last", () => {
-    let state = applyPartyCommand(lineUp(), { type: "buzzJudge", correct: false });
+  it("playing on hands the answer to the next in line, and the song resumes after the last", () => {
+    let state = applyPartyCommand(lineUp(), { type: "play" });
     expect(state).toMatchObject({ phase: "guessing", playing: false, buzz: { playerId: 2, waiting: [], lockedOut: [1] } });
     expect(applyPartyCommand(state, { type: "buzz", playerId: 1 })).toBe(state);
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: false });
+    state = applyPartyCommand(state, { type: "play" });
     expect(state).toMatchObject({ playing: true, buzz: { playerId: null, waiting: [], lockedOut: [1, 2] } });
   });
 
-  it("clears the line on Correct, on a reveal, and when the buzzer goes off", () => {
-    expect(applyPartyCommand(lineUp(), { type: "buzzJudge", correct: true }).buzz).toMatchObject({ playerId: null, waiting: [], winnerId: 1 });
+  it("clears the line on a right answer, on a reveal, and when the buzzer goes off", () => {
+    expect(applyPartyCommand(lineUp(), { type: "score", op: "mark", id: 1, mark: "anime", on: true }).buzz).toMatchObject({ playerId: null, waiting: [], winnerId: 1 });
     expect(applyPartyCommand(lineUp(), { type: "reveal" }).buzz).toMatchObject({ playerId: null, waiting: [] });
     expect(applyPartyCommand(lineUp(), { type: "buzzer", enabled: false }).buzz).toMatchObject({ playerId: 1, waiting: [] });
   });
@@ -966,9 +966,13 @@ describe("buzzer rounds (feature 90b)", () => {
     const late = { now: () => 20_000 };
     let state = applyPartyCommand(ready(), { type: "timer", seconds: 10, autoReveal: true }, { now: () => 0 });
     for (const playerId of [1, 2]) state = applyPartyCommand(state, { type: "buzz", playerId });
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: false }, late);
+    state = applyPartyCommand(state, { type: "play" }, late);
     expect(state).toMatchObject({ phase: "guessing", buzz: { playerId: 2 } });
-    expect(applyPartyCommand(state, { type: "buzzJudge", correct: false }, late).phase).toBe("revealed");
+    expect(applyPartyCommand(state, { type: "play" }, late).phase).toBe("revealed");
+  });
+
+  it("keeps waiting while points go to someone else", () => {
+    expect(applyPartyCommand(lineUp(), { type: "score", op: "adjust", id: 2, delta: 1 })).toMatchObject({ phase: "guessing", playing: false, buzz: { playerId: 1 } });
   });
 
   it("moves the line up when a player in it is removed", () => {
@@ -980,13 +984,12 @@ describe("buzzer rounds (feature 90b)", () => {
     let state = applyPartyCommand(ready(), { type: "buzz", playerId: 1 });
     state = applyPartyCommand(state, { type: "score", op: "remove", id: 1 });
     expect(state).toMatchObject({ playing: false, buzz: { playerId: null } });
-    expect(applyPartyCommand(state, { type: "buzzJudge", correct: true })).toBe(state);
+    expect(applyPartyCommand(state, { type: "play" })).toMatchObject({ playing: true, buzz: { lockedOut: [] } });
   });
 
   it("never parses a buzz from the host route, but parses the host's own buzzer commands", () => {
     expect(parsePartyCommand({ type: "buzz", playerId: 1 })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "buzzer", enabled: true })).toEqual({ type: "buzzer", enabled: true });
-    expect(parsePartyCommand({ type: "buzzJudge", correct: "yes" })).toHaveProperty("error");
   });
 });
 
@@ -1018,11 +1021,11 @@ describe("per-song awards (feature 90c)", () => {
     expect(applyPartyCommand(idle, { type: "score", op: "adjust", id: 1, delta: 1 }).awards).toEqual({});
   });
 
-  it("records a buzz Correct, and taking the point back clears the winner", () => {
+  it("records a right buzz, and taking the point back clears the winner", () => {
     let state = ["Aki"].reduce((acc, name) => applyPartyCommand(acc, { type: "playerJoin", name, claimId: null }), loaded(2));
     state = applyPartyCommand(state, { type: "buzzer", enabled: true });
     state = applyPartyCommand(state, { type: "buzz", playerId: 1 });
-    state = applyPartyCommand(state, { type: "buzzJudge", correct: true });
+    state = applyPartyCommand(state, { type: "score", op: "mark", id: 1, mark: "anime", on: true });
     expect(creditedTo(state)).toEqual([1]);
     state = applyPartyCommand(state, { type: "score", op: "adjust", id: 1, delta: -1 });
     expect(state.buzz.winnerId).toBeNull();

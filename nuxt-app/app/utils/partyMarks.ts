@@ -20,7 +20,7 @@ export interface PartyPoints {
   answers: Record<AnswerCategory, number>;
   choices: Record<NameCategory, number>;
   numbers: Record<NumberCategory, NumberPoints>;
-  other: { buzz: number; wrongBuzz: number; step: number };
+  other: { wrongBuzz: number; step: number };
 }
 export const POINTS_MAX = 100;
 
@@ -53,9 +53,8 @@ export const POINT_GROUPS: readonly { path: readonly string[]; title: string; hi
   {
     path: ["other"],
     title: "Buzzer and buttons",
-    hint: "A correct buzz marks the anime. A Hyper Risk song takes at least the correct buzz's points for a wrong one.",
+    hint: "After a buzz, giving that player points means right and pressing play means wrong. A Hyper Risk song takes at least the anime points for a wrong one.",
     rows: [
-      { id: "buzz", label: "Correct buzz" },
       { id: "wrongBuzz", label: "Wrong buzz takes away" },
       { id: "step", label: "Scoreboard + and − buttons", min: 1 },
     ],

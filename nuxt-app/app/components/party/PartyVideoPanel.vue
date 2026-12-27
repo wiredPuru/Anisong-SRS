@@ -2,7 +2,7 @@
 import { videoLength, videoSize } from "~/utils/partyVideoList";
 
 const props = defineProps<{ open: boolean }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; openSetList: [id: number] }>();
 
 interface SavedVideo {
   id: string;
@@ -17,26 +17,38 @@ interface VideoJob {
   title: string | null;
   percent: number;
   error: string | null;
+  setList: boolean;
+}
+interface VideoRead {
+  id: string;
+  step: "reading" | "matching";
+  percent: number;
+  error: string | null;
+  result: { setListId: number; name: string; found: number; missing: number } | null;
 }
 interface VideoList {
   videos: SavedVideo[];
   jobs: VideoJob[];
+  reads: VideoRead[];
 }
 
 const POLL_MS = 1000;
 const videos = ref<SavedVideo[]>([]);
 const jobs = ref<VideoJob[]>([]);
+const reads = ref<VideoRead[]>([]);
 const loaded = ref(false);
 const link = ref("");
 const busy = ref(false);
 const note = ref<string | null>(null);
 const error = ref<string | null>(null);
 const confirming = ref<string | null>(null);
-const saving = computed(() => jobs.value.some((job) => !job.error));
+const working = computed(() => jobs.value.some((job) => !job.error) || reads.value.some((read) => !read.error && !read.result));
+const readOf = (id: string) => reads.value.find((read) => read.id === id);
 
 function show(list: VideoList) {
   videos.value = list.videos;
   jobs.value = list.jobs;
+  reads.value = list.reads;
   loaded.value = true;
 }
 
@@ -48,8 +60,8 @@ async function refresh() {
   } catch (err) {
     if (!loaded.value) error.value = extractErrorMessage(err, "Couldn't load your videos.");
   }
-  // Only while something downloads, and only while anyone is looking.
-  if (props.open && saving.value) timer = setTimeout(refresh, POLL_MS);
+  // Only while something is under way, and only while anyone is looking.
+  if (props.open && working.value) timer = setTimeout(refresh, POLL_MS);
 }
 
 watch(() => props.open, (open) => {
@@ -74,13 +86,27 @@ async function act(work: () => Promise<string | null>) {
   await refresh();
 }
 
-const save = () =>
+const save = (setList: boolean) =>
   act(async () => {
-    const result = await $fetch<VideoList & { id: string }>("/api/party/host/videos", { method: "POST", body: { url: link.value } });
+    const { alreadySaved } = await $fetch<{ alreadySaved: boolean }>("/api/party/host/videos", { method: "POST", body: { url: link.value, setList } });
     link.value = "";
-    show(result);
-    return result.videos.some((video) => video.id === result.id) ? "You already have that one." : null;
+    return alreadySaved && !setList ? "You already have that one." : null;
   });
+
+const makeSetList = (id: string) =>
+  act(async () => {
+    await $fetch("/api/party/host/videos/set-list", { method: "POST", body: { id } });
+    return null;
+  });
+
+const dropRead = (id: string) =>
+  act(async () => {
+    await $fetch("/api/party/host/videos/set-list", { method: "DELETE", body: { id } });
+    return null;
+  });
+
+const outcome = ({ found, missing }: { found: number; missing: number }) =>
+  missing ? `Found ${found} of ${found + missing} songs. Open it to look up the other ${missing}.` : `Found all ${found} songs.`;
 
 const queue = (video: SavedVideo, when: "now" | "end") =>
   act(async () => {
@@ -100,13 +126,15 @@ const remove = (id: string) =>
 
 <template>
   <PartyHostDialog :open="open" title="YouTube videos" wide @close="emit('close')">
-    <form class="vp-form" @submit.prevent="save">
+    <form class="vp-form" @submit.prevent="save(false)">
       <label class="vp-label" for="video-link">Paste a YouTube link</label>
       <div class="vp-row">
         <input id="video-link" v-model="link" class="vp-input" type="text" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=..." />
         <button type="submit" class="vp-btn primary" :disabled="busy || !link.trim()">Save video</button>
+        <button type="button" class="vp-btn" :disabled="busy || !link.trim()" @click="save(true)">Make a set list</button>
       </div>
       <p class="vp-hint">It downloads to this computer, then plays on the display like any other song. You give the points.</p>
+      <p class="vp-hint">"Make a set list" also reads the answers the video shows and finds those songs, so you can play them as a normal game. It uses some of your Claude allowance the first time.</p>
     </form>
 
     <p v-if="error" class="vp-error" role="alert">{{ error }}</p>
@@ -117,7 +145,8 @@ const remove = (id: string) =>
         <div class="vp-text">
           <span class="vp-title">{{ job.title ?? (job.error ? `youtu.be/${job.id}` : "Looking up the video...") }}</span>
           <span v-if="job.error" class="vp-error">{{ job.error }}</span>
-          <span v-else class="vp-bar" role="progressbar" :aria-valuenow="job.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="`Saving ${job.title ?? 'video'}`">
+          <span v-else-if="job.setList" class="vp-meta">Saving it first, then making a set list</span>
+          <span v-if="!job.error" class="vp-bar" role="progressbar" :aria-valuenow="job.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="`Saving ${job.title ?? 'video'}`">
             <span class="vp-fill" :style="{ width: `${job.percent}%` }" />
           </span>
         </div>
@@ -140,8 +169,30 @@ const remove = (id: string) =>
         <div v-else class="vp-actions">
           <button type="button" class="vp-btn primary" :disabled="busy" @click="queue(video, 'now')">Play now</button>
           <button type="button" class="vp-btn" :disabled="busy" @click="queue(video, 'end')">Add to queue</button>
+          <button v-if="!readOf(video.id)" type="button" class="vp-btn" :disabled="busy" @click="makeSetList(video.id)">Make a set list</button>
           <button type="button" class="vp-btn" :disabled="busy" :aria-label="`Delete ${video.title}`" @click="confirming = video.id">Delete</button>
         </div>
+        <template v-for="read in reads.filter((entry) => entry.id === video.id)" :key="`read-${read.id}`">
+          <div v-if="read.result" class="vp-read" role="status">
+            <span class="vp-text"><span>Set list "{{ read.result.name }}" is ready. {{ outcome(read.result) }}</span></span>
+            <button type="button" class="vp-btn primary" @click="emit('openSetList', read.result.setListId)">Open set list</button>
+            <button type="button" class="vp-btn" :disabled="busy" @click="dropRead(video.id)">Dismiss</button>
+          </div>
+          <div v-else-if="read.error" class="vp-read">
+            <span class="vp-text vp-error" role="alert">{{ read.error }}</span>
+            <button type="button" class="vp-btn" :disabled="busy" @click="makeSetList(video.id)">Try again</button>
+            <button type="button" class="vp-btn" :disabled="busy" @click="dropRead(video.id)">Dismiss</button>
+          </div>
+          <div v-else class="vp-read">
+            <span class="vp-text">
+              <span class="vp-meta">{{ read.step === "reading" ? "Reading the answers" : "Finding the songs" }} · {{ read.percent }}%</span>
+              <span class="vp-bar" role="progressbar" :aria-valuenow="read.percent" aria-valuemin="0" aria-valuemax="100" aria-label="Making a set list">
+                <span class="vp-fill" :style="{ width: `${read.percent}%` }" />
+              </span>
+            </span>
+            <button type="button" class="vp-btn" :disabled="busy" @click="dropRead(video.id)">Stop</button>
+          </div>
+        </template>
       </li>
     </ul>
     <p v-else-if="loaded && !jobs.length" class="vp-hint">No videos saved yet.</p>
@@ -160,6 +211,7 @@ const remove = (id: string) =>
 }
 
 .vp-row,
+.vp-read,
 .vp-actions {
   display: flex;
   flex-wrap: wrap;
@@ -241,6 +293,10 @@ const remove = (id: string) =>
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
+}
+
+.vp-read {
+  flex-basis: 100%;
 }
 
 .vp-text {

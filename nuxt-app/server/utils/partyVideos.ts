@@ -21,6 +21,8 @@ export interface PartyVideoJob {
   title: string | null;
   percent: number;
   error: string | null;
+  /** Whether a set list is to be made from it once it is saved. */
+  setList: boolean;
 }
 
 /** The saved videos' folder beside the database. */
@@ -29,6 +31,8 @@ export function partyVideoFolder(): string {
 }
 
 export const partyVideoPath = (id: string) => join(partyVideoFolder(), `${id}.mp4`);
+/** What was read from the video's answer screens, kept for making a set list again. */
+export const partyVideoAnswersPath = (id: string) => join(partyVideoFolder(), `${id}.answers`);
 const detailsPath = (id: string) => join(partyVideoFolder(), `${id}.json`);
 
 /**
@@ -68,6 +72,7 @@ export function removePartyVideo(id: string): boolean {
   if (!getPartyVideo(id)) return false;
   rmSync(detailsPath(id), { force: true });
   rmSync(partyVideoPath(id), { force: true });
+  rmSync(partyVideoAnswersPath(id), { force: true });
   return true;
 }
 
@@ -79,12 +84,16 @@ export function dismissPartyVideoJob(id: string): boolean {
   return Boolean(jobs.get(id)?.error) && jobs.delete(id);
 }
 
-/** Starts saving a video in the background; asking again for one already here or on its way does nothing. */
-export function savePartyVideo(id: string): void {
-  if (getPartyVideo(id) || (jobs.has(id) && !jobs.get(id)!.error)) return;
-  const job: PartyVideoJob = { id, title: null, percent: 0, error: null };
+/** Starts saving a video in the background. One already on its way only takes note of a wanted set list. */
+export function savePartyVideo(id: string, setList: boolean, onSaved: (job: PartyVideoJob) => void): void {
+  const running = jobs.get(id);
+  if (running && !running.error) {
+    running.setList ||= setList;
+    return;
+  }
+  const job: PartyVideoJob = { id, title: null, percent: 0, error: null, setList };
   jobs.set(id, job);
-  void runJob(job);
+  void runJob(job, onSaved);
 }
 
 const PARTIAL = ".partial-";
@@ -100,7 +109,7 @@ function clearLeftovers(ownId: string): void {
   }
 }
 
-async function runJob(job: PartyVideoJob): Promise<void> {
+async function runJob(job: PartyVideoJob, onSaved: (job: PartyVideoJob) => void): Promise<void> {
   // Downloaded aside, so a half-finished file is never listed or played.
   const partial = join(partyVideoFolder(), `${PARTIAL}${job.id}`);
   try {
@@ -114,6 +123,7 @@ async function runJob(job: PartyVideoJob): Promise<void> {
     renameSync(file, partyVideoPath(job.id));
     writeFileSync(detailsPath(job.id), JSON.stringify({ ...info, addedAt: Date.now() }));
     jobs.delete(job.id);
+    onSaved(job);
   } catch (error) {
     job.error = error instanceof LocalToolError ? error.message : "The video could not be saved.";
     if (!(error instanceof LocalToolError)) console.warn("Party video:", error);

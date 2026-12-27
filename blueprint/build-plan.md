@@ -1658,7 +1658,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 143. **Party set lists** - fixed, ordered playlists of songs, made by
   typing songs in and loaded into the queue in order. Songs need not be in the
   library, and no study card changes.
-- [ ] 144. **Set list from a YouTube video** - read a saved video's own answer
+- [x] 144. **Set list from a YouTube video** - read a saved video's own answer
   screens, match each song, and save them as a set list after the host has
   checked the ones that did not match.
 

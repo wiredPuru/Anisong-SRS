@@ -81,11 +81,11 @@ async function unban(ip: string) {
   await loadModeration();
 }
 
-/** Who buzzed, first to last. They stay on top until their points have faded or the next buzz. */
+/** Who buzzed, first to last. They stay on top until the next song, question or buzz, so no row moves between two clicks. */
 const buzzed = ref<number[]>(buzzLine(props.state));
 const listEl = useTemplateRef<HTMLElement>("listEl");
 watch(
-  () => [buzzLine(props.state).join(","), props.state.currentToken, props.state.round, props.state.phase] as const,
+  () => [buzzLine(props.state).join(","), props.state.index, props.state.round] as const,
   async ([line, ...now], [heldLine, ...was]) => {
     if (line) buzzed.value = buzzLine(props.state);
     else if (now.some((value, i) => value !== was[i])) buzzed.value = [];
@@ -96,6 +96,11 @@ watch(
   },
 );
 const players = computed(() => buzzedFirst(props.state.scoreboard.players, buzzed.value));
+function buzzBadge(id: number): string | null {
+  if (props.state.buzz.lockedOut.includes(id)) return "Wrong";
+  const place = buzzed.value.indexOf(id);
+  return place > 0 ? `Buzzed #${place + 1}` : place === 0 ? "Buzzed" : null;
+}
 const isVideo = computed(() => props.state.queue[props.state.index]?.video === true);
 
 const FLASH_MS = 700;
@@ -215,7 +220,7 @@ function resetScores() {
     <p v-if="state.skipVote" class="typed-count" role="status">{{ state.skipVote.votes.length }} of {{ state.skipVote.needed }} votes to skip.</p>
 
     <ul ref="listEl" class="players" :class="{ video: isVideo }">
-      <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id, buzzed: buzzed.includes(player.id), answering: state.buzz.playerId === player.id }">
+      <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id, buzzed: buzzed.includes(player.id) && !state.buzz.lockedOut.includes(player.id), answering: state.buzz.playerId === player.id }">
         <div class="player-row">
           <input
             v-if="scoringId === player.id"
@@ -243,7 +248,7 @@ function resetScores() {
             <span v-if="round.get(player.id)" class="round-badge" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
             <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
           </button>
-          <span v-if="buzzed.includes(player.id)" class="ready-badge on">{{ buzzed[0] === player.id ? "Buzzed" : `Buzzed #${buzzed.indexOf(player.id) + 1}` }}</span>
+          <span v-if="buzzBadge(player.id)" class="ready-badge" :class="{ on: !state.buzz.lockedOut.includes(player.id) }">{{ buzzBadge(player.id) }}</span>
           <span v-if="state.skipVote?.votes.includes(player.id)" class="ready-badge on" title="Voted to skip" aria-label="Voted to skip" role="img">&gt;&gt;</span>
           <span v-if="readiness && player.phone && (player.connected || isReady(player.id))" class="ready-badge" :class="{ on: isReady(player.id) }">{{ readyLabel(player.id) }}</span>
           <span
@@ -273,6 +278,8 @@ function resetScores() {
           </button>
           <button type="button" class="mark" :class="{ flash: flashed === player.id }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id)">+{{ step }}</button>
         </div>
+
+        <p v-if="state.buzz.playerId === player.id" class="buzz-hint">Right? Give points. {{ isVideo ? "Otherwise press play." : "Wrong? Press play." }}</p>
 
         <div v-if="openId === player.id" class="options">
           <div class="adjust" role="group" :aria-label="`Adjust ${player.name}'s score`">
@@ -432,6 +439,12 @@ function resetScores() {
 
 .player.answering {
   background: color-mix(in srgb, var(--star) 26%, transparent);
+}
+
+.buzz-hint {
+  margin: 0;
+  padding: 0 8px 8px;
+  font-size: 13px;
 }
 
 .player-row {

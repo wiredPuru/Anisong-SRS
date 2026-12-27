@@ -1,6 +1,6 @@
 <script setup lang="ts">
-const props = defineProps<{ open: boolean; hasGame: boolean }>();
-const emit = defineEmits<{ close: [] }>();
+const props = defineProps<{ open: boolean; hasGame: boolean; /** A set list to open straight away. */ startWith: number | null }>();
+const emit = defineEmits<{ close: []; youtube: [] }>();
 
 interface SetListRow {
   id: number;
@@ -32,6 +32,7 @@ async function refresh() {
 watch(() => props.open, (open) => {
   if (!open) return;
   note.value = error.value = confirming.value = null;
+  if (props.startWith !== null) editing.value = props.startWith;
   void refresh();
 });
 
@@ -94,6 +95,7 @@ const asks = (row: SetListRow, what: "play" | "delete") => confirming.value?.id 
       <form class="new-row" @submit.prevent="create">
         <input v-model="newName" class="field" type="text" maxlength="60" autocomplete="off" placeholder="Name a new set list" aria-label="Name a new set list" />
         <button type="submit" class="btn primary" :disabled="busy || !newName.trim()">Create</button>
+        <button type="button" class="btn" @click="emit('youtube')">Make one from a YouTube video</button>
       </form>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-if="note" class="hint" role="status">{{ note }}</p>

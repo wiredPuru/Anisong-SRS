@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
-import type { PartySetSongData } from "../utils/partySetLists.ts";
+import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts";
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
@@ -247,6 +247,8 @@ export const partySetList = sqliteTable("party_set_list", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  /** Songs a video named that could not be found, waiting for the host. */
+  missing: text("missing", { mode: "json" }).$type<SetListMissing[]>().notNull().default(sql`'[]'`),
 });
 
 export const partySetSong = sqliteTable("party_set_song", {

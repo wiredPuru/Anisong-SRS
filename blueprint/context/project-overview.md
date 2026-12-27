@@ -3314,7 +3314,7 @@ amount that sets its share of the songs, in and outside the library. No
     calls. A multiple choice question replaces typing on its song. The scoreboard
     marks each player for Anime, OP/ED number, Song, Artist and Multiple choice
     (`score` op `mark`); a mark remembers the points it gave (`marks`, by queue
-    token), so taking it back returns exactly those. A correct buzz marks the anime.
+    token), so taking it back returns exactly those. Giving a mark to whoever is answering a buzz makes them right (144).
     The +/- buttons moved under the player's name. The display's scoreboard tags each player
     with what they were marked for (`MARK_ICONS`), and Settings > Screen can keep it (and the
     rules) hidden until the reveal (`party_settings.scoresOnReveal`, migration `0055`). `PartyPoints` (0-100 each, 0 leaves an
@@ -3322,7 +3322,7 @@ amount that sets its share of the songs, in and outside the library. No
     `party_settings.points` (migration `0054`): answers, multiple choice by
     question, year and AniList score (`numbers`: right on 2, closest 1, near
     enough 0 within a set distance; a guess gets the best one it fits), and
-    `other` (correct buzz, wrong buzz, the +/- step).
+    `other` (wrong buzz, the +/- step).
 
 140. **Party vote to skip** - done 2026-12-26. A host toggle (Now playing, More
     options, Shift+P; kept across End game, not saved). Once a song is revealed,
@@ -3369,8 +3369,7 @@ amount that sets its share of the songs, in and outside the library. No
     Correct or Wrong on a video: points for whoever is answering play it on, and so does Play,
     at no cost. No typing, multiple choice, lightning, title
     scan, random start or kept effects on a video; -30/-10/+10/+30s buttons replace Skip to
-    end. The session log has a line per scored question ("Question 3"). Feature 144 (a set
-    list read from a video) follows.
+    end. The session log has a line per scored question ("Question 3").
 
 143. **Party set lists** - done 2026-12-26. "Set lists" beside YouTube on the host panel
     (also More options and Shift+P) opens a window of fixed, ordered playlists: create,
@@ -3383,6 +3382,23 @@ amount that sets its share of the songs, in and outside the library. No
     Same day: clicking a score on the host scoreboard edits it (`score` op `set`; "8+4" adds
     up), players who buzz move to the top of it highlighted, and each has a repeatable +N
     button (the Points step). An edited score is a correction, so it counts for no song, pop, or fun stat.
+
+144. **Set list from a YouTube video** - done 2026-12-26. "Make a set list" on a saved
+    video, or beside Save video for a pasted link (it downloads first), reads the answers the
+    video shows and saves the songs as a set list in its order. `readVideoAnswers`
+    (`server/lib/videoAnswerReader.ts`) takes a still every 2 seconds in 2-minute pieces, two
+    at once, and the host's Claude Code (Sonnet, low effort) copies out title, OP/ED number,
+    song and artist; the reading is kept as `party-videos/<id>.answers`, so a second list costs
+    nothing. `pickMatch` (`server/utils/partyVideoAnswers.ts`, pure) needs the song title plus
+    the show or artist, or the exact show and number, library first and AnisongDB after; the
+    rest are never guessed but kept in `party_set_list.missing` (migration `0057`) and listed
+    under "Not found yet", where Look up fills the search and the song added goes where the
+    video had it. One video at a time, up to 2 hours, online only (`partyVideoReads.ts`, polled
+    by the panel, with Stop).
+    Same day: the Correct and Wrong buttons are gone from normal songs too (`buzzJudge`,
+    `PartyRoundJudge.vue` and the "correct buzz" points value removed). Points for whoever is
+    answering reveal the song and play on; Play means wrong: they are locked out for the song,
+    lose the wrong-buzz points, and the next in line answers.
 
 ## Data model
 

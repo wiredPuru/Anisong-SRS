@@ -48,7 +48,7 @@ describe("session log", () => {
   });
 
   it("records buzzes, right and wrong", () => {
-    const state = run(game(), { type: "buzzer", enabled: true }, { type: "play" }, { type: "playerConnection", id: 1, connected: true }, { type: "buzz", playerId: 1 }, { type: "buzzJudge", correct: false }, { type: "buzz", playerId: 2 }, { type: "buzzJudge", correct: true });
+    const state = run(game(), { type: "buzzer", enabled: true }, { type: "play" }, { type: "playerConnection", id: 1, connected: true }, { type: "buzz", playerId: 1 }, { type: "play" }, { type: "buzz", playerId: 2 }, mark(2));
     const rows = [row(state, 1), row(state, 2)];
     expect(rows.find((r) => r.Player === "Bea")).toMatchObject({ Buzz: "Right", "Anime points": "1" });
     expect(rows.find((r) => r.Player === "Aki")).toMatchObject({ Buzz: "Wrong", Points: "0" });
