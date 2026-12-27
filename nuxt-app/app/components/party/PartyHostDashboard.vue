@@ -111,6 +111,7 @@ const { actionContext } = usePartyHotkeys(
 const commandBar = usePartyCommandBar(() => {
   helpOpen.value = false;
 });
+const onlineLink = usePartyTunnel();
 const paletteLocal = computed(() => ({ ambientOn: ambientOn.value }));
 
 const FLASH_MS = 1200;
@@ -144,6 +145,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "ambient") toggleAmbient();
   else if (command.local === "videos") videosOpen.value = true;
   else if (command.local === "setLists") setListsOpen.value = true;
+  else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
   else if (command.local === "exportSession") downloadSession();
   else if (command.run && state.value) {
     const sent = command.run(state.value, actionContext());
@@ -194,7 +196,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <span v-if="state?.scoreboard.players.length" class="status-chip">
         {{ state.scoreboard.players.length }} player{{ state.scoreboard.players.length === 1 ? "" : "s" }}
       </span>
-      <PartyCopyLink v-if="state?.onlineUrl" :url="state.onlineUrl" class="online-join">Join link: </PartyCopyLink>
+      <PartyOnlineControl v-if="state" :state="state" />
       <span class="dashboard-spacer" />
       <a v-if="displayUrl" :href="displayUrl" target="_blank" rel="noopener" class="link-btn" :title="displayTitle">Display ↗</a>
       <a
@@ -443,15 +445,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 .dashboard-spacer {
   flex: 1;
-}
-
-.dashboard-header .online-join {
-  padding: 5px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  font-size: 14px;
-  font-weight: 700;
 }
 
 .link-btn {

@@ -3402,6 +3402,16 @@ amount that sets its share of the songs, in and outside the library. No
     A video goes through its line the same way, at no cost, and once the line is empty it plays
     on and everyone can buzz again (`video-buzz-line` fix).
 
+145. **Party online join link** - done 2026-12-26. The host panel's header and "Players
+    join at" show the online link's state with Start, Cancel and Stop (also More options and
+    Shift+P). `createPartyTunnel` (`server/utils/partyTunnel.ts`) runs `cloudflared` as a
+    Cloudflare quick tunnel to the player port only, gives the link out once Cloudflare is
+    connected, and reports a missing `cloudflared`, a failed start or a link that dropped.
+    `POST`/`DELETE /api/party/host/tunnel`; start is refused in Offline mode. Stop asks first,
+    since every start gives a new link, and closes at once. A link started here ends with the
+    party server; one already running is found, shown, and can be stopped too, but is not
+    closed on the way out. Never started on its own.
+
 ## Data model
 
 ### Listen request queue (session-only)

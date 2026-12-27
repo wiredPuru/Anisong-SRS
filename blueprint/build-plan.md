@@ -1661,6 +1661,9 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 144. **Set list from a YouTube video** - read a saved video's own answer
   screens, match each song, and save them as a set list after the host has
   checked the ones that did not match.
+- [x] 145. **Party online join link** - start, watch and stop the Cloudflare
+  tunnel that lets players join from anywhere on the host panel, closing it
+  with the party server.
 
 ## Plan maintenance
 

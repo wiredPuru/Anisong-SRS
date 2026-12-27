@@ -20,7 +20,12 @@ onMounted(async () => {
 <template>
   <section class="join" aria-labelledby="join-title">
     <h2 id="join-title" class="join-title">Players join at</h2>
-    <p v-if="state.onlineUrl" class="online-link"><PartyCopyLink :url="state.onlineUrl" /> <span class="hint">from anywhere, click to copy</span></p>
+    <PartyOnlineControl :state="state" class="join-online" />
+    <p class="hint">
+      {{ state.tunnel.status === "on" && !state.tunnel.own
+        ? "This link was started outside the host panel, so it stays open until you stop it."
+        : "The online link works from anywhere. It closes when you stop it or when the party server stops, and each start gives a new link." }}
+    </p>
     <template v-if="info">
       <ul v-if="info.urls.length" class="urls">
         <li v-for="url in info.urls" :key="url"><code><PartyCopyLink :url="url" /></code></li>
@@ -52,11 +57,8 @@ onMounted(async () => {
   font-size: 18px;
 }
 
-.online-link {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--accent);
+.join-online {
+  align-self: flex-start;
 }
 
 .urls {

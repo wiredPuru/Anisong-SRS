@@ -17,7 +17,8 @@ import { scanClipForTitles } from "../lib/censorScanner.ts";
 import { writeChoiceDecoys } from "../lib/choiceWriter.ts";
 import { createCensorRunner } from "./partyCensorRunner.ts";
 import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from "./partyCensorStore.ts";
-import { findQuickTunnelUrl } from "../lib/quickTunnel.ts";
+import { findQuickTunnel, launchQuickTunnel, stopQuickTunnel } from "../lib/quickTunnel.ts";
+import { createPartyTunnel } from "./partyTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
 import {
@@ -110,37 +111,33 @@ export function getPartyState(): PartyGameState {
 
 export function onPartyChange(listener: (state: PartyGameState) => void): () => void {
   listeners.add(listener);
-  watchTunnel();
+  if (process.env.GAQ_PARTY === "1") tunnel.watch();
   return () => listeners.delete(listener);
 }
 
-const TUNNEL_CHECK_MS = 5000;
-// One slow answer should not swap the address on screen.
-const TUNNEL_MISSES = 2;
-let onlineUrl: string | null = null;
-let tunnelMisses = 0;
-let tunnelTimer: ReturnType<typeof setTimeout> | null = null;
+const playerPort = Number(process.env.GAQ_PARTY_PLAYER_PORT || 4003);
+const tunnel = createPartyTunnel({
+  find: () => findQuickTunnel(playerPort),
+  launch: () => launchQuickTunnel(playerPort),
+  stopOutside: stopQuickTunnel,
+  watching: () => listeners.size > 0,
+  onChange: () => listeners.forEach((listener) => listener(state)),
+});
+// Players must not be able to join, or the link stay open, once the party is over.
+if (process.env.GAQ_PARTY === "1") process.on("exit", () => tunnel.kill());
 
-// The host may start or stop cloudflared at any point, so this keeps looking
-// while a screen is open.
-function watchTunnel(): void {
-  if (tunnelTimer || process.env.GAQ_PARTY !== "1") return;
-  tunnelTimer = setTimeout(() => void checkTunnel(), 0);
+export function startPartyTunnel(): Promise<void> {
+  assertOnline();
+  return tunnel.start();
 }
 
-async function checkTunnel(): Promise<void> {
-  const found = await findQuickTunnelUrl(Number(process.env.GAQ_PARTY_PLAYER_PORT || 4003));
-  tunnelMisses = found ? 0 : tunnelMisses + 1;
-  if (found !== onlineUrl && (found || tunnelMisses >= TUNNEL_MISSES)) {
-    onlineUrl = found;
-    for (const listener of listeners) listener(state);
-  }
-  tunnelTimer = listeners.size ? setTimeout(() => void checkTunnel(), TUNNEL_CHECK_MS) : null;
+export function stopPartyTunnel(): Promise<void> {
+  return tunnel.stop();
 }
 
 /** What the host panel shows: the game, plus the online join address while a tunnel is running. */
 export function partyHostView(current: PartyGameState) {
-  return { ...toHostState(current), onlineUrl };
+  return { ...toHostState(current), onlineUrl: tunnel.url(), tunnel: tunnel.status() };
 }
 
 // A remote clip plays only once the stream cache holds all of it, so the
@@ -1080,6 +1077,7 @@ export function isVideoInGame(id: string): boolean {
 
 /** What the display shows: the online address alone when there is one, since it works for everyone. */
 export function partyDisplayJoinInfo(): PartyJoinInfo {
+  const onlineUrl = tunnel.url();
   return onlineUrl ? { urls: [onlineUrl] } : partyJoinInfo();
 }
 

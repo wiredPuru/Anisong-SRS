@@ -1,3 +1,6 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { runTool, toolEnv } from "./localTools.ts";
+
 // cloudflared's local status server takes the first free port of these.
 const STATUS_PORTS = [20241, 20242, 20243, 20244, 20245];
 const TIMEOUT_MS = 800;
@@ -22,19 +25,59 @@ function servesPort(config: unknown, port: number): boolean {
   });
 }
 
-async function tunnelAt(statusPort: number, targetPort: number): Promise<string | null> {
+export interface QuickTunnel {
+  url: string;
+  /** Whether Cloudflare is connected, so the address opens. */
+  ready: boolean;
+  /** The port of its local status server, which tells its process apart. */
+  statusPort: number;
+}
+
+async function tunnelAt(statusPort: number, targetPort: number): Promise<QuickTunnel | null> {
   try {
-    const [tunnel, config] = await Promise.all([readStatus(statusPort, "quicktunnel"), readStatus(statusPort, "config")]);
+    const [tunnel, config, ready] = await Promise.all([
+      readStatus(statusPort, "quicktunnel"),
+      readStatus(statusPort, "config"),
+      // Answers 503 until a connection is up.
+      readStatus(statusPort, "ready").then(() => true, () => false),
+    ]);
     const hostname = (tunnel as { hostname?: unknown } | null)?.hostname;
     if (typeof hostname !== "string" || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(hostname)) return null;
-    return servesPort(config, targetPort) ? `https://${hostname}` : null;
+    return servesPort(config, targetPort) ? { url: `https://${hostname}`, ready, statusPort } : null;
   } catch {
     return null;
   }
 }
 
-/** The public address of a Cloudflare quick tunnel on this computer that leads to `targetPort`, or null. */
-export async function findQuickTunnelUrl(targetPort: number): Promise<string | null> {
+/** The Cloudflare quick tunnel on this computer that leads to `targetPort`, or null. */
+export async function findQuickTunnel(targetPort: number): Promise<QuickTunnel | null> {
   const found = await Promise.all(STATUS_PORTS.map((port) => tunnelAt(port, targetPort)));
-  return found.find((url) => url !== null) ?? null;
+  return found.find((tunnel) => tunnel !== null) ?? null;
+}
+
+export function launchQuickTunnel(targetPort: number): ChildProcess {
+  return spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${targetPort}`], {
+    env: toolEnv(),
+    stdio: ["ignore", "ignore", "pipe"],
+    windowsHide: true,
+  });
+}
+
+/** The process id in `lsof -Fpc` output, only when that process is cloudflared. */
+export function cloudflaredPid(output: string): number | null {
+  const match = /^p(\d+)\nccloudflared$/m.exec(output);
+  return match ? Number(match[1]) : null;
+}
+
+/** Stops a tunnel found on this computer, however it was started. */
+export async function stopQuickTunnel(tunnel: QuickTunnel): Promise<boolean> {
+  try {
+    const listed = await runTool("lsof", ["-nP", "-a", `-iTCP:${tunnel.statusPort}`, "-sTCP:LISTEN", "-Fpc"], { timeoutMs: 5000, missing: "lsof is not available" });
+    const pid = cloudflaredPid(listed.stdout.toString());
+    if (!pid) return false;
+    process.kill(pid, "SIGKILL");
+    return true;
+  } catch {
+    return false;
+  }
 }

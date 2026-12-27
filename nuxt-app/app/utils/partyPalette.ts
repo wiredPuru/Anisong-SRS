@@ -14,7 +14,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "tunnel";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -189,6 +189,15 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     tab: "players",
     state: (host) => host.joinInfoVisible,
     run: (host) => ({ type: "joinInfo", visible: !host.joinInfoVisible }),
+  },
+  {
+    id: "tunnel",
+    title: "Online join link",
+    group: "Players",
+    keywords: ["cloudflare", "tunnel", "go online", "internet", "remote", "anywhere"],
+    kind: "toggle",
+    local: "tunnel",
+    state: (host) => Boolean(host) && host.tunnel.status !== "off",
   },
   {
     id: "randomStart",

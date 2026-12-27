@@ -53,6 +53,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   "panel-themes": "playback",
   scoreboard: "scoreboard",
   joinInfo: "scoreboard",
+  tunnel: "scoreboard",
   "panel-scoreboard": "scoreboard",
   "panel-rules": "scoreboard",
   "panel-points": "scoreboard",

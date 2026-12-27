@@ -7,7 +7,7 @@ import { parseClaudeOutput, type CensorUsage } from "../utils/partyCensorScan.ts
 export class LocalToolError extends Error {}
 
 // An app opened from Finder gets a bare PATH without Homebrew or ~/.local/bin.
-function toolEnv(): NodeJS.ProcessEnv {
+export function toolEnv(): NodeJS.ProcessEnv {
   const extra = ["/opt/homebrew/bin", "/usr/local/bin", join(homedir(), ".local", "bin"), join(homedir(), ".claude", "local")];
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: [process.env.PATH, ...extra].filter(Boolean).join(delimiter) };
   // With a key set, Claude Code bills the API instead of using the subscription.

@@ -102,7 +102,8 @@ serveDoor("player", "0.0.0.0", playerPort);
 
 // Nitro closes its own server on these signals but not the doors, which
 // would keep the process alive holding their ports with nothing behind them.
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
+// SIGHUP is the Terminal window being closed.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => process.exit(0));
 }
 
