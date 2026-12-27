@@ -25,20 +25,21 @@ const showNative = computed(
 
 <template>
   <div class="song-info">
-    <div class="si-chips">
+    <div v-if="!current?.video" class="si-chips">
       <span v-if="state.lightning" class="si-chip chip-lightning">Lightning: {{ state.lightning.mode }}</span>
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
-        {{ current?.video ? "YouTube video" : state.phase === "revealed" ? "Revealed" : "Hidden" }}
+        {{ state.phase === "revealed" ? "Revealed" : "Hidden" }}
       </span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
     </div>
 
     <template v-if="current && answer">
-      <PartyUncensoredPreview v-if="hasPreview" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
+      <PartyVideoCopy v-if="hasPreview && current.video" :key="`copy-${state.currentToken}`" :state="state" :token="state.currentToken!" />
+      <PartyUncensoredPreview v-else-if="hasPreview" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
       <div v-if="current.video" class="si-titles">
         <p class="si-title">{{ answer.animeTitleEnglish }}</p>
         <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
-        <p class="si-alt">The video shows its own answers. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again.</p>
+        <p class="si-alt">The video shows its own answers. Skip ahead in your copy to check one, then Sync. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again.</p>
       </div>
       <template v-else>
         <div class="si-theme">

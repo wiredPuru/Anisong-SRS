@@ -14,7 +14,6 @@ const clipTime = ref(0);
 const report = computed(() => (props.state.position?.token === props.token ? props.state.position : null));
 let reportedAt = 0;
 
-const isYoutube = computed(() => props.state.queue[props.state.index]?.video === true);
 const guessing = computed(() => props.state.phase === "guessing");
 const blurs = computed(() => (guessing.value ? blursAt(props.censor?.boxes ?? [], clipTime.value) : []));
 const status = computed(() => {
@@ -56,7 +55,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 <template>
   <div class="preview">
     <div class="preview-head">
-      <span class="preview-title">{{ isYoutube ? "Preview" : "Uncensored view" }}</span>
+      <span class="preview-title">Uncensored view</span>
       <button type="button" class="preview-btn" :aria-expanded="shown" @click="toggle">{{ shown ? "Hide" : "Show" }}</button>
     </div>
     <template v-if="shown">
@@ -76,7 +75,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
           />
           <span v-for="(box, i) in blurs" :key="i" class="preview-outline" :style="outline(box)" />
         </div>
-        <p v-if="!isYoutube" class="preview-status" :class="{ on: blurs.length }">{{ status }}</p>
+        <p class="preview-status" :class="{ on: blurs.length }">{{ status }}</p>
       </template>
     </template>
   </div>

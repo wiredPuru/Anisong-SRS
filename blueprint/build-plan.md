@@ -1667,6 +1667,10 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 146. **Party song popularity** - an endless choice of Any, Liked or
   Favorites, from how many AnimeThemes playlists a song is in, for library and
   online songs, saved with a setup.
+- [x] 147. **Party host video copy** - on a YouTube video the host panel
+  shows a private copy that follows the display until the host uses its own
+  controls (play, scrub, -10/+10/+30s, 2x, sound), then says how far ahead or
+  behind it is until Sync. For checking a buzz against an answer shown later.
 
 ## Plan maintenance
 

@@ -582,6 +582,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   min-height: 220px;
 }
 
+/* Room for the host's whole copy of a YouTube video, whose answers sit low in the picture. */
+.slot-songInfo:has(.copy-video) {
+  min-height: 330px;
+}
+
 /* Without a game this slot holds the New game form, which is as tall as it is. */
 .slot-songInfo:not(:has(> .info-panel)) {
   flex: none;

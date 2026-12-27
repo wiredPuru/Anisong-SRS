@@ -47,12 +47,6 @@ const atStart = computed(() => props.state.index <= 0);
 const atEnd = computed(() => props.state.index >= props.state.queue.length - 1);
 const confirmingClear = ref(false);
 
-function formatTime(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds)) return "--:--";
-  const whole = Math.floor(seconds);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
 function seekFromBar(event: MouseEvent) {
   const duration = position.value?.duration;
   if (!duration) return;
@@ -129,7 +123,7 @@ function setSongVolume(volume: number) {
       >
         <span class="np-bar-fill" :style="{ width: `${progress * 100}%` }" />
       </button>
-      <span class="np-time">{{ formatTime(position?.currentTime) }} / {{ formatTime(position?.duration) }}</span>
+      <span class="np-time">{{ clockLabel(position?.currentTime) }} / {{ clockLabel(position?.duration) }}</span>
     </div>
 
     <div class="np-transport">

@@ -3422,6 +3422,13 @@ amount that sets its share of the songs, in and outside the library. No
     for the first lookup, and a failed one plays any song, both said on the panel
     (`popularityNote`). Few insert songs have a count.
 
+147. **Party host video copy** - done 2026-12-27. On a YouTube video the song panel shows
+    `PartyVideoCopy.vue`, a private copy for checking a buzz against an answer the video only
+    shows later. It follows the display until one of its controls (play, bar, -10/+10/+30s,
+    2x) is used, then runs on its own, says how far ahead or behind it is, and Sync puts it back
+    in step. Muted until Sound is pressed; nothing it does reaches the display. Songs keep the
+    uncensored view. Client only (`app/utils/partyVideoCopy.ts`).
+
 ## Data model
 
 ### Listen request queue (session-only)
