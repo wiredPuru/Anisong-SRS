@@ -6,7 +6,7 @@ import { songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 definePageMeta({ layout: "party" });
 useHead({ title: "GAQ Party - Join" });
 
-const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking } = usePartyPlayer();
+const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveTyped } = usePartyPlayer();
 
 const name = ref("");
 const joinError = ref<string | null>(null);
@@ -151,7 +151,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <p v-if="state?.song" class="song">Song {{ state.song.number }} of {{ state.song.total }}</p>
         <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
         <p v-else-if="stage === 'listen'" class="play-note">
-          {{ state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
+          {{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
         </p>
         <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
         <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
@@ -187,6 +187,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <p v-else-if="choiceResult" class="choice-result" role="status">
         {{ choiceResult }}
       </p>
+
+      <PartyTypedAnswers v-if="state?.typing && state.song" :key="state.song.number" :typing="state.typing" :song="state.song.number" :save="saveTyped" />
 
       <button
         v-if="stage === 'ready'"

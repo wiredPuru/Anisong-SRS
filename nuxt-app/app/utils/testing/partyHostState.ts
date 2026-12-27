@@ -30,6 +30,13 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     onlineUrl: null,
     rules: "",
     buzzerEnabled: false,
+    typingEnabled: false,
+    typed: {},
+    points: {
+      answers: { anime: 1, slot: 1, song: 1, artist: 1 },
+      choices: { title: 1, song: 1, artist: 1, studio: 1, year: 1, score: 1 },
+    },
+    marks: {},
     endless: null,
     revealFields: { anime: true, artist: true, song: true, slot: true },
     autoAdvance: false,

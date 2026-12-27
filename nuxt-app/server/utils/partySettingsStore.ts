@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
 import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
+import { parsePartyPoints, type PartyPoints } from "./partyPoints.ts";
 
 const ROW_ID = 1;
 
@@ -49,5 +50,27 @@ export function storeCensorSettings(settings: PartyCensorSettings): void {
       .run();
   } catch {
     // A failed save only means the settings are not remembered next time.
+  }
+}
+
+/** The saved point values, or null when none are saved or a category has since been added. */
+export function loadSavedPoints(): PartyPoints | null {
+  try {
+    const saved = db.select({ points: partySettings.points }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.points;
+    const parsed = parsePartyPoints(saved);
+    return "error" in parsed ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storeSavedPoints(points: PartyPoints): void {
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, points })
+      .onConflictDoUpdate({ target: partySettings.id, set: { points } })
+      .run();
+  } catch {
+    // A failed save only means the values are not remembered next time.
   }
 }

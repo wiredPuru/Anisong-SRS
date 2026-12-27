@@ -15,7 +15,7 @@ instance against their own local media and database. The one exception is
 party mode (build 86): the owner hosts a Guess the Anime game for a room or a
 stream from their own machine. The audience watches a screen; the host alone
 controls the game, behind a password. Party players can join from their phones
-with just a name and buzz in; the host judges each buzz.
+with just a name, then buzz in for the host to judge, or type or pick answers.
 
 ## 3. Features - What does the MVP need?
 
@@ -129,8 +129,8 @@ with just a name and buzz in; the host judges each buzz.
   host-controlled guess-the-anime game from the local library: a display
   screen for a projector or stream, and a password-locked host panel (usable
   from a phone on the same network) to pick songs, play, reveal the answer,
-  and move on, plus a player page where phones join by name and buzz, and a
-  host scoreboard. Party play never counts as a review.
+  and move on, plus a player page where phones join by name and buzz, type or
+  pick answers, and a host scoreboard with a point value per category. Party play never counts as a review.
 
 - **Offline-first library** - saved metadata and local assets remain usable
   without external providers. An explicit offline mode prevents external
@@ -313,8 +313,7 @@ priorities change:
 - Accounts/auth for multiple users sharing one instance (party mode's single
   host password guards the host panel; it is not a user account)
 - A mobile app
-- Any AMQ game mode beyond flashcard review and host-run party mode (e.g.,
-  typing or picking answers on their own devices)
+- Any AMQ game mode beyond flashcard review and host-run party mode
 
 ## Notes
 

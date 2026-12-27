@@ -3,6 +3,8 @@ import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
 import { isChoiceCategory, pickAllowed, pickIsRight, type NumberGuess, type ChoiceCategory, type PartyChoices } from "./partyChoices.ts";
+import { DEFAULT_POINTS, isPartyMark, parsePartyPoints, type PartyMark, type PartyPoints } from "./partyPoints.ts";
+import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedField } from "./partyTyping.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
@@ -164,6 +166,8 @@ export interface PartyBuzz {
   winnerId: number | null;
 }
 export const NO_BUZZ: PartyBuzz = { playerId: null, waiting: [], lockedOut: [], winnerId: null };
+/** What a player was marked right for on one song, and the points each mark gave. */
+export type PartyMarks = Partial<Record<PartyMark, number>>;
 /** A player's net points on the current song, as the display lists them (feature 91a). */
 export interface PartyRoundPoint {
   id: number;
@@ -287,6 +291,11 @@ export interface PartyGameState {
   joinInfoVisible: boolean;
   rules: string;
   buzzerEnabled: boolean;
+  /** AMQ mode: phones type their answers instead of buzzing. */
+  typingEnabled: boolean;
+  /** By player id, for the current song. */
+  typed: Record<number, TypedAnswer>;
+  points: PartyPoints;
   endless: PartyEndless | null;
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
@@ -294,7 +303,8 @@ export interface PartyGameState {
   buzz: PartyBuzz;
   // Who scored each song, by queue item token (feature 90c).
   awards: Record<string, number[]>;
-  // Points each award was worth, so taking one back returns exactly that.
+  // By queue item token, then player id. Points stay with each mark, so taking one back returns exactly that.
+  marks: Record<string, Record<number, PartyMarks>>;
   // Net points per player id on the current song only (feature 91a).
   roundPoints: Record<number, number>;
   summaryVisible: boolean;
@@ -310,6 +320,7 @@ export type PartyScoreCommand =
   | { type: "score"; op: "rename"; id: number; name: string }
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
+  | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }
   | { type: "score"; op: "teamAdd"; name: string }
@@ -360,6 +371,8 @@ export type PartyCommand =
   | { type: "joinInfo"; visible: boolean }
   | { type: "rules"; text: string }
   | { type: "buzzer"; enabled: boolean }
+  | { type: "typing"; enabled: boolean }
+  | { type: "points"; points: PartyPoints }
   | { type: "buzzJudge"; correct: boolean }
   | { type: "summary"; visible: boolean };
 /**
@@ -371,6 +384,8 @@ export type PartyInternalCommand =
   | { type: "playerConnection"; id: number; connected: boolean }
   | { type: "buzz"; playerId: number }
   | { type: "choicePick"; playerId: number; pick: number }
+  // The song's number as the phone showed it, so a late answer never lands on the next song.
+  | { type: "typedAnswer"; playerId: number; song: number; answer: TypedAnswer }
   // The options asked for are written; null when there were none to be had.
   | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
@@ -436,6 +451,14 @@ export interface PartyPlayerState {
   roundPoints: PartyRoundPoint[];
   /** Multiple choice for this phone; the right one is named only after the reveal. */
   choices: { question: string; options: string[]; guess: NumberGuess | null; picked: number | null; correct: number | null; right: boolean | null } | null;
+  /** AMQ mode; null when it is off or a multiple choice question has the phones. */
+  typing: {
+    /** The boxes to fill in, with what each is worth to this player. */
+    fields: { id: TypedField; points: number }[];
+    saved: TypedAnswer | null;
+    /** The points each box got, only once revealed. */
+    results: PartyMarks | null;
+  } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;
@@ -496,6 +519,11 @@ export interface PartyHostState {
   joinInfoVisible: boolean;
   rules: string;
   buzzerEnabled: boolean;
+  typingEnabled: boolean;
+  typed: Record<number, TypedAnswer>;
+  points: PartyPoints;
+  /** The current song's marks, by player id. */
+  marks: Record<number, PartyMarks>;
   endless: PartyEndless | null;
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
@@ -580,7 +608,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -588,6 +616,8 @@ export function initialPartyState(
     joinInfoVisible: true,
     rules: "",
     buzzerEnabled: false,
+    typingEnabled: false,
+    points: DEFAULT_POINTS,
     endless: null,
     revealFields: ALL_REVEAL_FIELDS,
     autoAdvance: true,
@@ -628,6 +658,8 @@ export function initialPartyState(
     banner: null,
     buzz: NO_BUZZ,
     awards: {},
+    marks: {},
+    typed: {},
     roundPoints: {},
     summaryVisible: false,
     ...kept,
@@ -818,6 +850,14 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       const { enabled } = body as { enabled?: unknown };
       return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
     }
+    case "typing": {
+      const { enabled } = body as { enabled?: unknown };
+      return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
+    }
+    case "points": {
+      const points = parsePartyPoints((body as { points?: unknown }).points);
+      return "error" in points ? points : { type, points };
+    }
     case "buzzJudge": {
       const { correct } = body as { correct?: unknown };
       return typeof correct === "boolean" ? { type, correct } : { error: "correct must be a boolean" };
@@ -958,6 +998,10 @@ function parseScoreCommand(body: Record<string, unknown>): PartyScoreCommand | {
       if (!isId(body.id)) return { error: "id must be a player id" };
       if (!Number.isInteger(body.delta)) return { error: "delta must be a whole number" };
       return { type: "score", op: "adjust", id: body.id, delta: body.delta as number };
+    case "mark":
+      if (!isId(body.id)) return { error: "id must be a player id" };
+      if (!isPartyMark(body.mark)) return { error: "mark is not something a player can be marked for" };
+      return typeof body.on === "boolean" ? { type: "score", op: "mark", id: body.id, mark: body.mark, on: body.on } : { error: "on must be a boolean" };
     case "reset":
       return { type: "score", op: "reset" };
     case "show":
@@ -1005,9 +1049,11 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       // Points given between songs belong to no round.
       return currentPartyItem(state) ? countForSong(adjusted, command.id, command.delta) : adjusted;
     }
+    case "mark":
+      return setMark(state, command.id, command.mark, command.on);
     case "reset":
       return players.some((p) => p.score !== 0)
-        ? { ...withPlayers(players.map((p) => ({ ...p, score: 0 }))), roundPoints: {} }
+        ? { ...withPlayers(players.map((p) => ({ ...p, score: 0 }))), roundPoints: {}, marks: {} }
         : state;
     case "teamAdd": {
       const { teams } = state.scoreboard;
@@ -1081,9 +1127,9 @@ export function timerMayReveal(state: PartyGameState): boolean {
   return state.buzz.playerId === null;
 }
 
-/** What a point is worth to this player on the current song. */
-export function pointsFor(state: PartyGameState, playerId: number): number {
-  return stakeApplies(state, playerId) ? state.stake!.multiplier : 1;
+/** What `base` points come to for this player on the current song. */
+export function pointsFor(state: PartyGameState, playerId: number, base = 1): number {
+  return stakeApplies(state, playerId) ? base * state.stake!.multiplier : base;
 }
 
 function stakeApplies(state: PartyGameState, playerId: number): boolean {
@@ -1095,11 +1141,9 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   if (id === null || state.phase !== "guessing") return state;
   const bump = (delta: number) => state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score + delta } : p));
   if (correct) {
-    const points = pointsFor(state, id);
-    const scored = countForSong(state, id, points);
+    // A buzz answers the anime; the host marks anything else they named.
     return {
-      ...scored,
-      scoreboard: { ...state.scoreboard, players: bump(points) },
+      ...setMark(state, id, "anime", true),
       buzz: { ...state.buzz, playerId: null, waiting: [], winnerId: id },
       phase: "revealed",
       revealedAtElapsed: state.position?.elapsed ?? 0,
@@ -1107,7 +1151,7 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
     };
   }
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
-  const penalty = state.stake?.risk && stakeApplies(state, id) ? state.stake.multiplier : 0;
+  const penalty = state.stake?.risk && stakeApplies(state, id) ? pointsFor(state, id, state.points.answers.anime) : 0;
   const base = penalty
     ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players: bump(-penalty) } }, id, -penalty)
     : state;
@@ -1120,14 +1164,38 @@ function judgeBuzz(state: PartyGameState, correct: boolean, now: number): PartyG
   return timerExpired ? { ...judged, phase: "revealed", choicesLoading: false, revealedAtElapsed: state.position?.elapsed ?? 0 } : judged;
 }
 
-/** Scores one player for the current song, once, at the stake's multiple. */
-function awardPoints(state: PartyGameState, playerId: number): PartyGameState {
+/** The boxes phones fill in: a category worth nothing is left out. */
+function typedFields(state: PartyGameState): TypedField[] {
+  return TYPED_FIELDS.filter((field) => state.points.answers[field] > 0);
+}
+
+function canType(state: PartyGameState): boolean {
+  return state.typingEnabled && state.phase === "guessing" && currentPartyItem(state) !== null && state.choices === null && !state.choicesLoading;
+}
+
+function moveMarks(marks: PartyGameState["marks"], from: string, to: string): PartyGameState["marks"] {
+  const { [from]: held, ...others } = marks;
+  return held ? { ...others, [to]: held } : others;
+}
+
+/** Marks a player right for one thing on the current song, or takes the mark and its points back. */
+function setMark(state: PartyGameState, playerId: number, mark: PartyMark, on: boolean): PartyGameState {
   const item = currentPartyItem(state);
   if (!item || !state.scoreboard.players.some((p) => p.id === playerId)) return state;
-  if (state.awards[item.token]?.includes(playerId)) return state;
-  const points = pointsFor(state, playerId);
-  const players = state.scoreboard.players.map((p) => (p.id === playerId ? { ...p, score: p.score + points } : p));
-  return countForSong({ ...state, scoreboard: { ...state.scoreboard, players } }, playerId, points);
+  const songMarks = state.marks[item.token] ?? {};
+  const { [mark]: held, ...others } = songMarks[playerId] ?? {};
+  if ((held !== undefined) === on) return state;
+  if (on && mark === "choice" && !state.choices) return state;
+  const worth = mark === "choice" ? (state.choices ? state.points.choices[state.choices.category] : 0) : state.points.answers[mark];
+  const given = on ? pointsFor(state, playerId, worth) : 0;
+  const delta = given - (held ?? 0);
+  const marked: PartyGameState = {
+    ...state,
+    marks: { ...state.marks, [item.token]: { ...songMarks, [playerId]: on ? { ...others, [mark]: given } : others } },
+    scoreboard: { ...state.scoreboard, players: state.scoreboard.players.map((p) => (p.id === playerId ? { ...p, score: p.score + delta } : p)) },
+    buzz: !on && mark === "anime" && state.buzz.winnerId === playerId ? { ...state.buzz, winnerId: null } : state.buzz,
+  };
+  return delta === 0 ? marked : countForSong(marked, playerId, delta);
 }
 
 // The song is credited to whoever is up on it, so taking a mistaken point back
@@ -1173,6 +1241,10 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     return open && valid && players.some((p) => p.id === command.playerId)
       ? { ...state, choicePicks: { ...state.choicePicks, [command.playerId]: command.pick } }
       : state;
+  }
+  if (command.type === "typedAnswer") {
+    const open = canType(state) && command.song === state.index + 1 && players.some((p) => p.id === command.playerId);
+    return open ? { ...state, typed: { ...state.typed, [command.playerId]: command.answer } } : state;
   }
   if (command.type === "choicesReady") {
     return state.choicesLoading ? { ...state, choicesLoading: false, choices: command.choices, choicePicks: {} } : state;
@@ -1267,6 +1339,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     revealedAtElapsed: null,
     timer: null,
     buzz: NO_BUZZ,
+    typed: {},
     roundPoints: {},
     summaryVisible: false,
   };
@@ -1288,7 +1361,7 @@ export function applyPartyCommand(
     return { ...state, queue, version: state.version + 1 };
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
-  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "choicesReady") {
+  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "choicesReady") {
     const next = applyInternal(state, command);
     return next === state ? state : { ...next, version: state.version + 1 };
   }
@@ -1308,7 +1381,7 @@ export function applyPartyCommand(
       }
       if (!loaded.length) return state;
       const ordered = command.shuffle ? shuffled(loaded, random) : loaded;
-      next = atItem({ ...state, queue: ordered, playing: false, awards: {} }, 0, random);
+      next = atItem({ ...state, queue: ordered, playing: false, awards: {}, marks: {} }, 0, random);
       break;
     }
     case "play":
@@ -1395,6 +1468,7 @@ export function applyPartyCommand(
           ...state,
           queue,
           awards: held ? { ...awards, [replacement.token]: held } : awards,
+          marks: moveMarks(state.marks, replaced.token, replacement.token),
           position: null,
           seekTo: null,
         };
@@ -1442,7 +1516,17 @@ export function applyPartyCommand(
       if (state.joinInfoVisible !== command.visible) next = { ...state, joinInfoVisible: command.visible };
       break;
     case "buzzer":
-      if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, buzz: { ...state.buzz, waiting: [] } };
+      if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, typingEnabled: state.typingEnabled && !command.enabled, buzz: { ...state.buzz, waiting: [] } };
+      break;
+    case "typing":
+      // Typing takes the buzzer's place on the phones, so only one is ever on.
+      if (state.typingEnabled !== command.enabled) {
+        next = { ...state, typingEnabled: command.enabled, buzzerEnabled: state.buzzerEnabled && !command.enabled, buzz: { ...state.buzz, waiting: [] } };
+      }
+      break;
+    case "points":
+      // Marks already given keep their points; new ones use the new values.
+      next = { ...state, points: command.points };
       break;
     case "buzzJudge":
       next = judgeBuzz(state, command.correct, now());
@@ -1510,6 +1594,8 @@ export function applyPartyCommand(
           joinInfoVisible: state.joinInfoVisible,
           rules: state.rules,
           buzzerEnabled: state.buzzerEnabled,
+          typingEnabled: state.typingEnabled,
+          points: state.points,
           // End game ends an endless queue too; otherwise it would refill at once.
           endless: null,
           revealFields: state.revealFields,
@@ -1524,16 +1610,27 @@ export function applyPartyCommand(
       break;
   }
 
-  return next === state ? state : { ...settleChoices(state, next), version: state.version + 1 };
+  return next === state ? state : { ...settleAnswers(state, next), version: state.version + 1 };
 }
 
-/** When a song with multiple choice gets revealed, everyone who answered right scores. */
-function settleChoices(before: PartyGameState, after: PartyGameState): PartyGameState {
+/** When a song is revealed, everyone who picked or typed a right answer is marked for it. */
+function settleAnswers(before: PartyGameState, after: PartyGameState): PartyGameState {
   const item = currentPartyItem(after);
-  if (before.phase === "revealed" || after.phase !== "revealed" || !after.choices || !item) return after;
+  if (before.phase === "revealed" || after.phase !== "revealed" || !item) return after;
+  if (!after.choices) return after.typingEnabled ? settleTyped(after, item) : after;
   let settled = after;
   for (const [id, pick] of Object.entries(after.choicePicks)) {
-    if (pickIsRight(after.choices, pick)) settled = awardPoints(settled, Number(id));
+    if (pickIsRight(after.choices, pick)) settled = setMark(settled, Number(id), "choice", true);
+  }
+  return settled;
+}
+
+function settleTyped(state: PartyGameState, item: PartyQueueItem): PartyGameState {
+  let settled = state;
+  for (const [id, answer] of Object.entries(state.typed)) {
+    for (const field of typedFields(state)) {
+      if (typedIsRight(field, item.answer, answer[field])) settled = setMark(settled, Number(id), field, true);
+    }
   }
   return settled;
 }
@@ -1581,6 +1678,7 @@ function swapQueueClip(state: PartyGameState, index: number, replacement: PartyQ
     queue,
     clipStatus,
     awards: held ? { ...awards, [replacement.token]: held } : awards,
+    marks: moveMarks(state.marks, replaced.token, replacement.token),
     version: state.version + 1,
   };
 }
@@ -1787,6 +1885,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
       lockedOut: state.buzz.lockedOut.includes(playerId),
       winner: playerName(state, state.buzz.winnerId),
     },
+    typing: playerTyping(state, playerId),
     choices: state.choices
       ? {
           question: state.choices.question,
@@ -1806,6 +1905,17 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
         : null,
     themeHistory: revealedHistory(state),
     log: buildPhoneLog(state, playerId),
+  };
+}
+
+function playerTyping(state: PartyGameState, playerId: number): PartyPlayerState["typing"] {
+  const item = currentPartyItem(state);
+  const fields = typedFields(state);
+  if (!state.typingEnabled || !item || !fields.length || state.choices || state.choicesLoading) return null;
+  return {
+    fields: fields.map((id) => ({ id, points: pointsFor(state, playerId, state.points.answers[id]) })),
+    saved: state.typed[playerId] ?? null,
+    results: state.phase === "revealed" ? (state.marks[item.token]?.[playerId] ?? {}) : null,
   };
 }
 
@@ -1863,6 +1973,10 @@ export function toHostState(state: PartyGameState): PartyHostState {
     joinInfoVisible: state.joinInfoVisible,
     rules: state.rules,
     buzzerEnabled: state.buzzerEnabled,
+    typingEnabled: state.typingEnabled,
+    typed: state.typed,
+    points: state.points,
+    marks: (item && state.marks[item.token]) || {},
     endless: state.endless,
     revealFields: state.revealFields,
     autoAdvance: state.autoAdvance,

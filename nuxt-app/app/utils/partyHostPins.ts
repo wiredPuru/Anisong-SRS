@@ -26,6 +26,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   autoAdvance: "toggles",
   autoScan: "toggles",
   buzzer: "toggles",
+  typing: "toggles",
   choices: "toggles",
   music: "toggles",
   ambient: "toggles",
@@ -49,6 +50,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   joinInfo: "scoreboard",
   "panel-scoreboard": "scoreboard",
   "panel-rules": "scoreboard",
+  "panel-points": "scoreboard",
   "panel-join": "scoreboard",
 };
 

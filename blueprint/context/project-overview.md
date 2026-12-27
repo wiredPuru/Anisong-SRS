@@ -3300,6 +3300,22 @@ amount that sets its share of the songs, in and outside the library. No
     player and mute for the next song only (`partyNextEffects.ts`), and Shift with
     any other letter no longer acts on the current song.
 
+139. **Party AMQ mode and point values** - done 2026-12-26. AMQ mode
+    (`typingEnabled`, never on together with the buzzer) gives phones boxes for the
+    anime, song and artist. They save as they are typed (`POST
+    /api/party/player/answer`, with the song's number so a late one is refused) and
+    are graded at the reveal by `typedIsRight` (`server/utils/partyTyping.ts`): any
+    of the show's titles, case, spacing, punctuation and Latin accents ignored, and
+    one of several credited artists is enough. Suggestions (`GET
+    /api/party/player/suggest`) come from the library plus the queue, no provider
+    calls. A multiple choice question replaces typing on its song. The scoreboard
+    marks each player for Anime, OP/ED number, Song, Artist and Multiple choice
+    (`score` op `mark`); a mark remembers the points it gave (`marks`, by queue
+    token), so taking it back returns exactly those. A correct buzz marks the anime.
+    +1/-1 moved under the player's name. `PartyPoints` (0-100 each, 0 leaves an
+    answer category out) is set in Settings > Round and saved in
+    `party_settings.points` (migration `0054`).
+
 ## Data model
 
 ### Listen request queue (session-only)

@@ -3,6 +3,7 @@ import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-cor
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
+import type { PartyPoints } from "../utils/partyPoints.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
 
 export const anime = sqliteTable("anime", {
@@ -227,6 +228,8 @@ export const partySettings = sqliteTable("party_settings", {
   censorAuto: integer("censor_auto", { mode: "boolean" }).notNull().default(false),
   censorBlur: integer("censor_blur").notNull().default(50),
   censorModel: text("censor_model").notNull().default("sonnet"),
+  // What each category is worth; null until the host changes one.
+  points: text("points", { mode: "json" }).$type<PartyPoints>(),
 });
 
 // Named endless playlist setups the host can switch between.

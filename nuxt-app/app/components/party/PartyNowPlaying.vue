@@ -207,6 +207,14 @@ function setSongVolume(volume: number) {
         />
         Buzzer mode
       </label>
+      <label class="np-toggle" data-palette-target="option-typing" title="Players type the anime, song and artist instead of buzzing">
+        <input
+          type="checkbox"
+          :checked="state.typingEnabled"
+          @change="emit('command', { type: 'typing', enabled: ($event.target as HTMLInputElement).checked })"
+        />
+        AMQ mode
+      </label>
       <PartyClipSourcePicker />
       <button
         type="button"

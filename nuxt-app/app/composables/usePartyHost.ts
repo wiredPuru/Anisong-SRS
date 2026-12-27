@@ -1,5 +1,6 @@
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
+import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type {
   PartyAnswer,
@@ -136,6 +137,10 @@ export interface PartyHostState {
   joinInfoVisible: boolean;
   rules: string;
   buzzerEnabled: boolean;
+  typingEnabled: boolean;
+  typed: Record<number, TypedAnswer>;
+  points: PartyPoints;
+  marks: Record<number, PartyMarks>;
   endless: PartyEndless | null;
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
@@ -183,6 +188,7 @@ export type PartyHostCommand =
   | { type: "score"; op: "rename"; id: number; name: string }
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
+  | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }
   | { type: "score"; op: "teamAdd"; name: string }
@@ -193,6 +199,8 @@ export type PartyHostCommand =
   | { type: "songVolume"; volume: number }
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
+  | { type: "typing"; enabled: boolean }
+  | { type: "points"; points: PartyPoints }
   | { type: "buzzJudge"; correct: boolean }
   | { type: "queueRemove"; index: number }
   | { type: "queueMove"; from: number; to: number }

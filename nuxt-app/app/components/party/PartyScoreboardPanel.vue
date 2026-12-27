@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { markToggles, typedLines } from "~/utils/partyMarks";
 import { signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -118,11 +119,8 @@ function saveRename() {
 }
 
 const round = computed(() => new Map(props.state.roundPoints.map((row) => [row.id, row.points])));
-// A challenge or Hyper round changes what one answer is worth.
-const stepFor = (id: number) => {
-  const { stake } = props.state;
-  return stake && (stake.playerId === null || stake.playerId === id) ? stake.multiplier : 1;
-};
+const typedCount = computed(() => Object.keys(props.state.typed).length);
+const phoneCount = computed(() => players.value.filter((player) => player.phone).length);
 const teamName = (id: number | null) => props.state.scoreboard.teams.find((team) => team.id === id)?.name;
 
 function resetScores() {
@@ -145,16 +143,18 @@ function resetScores() {
       </label>
     </div>
 
+    <p v-if="state.typingEnabled && state.currentToken" class="typed-count" role="status">
+      {{ state.choices || state.choicesLoading ? "Multiple choice replaces typing on this song." : `${typedCount} of ${phoneCount} answered. Right answers are marked at the reveal.` }}
+    </p>
+
     <ul class="players">
       <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id }">
         <div class="player-row">
-          <button type="button" class="step" :aria-label="`Take ${stepFor(player.id)} from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -stepFor(player.id) })">−{{ stepFor(player.id) }}</button>
-          <button type="button" class="step plus" :aria-label="`Give ${player.name} ${stepFor(player.id)}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: stepFor(player.id) })">+{{ stepFor(player.id) }}</button>
           <span class="score">{{ player.score }}</span>
           <button
             type="button"
             class="name"
-            title="Rename, team, kick or ban"
+            title="Adjust score, rename, team, kick or ban"
             :aria-expanded="openId === player.id"
             @click="toggleOptions(player.id, player.name)"
           >
@@ -172,7 +172,28 @@ function resetScores() {
           />
         </div>
 
+        <p v-if="typedLines(state.typed[player.id]).length" class="typed">
+          <span v-for="line in typedLines(state.typed[player.id])" :key="line.label"><small>{{ line.label }}</small> {{ line.text }}</span>
+        </p>
+        <div v-if="state.currentToken" class="marks" role="group" :aria-label="`What ${player.name} got right`">
+          <button
+            v-for="item in markToggles(state, player.id)"
+            :key="item.mark"
+            type="button"
+            class="mark"
+            :class="{ on: item.on }"
+            :aria-pressed="item.on"
+            @click="emit('command', { type: 'score', op: 'mark', id: player.id, mark: item.mark, on: !item.on })"
+          >
+            <span v-if="item.on" aria-hidden="true">✓</span> {{ item.label }} <span class="mark-points">+{{ item.points }}</span>
+          </button>
+        </div>
+
         <div v-if="openId === player.id" class="options">
+          <div class="adjust" role="group" :aria-label="`Adjust ${player.name}'s score`">
+            <button type="button" class="step" :aria-label="`Take 1 from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -1 })">−1</button>
+            <button type="button" class="step plus" :aria-label="`Give ${player.name} 1`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: 1 })">+1</button>
+          </div>
           <form class="rename" @submit.prevent="saveRename">
             <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
             <button type="submit" class="mini" :disabled="!editName.trim()">Rename</button>
@@ -383,6 +404,59 @@ function resetScores() {
   cursor: pointer;
 }
 
+.typed-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.typed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0 4px 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.typed small {
+  color: var(--muted);
+}
+
+.marks,
+.adjust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.marks {
+  padding: 0 4px 8px;
+}
+
+.mark {
+  padding: 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mark.on {
+  border-color: var(--pass);
+  background: var(--pass);
+  color: var(--bg);
+}
+
+.mark-points {
+  opacity: 0.75;
+}
+
 .options {
   display: flex;
   flex-wrap: wrap;
@@ -434,7 +508,8 @@ function resetScores() {
     height: 40px;
   }
 
-  .tool {
+  .tool,
+  .mark {
     padding: 10px 14px;
   }
 }

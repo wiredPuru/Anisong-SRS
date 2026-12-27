@@ -36,7 +36,8 @@ import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs }
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
-import { loadCensorSettings, loadSavedDisplayTheme, storeCensorSettings, storeSavedDisplayTheme } from "./partySettingsStore.ts";
+import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints } from "./partySettingsStore.ts";
+import type { TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
 import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
@@ -89,6 +90,8 @@ function ensureRulesLoaded(): void {
   if (theme) state = applyPartyCommand(state, { type: "displayTheme", theme });
   const censorSettings = loadCensorSettings();
   if (censorSettings) state = applyPartyCommand(state, { type: "censorSettings", settings: censorSettings });
+  const points = loadSavedPoints();
+  if (points) state = applyPartyCommand(state, { type: "points", points });
 }
 
 export function getPartyState(): PartyGameState {
@@ -813,6 +816,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
   ensureRulesLoaded();
   if (command.type === "rules") storeSavedRules(command.text);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
+  if (command.type === "points") storeSavedPoints(command.points);
   if (command.type === "censorSettings") {
     storeCensorSettings(command.settings);
     commit(applyPartyCommand(state, command));
@@ -982,6 +986,12 @@ export function buzzParty(playerId: number): boolean {
 export function pickPartyChoice(playerId: number, pick: number): boolean {
   commit(applyPartyCommand(state, { type: "choicePick", playerId, pick }));
   return state.choicePicks[playerId] === pick;
+}
+
+/** What a phone has typed so far; true when it was kept for the song on screen. */
+export function typePartyAnswer(playerId: number, song: number, answer: TypedAnswer): boolean {
+  commit(applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer }));
+  return state.typed[playerId] === answer;
 }
 
 /** Carries a card edit into the running queue so the host list shows it. */

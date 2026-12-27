@@ -305,6 +305,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </div>
 
       <template v-if="tab === 'round' && state">
+        <section class="panel" data-palette-target="points"><PartyPointsPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="lightning"><PartyLightningPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="live"><PartyLivePanel :state="state" @command="send" /></section>
       </template>

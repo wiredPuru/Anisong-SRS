@@ -1,3 +1,4 @@
+import type { PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
 export interface PartyNumberGuess {
@@ -16,6 +17,7 @@ export interface PartyPlayerState {
   players: { name: string; score: number }[];
   roundPoints: PartyRoundPoint[];
   choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null } | null;
+  typing: { fields: { id: TypedField; points: number }[]; saved: TypedAnswer | null; results: PartyMarks | null } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;
@@ -294,6 +296,16 @@ export function usePartyPlayer() {
     }
   }
 
+  /** Sends what is typed so far; false when it did not get through. */
+  async function saveTyped(song: number, answer: TypedAnswer): Promise<boolean> {
+    try {
+      await $fetch("/api/party/player/answer", { method: "POST", body: { song, answer }, retry: 0 });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   onMounted(() => {
     savedName.value = readStoredName();
     document.addEventListener("visibilitychange", onVisible);
@@ -309,5 +321,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking };
+  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveTyped };
 }
