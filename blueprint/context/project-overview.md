@@ -3399,6 +3399,8 @@ amount that sets its share of the songs, in and outside the library. No
     `PartyRoundJudge.vue` and the "correct buzz" points value removed). Points for whoever is
     answering reveal the song and play on; Play means wrong: they are locked out for the song,
     lose the wrong-buzz points, and the next in line answers.
+    A video goes through its line the same way, at no cost, and once the line is empty it plays
+    on and everyone can buzz again (`video-buzz-line` fix).
 
 ## Data model
 

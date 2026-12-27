@@ -279,7 +279,7 @@ function resetScores() {
           <button type="button" class="mark" :class="{ flash: flashed === player.id }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id)">+{{ step }}</button>
         </div>
 
-        <p v-if="state.buzz.playerId === player.id" class="buzz-hint">Right? Give points. {{ isVideo ? "Otherwise press play." : "Wrong? Press play." }}</p>
+        <p v-if="state.buzz.playerId === player.id" class="buzz-hint">Right? Give points. Wrong? Press play.</p>
 
         <div v-if="openId === player.id" class="options">
           <div class="adjust" role="group" :aria-label="`Adjust ${player.name}'s score`">

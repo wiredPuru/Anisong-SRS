@@ -1177,6 +1177,11 @@ function nextInLine(buzz: PartyBuzz): PartyBuzz {
   return { ...buzz, playerId: next, waiting };
 }
 
+/** Out of the running: for the rest of a song, but on a video only until everyone in line has answered. */
+function isLockedOut(state: PartyGameState, playerId: number): boolean {
+  return state.buzz.lockedOut.includes(playerId) && !(currentPartyItem(state)?.video && state.buzz.playerId === null);
+}
+
 /** Whether this player may buzz in right now, to answer or to get in line behind someone answering. */
 export function canBuzz(state: PartyGameState, playerId: number): boolean {
   return (
@@ -1187,7 +1192,7 @@ export function canBuzz(state: PartyGameState, playerId: number): boolean {
     currentPartyItem(state) !== null &&
     state.buzz.playerId !== playerId &&
     !state.buzz.waiting.includes(playerId) &&
-    !state.buzz.lockedOut.includes(playerId) &&
+    !isLockedOut(state, playerId) &&
     state.scoreboard.players.some((p) => p.id === playerId)
   );
 }
@@ -1242,17 +1247,17 @@ function answerBuzz(before: PartyGameState, after: PartyGameState): PartyGameSta
 function passBuzz(state: PartyGameState, now: number): PartyGameState {
   const id = state.buzz.playerId;
   if (id === null) return state;
-  // A video holds many questions, so nobody is locked out of the rest of it.
-  if (currentPartyItem(state)?.video) return { ...state, playing: true, buzz: { ...state.buzz, playerId: null, waiting: [] } };
+  const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
+  // Playback stays paused until everyone in line has answered. A video takes no points for a miss.
+  const playing = buzz.playerId === null;
+  if (currentPartyItem(state)?.video) return { ...state, playing, buzz };
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
   const { answers, other } = state.points;
   const atRisk = state.stake?.risk === true && stakeApplies(state, id);
   const penalty = atRisk ? pointsFor(state, id, Math.max(answers.anime, other.wrongBuzz)) : other.wrongBuzz;
   const players = state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score - penalty } : p));
   const base = penalty ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players } }, id, -penalty) : state;
-  const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
-  // The song stays paused until everyone in line has answered.
-  const judged = { ...base, playing: buzz.playerId === null, buzz };
+  const judged = { ...base, playing, buzz };
   if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
   const timerExpired = state.timer?.autoReveal === true && now >= state.timer.endsAt;
@@ -1270,7 +1275,7 @@ function newRound(state: PartyGameState): PartyGameState {
   const item = currentPartyItem(state);
   if (!item?.video) return state;
   const { [item.token]: _held, ...marks } = state.marks;
-  return { ...state, round: state.round + 1, marks, roundPoints: {}, buzz: { ...NO_BUZZ, playerId: state.buzz.playerId, waiting: state.buzz.waiting } };
+  return { ...state, round: state.round + 1, marks, roundPoints: {}, buzz: state.buzz.playerId === null ? NO_BUZZ : { ...state.buzz, winnerId: null } };
 }
 
 /** The boxes phones fill in: a category worth nothing is left out. */
@@ -1344,7 +1349,7 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     // Someone already got this question of the video, so this buzz is for the one after it.
     if (currentPartyItem(state)?.video && state.buzz.winnerId !== null) return applyInternal(newRound(state), command);
     return state.buzz.playerId === null
-      ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId } }
+      ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId, lockedOut: currentPartyItem(state)?.video ? [] : state.buzz.lockedOut } }
       : { ...state, buzz: { ...state.buzz, waiting: [...state.buzz.waiting, command.playerId] } };
   }
   if (command.type === "choicePick") {
@@ -2072,7 +2077,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
       answering: playerName(state, state.buzz.playerId),
       answeringIsMe: state.buzz.playerId === playerId,
       place: state.buzz.waiting.includes(playerId) ? state.buzz.waiting.indexOf(playerId) + 1 : null,
-      lockedOut: state.buzz.lockedOut.includes(playerId),
+      lockedOut: isLockedOut(state, playerId),
       winner: playerName(state, state.buzz.winnerId),
     },
     typing: playerTyping(state, playerId),

@@ -50,11 +50,24 @@ describe("a YouTube video in the queue", () => {
     expect(state).toMatchObject({ playing: false, buzz: { playerId: 1 } });
   });
 
-  it("playing on after a buzz costs nothing and lets everyone buzz again", () => {
-    const state = run(game(), buzz(1), buzz(2), { type: "play" });
-    expect(state).toMatchObject({ playing: true, buzz: { playerId: null, waiting: [] } });
-    expect([score(state, 1), score(state, 2)]).toEqual([0, 0]);
-    expect(toPlayerState(state, 1).buzzer.canBuzz).toBe(true);
+  it("play goes through everyone in line before the video moves, at no cost", () => {
+    const one = run(game(), buzz(1), buzz(2), { type: "play" });
+    expect(one).toMatchObject({ playing: false, buzz: { playerId: 2, waiting: [] } });
+    // No getting back in line while the others answer, even once the last question's marks clear.
+    expect(toPlayerState(run(one, { type: "newRound" }), 1).buzzer).toMatchObject({ canBuzz: false, lockedOut: true });
+    const all = run(one, { type: "play" });
+    expect(all).toMatchObject({ playing: true, buzz: { playerId: null, waiting: [] } });
+    expect([score(all, 1), score(all, 2)]).toEqual([0, 0]);
+  });
+
+  it("everyone can buzz again once the line has been through", () => {
+    const state = run(game(), buzz(1), buzz(2), { type: "play" }, { type: "play" });
+    expect(toPlayerState(state, 1).buzzer).toMatchObject({ canBuzz: true, lockedOut: false });
+    expect(run(state, buzz(2), buzz(1))).toMatchObject({ playing: false, buzz: { playerId: 2, waiting: [1], lockedOut: [] } });
+  });
+
+  it("points for the second in line play it on", () => {
+    expect(run(game(), buzz(1), buzz(2), { type: "play" }, mark(2))).toMatchObject({ playing: true, buzz: { playerId: null, winnerId: 2 } });
   });
 
   it("clearing the marks leaves someone's turn to answer alone", () => {
