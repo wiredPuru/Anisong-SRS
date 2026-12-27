@@ -1,4 +1,11 @@
-import type { PartyAnswerFacts, PartyHistoryShow } from "./usePartyDisplay";
+import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
+
+export interface PartyNumberGuess {
+  min: number;
+  max: number;
+  start: number;
+  within: number;
+}
 
 // Hand-kept copy of the server's PartyPlayerState (server/utils/partyGame.ts).
 export interface PartyPlayerState {
@@ -7,7 +14,8 @@ export interface PartyPlayerState {
   phase: "idle" | "guessing" | "revealed";
   song: { number: number; total: number } | null;
   players: { name: string; score: number }[];
-  choices: { question: string; options: string[]; picked: number | null; correct: number | null } | null;
+  roundPoints: PartyRoundPoint[];
+  choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null } | null;
   buzzer: {
     enabled: boolean;
     canBuzz: boolean;
@@ -272,11 +280,11 @@ export function usePartyPlayer() {
   const picking = ref(false);
 
   // One pick per song: the server keeps the first and ignores the rest.
-  async function pickChoice(index: number): Promise<void> {
+  async function pickChoice(pick: number): Promise<void> {
     if (picking.value || state.value?.choices?.picked != null) return;
     picking.value = true;
     try {
-      await $fetch("/api/party/player/choice", { method: "POST", body: { index } });
+      await $fetch("/api/party/player/choice", { method: "POST", body: { pick } });
       navigator.vibrate?.(60);
     } catch {
       // The stream still shows the true state; a lost pick can be tapped again.

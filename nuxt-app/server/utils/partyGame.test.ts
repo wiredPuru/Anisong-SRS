@@ -871,7 +871,7 @@ describe("buzzer rounds (feature 90b)", () => {
 
   it("refuses buzzes while multiple choice is on", () => {
     const state = applyPartyCommand(ready(), { type: "choices", enabled: true }, {
-      choices: { category: "title", question: "Which?", options: ["A", "B"], correct: 0, source: null },
+      choices: { category: "title", question: "Which?", options: ["A", "B"], correct: 0, guess: null, source: null },
     });
     expect(toPlayerState(state, 1).buzzer.canBuzz).toBe(false);
     expect(applyPartyCommand(state, { type: "buzz", playerId: 1 })).toBe(state);

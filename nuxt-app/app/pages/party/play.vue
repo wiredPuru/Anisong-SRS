@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
+import { signedPoints } from "~/utils/partyRoundPoints";
 import { songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 definePageMeta({ layout: "party" });
 useHead({ title: "GAQ Party - Join" });
@@ -60,6 +61,14 @@ const stage = computed<Stage>(() => {
   if (buzzer.answering) return "other";
   if (buzzer.lockedOut) return "locked";
   return "listen";
+});
+
+const choiceResult = computed(() => {
+  const choices = state.value?.choices;
+  if (!choices || choices.picked === null || choices.correct === null) return null;
+  if (!choices.guess) return choices.right ? "Your pick was right!" : `Not that one. It was ${choices.options[choices.correct]}.`;
+  const said = choices.picked === choices.correct ? `It was ${choices.correct}.` : `You said ${choices.picked}, it was ${choices.correct}.`;
+  return `${choices.right ? "You got it!" : "Not quite."} ${said}`;
 });
 
 const alsoUsed = computed(() => otherUseLabels(state.value?.themeHistory ?? []));
@@ -153,6 +162,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
       <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">
         <h2 id="choice-question" class="choice-question">{{ state.choices.question }}</h2>
+        <PartyNumberAnswer
+          v-if="state.choices.guess"
+          :key="`${state.song?.number} ${state.choices.question}`"
+          :guess="state.choices.guess"
+          :picked="state.choices.picked"
+          :disabled="picking"
+          @submit="pickChoice"
+        />
         <button
           v-for="(option, index) in state.choices.options"
           :key="option"
@@ -167,8 +184,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </button>
         <p v-if="state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
       </div>
-      <p v-else-if="state?.choices && state.choices.picked !== null && state.phase === 'revealed'" class="choice-result" role="status">
-        {{ state.choices.picked === state.choices.correct ? "Your pick was right!" : `Not that one. It was ${state.choices.options[state.choices.correct ?? 0]}.` }}
+      <p v-else-if="choiceResult" class="choice-result" role="status">
+        {{ choiceResult }}
       </p>
 
       <button
@@ -200,6 +217,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
         </p>
       </div>
+
+      <section v-if="state && (state.roundPoints.length || stage === 'revealed')" class="round-points" aria-labelledby="round-points-title">
+        <h2 id="round-points-title" class="log-title">Points this round</h2>
+        <ul v-if="state.roundPoints.length">
+          <li v-for="row in state.roundPoints" :key="row.id" :class="{ mine: row.id === state.me?.id }">
+            <span>{{ row.id === state.me?.id ? "You" : row.name }}</span>
+            <strong>{{ signedPoints(row.points) }}</strong>
+          </li>
+        </ul>
+        <p v-else class="play-note">Nobody has scored yet.</p>
+      </section>
 
       <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
         <label class="play-field">
@@ -459,6 +487,34 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 .choice-btn.picked .choice-letter {
   background: var(--accent-ink);
   color: var(--accent);
+}
+
+.round-points {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 2px solid var(--pass);
+  border-radius: var(--radius-sm);
+}
+
+.round-points ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.round-points li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.round-points .mine,
+.round-points strong {
+  color: var(--pass);
+  font-weight: 700;
 }
 
 .choice-result {

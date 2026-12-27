@@ -21,9 +21,9 @@ import { findQuickTunnelUrl } from "../lib/quickTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
 import {
-  factChoices,
   isNameCategory,
   nameChoices,
+  numberChoices,
   pickChoices,
   rightNames,
   shuffleNames,
@@ -785,7 +785,7 @@ function openChoices(command: Extract<PartyCommand, { type: "choices" }>): { cha
   if (!item || state.phase !== "guessing") return { changed: false };
   const category = command.category ?? state.choiceCategory;
   if (!isNameCategory(category)) {
-    const choices = factChoices(category, item.answer, item.token, new Date().getFullYear());
+    const choices = numberChoices(category, item.answer, new Date().getFullYear());
     if (!choices) return { changed: false };
     choiceRequest++;
     commit(applyPartyCommand(state, command, { choices }));
@@ -979,9 +979,9 @@ export function buzzParty(playerId: number): boolean {
 }
 
 /** A phone's multiple-choice pick; true when it was recorded as that player's answer. */
-export function pickPartyChoice(playerId: number, index: number): boolean {
-  commit(applyPartyCommand(state, { type: "choicePick", playerId, index }));
-  return state.choicePicks[playerId] === index;
+export function pickPartyChoice(playerId: number, pick: number): boolean {
+  commit(applyPartyCommand(state, { type: "choicePick", playerId, pick }));
+  return state.choicePicks[playerId] === pick;
 }
 
 /** Carries a card edit into the running queue so the host list shows it. */

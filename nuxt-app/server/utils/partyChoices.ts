@@ -76,17 +76,29 @@ export function pickChoices(
 
 export const NAME_CATEGORIES = ["title", "song", "artist", "studio"] as const;
 export type NameCategory = (typeof NAME_CATEGORIES)[number];
-export const CHOICE_CATEGORIES = [...NAME_CATEGORIES, "year", "score", "season", "format"] as const;
+export const CHOICE_CATEGORIES = [...NAME_CATEGORIES, "year", "score"] as const;
 export type ChoiceCategory = (typeof CHOICE_CATEGORIES)[number];
 export type ChoiceDecoys = Record<NameCategory, string[]>;
+
+/** How phones enter a year or a score. */
+export interface NumberGuess {
+  min: number;
+  max: number;
+  /** Where the slider starts; the same for every song, so it hints at nothing. */
+  start: number;
+  /** How far off still counts. */
+  within: number;
+}
 
 export interface PartyChoices {
   category: ChoiceCategory;
   question: string;
   options: string[];
-  /** Index of the right option; it leaves the server only with the reveal. */
+  /** The right option's index, or the right number; it leaves the server only with the reveal. */
   correct: number;
-  /** Who wrote the wrong options; null when they are simply ranges or fixed names. */
+  /** Set when phones enter a number instead of picking an option. */
+  guess: NumberGuess | null;
+  /** Who wrote the wrong options; null when there are none. */
   source: "claude" | "library" | null;
 }
 
@@ -95,24 +107,9 @@ const QUESTIONS: Record<ChoiceCategory, string> = {
   song: "What is this song called?",
   artist: "Who performs this song?",
   studio: "Which studio made this anime?",
-  year: "When did this anime come out?",
+  year: "What year did this anime come out?",
   score: "What is its score on AniList?",
-  season: "Which season did it premiere in?",
-  format: "What kind of anime is it?",
 };
-const SEASONS = ["WINTER", "SPRING", "SUMMER", "FALL"];
-const SEASON_NAMES = ["Winter", "Spring", "Summer", "Fall"];
-const FORMAT_NAMES: Record<string, string> = {
-  TV: "TV series",
-  TV_SHORT: "TV short",
-  MOVIE: "Movie",
-  SPECIAL: "Special",
-  OVA: "OVA",
-  ONA: "ONA (web series)",
-  MUSIC: "Music video",
-};
-const YEARS_PER_RANGE = 3;
-const POINTS_PER_RANGE = 5;
 /** Shorter titles than this turn up inside unrelated ones, so they say nothing about sharing a series. */
 const SERIES_KEY_MIN = 5;
 
@@ -124,36 +121,29 @@ export function isNameCategory(category: ChoiceCategory): category is NameCatego
   return NAME_CATEGORIES.includes(category as NameCategory);
 }
 
-/** Ranges that sit side by side, low to high, one of them holding the value. */
-export function rangeOptions(value: number, width: number, min: number, max: number, seed: string): { from: number; to: number }[] {
-  const span = width * CHOICE_COUNT;
-  const low = Math.max(Math.min(min, value), value - span + 1);
-  const high = Math.max(low, Math.min(Math.max(max, value) - span + 1, value));
-  const base = low + Math.floor(seededRandom(seed)() * (high - low + 1));
-  return Array.from({ length: CHOICE_COUNT }, (_, i) => ({ from: base + i * width, to: base + (i + 1) * width - 1 }));
+const YEAR_START = 2010;
+const FIRST_YEAR = 1960;
+const SCORE_START = 70;
+
+/** A number the phones enter themselves. Null when the show lacks the fact. */
+export function numberChoices(category: ChoiceCategory, answer: PartyAnswer, thisYear: number): PartyChoices | null {
+  const { year, averageScore } = answer.facts;
+  const ask = (correct: number, guess: NumberGuess): PartyChoices => ({ category, question: QUESTIONS[category], options: [], correct, guess, source: null });
+  if (category === "year" && year !== null) {
+    return ask(year, { min: Math.min(FIRST_YEAR, year), max: Math.max(thisYear, year), start: YEAR_START, within: 1 });
+  }
+  if (category === "score" && averageScore !== null) return ask(averageScore, { min: 1, max: 100, start: SCORE_START, within: 5 });
+  return null;
 }
 
-/** A question that needs no made-up names: ranges, seasons and formats. Null when the show lacks the fact. */
-export function factChoices(category: ChoiceCategory, answer: PartyAnswer, seed: string, thisYear: number): PartyChoices | null {
-  const { year, averageScore, season, format } = answer.facts;
-  const ask = (options: string[], correct: number): PartyChoices => ({ category, question: QUESTIONS[category], options, correct, source: null });
-  if (category === "year" && year !== null) {
-    const ranges = rangeOptions(year, YEARS_PER_RANGE, 1960, thisYear, seed);
-    return ask(ranges.map(({ from, to }) => `${from} to ${to}`), ranges.findIndex(({ to }) => year <= to));
-  }
-  if (category === "score" && averageScore !== null) {
-    const ranges = rangeOptions(averageScore, POINTS_PER_RANGE, 40, 99, seed);
-    return ask(ranges.map(({ from, to }) => `${from} to ${to}%`), ranges.findIndex(({ to }) => averageScore <= to));
-  }
-  if (category === "season" && season !== null && SEASONS.includes(season)) return ask([...SEASON_NAMES], SEASONS.indexOf(season));
-  if (category === "format" && format !== null && FORMAT_NAMES[format]) {
-    const right = FORMAT_NAMES[format];
-    const random = seededRandom(seed);
-    const others = shuffle(Object.values(FORMAT_NAMES).filter((name) => name !== right), random).slice(0, CHOICE_COUNT - 1);
-    const options = shuffle([right, ...others], random);
-    return ask(options, options.indexOf(right));
-  }
-  return null;
+/** Whether a phone's answer is one the question takes. */
+export function pickAllowed(choices: PartyChoices, pick: number): boolean {
+  if (!Number.isInteger(pick)) return false;
+  return choices.guess ? pick >= choices.guess.min && pick <= choices.guess.max : pick >= 0 && pick < choices.options.length;
+}
+
+export function pickIsRight(choices: PartyChoices, pick: number): boolean {
+  return Math.abs(pick - choices.correct) <= (choices.guess?.within ?? 0);
 }
 
 /** The right name, and every other name that would be right too. */
@@ -194,7 +184,7 @@ export function nameChoices(category: NameCategory, answer: PartyAnswer, claude:
   const decoys = [...written, ...library.filter(usable)].slice(0, CHOICE_COUNT - 1);
   if (!decoys.length) return null;
   const options = shuffle([right[0]!, ...decoys], seededRandom(`${seed}${category}`));
-  return { category, question: QUESTIONS[category], options, correct: options.indexOf(right[0]!), source: written.length ? "claude" : "library" };
+  return { category, question: QUESTIONS[category], options, correct: options.indexOf(right[0]!), guess: null, source: written.length ? "claude" : "library" };
 }
 
 /** Library names in an order fixed per song. */

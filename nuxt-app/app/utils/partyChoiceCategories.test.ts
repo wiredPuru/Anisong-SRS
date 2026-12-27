@@ -9,12 +9,12 @@ const host = (overrides: Partial<PartyHostState> = {}) => {
   const base = sampleHostState();
   return { ...base, queue: [{ ...base.queue[0]!, answer: answer as unknown as PartyHostState["queue"][number]["answer"] }], ...overrides };
 };
-const open = { category: "title" as const, question: "?", options: ["A", "B"], correct: 0, source: "claude" as const };
+const open = { category: "title" as const, question: "?", options: ["A", "B"], correct: 0, guess: null, source: "claude" as const };
 
 describe("choiceUnavailable", () => {
   it("offers only what is known about the song", () => {
-    for (const category of ["title", "song", "year", "format"] as const) expect(choiceUnavailable(host(), category)).toBeNull();
-    for (const category of ["artist", "studio", "score", "season"] as const) expect(choiceUnavailable(host(), category)).toBe("Not known for this song");
+    for (const category of ["title", "song", "year"] as const) expect(choiceUnavailable(host(), category)).toBeNull();
+    for (const category of ["artist", "studio", "score"] as const) expect(choiceUnavailable(host(), category)).toBe("Not known for this song");
   });
 
   it("offers nothing once revealed or with no game", () => {

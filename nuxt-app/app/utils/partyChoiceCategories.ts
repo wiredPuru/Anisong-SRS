@@ -1,16 +1,14 @@
 import type { PartyHostState } from "~/composables/usePartyHost";
 
-export type ChoiceCategory = "title" | "song" | "artist" | "studio" | "year" | "score" | "season" | "format";
+export type ChoiceCategory = "title" | "song" | "artist" | "studio" | "year" | "score";
 
 export const CHOICE_CATEGORIES: readonly { id: ChoiceCategory; label: string }[] = [
   { id: "title", label: "Anime title" },
   { id: "song", label: "Song name" },
   { id: "artist", label: "Artist" },
   { id: "studio", label: "Studio" },
-  { id: "year", label: "Year (ranges)" },
-  { id: "score", label: "AniList score (ranges)" },
-  { id: "season", label: "Season" },
-  { id: "format", label: "Format (TV, movie...)" },
+  { id: "year", label: "Year (they enter it)" },
+  { id: "score", label: "AniList score (they enter it)" },
 ];
 
 export function choicesOpen(host: Pick<PartyHostState, "choices" | "choicesLoading">): boolean {
@@ -30,8 +28,6 @@ export function choiceUnavailable(host: Pick<PartyHostState, "queue" | "index" |
     studio: (facts?.studios.length ?? 0) > 0,
     year: facts?.year != null,
     score: facts?.averageScore != null,
-    season: facts?.season != null,
-    format: facts?.format != null,
   }[category];
   return known ? null : "Not known for this song";
 }

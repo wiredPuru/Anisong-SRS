@@ -13,6 +13,7 @@ import type {
   PartyPositionReport,
   PartyTimer,
 } from "./usePartyDisplay";
+import type { PartyNumberGuess } from "./usePartyPlayer";
 
 export type PartySeriesStatus = "loading" | "ready" | "partial";
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
@@ -45,6 +46,7 @@ export interface PartyChoices {
   question: string;
   options: string[];
   correct: number;
+  guess: PartyNumberGuess | null;
   source: "claude" | "library" | null;
 }
 

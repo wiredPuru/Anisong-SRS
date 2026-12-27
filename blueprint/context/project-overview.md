@@ -3289,8 +3289,10 @@ amount that sets its share of the songs, in and outside the library. No
 138. **Party multiple choice questions** - done 2026-12-26. A dropdown (pinned
     controls, More options, Settings > Round, and the command bar) asks the
     phones and the display one question about the current song: anime title, song
-    name, artist, studio, year, AniList score, season or format. Year and score
-    are four ranges side by side. Wrong names come from the local Claude Code
+    name, artist, studio, year or AniList score. Year and score have no options:
+    the display says to answer on their device, and phones enter the number with a
+    slider, -/+ or typing; within 1 year or 5 points scores (`numberChoices`,
+    `PartyNumberAnswer.vue`). Phones list who got points on the song. Wrong names come from the local Claude Code
     (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
     written ahead), topped up or replaced by library names when it is offline or
     fails. Right picks score on the reveal; the right index stays on the server

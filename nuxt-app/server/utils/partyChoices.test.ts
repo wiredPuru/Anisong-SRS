@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choicePrompt, factChoices, nameChoices, parseChoiceReply, pickChoices, rangeOptions, similarity, type ChoiceCandidate } from "./partyChoices.ts";
+import { choicePrompt, nameChoices, numberChoices, parseChoiceReply, pickAllowed, pickChoices, pickIsRight, similarity, type ChoiceCandidate } from "./partyChoices.ts";
 import { EMPTY_ANSWER_FACTS, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import type { PartyAnswer } from "./partyGame.ts";
 import { EMPTY_DETAILS, type PartyAnimeDetails } from "./partyLightning.ts";
@@ -62,47 +62,29 @@ const answer = (facts: Partial<PartyAnswerFacts> = {}, overrides: Partial<PartyA
   ...overrides,
 });
 
-describe("rangeOptions", () => {
-  it("gives four side-by-side ranges with the value in exactly one, inside the bounds", () => {
-    for (let value = 1960; value <= 2026; value++) {
-      for (let i = 0; i < 20; i++) {
-        const ranges = rangeOptions(value, 3, 1960, 2026, `s${i}`);
-        expect(ranges).toHaveLength(4);
-        expect(ranges.filter(({ from, to }) => value >= from && value <= to)).toHaveLength(1);
-        expect(ranges[0]!.from).toBeGreaterThanOrEqual(1960);
-        expect(ranges[3]!.to).toBeLessThanOrEqual(2026);
-        for (let n = 1; n < 4; n++) expect(ranges[n]!.from).toBe(ranges[n - 1]!.to + 1);
-      }
-    }
+describe("number questions", () => {
+  it("counts a year one off and a score five off, and no further", () => {
+    const year = numberChoices("year", answer({ year: 2013 }), 2026)!;
+    expect([2011, 2012, 2013, 2014, 2015].map((pick) => pickIsRight(year, pick))).toEqual([false, true, true, true, false]);
+    const score = numberChoices("score", answer({ averageScore: 80 }), 2026)!;
+    expect([74, 75, 85, 86].map((pick) => pickIsRight(score, pick))).toEqual([false, true, true, false]);
   });
 
-  it("puts the right range in every position, and still holds a value past the bounds", () => {
-    const positions = new Set(Array.from({ length: 60 }, (_, i) => rangeOptions(2010, 3, 1960, 2026, `p${i}`).findIndex(({ to }) => 2010 <= to)));
-    expect(positions).toEqual(new Set([0, 1, 2, 3]));
-    expect(rangeOptions(2027, 3, 1960, 2026, "x").at(-1)!.to).toBe(2027);
-    expect(rangeOptions(30, 5, 40, 99, "x")[0]!.from).toBe(30);
-  });
-});
-
-describe("factChoices", () => {
-  it("marks the range holding the year and the score", () => {
-    const year = factChoices("year", answer({ year: 2013 }), "t", 2026)!;
-    const [from, to] = year.options[year.correct]!.split(" to ").map(Number);
-    expect(2013 >= from! && 2013 <= to!).toBe(true);
-    const score = factChoices("score", answer({ averageScore: 85 }), "t", 2026)!;
-    const [low, high] = score.options[score.correct]!.replace("%", "").split(" to ").map(Number);
-    expect(85 >= low! && 85 <= high!).toBe(true);
-  });
-
-  it("asks the season in calendar order and the format among other formats", () => {
-    expect(factChoices("season", answer({ season: "SPRING" }), "t", 2026)).toMatchObject({ options: ["Winter", "Spring", "Summer", "Fall"], correct: 1 });
-    const format = factChoices("format", answer({ format: "MOVIE" }), "t", 2026)!;
-    expect(format.options[format.correct]).toBe("Movie");
-    expect(new Set(format.options).size).toBe(4);
+  it("takes only whole numbers in range, and always includes the right one", () => {
+    const year = numberChoices("year", answer({ year: 2013 }), 2026)!;
+    expect([1959, 1960, 2026, 2027, 2013.5].map((pick) => pickAllowed(year, pick))).toEqual([false, true, true, false, false]);
+    expect(numberChoices("year", answer({ year: 2027 }), 2026)!.guess!.max).toBe(2027);
+    expect(numberChoices("year", answer({ year: 1933 }), 2026)!.guess!.min).toBe(1933);
   });
 
   it("has no question for a fact the show lacks", () => {
-    for (const category of ["year", "score", "season", "format"] as const) expect(factChoices(category, answer(), "t", 2026)).toBeNull();
+    for (const category of ["year", "score"] as const) expect(numberChoices(category, answer(), 2026)).toBeNull();
+  });
+
+  it("takes only the exact option on a multiple choice question", () => {
+    const artist = nameChoices("artist", answer(), ["LiSA", "Aimer", "YUI"], [], "t")!;
+    expect([0, 1, 2, 3].filter((pick) => pickIsRight(artist, pick))).toEqual([artist.correct]);
+    expect(pickAllowed(artist, 4)).toBe(false);
   });
 });
 

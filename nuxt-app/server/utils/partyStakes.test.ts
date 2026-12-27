@@ -124,14 +124,14 @@ describe("teams", () => {
 describe("multiple choice answers", () => {
   const withChoices = () =>
     applyPartyCommand(game(), { type: "choices", enabled: true }, {
-      choices: { category: "artist", question: "Who?", options: ["Other", "Show", "Third", "Fourth"], correct: 1, source: "claude" },
+      choices: { category: "artist", question: "Who?", options: ["Other", "Show", "Third", "Fourth"], correct: 1, guess: null, source: "claude" },
     });
 
   it("records one pick per player and rejects late or out-of-range ones", () => {
-    const first = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
+    const first = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 0 });
     expect(first.choicePicks).toEqual({ 1: 0 });
-    expect(applyPartyCommand(first, { type: "choicePick", playerId: 1, index: 1 })).toBe(first);
-    expect(applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 9 }).choicePicks).toEqual({});
+    expect(applyPartyCommand(first, { type: "choicePick", playerId: 1, pick: 1 })).toBe(first);
+    expect(applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 9 }).choicePicks).toEqual({});
   });
 
   it("awards everyone who picked the right option when the song is revealed, at the stake's multiple", () => {
@@ -139,27 +139,27 @@ describe("multiple choice answers", () => {
       withChoices(),
       { type: "stake", config: { multiplier: 2, risk: false, playerId: 1 } },
     );
-    const answered = applyPartyCommand(applyPartyCommand(picked, { type: "choicePick", playerId: 1, index: 1 }), { type: "choicePick", playerId: 2, index: 1 });
+    const answered = applyPartyCommand(applyPartyCommand(picked, { type: "choicePick", playerId: 1, pick: 1 }), { type: "choicePick", playerId: 2, pick: 1 });
     const revealed = applyPartyCommand(answered, { type: "reveal" });
     expect(score(revealed, 1)).toBe(2);
     expect(score(revealed, 2)).toBe(1);
   });
 
   it("scores nothing for a wrong pick and hides the right option from phones until the reveal", () => {
-    const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
+    const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 0 });
     const revealed = applyPartyCommand(answered, { type: "reveal" });
     expect(score(revealed, 1)).toBe(0);
-    expect(toPlayerState(answered, 1).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"], picked: 0, correct: null });
+    expect(toPlayerState(answered, 1).choices).toEqual({ question: "Who?", options: ["Other", "Show", "Third", "Fourth"], guess: null, picked: 0, correct: null, right: null });
     expect(toPlayerState(revealed, 1).choices?.correct).toBe(1);
   });
 
   it("clears the picks when the song changes", () => {
-    const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, index: 0 });
+    const answered = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 0 });
     expect(applyPartyCommand(answered, { type: "next" }).choicePicks).toEqual({});
   });
 
   it("waits for the options, keeps the category, and ignores options that arrive too late", () => {
-    const choices = { category: "studio" as const, question: "Which?", options: ["A", "B"], correct: 0, source: "claude" as const };
+    const choices = { category: "studio" as const, question: "Which?", options: ["A", "B"], correct: 0, guess: null, source: "claude" as const };
     const waiting = applyPartyCommand(game(), { type: "choices", enabled: true, category: "studio" });
     expect(waiting).toMatchObject({ choicesLoading: true, choices: null, choiceCategory: "studio" });
     expect(applyPartyCommand(waiting, { type: "choicesReady", choices })).toMatchObject({ choicesLoading: false, choices });
@@ -179,5 +179,18 @@ describe("multiple choice answers", () => {
   it("accepts only known categories", () => {
     expect(parsePartyCommand({ type: "choices", enabled: true, category: "year" })).toEqual({ type: "choices", enabled: true, category: "year" });
     expect(parsePartyCommand({ type: "choices", enabled: true, category: "secret" })).toHaveProperty("error");
+  });
+
+  it("takes a number on the phones, gives one point when it is close enough, and lists it for every phone", () => {
+    const choices = { category: "year" as const, question: "What year?", options: [], correct: 2013, guess: { min: 1960, max: 2026, start: 2010, within: 1 }, source: null };
+    const asked = applyPartyCommand(game(), { type: "choices", enabled: true, category: "year" }, { choices });
+    expect(toDisplayState(asked, null).choices).toEqual({ question: "What year?", options: [] });
+    expect(applyPartyCommand(asked, { type: "choicePick", playerId: 1, pick: 1900 })).toBe(asked);
+    const one = applyPartyCommand(asked, { type: "choicePick", playerId: 1, pick: 2014 });
+    const both = applyPartyCommand(one, { type: "choicePick", playerId: 2, pick: 2010 });
+    expect(JSON.stringify(toPlayerState(both, 1))).not.toContain("2013");
+    const revealed = applyPartyCommand(both, { type: "reveal" });
+    expect(toPlayerState(revealed, 1).choices).toMatchObject({ picked: 2014, correct: 2013, right: true });
+    expect(toPlayerState(revealed, 2)).toMatchObject({ choices: { right: false }, roundPoints: [{ name: "Aki", points: 1 }] });
   });
 });
