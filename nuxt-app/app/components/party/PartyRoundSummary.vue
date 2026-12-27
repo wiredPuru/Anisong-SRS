@@ -1,68 +1,87 @@
 <script setup lang="ts">
 import type { PartySummary } from "~/composables/usePartyDisplay";
+import type { PartyIconName } from "~/utils/partyIcons";
+import { splitPodium } from "~/utils/partyPodium";
 
 const props = defineProps<{ summary: PartySummary; sample?: boolean }>();
 
-const SONGS_SHOWN = 12;
-const recentSongs = computed(() => [...props.summary.songs].reverse().slice(0, SONGS_SHOWN));
-const earlier = computed(() => Math.max(0, props.summary.songs.length - SONGS_SHOWN));
+const STAT_ICONS: Record<string, { icon: PartyIconName; color: string }> = {
+  streak: { icon: "fire", color: "anime" },
+  artist: { icon: "microphone3", color: "artist" },
+  haul: { icon: "dollar", color: "song" },
+  solo: { icon: "userHandUp", color: "slot" },
+  "mark-anime": { icon: "tv", color: "anime" },
+  "mark-slot": { icon: "hashtagSquare", color: "slot" },
+  "mark-song": { icon: "musicNotes", color: "song" },
+  "mark-artist": { icon: "headphonesRound", color: "artist" },
+  wrong: { icon: "sirenRounded", color: "anime" },
+  stumper: { icon: "maskSad", color: "slot" },
+  crowd: { icon: "confetti", color: "choice" },
+  anime: { icon: "clapperboardPlay", color: "choice" },
+  decade: { icon: "calendar", color: "song" },
+};
+const statIcon = (id: string) => STAT_ICONS[id] ?? { icon: "cupStar" as const, color: "song" };
+const board = computed(() => splitPodium(props.summary.standings));
 </script>
 
 <template>
   <section class="summary" :class="{ sample }" aria-labelledby="summary-title">
-    <PartyLayoutFrame piece="summaryTitle">
+    <PartyLayoutFrame piece="thanks">
       <header class="summary-head">
         <MascotKai pose="cheer" size="companion" />
-        <h2 id="summary-title" class="kai-banner kai-banner-pass summary-title">Results</h2>
-        <p class="summary-count">{{ summary.played }} of {{ summary.total }} songs played</p>
+        <div>
+          <h2 id="summary-title" class="kai-banner kai-banner-pass summary-title">Thanks for playing!</h2>
+          <p v-if="summary.played" class="summary-count">{{ summary.played }} song{{ summary.played === 1 ? "" : "s" }} played</p>
+        </div>
       </header>
     </PartyLayoutFrame>
 
-    <PartyLayoutFrame piece="standings">
-      <div class="panel standings">
-        <h3 class="panel-title">Standings</h3>
-        <ol v-if="summary.standings.length" class="standings-list">
-          <li
-            v-for="player in summary.standings"
-            :key="player.name"
-            class="standing"
-            :class="{ first: player.rank === 1 && player.score > 0 }"
-          >
-            <span class="standing-rank">{{ player.rank }}</span>
-            <span class="standing-name">{{ player.name }}</span>
-            <span class="standing-score">{{ player.score }}</span>
-          </li>
-        </ol>
-        <p v-else class="empty">No players this game.</p>
-      </div>
+    <PartyLayoutFrame v-if="board.podium.length" piece="podium">
+      <ol class="podium" aria-label="Top players">
+        <li v-for="(player, place) in board.podium" :key="player.id" class="step" :class="[`place-${place + 1}`, `rank-${player.rank}`]">
+          <span class="step-medal"><PartyIcon name="medalRibbonStar" /></span>
+          <span class="step-name">{{ player.name }}</span>
+          <span class="step-block">
+            <span class="step-rank">{{ player.rank }}</span>
+            <span class="step-score">{{ player.score }} point{{ player.score === 1 ? "" : "s" }}</span>
+          </span>
+        </li>
+      </ol>
     </PartyLayoutFrame>
 
-    <PartyLayoutFrame piece="songList">
-      <div class="panel songs">
-        <h3 class="panel-title">Songs</h3>
-        <ol v-if="recentSongs.length" class="songs-list">
-          <li v-for="song in recentSongs" :key="song.number" class="song">
-            <span class="song-number">{{ song.number }}</span>
-            <span class="song-text">
-              <span class="song-anime">{{ song.anime }}</span>
-              <span class="song-title">{{ song.song }}</span>
-            </span>
-            <span class="song-scorers" :class="{ none: !song.scorers.length }">{{ song.scorers.length ? song.scorers.join(", ") : "Nobody" }}</span>
-          </li>
-        </ol>
-        <p v-else class="empty">No songs played yet.</p>
-        <p v-if="earlier" class="empty">and {{ earlier }} earlier</p>
-      </div>
+    <PartyLayoutFrame v-if="board.rest.length" piece="leaderboard">
+      <ol class="rest" :class="{ many: board.rest.length > 8 }" aria-label="Everyone else">
+        <li v-for="player in board.rest" :key="player.id">
+          <span class="rest-rank">{{ player.rank }}</span>
+          <span class="rest-name">{{ player.name }}</span>
+          <strong>{{ player.score }}</strong>
+        </li>
+      </ol>
+    </PartyLayoutFrame>
+
+    <PartyLayoutFrame v-if="summary.stats.length" piece="funStats">
+      <ul class="stats" aria-label="Fun stats">
+        <li v-for="stat in summary.stats" :key="stat.id" class="stat">
+          <span class="stat-icon" :class="`tone-${statIcon(stat.id).color}`"><PartyIcon :name="statIcon(stat.id).icon" /></span>
+          <span class="stat-text">
+            <span class="stat-title">{{ stat.title }}</span>
+            <strong class="stat-winner">{{ stat.winner }}</strong>
+            <span class="stat-detail">{{ stat.detail }}</span>
+          </span>
+        </li>
+      </ul>
     </PartyLayoutFrame>
   </section>
 </template>
 
 <style scoped>
 .summary {
+  /* One unit for every size here, so the screen keeps its shape on any display. */
+  --u: min(1vw, 1.78vh);
   position: absolute;
   inset: 0;
   /* The clip stays visible behind; only a light wash keeps the text readable. */
-  background: color-mix(in srgb, var(--bg) 22%, transparent);
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
   overflow: hidden;
   animation: summary-in 300ms ease-out;
 }
@@ -77,147 +96,250 @@ const earlier = computed(() => Math.max(0, props.summary.songs.length - SONGS_SH
 .summary-head {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: calc(1.2 * var(--u));
 }
 
 .summary-title {
   margin: 0;
-  font-size: clamp(28px, 4vw, 5.93vh);
+  font-size: calc(3 * var(--u));
+  white-space: nowrap;
 }
 
 .summary-count {
-  margin: 0 0 0 auto;
-  color: var(--muted);
-  font-size: clamp(14px, 1.6vw, 2.22vh);
-}
-
-
-.standings {
-  width: min(51.9vh, 38vw);
-}
-
-.songs {
-  width: min(83.3vh, 56vw);
-}
-
-.panel {
-  max-height: 72vh;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: clamp(12px, 1.6vw, 2.22vh);
-  border: 3px solid var(--outline);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 62%, transparent);
-  backdrop-filter: blur(12px);
-  overflow: hidden;
-}
-
-.panel-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(18px, 2vw, 2.96vh);
-}
-
-.standings-list,
-.songs-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  overflow: hidden;
-}
-
-.standing {
-  display: grid;
-  grid-template-columns: 2.2em 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-radius: var(--radius-sm);
-  font-size: clamp(16px, 2vw, 2.96vh);
-}
-
-.standing.first {
-  background: var(--surface-sunken);
+  width: fit-content;
+  margin: calc(0.6 * var(--u)) auto 0;
+  padding: calc(0.2 * var(--u)) calc(1.2 * var(--u));
+  border: 2px solid var(--outline);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: calc(1.3 * var(--u));
   font-weight: 700;
 }
 
-.standing-rank {
+.podium {
+  width: calc(50 * var(--u));
+  height: calc(25 * var(--u));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: calc(0.8 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  --step-color: var(--accent);
+  --medal: var(--medal-bronze);
+  --step-height: calc(8 * var(--u));
+  flex: 0 1 calc(16 * var(--u));
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(0.4 * var(--u));
+  animation: step-rise 600ms ease-out backwards;
+}
+
+/* The winner stands in the middle, and arrives last. */
+.place-1 {
+  order: 2;
+  animation-delay: 700ms;
+}
+
+.place-2 {
+  order: 1;
+  animation-delay: 350ms;
+}
+
+.place-3 {
+  order: 3;
+}
+
+.rank-1 {
+  --step-color: var(--star);
+  --medal: var(--medal-gold);
+  --step-height: calc(15 * var(--u));
+}
+
+.rank-2 {
+  --step-color: var(--accent-secondary);
+  --medal: var(--medal-silver);
+  --step-height: calc(11 * var(--u));
+}
+
+.step-medal {
+  padding: calc(0.4 * var(--u));
+  border-radius: 50%;
+  background: var(--mark-ground);
+  color: var(--medal);
+  font-size: calc(2.1 * var(--u));
+}
+
+.step-name {
+  max-width: 100%;
+  padding: calc(0.3 * var(--u)) calc(1 * var(--u));
+  border: 2px solid var(--outline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: calc(1.6 * var(--u));
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.step-block {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--step-height);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.3 * var(--u));
+  border: 3px solid var(--outline);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: color-mix(in srgb, var(--step-color) 45%, var(--surface));
+}
+
+.step-rank {
   font-family: var(--font-display);
+  font-size: calc(3.4 * var(--u));
+  line-height: 1;
+}
+
+.step-score {
+  font-size: calc(1.4 * var(--u));
+  font-weight: 700;
+}
+
+.rest {
+  box-sizing: border-box;
+  width: calc(50 * var(--u));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(0.3 * var(--u)) calc(2 * var(--u));
+  margin: 0;
+  padding: calc(1 * var(--u)) calc(1.4 * var(--u));
+  border: 3px solid var(--outline);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  list-style: none;
+  font-size: calc(1.4 * var(--u));
+}
+
+.rest.many {
+  grid-template-columns: 1fr 1fr 1fr;
+  font-size: calc(1.15 * var(--u));
+}
+
+.rest li {
+  min-width: 0;
+  display: flex;
+  gap: 0.6em;
+}
+
+.rest-rank {
+  min-width: 1.4em;
   color: var(--muted);
+  font-family: var(--font-display);
 }
 
-.standing.first .standing-rank {
-  color: var(--star);
-}
-
-.standing-name {
+.rest-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.standing-score {
-  font-family: var(--font-display);
+.rest strong {
   color: var(--accent);
 }
 
-.song {
+.stats {
+  width: calc(41 * var(--u));
   display: grid;
-  grid-template-columns: 2.2em minmax(0, 1fr) minmax(0, auto);
+  grid-template-columns: 1fr 1fr;
+  gap: calc(0.9 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stat {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: clamp(13px, 1.3vw, 1.85vh);
+  gap: calc(0.9 * var(--u));
+  padding: calc(0.8 * var(--u)) calc(1 * var(--u));
+  border: 3px solid var(--outline);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
 }
 
-.song-number {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
-.song-text {
+.stat-icon {
+  padding: calc(0.4 * var(--u));
+  border-radius: var(--radius-sm);
+  background: var(--mark-ground);
+  font-size: calc(2 * var(--u));
+}
+
+.tone-anime {
+  color: var(--mark-anime);
+}
+
+.tone-slot {
+  color: var(--mark-slot);
+}
+
+.tone-song {
+  color: var(--mark-song);
+}
+
+.tone-artist {
+  color: var(--mark-artist);
+}
+
+.tone-choice {
+  color: var(--mark-choice);
+}
+
+.stat-text {
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-.song-anime,
-.song-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.song-anime {
+.stat-title {
+  color: var(--accent);
+  font-size: calc(1.05 * var(--u));
   font-weight: 700;
 }
 
-.song-title {
-  color: var(--muted);
+.stat-winner {
+  font-size: calc(1.5 * var(--u));
+  line-height: 1.25;
 }
 
-.song-scorers {
-  max-width: 16em;
+.stat-winner,
+.stat-detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pass);
-  font-weight: 700;
-  text-align: right;
+  overflow-wrap: anywhere;
 }
 
-.song-scorers.none {
+.stat-detail {
   color: var(--muted);
-  font-weight: 400;
-}
-
-.empty {
-  margin: 0;
-  color: var(--muted);
+  font-size: calc(1.05 * var(--u));
 }
 
 @keyframes summary-in {
@@ -226,8 +348,16 @@ const earlier = computed(() => Math.max(0, props.summary.songs.length - SONGS_SH
   }
 }
 
+@keyframes step-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .summary {
+  .summary,
+  .step {
     animation: none;
   }
 }

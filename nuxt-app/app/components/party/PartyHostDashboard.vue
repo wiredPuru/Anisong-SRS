@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 const props = defineProps<{ displayUrl: string; controlUrls: string[]; playerUrls: string[]; isLoopback: boolean }>();
@@ -141,6 +142,7 @@ async function jumpTo(command: Pick<PartyPaletteCommand, "id" | "target" | "kind
 function runCommand(command: PartyPaletteCommand) {
   if (command.local === "help") helpOpen.value = true;
   else if (command.local === "ambient") toggleAmbient();
+  else if (command.local === "exportSession") downloadSession();
   else if (command.run && state.value) {
     const sent = command.run(state.value, actionContext());
     if (sent) send(sent);

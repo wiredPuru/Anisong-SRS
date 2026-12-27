@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { applyPartyCommand, initialPartyState, parsePartyCommand, settleSkipVote, skipVote, toDisplayState, toPlayerState, toQueueItem, type PartyGameState } from "./partyGame.ts";
+
+type Command = Parameters<typeof applyPartyCommand>[1];
+const clip = { kind: "video" as const, source: { type: "remote" as const, url: "https://naedist.animemusicquiz.com/a.webm" } };
+const card = { id: 1, songId: 1, localVideoPath: null, localAudioPath: null, animethemesVideoUrl: null, animethemesAudioUrl: null,
+  box: 1, streak: 0, nextReviewAt: new Date(), createdAt: new Date(), songTitle: "S", songTitleNative: "S", themeSlot: "OP1",
+  artistId: 1, artistName: "A", animeId: 1, animeTitleEnglish: "Show", animeTitleRomaji: "Show", animeTitleNative: "Show",
+  animeCoverImageUrl: null, animeYear: null, animeStudios: [], animeTags: [] } as never;
+
+const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((at, command) => settleSkipVote(applyPartyCommand(at, command)), state);
+const vote = (playerId: number, on = true, song = 1): Command => ({ type: "skipVote", playerId, song, on });
+
+/** A two-song game with this many connected phones, plus one player the host added by hand. */
+function game(phones: number): PartyGameState {
+  const joins = Array.from({ length: phones }, (_, i): Command[] => [
+    { type: "playerJoin", name: `P${i + 1}`, claimId: null },
+    { type: "playerConnection", id: i + 1, connected: true },
+  ]).flat();
+  const joined = run(initialPartyState(), ...joins, { type: "score", op: "add", name: "By hand" }, { type: "voteSkip", enabled: true });
+  return applyPartyCommand(joined, { type: "load", cardIds: [1] }, { loaded: [toQueueItem(card, clip, "t1"), toQueueItem(card, clip, "t2")] });
+}
+
+describe("vote to skip", () => {
+  it("opens only once the song is revealed and the host allows it", () => {
+    expect(skipVote(run(game(3), vote(1)))).toBeNull();
+    expect(run(game(3), vote(1)).skipVotes).toEqual([]);
+    expect(skipVote(run(game(3), { type: "reveal" }, { type: "voteSkip", enabled: false }))).toBeNull();
+    expect(skipVote(run(game(3), { type: "reveal" }))).toEqual({ votes: [], needed: 2 });
+  });
+
+  it("skips on more than half the phones, not on exactly half", () => {
+    const half = run(game(4), { type: "reveal" }, vote(1), vote(2));
+    expect(half).toMatchObject({ index: 0, skipVotes: [1, 2] });
+    expect(run(half, vote(3))).toMatchObject({ index: 1, phase: "guessing", skipVotes: [] });
+    expect(run(game(1), { type: "reveal" }, vote(1)).index).toBe(1);
+  });
+
+  it("lets a vote be taken back, and ignores one meant for another song", () => {
+    const voted = run(game(3), { type: "reveal" }, vote(1));
+    expect(run(voted, vote(1, false)).skipVotes).toEqual([]);
+    expect(run(voted, vote(2, true, 2))).toBe(voted);
+  });
+
+  it("counts only connected phones, so a phone leaving can settle it", () => {
+    const voted = run(game(4), { type: "reveal" }, vote(1), vote(2));
+    expect(run(voted, { type: "playerConnection", id: 4, connected: false }).index).toBe(1);
+    expect(run(voted, { type: "playerConnection", id: 1, connected: false }).index).toBe(0);
+  });
+
+  it("shows the results once after the last song", () => {
+    const done = run(game(1), { type: "next" }, { type: "reveal" }, vote(1, true, 2));
+    expect(done.summaryVisible).toBe(true);
+    expect(run(done, { type: "summary", visible: false }).summaryVisible).toBe(false);
+  });
+
+  it("shows everyone who voted, and survives End game", () => {
+    const voted = run(game(3), { type: "reveal" }, vote(2));
+    expect(toDisplayState(voted).skipVote).toEqual({ votes: [2], needed: 2 });
+    expect(toPlayerState(voted, 2).skipVote).toEqual({ voted: true, votes: 1, needed: 2 });
+    expect(toPlayerState(voted, 1).players.filter((p) => p.skip).map((p) => p.name)).toEqual(["P2"]);
+    expect(run(voted, { type: "clear" })).toMatchObject({ voteSkip: true, skipVotes: [] });
+  });
+
+  it("is the host's to turn on, and never a host's vote to forge", () => {
+    expect(parsePartyCommand({ type: "voteSkip", enabled: true })).toEqual({ type: "voteSkip", enabled: true });
+    expect(parsePartyCommand({ type: "skipVote", playerId: 1, song: 1, on: true })).toHaveProperty("error");
+  });
+});

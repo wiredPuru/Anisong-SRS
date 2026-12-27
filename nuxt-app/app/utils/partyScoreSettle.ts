@@ -34,11 +34,21 @@ export function needsSettle(shown: PartyScoreView, next: PartyScoreView): boolea
   return shown.scoreboard !== null && next.scoreboard !== null && !sameScores(shown.scoreboard, next.scoreboard);
 }
 
-/** Each player's change in round points, up or down, from `shown` to `next` on the same song. */
+/**
+ * Each player's change in round points, up or down, from `shown` to `next` on
+ * the same song, with only the marks that came or went with it. Points from
+ * the plain + and - buttons carry no mark.
+ */
 export function scorePops(shown: PartyScoreView, next: PartyScoreView): PartyRoundPoint[] {
   if (shown.token !== next.token) return [];
-  const before = pointsOf(shown);
+  const before = new Map(shown.roundPoints.map((row) => [row.id, row]));
   return next.roundPoints
-    .map((row) => ({ ...row, points: row.points - (before.get(row.id) ?? 0) }))
+    .map((row) => {
+      const held = before.get(row.id);
+      const points = row.points - (held?.points ?? 0);
+      const heldMarks = held?.marks ?? [];
+      const marks = points > 0 ? row.marks.filter((mark) => !heldMarks.includes(mark)) : heldMarks.filter((mark) => !row.marks.includes(mark));
+      return { ...row, points, marks };
+    })
     .filter((row) => row.points !== 0);
 }

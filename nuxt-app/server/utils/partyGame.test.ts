@@ -1226,23 +1226,14 @@ describe("round summary (feature 90d)", () => {
     expect(applyPartyCommand(state, { type: "next" })).toBe(state);
   });
 
-  it("ranks ties together and lists only songs behind the game", () => {
-    const state = played();
-    const summary = buildSummary(state);
+  it("ranks ties together and counts the songs played", () => {
+    const summary = buildSummary(played());
     expect(summary.standings).toEqual([
-      { rank: 1, name: "Bea", score: 1 },
-      { rank: 1, name: "Cid", score: 1 },
-      { rank: 3, name: "Aki", score: 0 },
+      { id: 2, rank: 1, name: "Bea", score: 1 },
+      { id: 3, rank: 1, name: "Cid", score: 1 },
+      { id: 1, rank: 3, name: "Aki", score: 0 },
     ]);
-    expect(summary).toMatchObject({ played: 1, total: 3 });
-    expect(summary.songs).toEqual([{ number: 1, anime: state.queue[0]!.answer.animeTitleEnglish, song: state.queue[0]!.answer.songTitle, scorers: ["Bea", "Cid"] }]);
-    const revealed = applyPartyCommand(state, { type: "reveal" });
-    expect(buildSummary(revealed).songs).toHaveLength(2);
-  });
-
-  it("drops a removed player from a song's scorers", () => {
-    const state = applyPartyCommand(played(), { type: "score", op: "remove", id: 3 });
-    expect(buildSummary(state).songs[0]!.scorers).toEqual(["Bea"]);
+    expect(summary.played).toBe(1);
   });
 
   it("parses the summary command", () => {

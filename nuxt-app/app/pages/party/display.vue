@@ -34,6 +34,8 @@ const { isFullscreen, enter, toggle } = usePartyFullscreen();
 const { enabled: ambient, refresh: readAmbient, setEnabled: setAmbient } = useAmbientPreference();
 const { scores, pops } = usePartySettledScores(state);
 const { editing: arranging, settings, category, selected } = usePartyLayout();
+// The results replace the song's own cards; while arranging, everything stays in reach.
+const resultsOnly = computed(() => Boolean(state.value?.summary) && !arranging.value);
 const showSummary = computed(() => started.value && Boolean(state.value?.summary || (arranging.value && category.value === 'results')));
 // The player shows the real hints card while a lightning hint round is guessing.
 const hintsOnScreen = computed(() => Boolean(state.value?.item && state.value.lightning?.hints && state.value.phase === "guessing"));
@@ -188,13 +190,13 @@ onBeforeUnmount(() => {
     />
 
     <template v-if="started && state?.item">
-      <PartyLayoutFrame v-if="state.stake" piece="stake">
+      <PartyLayoutFrame v-if="state.stake && !resultsOnly" piece="stake">
         <PartyStakeBadge :stake="state.stake" />
       </PartyLayoutFrame>
-      <PartyLayoutFrame v-if="state.choices && !state.answer" piece="choices">
+      <PartyLayoutFrame v-if="state.choices && !state.answer && !resultsOnly" piece="choices">
         <PartyChoices :question="state.choices.question" :options="state.choices.options" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
-      <PartyLayoutFrame v-if="state.answer" piece="reveal">
+      <PartyLayoutFrame v-if="state.answer && !resultsOnly" piece="reveal">
         <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" />
       </PartyLayoutFrame>
     </template>
@@ -219,11 +221,12 @@ onBeforeUnmount(() => {
 
     <template v-if="started && state">
       <PartyDisplayOverlays
-        :scoreboard="scores?.scoreboard ?? null"
+        :scoreboard="resultsOnly ? null : (scores?.scoreboard ?? null)"
         :round-points="scores?.token ? scores.roundPoints : []"
-        :rules="state.rules"
+        :skip-vote="state.skipVote"
+        :rules="resultsOnly ? null : state.rules"
         :banner="state.banner"
-        :join="state.item && !state.answer ? state.join : null"
+        :join="state.item && !state.answer && !resultsOnly ? state.join : null"
         :answering="state.item ? state.buzz.answering : null"
         :waiting="state.item ? state.buzz.waiting : []"
         :arranging="arranging"

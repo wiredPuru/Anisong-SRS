@@ -184,6 +184,11 @@
   box-shadow: 0 0 0 3px var(--moe-pink), 4px 5px 0 3px rgba(217, 58, 134, 0.35);
 }
 
+/* Score pops place themselves, so the banner's own positioning must not win. */
+.display.moe-theme .score-pop {
+  position: absolute;
+}
+
 .display.moe-theme .kai-banner::after {
   content: "";
   position: absolute;

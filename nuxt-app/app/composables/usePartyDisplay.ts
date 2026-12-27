@@ -76,6 +76,10 @@ export interface PartyPlayer {
   connected: boolean;
   teamId: number | null;
 }
+export interface PartySkipVote {
+  votes: number[];
+  needed: number;
+}
 export interface PartyScoreRow {
   id: number;
   name: string;
@@ -89,11 +93,16 @@ export interface PartyRoundPoint {
   points: number;
   marks: PartyMark[];
 }
+export interface PartyFunStat {
+  id: string;
+  title: string;
+  winner: string;
+  detail: string;
+}
 export interface PartySummary {
-  standings: { rank: number; name: string; score: number }[];
-  songs: { number: number; anime: string; song: string; scorers: string[] }[];
+  standings: { id: number; rank: number; name: string; score: number }[];
+  stats: PartyFunStat[];
   played: number;
-  total: number;
 }
 export interface PartyJoinInfo {
   urls: string[];
@@ -135,6 +144,7 @@ export interface PartyDisplayState {
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
   timer: PartyTimer | null;
   scoreboard: PartyScoreRow[] | null;
+  skipVote: PartySkipVote | null;
   banner: PartyBanner | null;
   music: PartyMusic;
   songVolume: number;

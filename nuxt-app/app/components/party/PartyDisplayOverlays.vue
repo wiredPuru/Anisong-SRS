@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { PartyBanner, PartyJoinInfo, PartyRoundPoint, PartyScoreRow } from "~/composables/usePartyDisplay";
+import type { PartyBanner, PartyJoinInfo, PartyRoundPoint, PartyScoreRow, PartySkipVote } from "~/composables/usePartyDisplay";
 import { roundPointsByRow, signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{
   scoreboard: PartyScoreRow[] | null;
   roundPoints: PartyRoundPoint[];
+  skipVote: PartySkipVote | null;
   rules: string | null;
   banner: PartyBanner | null;
   join: PartyJoinInfo | null;
@@ -17,6 +18,7 @@ const props = defineProps<{
 const board = computed(() => props.scoreboard ?? (props.arranging ? SAMPLE_PLAYERS : null));
 const round = computed(() => roundPointsByRow(board.value ?? [], props.scoreboard ? props.roundPoints : SAMPLE_ROUND));
 const marks = computed(() => new Map((props.scoreboard ? props.roundPoints : SAMPLE_ROUND).map((row) => [row.id, row.marks])));
+const votedSkip = (id: number) => props.skipVote?.votes.includes(id) ?? false;
 const rulesShown = computed(() => props.rules?.trim() || (props.arranging ? SAMPLE_RULES : null));
 const joinShown = computed(() => props.join ?? (props.arranging ? SAMPLE_JOIN : null));
 const joinAddress = computed(() => joinShown.value?.urls[0]?.replace(/^https?:\/\//, "") ?? null);
@@ -52,7 +54,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
               <div class="scoreboard-row" :class="{ leader: index === 0 && player.score > 0, 'team-row': player.memberRows }">
                 <span class="scoreboard-rank">{{ index + 1 }}</span>
                 <span class="scoreboard-who">
-                  <span class="scoreboard-name">{{ player.name }}</span>
+                  <span class="scoreboard-name">{{ player.name }}<span v-if="votedSkip(player.id)" class="skip-tag" role="img" aria-label="Voted to skip">&gt;&gt;</span></span>
                   <span v-if="round.get(player.id) || marks.get(player.id)?.length" class="scoreboard-gain">
                     <span v-if="round.get(player.id)" class="scoreboard-round" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
                     <PartyMarkTags :marks="marks.get(player.id) ?? []" />
@@ -63,7 +65,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
               <ol v-if="player.memberRows?.length" class="team-members">
                 <li v-for="member in player.memberRows" :key="member.id" class="team-member">
                   <span class="scoreboard-who">
-                  <span class="scoreboard-name">{{ member.name }}</span>
+                  <span class="scoreboard-name">{{ member.name }}<span v-if="votedSkip(member.id)" class="skip-tag" role="img" aria-label="Voted to skip">&gt;&gt;</span></span>
                   <span v-if="round.get(member.id) || marks.get(member.id)?.length" class="scoreboard-gain">
                     <span v-if="round.get(member.id)" class="scoreboard-round" :class="{ minus: round.get(member.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(member.id)!) }}</span>
                     <PartyMarkTags :marks="marks.get(member.id) ?? []" />
@@ -75,6 +77,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
             </li>
             <li v-if="!board.length" class="scoreboard-empty">No players yet</li>
           </ol>
+          <p v-if="skipVote?.votes.length" class="skip-count" role="status">&gt;&gt; Skip: {{ skipVote.votes.length }} of {{ skipVote.needed }} votes</p>
         </template>
       </aside>
     </PartyLayoutFrame>
@@ -239,6 +242,21 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 .scoreboard-round.minus {
   color: var(--fail);
+}
+
+.skip-tag {
+  margin-left: 0.35em;
+  color: var(--pass);
+  font-family: var(--font-display);
+  letter-spacing: -0.08em;
+  white-space: nowrap;
+}
+
+.skip-count {
+  margin: 0.4em 0 0;
+  color: var(--pass);
+  font-size: 0.75em;
+  font-weight: 700;
 }
 
 .scoreboard-empty {

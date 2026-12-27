@@ -9,6 +9,8 @@ const props = defineProps<{
   queueable?: boolean;
   busy?: boolean;
   note?: string | null;
+  // Looking back at a song that is over.
+  past?: boolean;
 }>();
 const emit = defineEmits<{ add: [song: PartyHistoryAdd, position: QueuePosition] }>();
 
@@ -47,7 +49,7 @@ const parts = computed(() => splitHistory(props.shows));
               <span class="history-song">{{ theme.song }}</span>
               <small>{{ [theme.artist, versionsLabel(theme.versions)].filter(Boolean).join(" · ") }}</small>
             </span>
-            <span v-if="theme.match" class="history-tag">{{ theme.match === "playing" ? "Playing" : "Same song" }}</span>
+            <span v-if="theme.match" class="history-tag">{{ theme.match === "playing" ? (past ? "Played" : "Playing") : "Same song" }}</span>
             <span v-if="canQueue(show, theme)" class="history-actions">
               <select
                 v-if="versionChoices(theme.versions).length"

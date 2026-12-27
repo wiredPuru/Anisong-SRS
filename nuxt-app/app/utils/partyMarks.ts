@@ -1,4 +1,5 @@
 import type { PartyHostState } from "~/composables/usePartyHost";
+import type { PartyIconName } from "./partyIcons";
 import { CHOICE_CATEGORIES, type ChoiceCategory } from "./partyChoiceCategories";
 
 // Hand-kept copies of server/utils/partyPoints.ts and partyTyping.ts.
@@ -79,12 +80,12 @@ export function numberScoringLine({ exact, closest, near, within }: NumberPoints
 }
 
 /** The tag that stands for each kind of point on the display and the phones. */
-export const MARK_ICONS: Record<PartyMark, { icon: string; label: string }> = {
-  anime: { icon: "📺", label: "Anime" },
-  slot: { icon: "#️⃣", label: "OP/ED" },
-  song: { icon: "🎵", label: "Song" },
-  artist: { icon: "🎨", label: "Artist" },
-  choice: { icon: "❓", label: "Multiple choice" },
+export const MARK_ICONS: Record<PartyMark, { icon: PartyIconName; label: string }> = {
+  anime: { icon: "tv", label: "Anime" },
+  slot: { icon: "hashtagSquare", label: "OP/ED" },
+  song: { icon: "musicNotes", label: "Song" },
+  artist: { icon: "microphone3", label: "Artist" },
+  choice: { icon: "questionCircle", label: "Multiple choice" },
 };
 
 export interface MarkToggle {

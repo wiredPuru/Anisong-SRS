@@ -46,6 +46,14 @@ describe("scorePops", () => {
     ]);
   });
 
+  it("names only what the change was for", () => {
+    const at = (points: number, ...marks: PartyRoundPoint["marks"]): PartyScoreView => ({ token: "t1", roundPoints: [{ id: 1, name: "Mika", points, marks }], scoreboard: null });
+    expect(scorePops(view("t1", {}), at(3, "anime", "slot"))).toMatchObject([{ points: 3, marks: ["anime", "slot"] }]);
+    expect(scorePops(at(3, "anime", "slot"), at(4, "anime", "slot", "song"))).toMatchObject([{ points: 1, marks: ["song"] }]);
+    expect(scorePops(at(3, "anime", "slot"), at(5, "anime", "slot"))).toMatchObject([{ points: 2, marks: [] }]);
+    expect(scorePops(at(3, "anime", "slot"), at(1, "slot"))).toMatchObject([{ points: -2, marks: ["anime"] }]);
+  });
+
   it("pops nothing for no change or a reset", () => {
     expect(scorePops(view("t1", {}), view("t1", {}))).toEqual([]);
     expect(scorePops(view("t1", { 1: 2, 2: 1 }), view("t1", {}))).toEqual([]);

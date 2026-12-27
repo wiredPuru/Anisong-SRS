@@ -215,6 +215,14 @@ function setSongVolume(volume: number) {
         />
         AMQ mode
       </label>
+      <label class="np-toggle" data-palette-target="option-vote-skip" title="Once a song is revealed, it skips when more than half the phones vote to">
+        <input
+          type="checkbox"
+          :checked="state.voteSkip"
+          @change="emit('command', { type: 'voteSkip', enabled: ($event.target as HTMLInputElement).checked })"
+        />
+        Vote to skip
+      </label>
       <PartyClipSourcePicker />
       <button
         type="button"

@@ -8,12 +8,29 @@ export interface PartyNumberGuess {
 }
 
 // Hand-kept copy of the server's PartyPlayerState (server/utils/partyGame.ts).
+export interface PartyPhoneAnswer {
+  anime: string;
+  animeRomaji: string;
+  song: string;
+  artist: string;
+  slot: string;
+  facts: PartyAnswerFacts;
+}
+export interface PartyLogEntry {
+  number: number;
+  anime: string;
+  song: string;
+  artist: string;
+  scored: boolean;
+}
+
 export interface PartyPlayerState {
   version: number;
   me: { id: number; name: string; score: number } | null;
   phase: "idle" | "guessing" | "revealed";
   song: { number: number; total: number } | null;
-  players: { name: string; score: number }[];
+  players: { name: string; score: number; skip: boolean }[];
+  skipVote: { voted: boolean; votes: number; needed: number } | null;
   roundPoints: PartyRoundPoint[];
   choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null; result: "exact" | "closest" | "near" | null; scoring: NumberPoints | null } | null;
   typing: { fields: { id: TypedField; points: number }[]; slotTypes: ("OP" | "ED" | "IN")[]; saved: TypedAnswer | null; ready: boolean; results: PartyMarks | null } | null;
@@ -26,9 +43,9 @@ export interface PartyPlayerState {
     lockedOut: boolean;
     winner: string | null;
   };
-  answer: { anime: string; animeRomaji: string; song: string; artist: string; slot: string; facts: PartyAnswerFacts } | null;
+  answer: PartyPhoneAnswer | null;
   themeHistory: PartyHistoryShow[] | null;
-  log: { number: number; anime: string; song: string; artist: string; scored: boolean }[];
+  log: PartyLogEntry[];
 }
 
 export type PartyPlayerView = "checking" | "join" | "joined" | "kicked" | "banned";
@@ -295,6 +312,23 @@ export function usePartyPlayer() {
     }
   }
 
+  const voting = ref(false);
+
+  /** Votes to skip the revealed song, or takes the vote back. */
+  async function voteSkip(): Promise<void> {
+    const { skipVote, song } = state.value ?? {};
+    if (voting.value || !skipVote || !song) return;
+    voting.value = true;
+    try {
+      await $fetch("/api/party/player/skip", { method: "POST", body: { song: song.number, on: !skipVote.voted } });
+    } catch {
+      // The stream still shows the true state; a lost vote can be tapped again.
+    } finally {
+      voting.value = false;
+      pollSoon();
+    }
+  }
+
   /** A year or score guess, which can be sent again to change it; false when it did not get through. */
   async function saveNumber(pick: number): Promise<boolean> {
     try {
@@ -332,5 +366,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped };
+  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped, voteSkip, voting };
 }

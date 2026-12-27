@@ -24,8 +24,11 @@ function place({ key, slot }: PartyScorePop): Record<string, string> {
 <template>
   <div class="score-pops" aria-live="polite">
     <p v-for="pop in pops" :key="pop.key" class="kai-banner score-pop" :class="pop.points < 0 ? 'kai-banner-fail' : 'kai-banner-pass'" :style="place(pop)">
-      <span class="score-pop-points" :class="{ minus: pop.points < 0 }">{{ signedPoints(pop.points) }}</span>
-      <span class="score-pop-name">{{ pop.name }}</span>
+      <span class="score-pop-line">
+        <span class="score-pop-points" :class="{ minus: pop.points < 0 }">{{ signedPoints(pop.points) }}</span>
+        <span class="score-pop-name">{{ pop.name }}</span>
+      </span>
+      <PartyMarkTags v-if="pop.marks.length" class="score-pop-marks" :marks="pop.marks" labelled />
     </p>
   </div>
 </template>
@@ -42,16 +45,32 @@ function place({ key, slot }: PartyScorePop): Record<string, string> {
 .score-pop {
   position: absolute;
   display: flex;
-  align-items: baseline;
-  gap: 0.4em;
-  max-width: 35%;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 38%;
   box-sizing: border-box;
   margin: 0;
   padding: 0.18em 0.75em 0.22em;
   font-size: clamp(16px, 2.2vw, 3.6vh);
+  line-height: 1.15;
   text-transform: none;
   white-space: nowrap;
   animation: score-pop 2600ms ease-out both;
+}
+
+.score-pop-line {
+  max-width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+}
+
+/* One line, so a pop never grows past its row. */
+.score-pop-marks {
+  flex-wrap: nowrap;
+  margin-bottom: 0.15em;
+  font-family: var(--font-sans);
+  font-size: 0.5em;
 }
 
 .score-pop-name {
@@ -60,7 +79,6 @@ function place({ key, slot }: PartyScorePop): Record<string, string> {
   text-overflow: ellipsis;
   font-size: 0.7em;
   line-height: 1.25;
-  color: var(--text);
 }
 
 @keyframes score-pop {

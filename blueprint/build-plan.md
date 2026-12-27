@@ -1644,6 +1644,14 @@ cleaned-up checkbox version before generating the project overview.
   anime, OP/ED number, song and artist, and Settings > Round sets what each of
   them, each multiple choice question, a right on, closest or near year or
   score guess, a correct or wrong buzz, and the scoreboard's +/- is worth.
+- [x] 140. **Party vote to skip** - a host toggle that lets phones vote to skip a
+  revealed song; more than half of the connected phones moves the game on. The
+  scoreboards mark who voted with ">>".
+- [x] 141. **Party session log, thanks screen and wide player page** - the host
+  downloads a session log (every song, who scored, what for, what they
+  answered); the results screen becomes a podium, the other scores and fun
+  stats; tapping a song in a phone's log shows its show's openings and endings;
+  and the player page uses a computer's whole window.
 
 ## Plan maintenance
 

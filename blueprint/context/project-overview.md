@@ -3324,6 +3324,36 @@ amount that sets its share of the songs, in and outside the library. No
     enough 0 within a set distance; a guess gets the best one it fits), and
     `other` (correct buzz, wrong buzz, the +/- step).
 
+140. **Party vote to skip** - done 2026-12-26. A host toggle (Now playing, More
+    options, Shift+P; kept across End game, not saved). Once a song is revealed,
+    phones get a Vote to skip button that can be taken back (`POST
+    /api/party/player/skip`). More than half of the connected phones moves on like
+    the host's Next (`settleSkipVote`, applied in the store's `commit`, so a phone
+    leaving can settle it too). ">>" marks voters on the display, host and phone
+    scoreboards.
+
+141. **Party session log, thanks screen and wide player page** - done 2026-12-26.
+    `PartyGameState.session` (`server/utils/partySessionLog.ts`, in memory) keeps
+    every song played since the server started: net points, marks, typed answers,
+    question picks and buzzes per player. `recordSession` runs after each command.
+    It survives End game; Reset scores starts a new `game` number in it. Never
+    streamed: the host view carries only `sessionSongs`, and "Export session"
+    (queue header, More options, Shift+P) downloads `GET
+    /api/party/host/session-export`, a CSV with a line per player per song, which
+    replaced "Export played CSV". The results screen is now "Thanks for playing!":
+    a podium for the top three with points, the rest below, and up to 8 fun stats
+    (`partyFunStats.ts`: longest scoring streak, most heard artist, biggest haul
+    and more) from the current game's revealed songs, honouring `revealFields`.
+    Its layout pieces are `thanks`, `podium`, `leaderboard` and `funStats`. A song
+    in the phone's log opens `GET /api/party/player/song?number=` (played songs
+    only) with the host's facts and openings and endings list. `/party/play` has
+    two columns from 860px and three from 1240px.
+    Same day: scoreboard, phone and results icons are Solar's two-tone set
+    (`app/utils/partyIcons.ts`, CC BY 4.0, credited in Settings > About), and a score
+    pop names what its points were for ("+3 Mika", Anime, OP/ED). Changes within 2
+    seconds share one pop, a later one shows only its own marks, and plain +/- points
+    carry no tag (`scorePops`).
+
 ## Data model
 
 ### Listen request queue (session-only)

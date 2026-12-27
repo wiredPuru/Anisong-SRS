@@ -101,9 +101,16 @@ describe("toggle state", () => {
 });
 
 describe("availability", () => {
+  it("exports a session once there is one, with or without a game", () => {
+    const local = { ambientOn: false };
+    expect(commandStatus(command("exportSession"), sampleHostState(), local).reason).toBe("Nothing has been played yet");
+    expect(commandStatus(command("exportSession"), sampleHostState({ sessionSongs: 3 }), local).reason).toBeNull();
+    expect(commandStatus(command("help"), null, local).reason).toBeNull();
+  });
+
   it("says Start a game first only without a game", () => {
     for (const entry of PARTY_PALETTE_COMMANDS) {
-      expect(entry.available?.(sampleHostState()) ?? null, entry.id).toBeNull();
+      expect(entry.available?.(sampleHostState({ sessionSongs: 1 })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("panel-queue").available?.(idle)).toBe(NEEDS_GAME);

@@ -13,7 +13,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient";
+export type PaletteLocalId = "help" | "ambient" | "exportSession";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -145,6 +145,16 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     run: (host) => ({ type: "buzzer", enabled: !host.buzzerEnabled }),
   },
   {
+    id: "voteSkip",
+    title: "Vote to skip",
+    group: "Players",
+    keywords: ["votes", "majority", "skip song", "phones"],
+    kind: "toggle",
+    target: "option-vote-skip",
+    state: (host) => host.voteSkip,
+    run: (host) => ({ type: "voteSkip", enabled: !host.voteSkip }),
+  },
+  {
     id: "typing",
     title: "AMQ mode",
     group: "Players",
@@ -212,7 +222,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     id: "summary",
     title: "Show results",
     group: "Round",
-    keywords: ["summary", "standings", "end screen"],
+    keywords: ["summary", "standings", "end screen", "podium", "stats", "thanks for playing"],
     kind: "toggle",
     target: "now-playing",
     state: (host) => host.summaryVisible,
@@ -229,6 +239,15 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     tab: "screen",
     state: (host) => host.music.enabled,
     run: (host) => ({ type: "music", ...host.music, enabled: !host.music.enabled }),
+  },
+  {
+    id: "exportSession",
+    title: "Export session",
+    group: "Game",
+    keywords: ["log", "csv", "download", "history", "spreadsheet"],
+    kind: "action",
+    local: "exportSession",
+    available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),
   },
   { id: "help", title: "Shortcuts list", group: "Game", keywords: ["hotkeys", "keys", "help"], kind: "action", hotkey: "?", local: "help" },
   {
@@ -272,7 +291,7 @@ export function commandStatus(
   host: PartyHostState | null,
   local: PaletteLocal,
 ): { on: boolean | null; reason: string | null } {
-  const reason = command.local ? null : host ? (command.available?.(host) ?? null) : "Connecting...";
+  const reason = command.local && !command.available ? null : host ? (command.available?.(host) ?? null) : "Connecting...";
   const on = command.kind === "toggle" && command.state && (host || command.local) ? command.state(host as PartyHostState, local) : null;
   return { on, reason };
 }

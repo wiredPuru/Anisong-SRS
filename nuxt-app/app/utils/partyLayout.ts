@@ -9,9 +9,10 @@ export const PARTY_PIECES = [
   "buzz",
   "banner",
   "skip",
-  "summaryTitle",
-  "standings",
-  "songList",
+  "thanks",
+  "podium",
+  "leaderboard",
+  "funStats",
 ] as const;
 export type PartyPieceId = (typeof PARTY_PIECES)[number];
 
@@ -45,9 +46,10 @@ export const PIECE_ANCHORS: Record<PartyPieceId, PartyAnchor> = {
   buzz: { ax: 0.5, ay: 0.5 },
   banner: { ax: 0.5, ay: 0.5 },
   skip: { ax: 0.5, ay: 0.5 },
-  summaryTitle: { ax: 0, ay: 0 },
-  standings: { ax: 0, ay: 0 },
-  songList: { ax: 1, ay: 0 },
+  thanks: { ax: 0.5, ay: 0 },
+  podium: { ax: 0, ay: 0 },
+  leaderboard: { ax: 0, ay: 1 },
+  funStats: { ax: 1, ay: 0 },
 };
 
 // Approximates the fixed spots each piece had before it could move.
@@ -61,9 +63,10 @@ export const DEFAULT_LAYOUT: PartyLayout = {
   buzz: { x: 0.5, y: 0.5, scale: 1 },
   banner: { x: 0.5, y: 0.5, scale: 1 },
   skip: { x: 0.5, y: 0.5, scale: 1 },
-  summaryTitle: { x: 0.03, y: 0.03, scale: 1 },
-  standings: { x: 0.03, y: 0.2, scale: 1 },
-  songList: { x: 0.97, y: 0.2, scale: 1 },
+  thanks: { x: 0.5, y: 0.03, scale: 1 },
+  podium: { x: 0.03, y: 0.2, scale: 1 },
+  leaderboard: { x: 0.03, y: 0.97, scale: 1 },
+  funStats: { x: 0.97, y: 0.2, scale: 1 },
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -103,7 +106,7 @@ export const PIECE_CATEGORIES = [
   { id: "main", label: "Main", pieces: ["reveal", "scoreboard"] },
   { id: "game", label: "Game", pieces: ["stake", "hints", "join", "buzz", "banner", "skip"] },
   { id: "choices", label: "Multiple choice", pieces: ["choices"] },
-  { id: "results", label: "Results", pieces: ["summaryTitle", "standings", "songList"] },
+  { id: "results", label: "Results", pieces: ["thanks", "podium", "leaderboard", "funStats"] },
 ] as const satisfies readonly { id: string; label: string; pieces: readonly PartyPieceId[] }[];
 export type PartyCategoryId = (typeof PIECE_CATEGORIES)[number]["id"];
 
@@ -117,9 +120,10 @@ export const PIECE_LABELS: Record<PartyPieceId, string> = {
   buzz: "Buzz-in name",
   banner: "Host banner",
   skip: "Skipping label",
-  summaryTitle: "Results heading",
-  standings: "Final standings",
-  songList: "Songs played",
+  thanks: "Thanks for playing",
+  podium: "Podium",
+  leaderboard: "Everyone else",
+  funStats: "Fun stats",
 };
 
 export function categoryOf(piece: PartyPieceId): PartyCategoryId {

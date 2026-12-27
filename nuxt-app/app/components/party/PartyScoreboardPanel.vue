@@ -164,6 +164,8 @@ function resetScores() {
       {{ answerNote }}
     </p>
 
+    <p v-if="state.skipVote" class="typed-count" role="status">{{ state.skipVote.votes.length }} of {{ state.skipVote.needed }} votes to skip.</p>
+
     <ul class="players">
       <li v-for="player in players" :key="player.id" class="player" :class="{ open: openId === player.id }">
         <div class="player-row">
@@ -179,6 +181,7 @@ function resetScores() {
             <span v-if="round.get(player.id)" class="round-badge" :class="{ minus: round.get(player.id)! < 0 }" title="Points this round">{{ signedPoints(round.get(player.id)!) }}</span>
             <span v-if="teamName(player.teamId)" class="name-team">{{ teamName(player.teamId) }}</span>
           </button>
+          <span v-if="state.skipVote?.votes.includes(player.id)" class="ready-badge on" title="Voted to skip" aria-label="Voted to skip" role="img">&gt;&gt;</span>
           <span v-if="readiness && player.phone && (player.connected || isReady(player.id))" class="ready-badge" :class="{ on: isReady(player.id) }">{{ readyLabel(player.id) }}</span>
           <span
             v-if="player.phone"

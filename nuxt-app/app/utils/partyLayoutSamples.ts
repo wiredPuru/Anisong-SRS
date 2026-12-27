@@ -33,15 +33,19 @@ export const SAMPLE_BUZZER = "Player one";
 export const SAMPLE_BANNER = "Next round!";
 export const SAMPLE_SUMMARY: PartySummary = {
   standings: [
-    { rank: 1, name: "Player one", score: 5 },
-    { rank: 2, name: "Player two", score: 3 },
+    { id: -1, rank: 1, name: "Player one", score: 5 },
+    { id: -2, rank: 2, name: "Player two", score: 3 },
+    { id: -3, rank: 3, name: "Player three", score: 2 },
+    { id: -4, rank: 4, name: "Player four", score: 1 },
+    { id: -5, rank: 5, name: "Player five", score: 0 },
   ],
-  songs: [
-    { number: 1, anime: "Sample Anime Title", song: "Sample Song", scorers: ["Player one"] },
-    { number: 2, anime: "Another Show", song: "Another Song", scorers: [] },
+  stats: [
+    { id: "streak", title: "Hottest streak", winner: "Player one", detail: "Scored 4 songs in a row" },
+    { id: "artist", title: "Most heard artist", winner: "Sample Artist", detail: "3 songs" },
+    { id: "haul", title: "Biggest haul", winner: "Player two", detail: "+4 on Sample Anime Title" },
+    { id: "stumper", title: "Stumped everyone", winner: "2 songs", detail: "Nobody scored" },
   ],
-  played: 2,
-  total: 10,
+  played: 10,
 };
 export const SAMPLE_ROUND: PartyRoundPoint[] = [
   { id: -1, name: "Player one", points: 2, marks: ["anime"] },

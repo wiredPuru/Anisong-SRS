@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyEffects } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { playedLogCsv } from "~/utils/partyLogExport";
+import { downloadSession } from "~/utils/partySongExport";
 
 const props = defineProps<{ state: PartyHostState }>();
 const { offlineMode } = useNetworkMode();
@@ -92,18 +92,6 @@ function playNow(index: number) {
   emit("jump", index);
 }
 
-// Everything finished so far, oldest first; the current song counts once revealed.
-const finished = computed(() => props.state.queue.slice(0, props.state.index + (props.state.phase === "revealed" ? 1 : 0)));
-
-function exportLog() {
-  const url = URL.createObjectURL(new Blob(["\uFEFF", playedLogCsv(finished.value)], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `gaq-party-played-${new Date().toISOString().slice(0, 10)}.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 const upNext = computed(() => {
   const index = props.state.index + 1;
   const item = props.state.queue[index];
@@ -161,7 +149,7 @@ function endDrag() {
   <section class="queue" aria-labelledby="queue-title">
     <div class="queue-head">
       <h2 id="queue-title" class="queue-title">Queue</h2>
-      <button v-if="finished.length" type="button" class="reroll-btn" @click="exportLog">Export played CSV</button>
+      <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Every song played, who scored, what for, and what they answered" @click="downloadSession">Export session</button>
       <button v-if="state.queue.length - state.index > 2" type="button" class="reroll-btn" title="Shuffle the songs still to come" @click="emit('command', { type: 'queueShuffle' })">
         &#8644; Shuffle upcoming
       </button>

@@ -2,11 +2,10 @@
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
 import { signedPoints } from "~/utils/partyRoundPoints";
-import { songLogFileName, songLogToCsv } from "~/utils/partySongExport";
 definePageMeta({ layout: "party" });
 useHead({ title: "GAQ Party - Join" });
 
-const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped } = usePartyPlayer();
+const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped, voteSkip, voting } = usePartyPlayer();
 
 const name = ref("");
 const joinError = ref<string | null>(null);
@@ -25,37 +24,6 @@ async function submitJoin() {
 const renaming = ref(false);
 const newName = ref("");
 const renameError = ref<string | null>(null);
-
-const LOG_OPEN_KEY = "gaqParty:songLogOpen";
-const logOpen = ref(true);
-
-onMounted(() => {
-  try {
-    logOpen.value = localStorage.getItem(LOG_OPEN_KEY) !== "0";
-  } catch {
-    // Without storage it just starts open.
-  }
-});
-
-function onLogToggle(event: Event) {
-  logOpen.value = (event.target as HTMLDetailsElement).open;
-  try {
-    localStorage.setItem(LOG_OPEN_KEY, logOpen.value ? "1" : "0");
-  } catch {
-    // The choice then lasts until a reload.
-  }
-}
-
-function exportSongs() {
-  const log = state.value?.log ?? [];
-  const csv = `\uFEFF${songLogToCsv(log)}`;
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = songLogFileName(new Date());
-  link.click();
-  URL.revokeObjectURL(url);
-}
 
 function startRename() {
   newName.value = state.value?.me?.name ?? "";
@@ -154,140 +122,146 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </form>
     </section>
 
-    <section v-else class="play-card">
+    <section v-else class="play-card in-game">
       <p v-if="!connected" class="play-pill" role="status">Reconnecting...</p>
-      <header class="play-header">
-        <MascotKai pose="clap" size="companion" />
-        <div class="me">
-          <p class="play-note">You're in!</p>
-          <h1 class="play-title">{{ state?.me?.name ?? savedName }}</h1>
-        </div>
-        <div class="score">
-          <strong>{{ state?.me?.score ?? 0 }}</strong>
-          <span>points</span>
-        </div>
-      </header>
+      <div class="play-main">
+        <header class="play-header">
+          <MascotKai pose="clap" size="companion" />
+          <div class="me">
+            <p class="play-note">You're in!</p>
+            <h1 class="play-title">{{ state?.me?.name ?? savedName }}</h1>
+          </div>
+          <div class="score">
+            <strong>{{ state?.me?.score ?? 0 }}</strong>
+            <span>points</span>
+          </div>
+        </header>
 
-      <div class="progress">
-        <p v-if="state?.song" class="song">Song {{ state.song.number }} of {{ state.song.total }}</p>
-        <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
-        <p v-else-if="stage === 'listen'" class="play-note">
-          {{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
-        </p>
-        <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
-        <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
-          <strong>{{ state.buzzer.answering }}</strong> is answering. Buzz to get in line!
-        </p>
-        <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next song.</p>
-      </div>
+        <div class="progress">
+          <p v-if="state?.song" class="song">Song {{ state.song.number }} of {{ state.song.total }}</p>
+          <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
+          <p v-else-if="stage === 'listen'" class="play-note">
+            {{ state?.typing ? "Listen and type your answers!" : state?.buzzer.enabled && !state?.choices ? "Listen and guess!" : "Listen and guess! Buzzers are off for now." }}
+          </p>
+          <p v-else-if="stage === 'other'" class="play-note"><strong>{{ state?.buzzer.answering }}</strong> is answering...</p>
+          <p v-else-if="stage === 'ready' && state?.buzzer.answering" class="play-note">
+            <strong>{{ state.buzzer.answering }}</strong> is answering. Buzz to get in line!
+          </p>
+          <p v-else-if="stage === 'locked'" class="play-note">Not this one. Wait for the next song.</p>
+        </div>
 
-      <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">
-        <h2 id="choice-question" class="choice-question">{{ state.choices.question }}</h2>
-        <PartyNumberAnswer
-          v-if="state.choices.guess"
-          :key="`${state.song?.number} ${state.choices.question}`"
-          :guess="state.choices.guess"
-          :picked="state.choices.picked"
-          :scoring="state.choices.scoring"
-          :save="saveNumber"
-        />
+        <div v-if="state?.choices && state.phase === 'guessing'" class="choice-list" role="group" aria-labelledby="choice-question">
+          <h2 id="choice-question" class="choice-question">{{ state.choices.question }}</h2>
+          <PartyNumberAnswer
+            v-if="state.choices.guess"
+            :key="`${state.song?.number} ${state.choices.question}`"
+            :guess="state.choices.guess"
+            :picked="state.choices.picked"
+            :scoring="state.choices.scoring"
+            :save="saveNumber"
+          />
+          <button
+            v-for="(option, index) in state.choices.options"
+            :key="option"
+            type="button"
+            class="choice-btn"
+            :class="{ picked: state.choices.picked === index }"
+            :disabled="picking || state.choices.picked !== null"
+            @click="pickChoice(index)"
+          >
+            <span class="choice-letter">{{ "ABCDEF"[index] }}</span>
+            {{ option }}
+          </button>
+          <p v-if="!state.choices.guess && state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
+        </div>
+        <p v-else-if="choiceResult" class="choice-result" role="status">
+          {{ choiceResult }}
+        </p>
+
+        <PartyTypedAnswers v-if="state?.typing && state.song" :key="state.song.number" :typing="state.typing" :song="state.song.number" :save="saveTyped" />
+
         <button
-          v-for="(option, index) in state.choices.options"
-          :key="option"
+          v-if="stage === 'ready'"
           type="button"
-          class="choice-btn"
-          :class="{ picked: state.choices.picked === index }"
-          :disabled="picking || state.choices.picked !== null"
-          @click="pickChoice(index)"
+          class="buzz-btn"
+          :disabled="buzzing"
+          @click="buzz"
         >
-          <span class="choice-letter">{{ "ABCDEF"[index] }}</span>
-          {{ option }}
+          Buzz! <span class="buzz-key">Space</span>
         </button>
-        <p v-if="!state.choices.guess && state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
-      </div>
-      <p v-else-if="choiceResult" class="choice-result" role="status">
-        {{ choiceResult }}
-      </p>
-
-      <PartyTypedAnswers v-if="state?.typing && state.song" :key="state.song.number" :typing="state.typing" :song="state.song.number" :save="saveTyped" />
-
-      <button
-        v-if="stage === 'ready'"
-        type="button"
-        class="buzz-btn"
-        :disabled="buzzing"
-        @click="buzz"
-      >
-        Buzz! <span class="buzz-key">Space</span>
-      </button>
-      <div v-else-if="stage === 'mine'" class="buzz-mine" role="status">
-        <strong>You buzzed!</strong>
-        <span>Say your answer out loud.</span>
-      </div>
-      <div v-else-if="stage === 'queued'" class="buzz-mine" role="status">
-        <strong>{{ state?.buzzer.place === 1 ? "You're next!" : `You're number ${state?.buzzer.place} in line` }}</strong>
-        <span>{{ state?.buzzer.answering }} is answering now.</span>
-      </div>
-      <div v-else-if="stage === 'revealed' && state?.answer" class="reveal" role="status">
-        <p class="reveal-anime">{{ state.answer.anime }}</p>
-        <p v-if="state.answer.animeRomaji !== state.answer.anime" class="reveal-extra">{{ state.answer.animeRomaji }}</p>
-        <p class="reveal-song">
-          {{ [state.answer.slot && formatThemeSlotLabel(state.answer.slot), state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
-        </p>
-        <p v-if="alsoUsed.length" class="reveal-same">Also {{ alsoUsed.join(", ") }}</p>
-        <p v-if="revealFactLine(state.answer.facts)" class="reveal-extra">{{ revealFactLine(state.answer.facts) }}</p>
-        <p class="reveal-winner">
-          {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
-        </p>
-      </div>
-
-      <section v-if="state && (state.roundPoints.length || stage === 'revealed')" class="round-points" aria-labelledby="round-points-title">
-        <h2 id="round-points-title" class="log-title">Points this round</h2>
-        <ul v-if="state.roundPoints.length">
-          <li v-for="row in state.roundPoints" :key="row.id" :class="{ mine: row.id === state.me?.id }">
-            <span>{{ row.id === state.me?.id ? "You" : row.name }}</span>
-            <span class="round-gain"><PartyMarkTags :marks="row.marks" /><strong>{{ signedPoints(row.points) }}</strong></span>
-          </li>
-        </ul>
-        <p v-else class="play-note">Nobody has scored yet.</p>
-      </section>
-
-      <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
-        <label class="play-field">
-          <span>New name</span>
-          <input v-model="newName" maxlength="24" autocomplete="nickname" required />
-        </label>
-        <p v-if="renameError" class="play-error" role="alert">{{ renameError }}</p>
-        <div class="play-actions">
-          <button type="submit" class="play-btn" :disabled="!newName.trim()">Save</button>
-          <button type="button" class="play-btn play-btn-secondary" @click="renaming = false">Cancel</button>
+        <div v-else-if="stage === 'mine'" class="buzz-mine" role="status">
+          <strong>You buzzed!</strong>
+          <span>Say your answer out loud.</span>
         </div>
-      </form>
-      <button v-else type="button" class="link-btn" @click="startRename">Change name</button>
+        <div v-else-if="stage === 'queued'" class="buzz-mine" role="status">
+          <strong>{{ state?.buzzer.place === 1 ? "You're next!" : `You're number ${state?.buzzer.place} in line` }}</strong>
+          <span>{{ state?.buzzer.answering }} is answering now.</span>
+        </div>
+        <div v-else-if="stage === 'revealed' && state?.answer" class="reveal" role="status">
+          <p class="reveal-anime">{{ state.answer.anime }}</p>
+          <p v-if="state.answer.animeRomaji !== state.answer.anime" class="reveal-extra">{{ state.answer.animeRomaji }}</p>
+          <p class="reveal-song">
+            {{ [state.answer.slot && formatThemeSlotLabel(state.answer.slot), state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
+          </p>
+          <p v-if="alsoUsed.length" class="reveal-same">Also {{ alsoUsed.join(", ") }}</p>
+          <p v-if="revealFactLine(state.answer.facts)" class="reveal-extra">{{ revealFactLine(state.answer.facts) }}</p>
+          <p class="reveal-winner">
+            {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
+          </p>
+        </div>
 
-      <ol v-if="state && state.players.length > 1" class="standings" aria-label="Standings">
-        <li v-for="player in state.players" :key="player.name" :class="{ mine: player.name === state.me?.name }">
-          <span>{{ player.name }}</span>
-          <strong>{{ player.score }}</strong>
-        </li>
-      </ol>
+        <button
+          v-if="state?.skipVote"
+          type="button"
+          class="play-btn"
+          :class="{ 'play-btn-secondary': !state.skipVote.voted }"
+          :aria-pressed="state.skipVote.voted"
+          :disabled="voting"
+          @click="voteSkip"
+        >
+          &gt;&gt; {{ state.skipVote.voted ? "Voted to skip" : "Vote to skip" }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
+        </button>
+      </div>
 
-      <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
+      <div class="play-side">
+        <div class="play-scores">
+          <section v-if="state && (state.roundPoints.length || stage === 'revealed')" class="round-points" aria-labelledby="round-points-title">
+            <h2 id="round-points-title" class="log-title">Points this round</h2>
+            <ul v-if="state.roundPoints.length">
+              <li v-for="row in state.roundPoints" :key="row.id" :class="{ mine: row.id === state.me?.id }">
+                <span>{{ row.id === state.me?.id ? "You" : row.name }}</span>
+                <span class="round-gain"><PartyMarkTags :marks="row.marks" /><strong>{{ signedPoints(row.points) }}</strong></span>
+              </li>
+            </ul>
+            <p v-else class="play-note">Nobody has scored yet.</p>
+          </section>
 
-      <details v-if="state?.log.length" class="song-log" :open="logOpen" @toggle="onLogToggle">
-        <summary class="log-title">Song log ({{ state.log.length }})</summary>
-        <button type="button" class="link-btn" @click="exportSongs">Export songs</button>
-        <ol>
-          <li v-for="entry in state.log" :key="entry.number" :class="{ scored: entry.scored }">
-            <span class="log-num">{{ entry.number }}</span>
-            <span class="log-info">
-              <strong>{{ entry.anime || "Hidden" }}</strong>
-              <small>{{ [entry.song, entry.artist].filter(Boolean).join(" - ") }}</small>
-            </span>
-            <span v-if="entry.scored" class="log-point">+</span>
-          </li>
-        </ol>
-      </details>
+          <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
+            <label class="play-field">
+              <span>New name</span>
+              <input v-model="newName" maxlength="24" autocomplete="nickname" required />
+            </label>
+            <p v-if="renameError" class="play-error" role="alert">{{ renameError }}</p>
+            <div class="play-actions">
+              <button type="submit" class="play-btn" :disabled="!newName.trim()">Save</button>
+              <button type="button" class="play-btn play-btn-secondary" @click="renaming = false">Cancel</button>
+            </div>
+          </form>
+          <button v-else type="button" class="link-btn" @click="startRename">Change name</button>
+
+          <ol v-if="state && state.players.length > 1" class="standings" aria-label="Standings">
+            <li v-for="player in state.players" :key="player.name" :class="{ mine: player.name === state.me?.name }">
+              <span>{{ player.name }} <span v-if="player.skip" class="skip-tag" role="img" aria-label="Voted to skip">&gt;&gt;</span></span>
+              <strong>{{ player.score }}</strong>
+            </li>
+          </ol>
+        </div>
+        <div class="play-songs">
+          <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
+
+          <PartySongLog v-if="state" :entries="state.log" />
+        </div>
+      </div>
     </section>
   </main>
 </template>
@@ -520,6 +494,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .round-points ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -527,6 +504,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 .round-points li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   overflow-wrap: anywhere;
@@ -534,6 +512,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 .round-gain {
   display: flex;
+  align-items: center;
   flex: none;
   gap: 8px;
 }
@@ -637,6 +616,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   font-weight: 700;
 }
 
+.skip-tag {
+  color: var(--pass);
+  font-family: var(--font-display);
+  letter-spacing: -0.08em;
+}
+
 .standings {
   margin: 0;
   padding: 0;
@@ -663,61 +648,84 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   font-weight: 700;
 }
 
-.song-log ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.song-log summary {
-  padding: 10px 0;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.song-log .link-btn {
-  margin-bottom: 6px;
-}
-
 .log-title {
   margin: 0;
   font-size: 1rem;
 }
 
-.song-log li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-}
-
-.song-log li.scored {
-  outline: 2px solid var(--pass);
-}
-
-.log-num {
-  color: var(--muted);
-  min-width: 1.5em;
-}
-
-.log-info {
+.play-main,
+.play-side,
+.play-scores,
+.play-songs {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  gap: 18px;
 }
 
-.log-info small {
-  color: var(--muted);
+/* A computer or a tablet on its side: the game on the left, scores and songs beside it, each scrolling on its own. */
+@media (min-width: 860px) {
+  .play-card.in-game {
+    width: min(1500px, 100%);
+    height: calc(100dvh - 32px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(300px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .in-game .play-main,
+  .in-game .play-side {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .in-game .play-side {
+    padding-left: 24px;
+    border-left: 2px solid var(--border);
+  }
+
+  .in-game .choice-list {
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  }
+
+  .in-game .choice-list > :not(.choice-btn) {
+    grid-column: 1 / -1;
+  }
+
+  .in-game .buzz-btn {
+    width: min(380px, 48vh, 100%);
+    margin: auto;
+  }
+
+  .in-game .reveal {
+    padding: 32px 24px;
+  }
+
+  .in-game .reveal-anime {
+    font-size: 34px;
+  }
+
+  .in-game .reveal-song {
+    font-size: 20px;
+  }
 }
 
-.log-point {
-  color: var(--pass);
-  font-weight: 700;
+@media (min-width: 1240px) {
+  .play-card.in-game {
+    grid-template-columns: minmax(0, 1.25fr) minmax(230px, 0.6fr) minmax(340px, 1fr);
+  }
+
+  .in-game .play-side {
+    display: contents;
+  }
+
+  .in-game .play-scores,
+  .in-game .play-songs {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    padding-left: 24px;
+    border-left: 2px solid var(--border);
+  }
 }
 </style>

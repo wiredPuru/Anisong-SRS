@@ -149,11 +149,15 @@ export interface PartyHostState {
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
   scoresOnReveal: boolean;
+  voteSkip: boolean;
+  skipVote: { votes: number[]; needed: number } | null;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
+  /** Songs in the session log, for the export. */
+  sessionSongs: number;
   currentToken: string | null;
   onlineUrl: string | null;
 }
@@ -179,6 +183,7 @@ export type PartyHostCommand =
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
+  | { type: "voteSkip"; enabled: boolean }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }

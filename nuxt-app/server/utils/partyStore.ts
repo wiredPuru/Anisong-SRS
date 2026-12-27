@@ -58,6 +58,8 @@ import {
   PARTY_READY_AHEAD,
   listPartyClips,
   nextPartyClip,
+  phoneSongDetail,
+  playedPartyItem,
   pickPartyClip,
   shouldRevealEarly,
   withClipStatus,
@@ -75,6 +77,7 @@ import {
   type PartyJoinInfo,
   type PartyPosition,
   type PartyQueueItem,
+  settleSkipVote,
 } from "./partyGame.ts";
 
 // One game per party process, in memory: a restart ends it.
@@ -556,7 +559,9 @@ function topUpEndless(): void {
   }
 }
 
-function commit(next: PartyGameState): void {
+// Any change can settle a vote: a new vote, but also a phone leaving.
+function commit(changed: PartyGameState): void {
+  const next = settleSkipVote(changed);
   if (next === state) return;
   const moved = next.index !== state.index || next.queue !== state.queue;
   const clipsChanged = moved || next.clipStatus !== state.clipStatus;
@@ -579,20 +584,31 @@ const seriesShows = new Map<number, SeriesShow[]>();
 const seriesLookups = new Map<number, Promise<SeriesShow[]>>();
 const SERIES_RETRY_MS = 4000;
 
+function themeHistoryOf({ aniListId, answer }: PartyQueueItem, shows: SeriesShow[]) {
+  return buildThemeHistory(shows, {
+    aniListId: aniListId ?? null,
+    animeTitle: answer.animeTitleRomaji,
+    songTitle: answer.songTitle,
+    artistName: answer.artistName,
+    themeSlot: answer.themeSlot,
+  });
+}
+
+/** A song from the phone's log with its show's openings and endings; null for one not played yet. */
+export async function playedSongDetail(number: number) {
+  const item = playedPartyItem(state, number);
+  if (!item) return null;
+  const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
+  return phoneSongDetail(item, themeHistoryOf(item, shows), state.revealFields);
+}
+
 /** Fills in the current song's openings and endings, and gets the songs coming up ready ahead of time. */
 async function fillThemeHistory(): Promise<void> {
   const item = currentPartyItem(state);
   const upcoming = state.queue.slice(Math.max(state.index, 0) + 1, state.index + 1 + PARTY_READY_AHEAD);
   if (item && state.themeHistory?.token !== item.token) {
     const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
-    const { answer } = item;
-    commit(withThemeHistory(state, item.token, buildThemeHistory(shows, {
-      aniListId: item.aniListId ?? null,
-      animeTitle: answer.animeTitleRomaji,
-      songTitle: answer.songTitle,
-      artistName: answer.artistName,
-      themeSlot: answer.themeSlot,
-    })));
+    commit(withThemeHistory(state, item.token, themeHistoryOf(item, shows)));
   }
   for (const next of upcoming) if (next.aniListId !== undefined) await seriesShowsFor(next.aniListId);
 }
@@ -999,6 +1015,11 @@ export function buzzParty(playerId: number): boolean {
 export function pickPartyChoice(playerId: number, pick: number): boolean {
   commit(applyPartyCommand(state, { type: "choicePick", playerId, pick }));
   return state.choicePicks[playerId] === pick;
+}
+
+/** A phone's vote to skip the revealed song, or taking it back. */
+export function votePartySkip(playerId: number, song: number, on: boolean): void {
+  commit(applyPartyCommand(state, { type: "skipVote", playerId, song, on }));
 }
 
 /** What a phone has typed so far; true when it was kept for the song on screen. */

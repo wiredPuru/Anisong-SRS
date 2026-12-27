@@ -8,6 +8,8 @@ import { THEME_TYPES, type ThemeType } from "./studyFilters.ts";
 import { typeOfSlot } from "./themeMix.ts";
 import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedField } from "./partyTyping.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
+import { funStats, type PartyFunStat } from "./partyFunStats.ts";
+import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, startSessionGame, type PartySession } from "./partySessionLog.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
 import { EMPTY_DETAILS, lightningHints, type PartyAnimeDetails, type PartyHints } from "./partyLightning.ts";
@@ -137,6 +139,11 @@ export interface PartyScoreRow {
   members?: string[];
   // A team's players with their own scores, best first.
   memberRows?: { id: number; name: string; score: number }[];
+}
+/** The vote on a revealed song: who counts as having voted, and how many it takes. */
+export interface PartySkipVote {
+  votes: number[];
+  needed: number;
 }
 /** Points for the current song are multiplied; with risk, a wrong buzz costs the same multiple. */
 export interface PartyStake {
@@ -309,6 +316,10 @@ export interface PartyGameState {
   autoAdvance: boolean;
   /** The display keeps the scoreboard, and the rules on it, back until the answer is out. */
   scoresOnReveal: boolean;
+  /** Phones may vote to skip a revealed song. */
+  voteSkip: boolean;
+  /** Player ids asking to skip the current song. */
+  skipVotes: number[];
   displayTheme: PartyDisplayTheme;
   buzz: PartyBuzz;
   // Who scored each song, by queue item token (feature 90c).
@@ -318,12 +329,14 @@ export interface PartyGameState {
   // Net points per player id on the current song only (feature 91a).
   roundPoints: Record<number, number>;
   summaryVisible: boolean;
+  /** What has been played and scored since the server started; the views carry only its size. */
+  session: PartySession;
 }
 export interface PartySummary {
-  standings: { rank: number; name: string; score: number }[];
-  songs: { number: number; anime: string; song: string; scorers: string[] }[];
+  standings: { id: number; rank: number; name: string; score: number }[];
+  stats: PartyFunStat[];
+  /** Songs played since the scores were last reset. */
   played: number;
-  total: number;
 }
 export type PartyScoreCommand =
   | { type: "score"; op: "add"; name: string }
@@ -363,6 +376,7 @@ export type PartyCommand =
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
+  | { type: "voteSkip"; enabled: boolean }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }
@@ -397,6 +411,7 @@ export type PartyInternalCommand =
   | { type: "choicePick"; playerId: number; pick: number }
   // The song's number as the phone showed it, so a late answer never lands on the next song.
   | { type: "typedAnswer"; playerId: number; song: number; answer: TypedAnswer; ready: boolean }
+  | { type: "skipVote"; playerId: number; song: number; on: boolean }
   // The options asked for are written; null when there were none to be had.
   | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
@@ -429,6 +444,7 @@ export interface PartyDisplayState {
   stake: { multiplier: number; risk: boolean; player: string | null } | null;
   timer: PartyTimer | null;
   scoreboard: PartyScoreRow[] | null;
+  skipVote: PartySkipVote | null;
   banner: PartyBanner | null;
   music: PartyMusic;
   songVolume: number;
@@ -457,7 +473,9 @@ export interface PartyPlayerState {
   me: { id: number; name: string; score: number } | null;
   phase: PartyPhase;
   song: { number: number; total: number } | null;
-  players: { name: string; score: number }[];
+  players: { name: string; score: number; skip: boolean }[];
+  /** The vote to skip this song; null while there is none to take part in. */
+  skipVote: { voted: boolean; votes: number; needed: number } | null;
   /** Points gained or lost on this song, most first. */
   roundPoints: PartyRoundPoint[];
   /** Multiple choice for this phone; the right one is named only after the reveal. */
@@ -552,11 +570,15 @@ export interface PartyHostState {
   autoAdvance: boolean;
   /** The display keeps the scoreboard, and the rules on it, back until the answer is out. */
   scoresOnReveal: boolean;
+  voteSkip: boolean;
+  skipVote: PartySkipVote | null;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: PartyBuzz;
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
+  /** Songs in the session log, for the export. */
+  sessionSongs: number;
   /** Names the current clip, for the host's own copy of the video. */
   currentToken: string | null;
 }
@@ -633,7 +655,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -647,11 +669,13 @@ export function initialPartyState(
     revealFields: ALL_REVEAL_FIELDS,
     autoAdvance: true,
     scoresOnReveal: false,
+    voteSkip: false,
     displayTheme: "neutral",
     censorSettings: DEFAULT_CENSOR_SETTINGS,
     skipSeq: 0,
     keptEffects: null,
     choiceCategory: "title",
+    session: EMPTY_SESSION,
   },
 ): PartyGameState {
   return {
@@ -688,6 +712,7 @@ export function initialPartyState(
     typed: {},
     typedReady: [],
     roundPoints: {},
+    skipVotes: [],
     summaryVisible: false,
     ...kept,
   };
@@ -952,6 +977,7 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       };
     }
     case "scoresOnReveal":
+    case "voteSkip":
     case "autoAdvance": {
       const { enabled } = body as { enabled?: unknown };
       return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
@@ -1081,7 +1107,7 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       return setMark(state, command.id, command.mark, command.on);
     case "reset":
       return players.some((p) => p.score !== 0)
-        ? { ...withPlayers(players.map((p) => ({ ...p, score: 0 }))), roundPoints: {}, marks: {} }
+        ? { ...withPlayers(players.map((p) => ({ ...p, score: 0 }))), roundPoints: {}, marks: {}, session: startSessionGame(state.session) }
         : state;
     case "teamAdd": {
       const { teams } = state.scoreboard;
@@ -1297,6 +1323,12 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     const others = state.typedReady.filter((id) => id !== command.playerId);
     return { ...state, typed: { ...state.typed, [command.playerId]: command.answer }, typedReady: command.ready ? [...others, command.playerId] : others };
   }
+  if (command.type === "skipVote") {
+    const voted = state.skipVotes.includes(command.playerId);
+    const known = players.some((p) => p.id === command.playerId);
+    if (!skipVote(state) || command.song !== state.index + 1 || !known || voted === command.on) return state;
+    return { ...state, skipVotes: command.on ? [...state.skipVotes, command.playerId] : state.skipVotes.filter((id) => id !== command.playerId) };
+  }
   if (command.type === "choicesReady") {
     return state.choicesLoading ? { ...state, choicesLoading: false, choices: command.choices, choicePicks: {} } : state;
   }
@@ -1393,6 +1425,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     typed: {},
     typedReady: [],
     roundPoints: {},
+    skipVotes: [],
     summaryVisible: false,
   };
 }
@@ -1410,10 +1443,14 @@ export function applyPartyCommand(
     const { cardId, songTitle, themeSlot, artistName } = command;
     if (!state.queue.some((item) => item.cardId === cardId)) return state;
     const queue = state.queue.map((item) => (item.cardId === cardId ? { ...item, answer: { ...item.answer, songTitle, themeSlot, artistName } } : item));
-    return { ...state, queue, version: state.version + 1 };
+    const session = {
+      ...state.session,
+      songs: state.session.songs.map((song) => (song.cardId === cardId ? { ...song, answer: { ...song.answer, songTitle, themeSlot, artistName } } : song)),
+    };
+    return { ...state, queue, session, version: state.version + 1 };
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
-  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "choicesReady") {
+  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "choicesReady") {
     const next = applyInternal(state, command);
     return next === state ? state : { ...next, version: state.version + 1 };
   }
@@ -1502,6 +1539,9 @@ export function applyPartyCommand(
     case "scoresOnReveal":
       if (state.scoresOnReveal !== command.enabled) next = { ...state, scoresOnReveal: command.enabled };
       break;
+    case "voteSkip":
+      if (state.voteSkip !== command.enabled) next = { ...state, voteSkip: command.enabled, skipVotes: [] };
+      break;
     case "autoAdvance":
       if (state.autoAdvance !== command.enabled) next = { ...state, autoAdvance: command.enabled };
       break;
@@ -1524,6 +1564,7 @@ export function applyPartyCommand(
           queue,
           awards: held ? { ...awards, [replacement.token]: held } : awards,
           marks: moveMarks(state.marks, replaced.token, replacement.token),
+          session: renameSessionToken(state.session, replaced.token, replacement.token),
           position: null,
           seekTo: null,
         };
@@ -1656,17 +1697,41 @@ export function applyPartyCommand(
           revealFields: state.revealFields,
           autoAdvance: state.autoAdvance,
           scoresOnReveal: state.scoresOnReveal,
+          voteSkip: state.voteSkip,
           displayTheme: state.displayTheme,
           censorSettings: state.censorSettings,
           skipSeq: state.skipSeq,
           keptEffects: state.keptEffects,
           choiceCategory: state.choiceCategory,
+          session: state.session,
         });
       }
       break;
   }
 
-  return next === state ? state : { ...settleAnswers(state, next), version: state.version + 1 };
+  if (next === state) return state;
+  const settled = settleAnswers(state, next);
+  // Neither plays or scores anything: one swaps the clip, the other clears the board.
+  const unrecorded = command.type === "changeSource" || (command.type === "score" && command.op === "reset");
+  return { ...(unrecorded ? settled : recordSession(state, settled)), version: state.version + 1 };
+}
+
+/** The open vote, counting connected phones only; null when the song cannot be voted off. */
+export function skipVote(state: PartyGameState): PartySkipVote | null {
+  if (!state.voteSkip || state.phase !== "revealed" || !currentPartyItem(state) || state.summaryVisible) return null;
+  const voters = state.scoreboard.players.filter((p) => p.phone && p.connected);
+  return {
+    votes: voters.filter((p) => state.skipVotes.includes(p.id)).map((p) => p.id),
+    needed: Math.floor(voters.length / 2) + 1,
+  };
+}
+
+/** Moves on, as the host's Next does, once more than half the phones want to; otherwise the same state. */
+export function settleSkipVote(state: PartyGameState, random: () => number = Math.random): PartyGameState {
+  const vote = skipVote(state);
+  if (!vote || vote.votes.length < vote.needed) return state;
+  // Cleared even on the last song, so hiding its results does not bring them straight back.
+  return { ...applyPartyCommand(state, { type: "next" }, { random }), skipVotes: [] };
 }
 
 /** When a song is revealed, everyone who picked or typed a right answer is marked for it. */
@@ -1735,6 +1800,7 @@ function swapQueueClip(state: PartyGameState, index: number, replacement: PartyQ
     clipStatus,
     awards: held ? { ...awards, [replacement.token]: held } : awards,
     marks: moveMarks(state.marks, replaced.token, replacement.token),
+    session: renameSessionToken(state.session, replaced.token, replacement.token),
     version: state.version + 1,
   };
 }
@@ -1804,12 +1870,31 @@ function maskPhoneAnswer(answer: PartyAnswer, fields: PartyRevealFields): PartyP
 }
 
 // The list names the show, the song and its slot, so hiding any of those hides it.
+function maskHistory(shows: PartyHistoryShow[], { anime, song, slot, artist }: PartyRevealFields): PartyHistoryShow[] | null {
+  if (!anime || !song || !slot) return null;
+  if (artist) return shows;
+  return shows.map((show) => ({ ...show, themes: show.themes.map((theme) => ({ ...theme, artist: "" })) }));
+}
+
 function revealedHistory(state: PartyGameState): PartyHistoryShow[] | null {
   const item = currentPartyItem(state);
-  const { anime, song, slot, artist } = state.revealFields;
-  if (!item || state.phase !== "revealed" || state.themeHistory?.token !== item.token || !anime || !song || !slot) return null;
-  if (artist) return state.themeHistory.shows;
-  return state.themeHistory.shows.map((show) => ({ ...show, themes: show.themes.map((theme) => ({ ...theme, artist: "" })) }));
+  if (!item || state.phase !== "revealed" || state.themeHistory?.token !== item.token) return null;
+  return maskHistory(state.themeHistory.shows, state.revealFields);
+}
+
+/** Songs a phone may look back at: everything behind the game, and the current one once revealed. */
+function playedCount(state: PartyGameState): number {
+  return state.index < 0 ? 0 : state.index + (state.phase === "revealed" ? 1 : 0);
+}
+
+/** A played song by its number in the phone's log. */
+export function playedPartyItem(state: PartyGameState, number: number): PartyQueueItem | null {
+  return number >= 1 && number <= playedCount(state) ? (state.queue[number - 1] ?? null) : null;
+}
+
+/** What a phone sees when it opens a song in its log: the same facts and list as the host, minus what the host hides. */
+export function phoneSongDetail(item: PartyQueueItem, shows: PartyHistoryShow[], fields: PartyRevealFields): { answer: PartyPhoneAnswer; history: PartyHistoryShow[] | null } {
+  return { answer: maskPhoneAnswer(item.answer, fields), history: maskHistory(shows, fields) };
 }
 
 export function withThemeHistory(state: PartyGameState, token: string, shows: PartyHistoryShow[]): PartyGameState {
@@ -1852,6 +1937,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     censor: displayCensor(state, item),
     timer: state.timer,
     scoreboard: showScores ? scoreRows(state) : null,
+    skipVote: skipVote(state),
     stake: state.stake
       ? { multiplier: state.stake.multiplier, risk: state.stake.risk, player: playerName(state, state.stake.playerId) }
       : null,
@@ -1896,18 +1982,14 @@ export function scoreRows(state: PartyGameState): PartyScoreRow[] {
 export function buildSummary(state: PartyGameState): PartySummary {
   const sorted = scoreRows(state);
   const standings = sorted.map((p) => ({
+    id: p.id,
     rank: sorted.findIndex((other) => other.score === p.score) + 1,
     name: p.name,
     score: p.score,
   }));
-  const playedCount = state.index < 0 ? 0 : state.index + (state.phase === "revealed" ? 1 : 0);
-  const songs = state.queue.slice(0, playedCount).map((item, i) => ({
-    number: i + 1,
-    anime: item.answer.animeTitleEnglish,
-    song: item.answer.songTitle,
-    scorers: (state.awards[item.token] ?? []).map((id) => playerName(state, id)).filter((name) => name !== null),
-  }));
-  return { standings, songs, played: playedCount, total: state.queue.length };
+  const session = currentSession(state);
+  const played = session.songs.filter((song) => song.game === session.game).length;
+  return { standings, stats: funStats(session, state.revealFields), played };
 }
 
 const MARK_ORDER: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice"];
@@ -1930,12 +2012,14 @@ function playerName(state: PartyGameState, id: number | null): string | null {
 export function toPlayerState(state: PartyGameState, playerId: number): PartyPlayerState {
   const item = currentPartyItem(state);
   const me = state.scoreboard.players.find((p) => p.id === playerId);
+  const skip = skipVote(state);
   return {
     version: state.version,
     me: me ? { id: me.id, name: me.name, score: me.score } : null,
     phase: state.phase,
     song: item ? { number: state.index + 1, total: state.queue.length } : null,
-    players: [...state.scoreboard.players].sort((a, b) => b.score - a.score).map((p) => ({ name: p.name, score: p.score })),
+    players: [...state.scoreboard.players].sort((a, b) => b.score - a.score).map((p) => ({ name: p.name, score: p.score, skip: skip?.votes.includes(p.id) ?? false })),
+    skipVote: skip && { voted: skip.votes.includes(playerId), votes: skip.votes.length, needed: skip.needed },
     roundPoints: item ? listRoundPoints(state) : [],
     buzzer: {
       enabled: state.buzzerEnabled,
@@ -2006,9 +2090,8 @@ function playerTyping(state: PartyGameState, playerId: number): PartyPlayerState
 }
 
 function buildPhoneLog(state: PartyGameState, playerId: number): PartyPlayerState["log"] {
-  const playedCount = state.index < 0 ? 0 : state.index + (state.phase === "revealed" ? 1 : 0);
   return state.queue
-    .slice(0, playedCount)
+    .slice(0, playedCount(state))
     .map((item, i) => {
       const masked = maskPhoneAnswer(item.answer, state.revealFields);
       return { number: i + 1, anime: masked.anime, song: masked.song, artist: masked.artist, scored: (state.awards[item.token] ?? []).includes(playerId) };
@@ -2069,11 +2152,14 @@ export function toHostState(state: PartyGameState): PartyHostState {
     revealFields: state.revealFields,
     autoAdvance: state.autoAdvance,
     scoresOnReveal: state.scoresOnReveal,
+    voteSkip: state.voteSkip,
+    skipVote: skipVote(state),
     displayTheme: state.displayTheme,
     censorSettings: state.censorSettings,
     buzz: state.buzz,
     roundPoints: item ? listRoundPoints(state) : [],
     summaryVisible: state.summaryVisible,
+    sessionSongs: state.session.songs.length,
     currentToken: currentPartyItem(state)?.token ?? null,
   };
 }

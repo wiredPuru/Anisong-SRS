@@ -293,6 +293,18 @@ async function importDeck() {
               pointer into your copy of the book.
             </p>
           </div>
+
+          <div class="panel panel-full">
+            <div class="panel-header">
+              <span class="panel-title">Icons</span>
+              <span class="panel-hint">On the party scoreboard, phones and results screen.</span>
+            </div>
+            <p class="version-hint">
+              Two-tone icons are from the Solar set by 480 Design, used under the
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0 licence</a>.
+              They were recoloured to match the app.
+            </p>
+          </div>
         </div>
 
         <!-- Outside the settings fetch too: the scan reads everything it needs

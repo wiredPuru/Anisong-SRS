@@ -47,6 +47,16 @@
   --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.45);
   --scrim: rgba(0, 0, 0, 0.62);
   --text-on-scrim: #fff;
+  /* What a point was for, and the podium. Fixed in every theme, on a light ground of their own. */
+  --mark-ground: #fff;
+  --mark-anime: #d02f6c;
+  --mark-slot: #3a62c9;
+  --mark-song: #a35c00;
+  --mark-artist: #7a3fc2;
+  --mark-choice: #0f7a63;
+  --medal-gold: #c98a00;
+  --medal-silver: #75808f;
+  --medal-bronze: #a85a2a;
   --text-shadow-overlay: 0 2px 8px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.9);
 
   --veil-paused: rgba(0, 0, 0, 0.42);
