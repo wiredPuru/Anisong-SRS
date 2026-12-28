@@ -3594,7 +3594,8 @@ amount that sets its share of the songs, in and outside the library. No
 159. **Party random effects** - done 2026-12-28. Random in the Effects panel picks blur, pixelate or bubbles. The
     `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every
     song also rolls a bubble look (`bubbleLook`), used under Random or with "Random look for every song"
-    (`options.randomBubbles`). Clear over now fades bubbles, the music player and mute too, counts from when an
+    (`options.randomBubbles`). Clear over now works for bubbles (they grow until they
+    cover the picture, `swollenRadius`), the music player and mute too, counts from when an
     effect was turned on (`clearFrom`), and applies to a song's own queue effects when kept for every song.
 
 160. **Party end of the game** - done 2026-12-28. "End game" replaces Show results: it reveals the song, shows the

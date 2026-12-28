@@ -18,6 +18,11 @@ export function effectStrength(level: number, decay: boolean, decaySeconds: numb
   return level * Math.max(0, 1 - Math.max(0, elapsed) / decaySeconds);
 }
 
+/** A bubble's radius while "Clear over" runs: slow to swell at first, and `cover` at the end. */
+export function swollenRadius(usual: number, cover: number, cleared: number): number {
+  return usual + Math.max(0, cover - usual) * Math.min(1, Math.max(0, cleared)) ** 3;
+}
+
 // Below 2px a "block" is the picture's own pixels, so pixelation is simply off.
 const MIN_BLOCK = 2;
 

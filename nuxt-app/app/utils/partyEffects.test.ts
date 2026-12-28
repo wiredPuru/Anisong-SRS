@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { blurStyle, effectStrength, visibleBlock } from "./partyEffects";
+import { blurStyle, effectStrength, swollenRadius, visibleBlock } from "./partyEffects";
+
+describe("swollenRadius", () => {
+  it("only ever grows, from its usual size to covering the screen", () => {
+    const sizes = Array.from({ length: 21 }, (_, i) => swollenRadius(40, 3000, i / 20));
+    expect(sizes[0]).toBe(40);
+    expect(sizes.at(-1)).toBe(3000);
+    expect(sizes.every((size, i) => i === 0 || size > sizes[i - 1]!)).toBe(true);
+    expect(swollenRadius(40, 3000, 2)).toBe(3000);
+  });
+});
 
 describe("effectStrength", () => {
   it("holds steady without decay", () => {
