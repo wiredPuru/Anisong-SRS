@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyPartyCommand,
+  canBuzz,
+  initialPartyState,
+  parsePartyCommand,
+  skipVote,
+  toPlayerState,
+  type PartyGameState,
+  type PartyLootPhase,
+  type PartyQueueItem,
+} from "./partyGame.ts";
+import { EMPTY_ANSWER_FACTS } from "./partyAnswerFacts.ts";
+import { EMPTY_DETAILS } from "./partyLightning.ts";
+import { parseLootPoint } from "./partyLootWorld.ts";
+
+function item(n: number): PartyQueueItem {
+  return {
+    token: `t${n}`,
+    cardId: n,
+    clip: { kind: "video", source: { type: "local", path: `/lib/${n}.webm` } },
+    details: EMPTY_DETAILS,
+    answer: { animeTitleEnglish: "Show", animeTitleRomaji: "Show", animeTitleNative: "Show", songTitle: `Song ${n}`, artistName: "Artist", themeSlot: "OP1", coverImageUrl: null, facts: EMPTY_ANSWER_FACTS },
+  };
+}
+
+function playing(): PartyGameState {
+  let state = applyPartyCommand(initialPartyState(), { type: "playerJoin", name: "Mika", claimId: null });
+  state = applyPartyCommand(state, { type: "playerConnection", id: 1, connected: true });
+  state = applyPartyCommand(state, { type: "buzzer", enabled: true });
+  state = applyPartyCommand(state, { type: "voteSkip", enabled: true });
+  state = applyPartyCommand(state, { type: "load", cardIds: [1, 2] }, { loaded: [item(1), item(2)] });
+  return applyPartyCommand(state, { type: "play" });
+}
+const loot = (state: PartyGameState, phase: PartyLootPhase | null) => applyPartyCommand(state, { type: "loot", status: phase && { phase } });
+
+describe("the looting box over a game", () => {
+  it("pauses the song and keeps it paused whatever the host presses", () => {
+    const open = loot(playing(), "ready");
+    expect(open.playing).toBe(false);
+    expect(applyPartyCommand(open, { type: "play" }).playing).toBe(false);
+    expect(applyPartyCommand(open, { type: "next" })).toMatchObject({ index: 1, playing: false });
+  });
+
+  it("closes the buzzer and the skip vote until the box is gone", () => {
+    const before = playing();
+    expect([canBuzz(before, 1), skipVote(before) !== null]).toEqual([true, true]);
+    const open = loot(before, "ready");
+    expect([canBuzz(open, 1), skipVote(open)]).toEqual([false, null]);
+  });
+
+  it("brings the same song back, still paused", () => {
+    const before = playing();
+    const after = loot(loot(before, "ready"), null);
+    expect(after).toMatchObject({ index: before.index, phase: before.phase, playing: false, loot: null });
+    expect(applyPartyCommand(after, { type: "play" }).playing).toBe(true);
+  });
+
+  it("tells the phones only how far it has got", () => {
+    expect(toPlayerState(loot(playing(), "over"), 1).loot).toBe("over");
+    expect(toPlayerState(playing(), 1).loot).toBeNull();
+  });
+
+  it("goes away with End game and cannot be opened by a host command", () => {
+    expect(applyPartyCommand(loot(playing(), "ready"), { type: "clear" }).loot).toBeNull();
+    expect(parsePartyCommand({ type: "loot", status: { phase: "ready" } })).toHaveProperty("error");
+  });
+});
+
+describe("parseLootPoint", () => {
+  it("takes only a pair of real numbers", () => {
+    expect(parseLootPoint({ x: 1, y: 2.5 })).toEqual({ x: 1, y: 2.5 });
+    for (const bad of [undefined, null, {}, { x: 1 }, { x: "1", y: 2 }, { x: Number.NaN, y: 1 }]) expect(parseLootPoint(bad)).toBeNull();
+  });
+});

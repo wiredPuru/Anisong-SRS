@@ -84,6 +84,7 @@ import {
   type PartyCommand,
   type PartyGameState,
   type PartyJoinInfo,
+  type PartyLootStatus,
   type PartyPosition,
   type PartyQueueItem,
   SKIP_REVEAL_SECONDS,
@@ -1245,6 +1246,10 @@ export function votePartySkip(playerId: number, song: number, on: boolean): void
 export function typePartyAnswer(playerId: number, song: number, answer: TypedAnswer, ready: boolean): boolean {
   commit(applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer, ready }));
   return state.typed[playerId] === answer;
+}
+
+export function setPartyLoot(status: PartyLootStatus | null): void {
+  commit(applyPartyCommand(state, { type: "loot", status }));
 }
 
 /** Carries a card edit into the running queue so the host list shows it. */

@@ -4,6 +4,7 @@ export type TypedAnswer = Record<TypedField, string>;
 /** The parts of a phone's own view (PartyPlayerState) a bot plays from. */
 export interface BotView {
   phase: "idle" | "guessing" | "revealed";
+  loot: "ready" | "looting" | "over" | null;
   song: { number: number } | null;
   skipVote: { voted: boolean } | null;
   choices: { options: string[]; guess: { min: number; max: number } | null; picked: number | null } | null;
@@ -34,10 +35,18 @@ export interface BotMemory {
   at: number;
 }
 
+/** The parts of the looting box (LootPhoneView) a bot walks by. */
+export interface BotBox {
+  size: number;
+  speed: number;
+  me: { x: number; y: number };
+}
+
 const BUZZ_AGAIN_MS = 10_000;
+const NEAR_GOAL = 20;
 
 export function botTask(view: BotView, skips: boolean): BotTask | null {
-  if (!view.song) return null;
+  if (!view.song || view.loot) return null;
   if (view.phase === "revealed") return skips && view.skipVote && !view.skipVote.voted ? "skip" : null;
   if (view.phase !== "guessing") return null;
   if (view.choices) return view.choices.picked === null ? "choice" : null;
@@ -74,4 +83,13 @@ export function botAnswer(fields: readonly { id: TypedField }[], truth: BotTruth
     answer[id] = isRight() ? right : WRONG[id];
   }
   return answer;
+}
+
+/** Wanders: heads for a spot, and picks a new one on getting there. */
+export function botWalk({ size, speed, me }: BotBox, goal: BotBox["me"] | null, seconds: number, random = Math.random): { goal: BotBox["me"]; to: BotBox["me"] } {
+  const arrived = !goal || Math.hypot(goal.x - me.x, goal.y - me.y) < NEAR_GOAL;
+  const next = arrived ? { x: random() * size, y: random() * size } : goal;
+  const distance = Math.hypot(next.x - me.x, next.y - me.y);
+  const share = distance ? Math.min(1, (speed * seconds) / distance) : 0;
+  return { goal: next, to: { x: me.x + (next.x - me.x) * share, y: me.y + (next.y - me.y) * share } };
 }

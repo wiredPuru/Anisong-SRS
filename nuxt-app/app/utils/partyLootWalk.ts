@@ -1,0 +1,66 @@
+export interface LootPoint {
+  x: number;
+  y: number;
+}
+
+/** Keep in step with LOOT_WALL in server/utils/partyLootWorld.ts, or a phone walks where the server will not. */
+export const LOOT_WALL = 30;
+/** A thumb resting near the middle of the stick stands still. */
+const DEAD_ZONE = 0.18;
+/** World units a screen shows, whatever its shape, so a big window sees no more than a phone. */
+const VISIBLE_AREA = 620_000;
+const STILL: LootPoint = { x: 0, y: 0 };
+
+const DIRECTIONS: Record<string, LootPoint> = {
+  ArrowUp: { x: 0, y: -1 },
+  KeyW: { x: 0, y: -1 },
+  ArrowDown: { x: 0, y: 1 },
+  KeyS: { x: 0, y: 1 },
+  ArrowLeft: { x: -1, y: 0 },
+  KeyA: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  KeyD: { x: 1, y: 0 },
+};
+
+export const isWalkKey = (code: string): boolean => code in DIRECTIONS;
+
+/** Which way the held keys point; a diagonal is no faster than a straight line. */
+export function keyDirection(held: Iterable<string>): LootPoint {
+  let x = 0;
+  let y = 0;
+  for (const code of held) {
+    x += DIRECTIONS[code]?.x ?? 0;
+    y += DIRECTIONS[code]?.y ?? 0;
+  }
+  x = Math.sign(x);
+  y = Math.sign(y);
+  const length = Math.hypot(x, y);
+  return length ? { x: x / length, y: y / length } : STILL;
+}
+
+/** How a thumb `dx`, `dy` pixels from the stick's middle steers: full speed at `radius` and beyond. */
+export function stickDirection(dx: number, dy: number, radius: number): LootPoint {
+  const distance = Math.hypot(dx, dy);
+  const reach = Math.min(1, distance / radius);
+  return reach < DEAD_ZONE ? STILL : { x: (dx / distance) * reach, y: (dy / distance) * reach };
+}
+
+export function walk(from: LootPoint, direction: LootPoint, speed: number, seconds: number, size: number): LootPoint {
+  const inside = (value: number) => Math.min(size - LOOT_WALL, Math.max(LOOT_WALL, value));
+  return { x: inside(from.x + direction.x * speed * seconds), y: inside(from.y + direction.y * speed * seconds) };
+}
+
+/** Moves the player by however far the server put them from where they said they were, keeping the steps taken since. */
+export function corrected(now: LootPoint, sent: LootPoint, allowed: LootPoint): LootPoint {
+  const off = { x: allowed.x - sent.x, y: allowed.y - sent.y };
+  return Math.hypot(off.x, off.y) < 0.5 ? now : { x: now.x + off.x, y: now.y + off.y };
+}
+
+export function lootZoom(width: number, height: number): number {
+  return width > 0 && height > 0 ? Math.sqrt((width * height) / VISIBLE_AREA) : 1;
+}
+
+/** A colour of their own for each player; neighbouring ids land far apart. */
+export function playerHue(id: number): number {
+  return Math.round((id * 137.508) % 360);
+}

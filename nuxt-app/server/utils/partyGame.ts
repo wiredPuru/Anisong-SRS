@@ -62,6 +62,13 @@ export interface PartyCatalogNote {
   usedUp: boolean;
 }
 
+/** Looting mode: walking around waiting for the host, collecting, or stopped with nobody able to move. */
+export type PartyLootPhase = "ready" | "looting" | "over";
+/** The box everyone walks around in. Where each player is stays out of the game state, which every change re-sends. */
+export interface PartyLootStatus {
+  phase: PartyLootPhase;
+}
+
 /** Which parts of the answer the reveal shows. */
 export interface PartyRevealFields {
   anime: boolean;
@@ -359,6 +366,8 @@ export interface PartyGameState {
   // Net points per player id on the current song only (feature 91a).
   roundPoints: Record<number, number>;
   summaryVisible: boolean;
+  /** Set while the looting box is open; the game underneath stays paused. */
+  loot: PartyLootStatus | null;
   /** What has been played and scored since the server started; the views carry only its size. */
   session: PartySession;
 }
@@ -450,6 +459,7 @@ export type PartyInternalCommand =
   // The song's number as the phone showed it, so a late answer never lands on the next song.
   | { type: "typedAnswer"; playerId: number; song: number; answer: TypedAnswer; ready: boolean }
   | { type: "skipVote"; playerId: number; song: number; on: boolean }
+  | { type: "loot"; status: PartyLootStatus | null }
   // The options asked for are written; null when there were none to be had.
   | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
@@ -519,6 +529,8 @@ export interface PartyPlayerState {
   version: number;
   me: { id: number; name: string; score: number } | null;
   phase: PartyPhase;
+  /** Set while the looting box is on the phones. */
+  loot: PartyLootPhase | null;
   /** `video` is the title of a YouTube video, whose answers are on the screen. */
   song: { number: number; total: number; video: string | null } | null;
   /** The vote to skip this song; null while there is none to take part in. */
@@ -635,6 +647,7 @@ export interface PartyHostState {
   coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
+  loot: PartyLootStatus | null;
   /** Songs in the session log, for the export. */
   sessionSongs: number;
   /** Names the current clip, for the host's own copy of the video. */
@@ -780,6 +793,7 @@ export function initialPartyState(
     showList: false,
     showListLine: 0,
     summaryVisible: false,
+    loot: null,
     ...kept,
   };
 }
@@ -1266,6 +1280,7 @@ function isLockedOut(state: PartyGameState, playerId: number): boolean {
 /** Whether this player may buzz in right now, to answer or to get in line behind someone answering. */
 export function canBuzz(state: PartyGameState, playerId: number): boolean {
   return (
+    state.loot === null &&
     state.buzzerEnabled &&
     state.choices === null &&
     !state.choicesLoading &&
@@ -1476,6 +1491,9 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     if (!skipVote(state) || command.song !== state.index + 1 || !known || voted === command.on) return state;
     return { ...state, skipVotes: command.on ? [...state.skipVotes, command.playerId] : state.skipVotes.filter((id) => id !== command.playerId) };
   }
+  if (command.type === "loot") {
+    return { ...state, loot: command.status, playing: state.playing && command.status === null };
+  }
   if (command.type === "choicesReady") {
     return state.choicesLoading ? { ...state, choicesLoading: false, choices: command.choices, choicePicks: {} } : state;
   }
@@ -1608,7 +1626,7 @@ export function applyPartyCommand(
     return { ...state, queue, session, version: state.version + 1 };
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
-  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "cooldownOver" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "choicesReady") {
+  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "cooldownOver" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "loot" || command.type === "choicesReady") {
     const next = applyInternal(state, command);
     return next === state ? state : { ...next, version: state.version + 1 };
   }
@@ -1890,6 +1908,8 @@ export function applyPartyCommand(
       break;
   }
 
+  // Whatever the host presses, the song waits until the looting box is closed.
+  if (next.loot && next.playing) next = { ...next, playing: false };
   if (next === state) return state;
   const settled = settleAnswers(state, next);
   // None of these plays or scores a song: one swaps the clip, the others correct or clear the board.
@@ -1901,7 +1921,7 @@ export function applyPartyCommand(
 export function skipVote(state: PartyGameState): PartySkipVote | null {
   const item = currentPartyItem(state);
   // A video never reveals, so a vote on one would wait forever.
-  if (!state.voteSkip || state.skipping || !item || item.video || state.phase === "idle" || state.summaryVisible) return null;
+  if (!state.voteSkip || state.loot || state.skipping || !item || item.video || state.phase === "idle" || state.summaryVisible) return null;
   const voters = state.scoreboard.players.filter((p) => p.phone && p.connected);
   return {
     votes: voters.filter((p) => state.skipVotes.includes(p.id)).map((p) => p.id),
@@ -2256,6 +2276,7 @@ export function toPlayerState(state: PartyGameState, playerId: number, now = Dat
     version: state.version,
     me: me ? { id: me.id, name: me.name, score: me.score } : null,
     phase: state.phase,
+    loot: state.loot?.phase ?? null,
     song: item ? { number: state.index + 1, total: state.queue.length, video: item.video ? item.answer.animeTitleEnglish : null } : null,
     skipVote: skip && { voted: skip.votes.includes(playerId), votes: skip.votes.length, needed: skip.needed },
     earned: item ? earnedBy(state, playerId) : null,
@@ -2414,6 +2435,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     coolingDown: Object.keys(state.buzzCooldowns).map(Number),
     roundPoints: item ? listRoundPoints(state) : [],
     summaryVisible: state.summaryVisible,
+    loot: state.loot,
     sessionSongs: state.session.songs.length,
     currentToken: currentPartyItem(state)?.token ?? null,
   };

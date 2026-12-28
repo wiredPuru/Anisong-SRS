@@ -1,6 +1,7 @@
 import type { PartyClock } from "~/utils/partySongClock";
 import type { NumberPoints, PartyMark, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyThemeNote } from "~/utils/partyOptions";
+import type { LootBox, LootSync } from "./usePartyLootWalk";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
 export interface PartyNumberGuess {
@@ -34,10 +35,13 @@ export interface PartySongScorer {
   parts: { mark: PartyMark | "wrongBuzz" | "other"; points: number }[];
 }
 
+export type PartyLootPhase = "ready" | "looting" | "over";
+
 export interface PartyPlayerState {
   version: number;
   me: { id: number; name: string; score: number } | null;
   phase: "idle" | "guessing" | "revealed";
+  loot: PartyLootPhase | null;
   song: { number: number; total: number; video: string | null } | null;
   skipVote: { voted: boolean; votes: number; needed: number } | null;
   earned: Pick<PartyRoundPoint, "points" | "marks"> | null;
@@ -379,6 +383,10 @@ export function usePartyPlayer() {
     }
   }
 
+  /** One step around the looting box. Not retried: the next step says the same and more. */
+  const lootSync: LootSync = async (target) =>
+    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: target ?? {}, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
+
   onMounted(() => {
     savedName.value = readStoredName();
     document.addEventListener("visibilitychange", onVisible);
@@ -394,5 +402,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting };
+  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, lootSync };
 }

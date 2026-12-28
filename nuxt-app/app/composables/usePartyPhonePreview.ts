@@ -1,4 +1,5 @@
 import type { PartyClock } from "~/utils/partySongClock";
+import type { LootBox } from "./usePartyLootWalk";
 import type { PartyPlayerState, PartyPlayerView, usePartyPlayer } from "./usePartyPlayer";
 
 /** A player's phone as the host sees it: their live state, with nothing that could answer for them. */
@@ -36,5 +37,6 @@ export function usePartyPhonePreview(playerId: number): ReturnType<typeof usePar
     view, state, clock, connected,
     notice: ref(null), savedName: ref(""), buzzing: ref(false), voting: ref(false),
     join: noError, rename: noError, joinAgain: () => {}, buzz: nothing, pickChoice: nothing, voteSkip: nothing, saveNumber: saved, saveTyped: saved,
+    lootSync: async () => (await $fetch<{ box: LootBox | null }>("/api/party/host/loot-phone", { query: { player: playerId } })).box,
   };
 }

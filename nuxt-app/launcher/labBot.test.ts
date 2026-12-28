@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { botAnswer, botPick, botTask, botTurn, type BotView } from "./labBot.ts";
+import { botAnswer, botPick, botTask, botTurn, botWalk, type BotView } from "./labBot.ts";
 
 const view = (over: Partial<BotView> = {}): BotView => ({
   phase: "guessing",
+  loot: null,
   song: { number: 3 },
   skipVote: null,
   choices: null,
@@ -69,5 +70,19 @@ describe("botAnswer", () => {
     expect(botAnswer([{ id: "anime" }, { id: "slot" }], truth, () => true)).toEqual({ anime: "Bleach", slot: "ED2", song: "", artist: "" });
     expect(botAnswer([{ id: "slot" }], { ...truth, slot: "IN-204" }, () => true).slot).toBe("IN");
     expect(botAnswer([{ id: "song" }], truth, () => false).song).not.toBe("Rolling Star");
+  });
+});
+
+describe("botWalk", () => {
+  const box = { size: 1000, speed: 200, me: { x: 100, y: 100 } };
+
+  it("heads for its goal no faster than a phone can", () => {
+    expect(botWalk(box, { x: 500, y: 100 }, 0.5)).toEqual({ goal: { x: 500, y: 100 }, to: { x: 200, y: 100 } });
+    expect(botWalk(box, { x: 150, y: 100 }, 5).to).toEqual({ x: 150, y: 100 });
+  });
+
+  it("picks somewhere new on arriving, and does nothing else while the box is open", () => {
+    expect(botWalk(box, { x: 105, y: 100 }, 0.1, () => 0.9).goal).toEqual({ x: 900, y: 900 });
+    expect(botTask(view({ loot: "looting", buzzer: { canBuzz: true } }), true)).toBeNull();
   });
 });

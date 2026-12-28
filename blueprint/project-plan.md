@@ -130,7 +130,9 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   screen for a projector or stream, and a password-locked host panel (usable
   from a phone on the same network) to pick songs, play, reveal the answer,
   and move on, plus a player page where phones join by name and buzz, type or
-  pick answers, and a host scoreboard with a point value per category. Party play never counts as a review.
+  pick answers, and a host scoreboard with a point value per category. Looting mode: players
+  walk a shared box on their phones to collect songs, which then become the
+  quiz, with bonus points for scoring on a song they collected. Party play never counts as a review.
 
 - **Offline-first library** - saved metadata and local assets remain usable
   without external providers. An explicit offline mode prevents external

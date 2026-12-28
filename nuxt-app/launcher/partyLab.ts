@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type CookieJar, createCookieJar } from "./cookieJar.ts";
-import { type BotMemory, type BotSettings, type BotTask, type BotTruth, type BotView, botAnswer, botPick, botTurn } from "./labBot.ts";
+import { type BotBox, type BotMemory, type BotSettings, type BotTask, type BotTruth, type BotView, botAnswer, botPick, botTurn, botWalk } from "./labBot.ts";
 import { copyLabData, randomCardIds } from "./labData.ts";
 import { DOOR_HOME, type Door } from "./partyDoors.ts";
 import { pickPartyDataDir } from "./partyDataDir.ts";
@@ -18,6 +18,7 @@ const appOrigin = `http://${LOCAL}:${appPort}`;
 const MAX_PLAYERS = 20;
 const GAME_SONGS = 15;
 const BOT_TICK_MS = 500;
+const BOT_STEP_MS = 150;
 
 const sourceDir = process.env.GAQ_SRS_DATA_DIR || pickPartyDataDir(resolveUserDataDir(process.platform, process.env, homedir()), join(realDir, "..", ".data"));
 const labDir = copyLabData(sourceDir);
@@ -87,6 +88,8 @@ interface Dummy {
   door: ReturnType<typeof serveDoor>;
   playerId: number | null;
   memory: BotMemory | null;
+  /** Set while the looting box is open: where the bot is, and where it is heading. */
+  walk: { box: BotBox | null; goal: BotBox["me"] | null } | null;
 }
 
 const settings: BotSettings = { accuracy: 60, delay: 4, skips: false };
@@ -109,7 +112,7 @@ async function addDummy(bot: boolean) {
   const jar = createCookieJar();
   const port = firstPhonePort + seat;
   const door = serveDoor({ door: "player", hostname: LOCAL, port, internalOrigin: appOrigin, jar, clientIp: seatIp(seat) });
-  const dummy: Dummy = { seat, name: `${bot ? "Bot" : "Phone"} ${seat + 1}`, port, bot, jar, door, playerId: null, memory: null };
+  const dummy: Dummy = { seat, name: `${bot ? "Bot" : "Phone"} ${seat + 1}`, port, bot, jar, door, playerId: null, memory: null, walk: null };
   try {
     await joinGame(dummy);
   } catch (err) {
@@ -141,6 +144,7 @@ async function playBot(dummy: Dummy) {
   const view = await callPhone<BotView>(dummy, "state");
   const { memory, act } = botTurn(view, dummy.memory, settings, Date.now());
   dummy.memory = memory;
+  dummy.walk = view.loot ? (dummy.walk ?? { box: null, goal: null }) : null;
   if (act) await perform(dummy, view, act, () => Math.random() * 100 < settings.accuracy);
 }
 
@@ -148,6 +152,23 @@ async function runBots() {
   // A removed bot is refused until it rejoins, which its card on the page shows.
   await Promise.allSettled(dummies.filter((dummy) => dummy.bot).map(playBot));
   setTimeout(() => void runBots(), BOT_TICK_MS);
+}
+
+async function walkBot(dummy: Dummy, seconds: number) {
+  const { walk } = dummy;
+  if (!walk) return;
+  const step = walk.box && botWalk(walk.box, walk.goal, seconds);
+  walk.goal = step?.goal ?? null;
+  walk.box = (await callPhone<{ box: BotBox | null }>(dummy, "loot", step?.to ?? {})).box;
+}
+
+let steppedAt = Date.now();
+async function walkBots() {
+  const now = Date.now();
+  const seconds = (now - steppedAt) / 1000;
+  steppedAt = now;
+  await Promise.allSettled(dummies.filter((dummy) => dummy.bot).map((dummy) => walkBot(dummy, seconds)));
+  setTimeout(() => void walkBots(), BOT_STEP_MS);
 }
 
 type Act = "race" | "buzz" | "right" | "wrong" | "skip";
@@ -196,6 +217,10 @@ const actions: Record<string, (body: Record<string, unknown>) => Promise<unknown
   act({ act }) {
     if (isAct(act)) return actAll(act);
   },
+  async loot() {
+    const { loot } = await host<{ loot: unknown }>("state");
+    await host("loot", { op: loot ? "end" : "open" });
+  },
   async game() {
     const cardIds = randomCardIds(labDir, GAME_SONGS);
     if (!cardIds.length) throw new LabError("The library has no cards to play.");
@@ -242,6 +267,7 @@ Bun.serve({
   },
 });
 void runBots();
+void walkBots();
 
 const labUrl = `http://${LOCAL}:${labPort}`;
 console.log("GAQ Party lab is running.");

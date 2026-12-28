@@ -3575,6 +3575,21 @@ amount that sets its share of the songs, in and outside the library. No
     points when someone else is right on. Random start is gone from the party (Random part covers it).
     The display's ambient glow fills only the empty bars; the picture's edges no longer fade into it.
 
+158. **Party looting mode** - added to `build-plan.md` 2026-12-28, in four sub-features. Before a
+    quiz, phones drop into one shared box scattered with mystery cards, one random matching song per
+    show. A card's anime title shows only up close; the first to grab it owns it, and a full bag drops
+    one to take another. The host sets how many titles, how many each player can carry, the time and the
+    bonus, starts the timer, and alone sees who holds what: players never see each other's picks. When
+    the host starts the quiz, only the collected songs play, in random order, and an owner who scores on
+    their own song gets the bonus by itself, with the owner named to everyone at the reveal. Songs come
+    from the same choices as endless. Amended `project-plan.md` §3 (party mode bullet).
+    - **158a. Box and movement** - done 2026-12-28. `partyLootWorld.ts` holds the box rules and `partyLoot.ts` the open box; only `loot.phase`
+      is in the game state. A phone posts its position to `/api/party/player/loot` about 8 times a second and gets back who is where
+      (`usePartyLootWalk`, `PartyLootScreen.vue`). The game underneath stays paused. The lab has a box button, and its bots walk.
+    - **158b. Songs and bags** - not built.
+    - **158c. Host panel and big screen** - not built.
+    - **158d. Quiz and bonus** - not built.
+
 ## Data model
 
 ### Listen request queue (session-only)

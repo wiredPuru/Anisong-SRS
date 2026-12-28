@@ -17,7 +17,7 @@ import type {
   PartyPositionReport,
   PartyTimer,
 } from "./usePartyDisplay";
-import type { PartyNumberGuess } from "./usePartyPlayer";
+import type { PartyLootPhase, PartyNumberGuess } from "./usePartyPlayer";
 
 export type PartySeriesStatus = "loading" | "ready" | "partial";
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
@@ -169,6 +169,7 @@ export interface PartyHostState {
   coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
+  loot: { phase: PartyLootPhase } | null;
   /** Songs in the session log, for the export. */
   sessionSongs: number;
   currentToken: string | null;
