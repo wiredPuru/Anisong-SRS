@@ -1699,6 +1699,7 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 158b. **Songs and bags** - Real songs scattered in the box from the endless choices, one per show. Titles show up close, the first to grab a card owns it, and a full bag drops one to take another.
   - [x] 158c. **Host panel and big screen** - The host's settings, timer, and who holds what; the display shows the whole box with everyone in it.
   - [x] 158d. **Quiz and bonus** - Start turns the collected songs into the queue in random order, adds the owner's bonus by itself, and names the owner at the reveal.
+  - [x] 158e. **Towers** - Places on the map holding five songs at once: up close a player sees all five and picks one, and the rest stay for whoever comes next. The host sets how many towers there are.
 
 ## Plan maintenance
 

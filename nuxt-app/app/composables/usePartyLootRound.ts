@@ -4,6 +4,7 @@ import type { PartyNewGameDeck } from "./usePartyNewGame";
 // Hand-kept copies of the server's shapes (server/utils/partyLootSetup.ts, partyLoot.ts).
 export interface LootSetup {
   titles: number;
+  towers: number;
   carry: number;
   seconds: number;
   bonus: number;

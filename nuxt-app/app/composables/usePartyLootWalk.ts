@@ -11,6 +11,14 @@ export interface LootCard extends LootPoint {
   id: number;
   /** Null until this player is close enough to read it. */
   title: string | null;
+  /** The tower offering it; null for a card lying on its own. */
+  tower: number | null;
+}
+/** One song of the tower a player stands at. */
+export interface LootChoice {
+  id: number;
+  title: string;
+  state: "free" | "mine" | "taken";
 }
 export interface LootBox {
   phase: PartyLootPhase;
@@ -53,6 +61,22 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
   /** The card waiting for a place in a full bag. */
   const swapFor = ref<number | null>(null);
   const notice = ref<string | null>(null);
+  const nearCard = computed(() => box.value?.cards.find(({ id }) => id === near.value) ?? null);
+  const nearTower = computed(() => nearCard.value?.tower ?? null);
+  /** Songs seen since walking up to this tower. A taken one keeps its row, so the others do not move under a thumb. */
+  const seen = shallowRef<{ id: number; title: string }[]>([]);
+  watch([nearTower, box], ([tower, view], [before]) => {
+    const known = tower === before ? seen.value : [];
+    const offered = tower === null ? [] : (view?.cards ?? []).filter((card) => card.tower === tower);
+    const titles = new Map(known.map(({ id, title }) => [id, title]));
+    for (const { id, title } of offered) titles.set(id, title ?? titles.get(id) ?? "Mystery song");
+    seen.value = tower === null ? [] : [...titles].map(([id, title]) => ({ id, title }));
+  });
+  const choices = computed<LootChoice[]>(() => {
+    const free = new Set(box.value?.cards.map(({ id }) => id));
+    const mine = new Set(box.value?.bag.map(({ id }) => id));
+    return seen.value.map((song) => ({ ...song, state: free.has(song.id) ? "free" : mine.has(song.id) ? "mine" : "taken" }));
+  });
   let wish: LootWish | null = null;
   let syncing = false;
   let tapped: number | null = null;
@@ -100,11 +124,13 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     void exchange();
   }
 
-  function pickUp(cardId: number | null) {
+  /** `chosen` says the player picked this very song, which a tower needs. */
+  function pickUp(cardId: number | null, chosen = false) {
     const view = box.value;
     const card = view?.cards.find(({ id }) => id === cardId);
     if (view?.phase !== "looting" || !card || !at) return;
     if (!cardInReach([card], at)) return say("Get a little closer");
+    if (card.tower !== null && !chosen) return say("Choose one of its songs");
     if (view.bag.length >= view.carry) swapFor.value = card.id;
     else ask({ take: card.id, drop: null });
   }
@@ -167,6 +193,9 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
       if (!event.repeat) pickUp(near.value);
       return;
     }
+    const number = Number(/^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1]);
+    const choice = choices.value[number - 1];
+    if (choice?.state === "free" && swapFor.value === null && !event.repeat) return pickUp(choice.id, true);
     if (!isWalkKey(event.code)) return;
     event.preventDefault();
     held.add(event.code);
@@ -194,5 +223,5 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     if (noticeTimer) clearTimeout(noticeTimer);
   });
 
-  return { box, stick, failing, near, swapFor, notice, pickUp, letDrop, press, drag, release };
+  return { box, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release };
 }

@@ -22,12 +22,13 @@ type Source = (typeof SOURCES)[number]["id"];
 
 const FIELDS = [
   { key: "titles", label: "Songs on the map", min: 5, max: 200 },
+  { key: "towers", label: "Towers (5 songs each)", min: 0, max: 40 },
   { key: "carry", label: "Songs each player can loot", min: 1, max: 30 },
   { key: "seconds", label: "Seconds to loot", min: 15, max: 600 },
   { key: "bonus", label: "Bonus for your own card", min: 0, max: 100 },
 ] as const;
 
-const numbers = reactive({ titles: 60, carry: 5, seconds: 90, bonus: 1 });
+const numbers = reactive({ titles: 60, towers: 3, carry: 5, seconds: 90, bonus: 1 });
 const source = ref<Source>("all");
 const deck = ref<PartyNewGameDeck | null>(null);
 const difficulties = ref<EndlessPresetSettings["difficulties"]>(null);
@@ -94,6 +95,13 @@ function setNumber(key: keyof typeof numbers, input: HTMLInputElement) {
   input.value = String(numbers[key]);
 }
 
+const towerNote = computed(() => {
+  const towers = Math.min(numbers.towers, Math.floor(numbers.titles / 5));
+  if (!towers) return "No towers: every song lies on its own.";
+  const alone = numbers.titles - towers * 5;
+  return `At a tower, players see five songs and choose. ${towers} tower${towers === 1 ? "" : "s"} hold ${towers * 5} of the ${numbers.titles} songs; ${alone} lie on their own.`;
+});
+
 const openBox = () => songs.value && void send("open", { ...numbers, songs: songs.value });
 
 async function startQuiz() {
@@ -129,6 +137,7 @@ const headline = computed(() => {
           </label>
         </div>
         <p class="note">Each song is from a different anime. More songs make a bigger map.</p>
+        <p class="note">{{ towerNote }}</p>
         <p v-if="playerCount > 0" class="note">
           {{ playerCount }} player{{ playerCount === 1 ? "" : "s" }} can collect up to {{ Math.min(numbers.titles, playerCount * numbers.carry) }} songs in all.
         </p>

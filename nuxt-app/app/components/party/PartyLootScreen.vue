@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { lootZoom } from "~/utils/partyLootWalk";
+import { groupTowers, lootZoom } from "~/utils/partyLootWalk";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { STICK_RADIUS, type LootSync } from "~/composables/usePartyLootWalk";
 
@@ -9,7 +9,7 @@ const field = useTemplateRef<HTMLElement>("field");
 const zoom = ref(1);
 
 // Written straight to the element: sixty times a second is too often for a re-render.
-const { box, stick, failing, near, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
+const { box, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
   field.value?.style.setProperty("--me-x", String(x));
   field.value?.style.setProperty("--me-y", String(y));
 });
@@ -23,7 +23,8 @@ const knob = computed(() => {
 
 const bagOpen = ref(false);
 const looting = computed(() => box.value?.phase === "looting");
-const nearCard = computed(() => box.value?.cards.find(({ id }) => id === near.value) ?? null);
+const ground = computed(() => groupTowers(box.value?.cards ?? []));
+const CHOICE_NOTES = { free: "", mine: "In your bag", taken: "Taken" };
 const secondsLeft = computed(() => (box.value?.msLeft == null ? null : Math.ceil(box.value.msLeft / 1000)));
 const swapping = computed(() => (swapFor.value === null ? null : (box.value?.cards.find(({ id }) => id === swapFor.value)?.title ?? "this card")));
 const sheetOpen = computed(() => box.value !== null && (bagOpen.value || swapping.value !== null || (box.value.phase === "over" && box.value.bag.length > 0)));
@@ -63,8 +64,16 @@ onBeforeUnmount(() => watcher?.disconnect());
     @contextmenu.prevent
   >
     <div v-if="box" class="world">
+      <PartyLootTower
+        v-for="tower in ground.towers"
+        :key="`tower-${tower.id}`"
+        :left="tower.left"
+        :near="tower.id === nearTower"
+        :data-card="box.cards.find((card) => card.tower === tower.id)?.id"
+        :style="{ '--x': tower.x, '--y': tower.y }"
+      />
       <div
-        v-for="card in box.cards"
+        v-for="card in ground.loose"
         :key="card.id"
         class="card"
         :class="{ near: card.id === near }"
@@ -92,9 +101,17 @@ onBeforeUnmount(() => watcher?.disconnect());
     <div v-if="knob" class="stick" :style="knob" aria-hidden="true"><span /></div>
     <p v-else-if="!looting && !sheetOpen" class="hint">Drag anywhere to walk, or use the arrow keys</p>
 
-    <div v-if="looting && box && !sheetOpen" class="actions" @pointerdown.stop @mousedown.prevent>
+    <div v-if="looting && box && !sheetOpen" class="actions" :class="{ choosing: choices.length }" @pointerdown.stop @mousedown.prevent>
+      <section v-if="choices.length" class="choices" aria-label="Songs in this tower">
+        <p>Choose a song</p>
+        <button v-for="(song, index) in choices" :key="song.id" type="button" :disabled="song.state !== 'free'" @click="pickUp(song.id, true)">
+          <kbd>{{ index + 1 }}</kbd>
+          <span>{{ song.title }}</span>
+          <small>{{ CHOICE_NOTES[song.state] }}</small>
+        </button>
+      </section>
       <button type="button" class="bag" @click="bagOpen = true">Bag {{ box.bag.length }}/{{ box.carry }}</button>
-      <button type="button" class="pick" :disabled="!nearCard" @click="pickUp(near)">
+      <button v-if="!choices.length" type="button" class="pick" :disabled="!nearCard" @click="pickUp(near)">
         <template v-if="nearCard">Pick up<small>{{ nearCard.title }}</small></template>
         <template v-else>Walk to a card</template>
       </button>
@@ -210,7 +227,7 @@ onBeforeUnmount(() => watcher?.disconnect());
   pointer-events: none;
 }
 
-.near {
+.card.near {
   z-index: 1;
 }
 
@@ -278,6 +295,80 @@ onBeforeUnmount(() => watcher?.disconnect());
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* The bag sits under the songs, so walking up to a tower does not squeeze them. */
+.actions.choosing {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.choosing .bag {
+  height: 44px;
+}
+
+.choices {
+  display: grid;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 46vh;
+  padding: 10px;
+  overflow-y: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  touch-action: pan-y;
+}
+
+.choices p {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.actions .choices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 4px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--tone-songs);
+  color: var(--buzzer-ink);
+  font-size: 16px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.actions .choices button:disabled {
+  background: var(--surface-raised);
+  color: var(--muted);
+  cursor: default;
+}
+
+.choices span {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.choices small {
+  flex: none;
+  font-size: 13px;
+}
+
+.choices kbd {
+  font: inherit;
+  opacity: 0.7;
+}
+
+@media (hover: none) {
+  .choices kbd {
+    display: none;
+  }
 }
 
 .bag {

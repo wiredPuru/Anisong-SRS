@@ -25,7 +25,7 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 
 /** Opens a box holding these songs, with both players in it. */
 async function filled(...titles: string[]) {
-  openLoot({ ...DEFAULT_LOOT_SETUP, titles: 5, carry: 1, seconds: 60 });
+  openLoot({ ...DEFAULT_LOOT_SETUP, titles: 5, towers: 0, carry: 1, seconds: 60 });
   finds.at(-1)!.give(songs(...titles));
   await settle();
   step(1);
@@ -90,7 +90,7 @@ describe("a looting round", () => {
     step(1, { take: 0 });
     expect(lootBags()).toMatchObject({ left: 1, players: [{ name: "Mika", bag: ["Alpha"] }, { name: "Ren", bag: [] }] });
     const stage = lootStage()!;
-    expect(stage.cards.map(Object.keys)).toEqual([["id", "x", "y"]]);
+    expect(stage.cards.map(Object.keys)).toEqual([["id", "x", "y", "tower"]]);
     expect(Object.keys(stage.players[0]!).sort()).toEqual(["away", "id", "name", "x", "y"]);
     closeLoot();
     expect([lootBags(), lootStage()]).toEqual([null, null]);

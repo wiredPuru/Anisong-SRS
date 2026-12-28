@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, LOOT_REACH, LOOT_WALL, scatterCards, takeCard, walkTo, type LootWorld } from "./partyLootWorld.ts";
+import { bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, LOOT_REACH, LOOT_WALL, scatterCards, takeCard, TOWER_SONGS, walkTo, type LootWorld } from "./partyLootWorld.ts";
 
 const middle = () => 0.5;
 
@@ -10,9 +10,9 @@ function boxOf(): LootWorld {
   walkTo(world, 2, null, 0, middle);
   const at = world.size / 2;
   world.cards = new Map([
-    [0, { id: 0, title: "Bleach", holder: null, x: at, y: at }],
-    [1, { id: 1, title: "Naruto", holder: null, x: at + 40, y: at }],
-    [2, { id: 2, title: "Monster", holder: null, x: at + 400, y: at }],
+    [0, { id: 0, title: "Bleach", holder: null, tower: null, x: at, y: at }],
+    [1, { id: 1, title: "Naruto", holder: null, tower: null, x: at + 40, y: at }],
+    [2, { id: 2, title: "Monster", holder: null, tower: null, x: at + 400, y: at }],
   ]);
   return world;
 }
@@ -36,6 +36,45 @@ describe("scatterCards", () => {
     expect(world.cards.size).toBe(1);
     scatterCards(world, []);
     expect(world.cards.size).toBe(0);
+  });
+});
+
+describe("towers", () => {
+  const built = (songs: number, towers: number) => {
+    const world = createLootWorld(songs);
+    scatterCards(world, Array.from({ length: songs }, (_, n) => `Show ${n}`), towers);
+    const groups = Map.groupBy([...world.cards.values()].filter((card) => card.tower !== null), (card) => card.tower!);
+    return { world, groups: [...groups.values()] };
+  };
+
+  it("gathers five songs in one place each, apart from everything else", () => {
+    const { world, groups } = built(60, 4);
+    expect(world.cards.size).toBe(60);
+    expect(groups.map((cards) => cards.length)).toEqual([5, 5, 5, 5]);
+    for (const cards of groups) expect(new Set(cards.map(({ x, y }) => `${x},${y}`)).size).toBe(1);
+    const spots = [...groups.map(([card]) => card!), ...[...world.cards.values()].filter((card) => card.tower === null)];
+    expect(spots).toHaveLength(44);
+    const gaps = spots.flatMap((a) => spots.filter((b) => b.id > a.id).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
+    expect(Math.min(...gaps)).toBeGreaterThan(LOOT_REACH);
+    expect(world.size).toBe(createLootWorld(60).size);
+  });
+
+  it("builds only the towers it can fill", () => {
+    expect(built(12, 40).groups).toHaveLength(2);
+    expect(built(TOWER_SONGS - 1, 3).groups).toHaveLength(0);
+    expect(built(60, 0).groups).toHaveLength(0);
+  });
+
+  it("keeps its other songs when one is taken, and a dropped song lies on its own", () => {
+    const { world, groups } = built(5, 1);
+    const { x, y } = groups[0]![0]!;
+    walkTo(world, 1, null, 0);
+    Object.assign(world.walkers.get(1)!, { x, y });
+    expect(cardsAround(world, { x, y }).every((card) => card.tower === 0 && card.title !== null)).toBe(true);
+    expect(takeCard(world, 1, 3, 5, null)).toBe("taken");
+    expect(cardsAround(world, { x, y }).map((card) => card.id)).toEqual([0, 1, 2, 4]);
+    dropCard(world, 1, 3);
+    expect(world.cards.get(3)!.tower).toBeNull();
   });
 });
 

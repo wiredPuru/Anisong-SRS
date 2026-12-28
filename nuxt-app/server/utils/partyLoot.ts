@@ -39,7 +39,7 @@ export interface LootStage {
   size: number;
   msLeft: number | null;
   players: NamedWalker[];
-  cards: (LootPoint & { id: number })[];
+  cards: (LootPoint & { id: number; tower: number | null })[];
 }
 
 /** Who holds what, for the host only. */
@@ -104,7 +104,7 @@ async function fillBox(opened: OpenBox): Promise<void> {
     error = cause instanceof Error && cause.message ? cause.message : "The songs could not be found.";
   }
   if (!wanted()) return;
-  scatterCards(opened.world, opened.songs.map(({ answer }) => answer.animeTitleEnglish || answer.animeTitleRomaji));
+  scatterCards(opened.world, opened.songs.map(({ answer }) => answer.animeTitleEnglish || answer.animeTitleRomaji), opened.setup.towers);
   setStatus({ phase: "ready", found: opened.songs.length, error });
 }
 
@@ -205,7 +205,7 @@ export function lootStage(now = Date.now()): LootStage | null {
     size: world.size,
     msLeft: msLeft(open, now),
     players: namedWalkers(open, now),
-    cards: phase === "looting" ? cardsLeft(world).map(({ id, x, y }) => ({ id, x: Math.round(x), y: Math.round(y) })) : [],
+    cards: phase === "looting" ? cardsLeft(world).map(({ id, x, y, tower }) => ({ id, x: Math.round(x), y: Math.round(y), tower })) : [],
   };
 }
 

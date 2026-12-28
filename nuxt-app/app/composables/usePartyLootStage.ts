@@ -7,7 +7,7 @@ export interface LootStage {
   size: number;
   msLeft: number | null;
   players: LootWalker[];
-  cards: { id: number; x: number; y: number }[];
+  cards: { id: number; x: number; y: number; tower: number | null }[];
 }
 
 const POLL_MS = 200;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardInReach, corrected, isWalkKey, keyDirection, LOOT_REACH, LOOT_WALL, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
+import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, LOOT_WALL, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
 import { LOOT_REACH as SERVER_REACH, LOOT_WALL as SERVER_WALL } from "../../server/utils/partyLootWorld";
 
 const length = ({ x, y }: { x: number; y: number }) => Math.hypot(x, y);
@@ -44,6 +44,16 @@ describe("cardInReach", () => {
     expect(cardInReach([{ x: 100, y: 190 }, { x: 140, y: 100 }], me)).toEqual({ x: 140, y: 100 });
     expect(cardInReach([{ x: 100 + LOOT_REACH + 1, y: 100 }], me)).toBeNull();
     expect(LOOT_REACH).toBe(SERVER_REACH);
+  });
+});
+
+describe("groupTowers", () => {
+  it("makes one tower of the songs sharing it and leaves the rest alone", () => {
+    const at = (id: number, tower: number | null, x: number) => ({ id, tower, x, y: 5 });
+    const { loose, towers } = groupTowers([at(1, 0, 10), at(2, null, 40), at(3, 0, 10), at(4, 2, 90)]);
+    expect(loose.map(({ id }) => id)).toEqual([2]);
+    expect(towers).toEqual([{ id: 0, x: 10, y: 5, left: 2 }, { id: 2, x: 90, y: 5, left: 1 }]);
+    expect(groupTowers([])).toEqual({ loose: [], towers: [] });
   });
 });
 

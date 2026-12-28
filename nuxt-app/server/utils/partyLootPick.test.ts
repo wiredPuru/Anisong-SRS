@@ -74,6 +74,8 @@ describe("pickCatalogShows", () => {
 describe("parseLootSetup", () => {
   it("keeps a good setup and clamps its numbers", () => {
     expect(parseLootSetup(DEFAULT_LOOT_SETUP)).toEqual(DEFAULT_LOOT_SETUP);
+    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, towers: 99 })).toMatchObject({ towers: 40 });
+    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, towers: undefined })).toMatchObject({ towers: DEFAULT_LOOT_SETUP.towers });
     expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, titles: 9999, carry: 0, seconds: 1, bonus: -3 })).toMatchObject({ titles: 200, carry: 1, seconds: 15, bonus: 0 });
   });
 

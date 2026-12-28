@@ -71,6 +71,24 @@ export function cardInReach<T extends LootPoint>(cards: readonly T[], at: LootPo
   return nearest;
 }
 
+export interface LootTower extends LootPoint {
+  id: number;
+  /** Songs still in it. */
+  left: number;
+}
+
+/** Splits what lies in the box into cards on their own and towers; an emptied tower is gone. */
+export function groupTowers<T extends LootPoint & { tower: number | null }>(cards: readonly T[]): { loose: T[]; towers: LootTower[] } {
+  const towers = new Map<number, LootTower>();
+  for (const { tower, x, y } of cards) {
+    if (tower === null) continue;
+    const known = towers.get(tower);
+    if (known) known.left += 1;
+    else towers.set(tower, { id: tower, x, y, left: 1 });
+  }
+  return { loose: cards.filter(({ tower }) => tower === null), towers: [...towers.values()] };
+}
+
 export function lootZoom(width: number, height: number): number {
   return width > 0 && height > 0 ? Math.sqrt((width * height) / VISIBLE_AREA) : 1;
 }

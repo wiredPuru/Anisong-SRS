@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { groupTowers } from "~/utils/partyLootWalk";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import type { PartyJoinInfo } from "~/composables/usePartyDisplay";
 
@@ -6,6 +7,7 @@ import type { PartyJoinInfo } from "~/composables/usePartyDisplay";
 defineProps<{ join: PartyJoinInfo | null }>();
 
 const stage = usePartyLootStage();
+const ground = computed(() => groupTowers(stage.value?.cards ?? []));
 /** Characters are drawn for a box this wide, so they stay readable however big the real one is. */
 const DRAWN_FOR = 820;
 const box = useTemplateRef<HTMLElement>("box");
@@ -23,7 +25,7 @@ const headline = computed(() => {
   return stage.value?.phase === "over" ? "Time's up!" : "Get ready to loot";
 });
 const hint = computed(() => {
-  if (stage.value?.phase === "looting") return "Walk up to a card to see its anime. First to grab it owns it!";
+  if (stage.value?.phase === "looting") return "Walk up to a card to see its anime. First to grab it owns it! A tower lets you choose from five.";
   return stage.value?.phase === "over" ? "The quiz is made of the songs you collected." : "Your phone is your character. Have a look around!";
 });
 </script>
@@ -40,7 +42,8 @@ const hint = computed(() => {
     </div>
     <div ref="box" class="box">
       <div v-if="stage" class="world" :style="{ '--size': stage.size, '--zoom': width / stage.size, '--grow': stage.size / DRAWN_FOR }">
-        <span v-for="card in stage.cards" :key="card.id" class="card" :style="{ '--x': card.x, '--y': card.y }" aria-hidden="true">?</span>
+        <PartyLootTower v-for="tower in ground.towers" :key="`tower-${tower.id}`" class="tower" :left="tower.left" :style="{ '--x': tower.x, '--y': tower.y }" />
+        <span v-for="card in ground.loose" :key="card.id" class="card" :style="{ '--x': card.x, '--y': card.y }" aria-hidden="true">?</span>
         <PartyLootWalker
           v-for="player in stage.players"
           :id="player.id"
@@ -157,6 +160,10 @@ const hint = computed(() => {
   font-size: 38px;
   font-weight: 700;
   /* Smaller than the players, or a full box has no floor left. */
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.6));
+}
+
+.tower {
   transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.6));
 }
 

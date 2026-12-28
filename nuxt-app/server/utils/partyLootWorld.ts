@@ -19,6 +19,8 @@ const REACH_SLACK = 60;
 const READ_DISTANCE = 200;
 /** A little past the edge of any screen. */
 const SEE_DISTANCE = 900;
+/** Songs a tower offers at once. */
+export const TOWER_SONGS = 5;
 const CARD_MARGIN = 90;
 const DROP_DISTANCE = 70;
 
@@ -38,6 +40,8 @@ export interface LootCard extends LootPoint {
   title: string;
   /** Whose bag it is in; null while it lies in the box. */
   holder: number | null;
+  /** The tower offering it; null for a card lying on its own. */
+  tower: number | null;
 }
 
 export interface LootWorld {
@@ -52,6 +56,7 @@ export type LootTake = "taken" | "gone" | "far" | "full";
 export interface LootCardView extends LootPoint {
   id: number;
   title: string | null;
+  tower: number | null;
 }
 
 export interface LootWalkerView extends LootPoint {
@@ -95,8 +100,20 @@ export function walkTo(world: LootWorld, playerId: number, target: LootPoint | n
   return { x: walker.x, y: walker.y };
 }
 
-/** Spreads the cards evenly but not in rows, and fits the box to how many there are. */
-export function scatterCards(world: LootWorld, titles: string[], random: () => number = Math.random): void {
+function shuffled(count: number, random: () => number): number[] {
+  const order = Array.from({ length: count }, (_, index) => index);
+  for (let last = count - 1; last > 0; last -= 1) {
+    const other = Math.floor(random() * (last + 1));
+    [order[last], order[other]] = [order[other]!, order[last]!];
+  }
+  return order;
+}
+
+/**
+ * Spreads the cards evenly but not in rows, and fits the box to how many there are.
+ * Each tower gathers five of them in one place; there are only as many as the cards can fill.
+ */
+export function scatterCards(world: LootWorld, titles: string[], towers = 0, random: () => number = Math.random): void {
   const before = world.size;
   world.size = boxSize(titles.length);
   // A smaller box brings everyone in together, rather than piling them up along a wall.
@@ -104,14 +121,22 @@ export function scatterCards(world: LootWorld, titles: string[], random: () => n
     walker.x = insideWalls(world, (walker.x / before) * world.size);
     walker.y = insideWalls(world, (walker.y / before) * world.size);
   }
-  const side = Math.max(1, Math.ceil(Math.sqrt(titles.length)));
+  const built = Math.min(towers, Math.floor(titles.length / TOWER_SONGS));
+  const inTowers = built * TOWER_SONGS;
+  const spots = built + titles.length - inTowers;
+  const side = Math.max(1, Math.ceil(Math.sqrt(spots)));
   const cell = (world.size - CARD_MARGIN * 2) / side;
-  const cells = Array.from({ length: side * side }, (_, index) => index);
   const jitter = () => (0.5 + (random() - 0.5) * 0.6) * cell;
+  const places = shuffled(side * side, random)
+    .slice(0, spots)
+    .map((at) => ({ x: CARD_MARGIN + (at % side) * cell + jitter(), y: CARD_MARGIN + Math.floor(at / side) * cell + jitter() }));
+  // The first places are the towers.
+  const order = shuffled(titles.length, random);
   world.cards = new Map(
     titles.map((title, id) => {
-      const [at] = cells.splice(Math.floor(random() * cells.length), 1);
-      return [id, { id, title, holder: null, x: CARD_MARGIN + (at! % side) * cell + jitter(), y: CARD_MARGIN + Math.floor(at! / side) * cell + jitter() }];
+      const turn = order[id]!;
+      const tower = turn < inTowers ? Math.floor(turn / TOWER_SONGS) : null;
+      return [id, { id, title, holder: null, tower, ...places[tower ?? built + turn - inTowers]! }];
     }),
   );
 }
@@ -148,6 +173,7 @@ export function dropCard(world: LootWorld, playerId: number, cardId: number, ran
   if (!card || !walker || card.holder !== playerId) return false;
   const angle = random() * Math.PI * 2;
   card.holder = null;
+  card.tower = null;
   card.x = insideWalls(world, walker.x + Math.cos(angle) * DROP_DISTANCE);
   card.y = insideWalls(world, walker.y + Math.sin(angle) * DROP_DISTANCE);
   return true;
@@ -156,7 +182,7 @@ export function dropCard(world: LootWorld, playerId: number, cardId: number, ran
 export function cardsAround(world: LootWorld, at: LootPoint): LootCardView[] {
   return cardsLeft(world)
     .filter((card) => distance(card, at) <= SEE_DISTANCE)
-    .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), title: distance(card, at) <= READ_DISTANCE ? card.title : null }));
+    .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), tower: card.tower, title: distance(card, at) <= READ_DISTANCE ? card.title : null }));
 }
 
 /** Takes players who left the game out of the box; what they carried is left where they stood. */
