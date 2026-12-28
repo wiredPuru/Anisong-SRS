@@ -331,6 +331,33 @@ export async function fetchAniListIdsByMalIds(malIds: number[]): Promise<Map<num
   return found;
 }
 
+const MAL_IDS_QUERY = `
+  query ($ids: [Int], $perPage: Int) {
+    Page(perPage: $perPage) {
+      media(id_in: $ids, type: ANIME) {
+        id
+        idMal
+      }
+    }
+  }
+`;
+
+/** The other way round. A show AniList links to no MAL id is absent. */
+export async function fetchMalIdsByAniListIds(aniListIds: number[]): Promise<Map<number, number>> {
+  const found = new Map<number, number>();
+  for (let start = 0; start < aniListIds.length; start += ANILIST_DETAILS_BATCH_SIZE) {
+    const batch = aniListIds.slice(start, start + ANILIST_DETAILS_BATCH_SIZE);
+    const media = await requestAniList(MAL_IDS_QUERY, { ids: batch, perPage: ANILIST_DETAILS_BATCH_SIZE }, (data) => {
+      if (!isRecord(data?.Page) || !Array.isArray(data.Page.media)) throw new ProviderUnavailableError("AniList");
+      return data.Page.media;
+    });
+    for (const entry of media) {
+      if (isRecord(entry) && Number.isSafeInteger(entry.id) && Number.isSafeInteger(entry.idMal)) found.set(Number(entry.id), Number(entry.idMal));
+    }
+  }
+  return found;
+}
+
 const FAMILY_FIELDS = "id idMal type title { romaji english native } startDate { year }";
 const FAMILY_QUERY = `
   query ($id: Int) {

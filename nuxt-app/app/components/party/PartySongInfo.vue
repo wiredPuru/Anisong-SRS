@@ -57,6 +57,8 @@ const showNative = computed(
                 answer.artistName
               }}</PartyMainAppLink>
             </p>
+            <PartyArtistFill v-if="answer.artistName === 'Unknown Artist' && current.cardId > 0" :key="current.cardId" :card-id="current.cardId" />
+            <PartyArtistFillAll :key="`all-${current.cardId}`" :offer="answer.artistName === 'Unknown Artist'" />
           </div>
         </div>
 
