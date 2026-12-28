@@ -519,6 +519,8 @@ export interface PartyDisplayState {
   alsoUsed: PartyHistoryShow[];
   /** The show's openings and endings, and the row the host has scrolled to; only once revealed. */
   showList: { shows: PartyHistoryShow[]; line: number } | null;
+  /** Set while the looting box covers the screen. */
+  loot: PartyLootPhase | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };
@@ -2210,6 +2212,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     rulesSize: state.options.rulesSize,
     bubbles: state.options.bubbles,
     alsoUsed: otherUses(revealedHistory(state)),
+    loot: state.loot?.phase ?? null,
     showList: displayShowList(state),
     // Always on the idle screen, where people join; the host can hide the
     // small in-game chip.

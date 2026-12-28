@@ -2,7 +2,7 @@ import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGam
 import type { LootSetup } from "./partyLootSetup.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
 import {
-  bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, listWalkers, LOOT_SPEED, scatterCards, takeCard, walkTo,
+  bagOf, cardsAround, cardsLeft, createLootWorld, dropCard, keepWalkers, listWalkers, LOOT_SPEED, scatterCards, takeCard, walkTo,
   type LootCardView, type LootPoint, type LootTake, type LootWalkerView, type LootWorld,
 } from "./partyLootWorld.ts";
 import { loadLootSetup, storeLootSetup } from "./partySettingsStore.ts";
@@ -15,7 +15,7 @@ export interface LootPhoneView {
   /** World units a second, so the phone walks as fast as the server allows. */
   speed: number;
   me: LootPoint;
-  players: (LootWalkerView & { name: string })[];
+  players: NamedWalker[];
   cards: LootCardView[];
   bag: { id: number; title: string }[];
   carry: number;
@@ -29,6 +29,25 @@ export interface LootStep {
   target: LootPoint | null;
   take: number | null;
   drop: number | null;
+}
+
+type NamedWalker = LootWalkerView & { name: string };
+
+/** The whole box for the big screen, which everyone in the room can see: no titles, and nothing about bags. */
+export interface LootStage {
+  phase: PartyLootPhase;
+  size: number;
+  msLeft: number | null;
+  players: NamedWalker[];
+  cards: (LootPoint & { id: number })[];
+}
+
+/** Who holds what, for the host only. */
+export interface LootBags {
+  players: { id: number; name: string; away: boolean; bag: string[] }[];
+  /** Cards still lying in the box. */
+  left: number;
+  msLeft: number | null;
 }
 
 interface OpenBox {
@@ -113,20 +132,29 @@ export function closeLoot(): void {
   if (getPartyState().loot) setPartyLoot(null);
 }
 
-function phoneView({ box: { world, setup, endsAt }, status: { phase } }: NonNullable<ReturnType<typeof openBox>>, playerId: number, me: LootPoint, took: LootTake | null, now: number): LootPhoneView {
+type Opened = NonNullable<ReturnType<typeof openBox>>;
+
+function msLeft({ box: { endsAt }, status: { phase } }: Opened, now: number): number | null {
+  return phase === "looting" && endsAt !== null ? Math.max(0, endsAt - now) : null;
+}
+
+function namedWalkers({ box: { world } }: Opened, now: number): NamedWalker[] {
   const names = new Map(getPartyState().scoreboard.players.map(({ id, name }) => [id, name]));
+  return listWalkers(world, now).map((walker) => ({ ...walker, name: names.get(walker.id) ?? "" }));
+}
+
+function phoneView(open: Opened, playerId: number, me: LootPoint, took: LootTake | null, now: number): LootPhoneView {
+  const { box: { world, setup }, status: { phase } } = open;
   return {
     phase,
     size: world.size,
     speed: LOOT_SPEED,
     me,
-    players: listWalkers(world, now)
-      .filter(({ id }) => id !== playerId)
-      .map((walker) => ({ ...walker, name: names.get(walker.id) ?? "" })),
+    players: namedWalkers(open, now).filter(({ id }) => id !== playerId),
     cards: phase === "looting" ? cardsAround(world, me) : [],
     bag: bagOf(world, playerId).map(({ id, title }) => ({ id, title })),
     carry: setup.carry,
-    msLeft: phase === "looting" && endsAt !== null ? Math.max(0, endsAt - now) : null,
+    msLeft: msLeft(open, now),
     took,
   };
 }
@@ -155,3 +183,27 @@ export function lookLoot(playerId: number, now = Date.now()): LootPhoneView | nu
   return phoneView(open, playerId, { x, y }, null, now);
 }
 
+
+export function lootStage(now = Date.now()): LootStage | null {
+  const open = openBox();
+  if (!open) return null;
+  const { box: { world }, status: { phase } } = open;
+  return {
+    phase,
+    size: world.size,
+    msLeft: msLeft(open, now),
+    players: namedWalkers(open, now),
+    cards: phase === "looting" ? cardsLeft(world).map(({ id, x, y }) => ({ id, x: Math.round(x), y: Math.round(y) })) : [],
+  };
+}
+
+export function lootBags(now = Date.now()): LootBags | null {
+  const open = openBox();
+  if (!open) return null;
+  const { world } = open.box;
+  return {
+    players: namedWalkers(open, now).map(({ id, name, away }) => ({ id, name, away, bag: bagOf(world, id).map(({ title }) => title) })),
+    left: cardsLeft(world).length,
+    msLeft: msLeft(open, now),
+  };
+}

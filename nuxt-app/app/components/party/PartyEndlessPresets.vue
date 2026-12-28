@@ -7,6 +7,8 @@ const props = defineProps<{
   currentDeck: string | null;
   running: boolean;
   offline: boolean;
+  /** Remembers the picked setup; a second list of setups on the page needs its own. */
+  stateKey?: string;
 }>();
 const emit = defineEmits<{ apply: [preset: EndlessPreset] }>();
 
@@ -15,7 +17,7 @@ const presets = ref<EndlessPreset[]>([]);
 const loaded = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
-const activeId = useState<number | null>("partyEndlessPreset", () => null);
+const activeId = useState<number | null>(props.stateKey ?? "partyEndlessPreset", () => null);
 const form = ref<"new" | "rename" | null>(null);
 const confirmingDelete = ref(false);
 const name = ref("");

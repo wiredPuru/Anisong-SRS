@@ -1,6 +1,7 @@
 import type { PartyMark } from "~/utils/partyMarks";
 import type { PartyBubbles, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
+import type { PartyLootPhase } from "./usePartyPlayer";
 export type PartyPhase = "idle" | "guessing" | "revealed";
 export type PartyPicture = "video" | "blackout" | "cover" | "bubbles" | "music";
 export type PartyLightningMode = "regular" | "blind" | "peek" | "cover" | "clues" | "tags" | "title";
@@ -158,6 +159,7 @@ export interface PartyDisplayState {
   bubbles: PartyBubbles;
   alsoUsed: PartyHistoryShow[];
   showList: { shows: PartyHistoryShow[]; line: number } | null;
+  loot: PartyLootPhase | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };

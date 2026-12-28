@@ -14,7 +14,7 @@ vi.mock("./partyLootSongs.ts", () => ({
   findLootSongs: (_setup: LootSetup, found: (total: number) => boolean) => new Promise((give, fail) => finds.push({ found, give, fail })),
 }));
 
-const { closeLoot, finishLoot, openLoot, startLoot, walkLoot } = await import("./partyLoot.ts");
+const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, walkLoot } = await import("./partyLoot.ts");
 
 const songs = (...titles: string[]) => titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: title, animeTitleRomaji: title } }) as PartyQueueItem);
 const status = () => game.loot as PartyLootStatus | null;
@@ -79,6 +79,20 @@ describe("a looting round", () => {
     const other = step(2);
     expect(other.cards.map(({ id }) => id)).toEqual([1]);
     expect(JSON.stringify(other)).not.toContain("Alpha");
+  });
+
+  it("tells the host who holds what, and the big screen only where everyone is", async () => {
+    await filled("Alpha", "Beta");
+    expect(lootStage()).toMatchObject({ phase: "ready", cards: [], msLeft: null });
+    startLoot();
+    await reach(1, 0);
+    step(1, { take: 0 });
+    expect(lootBags()).toMatchObject({ left: 1, players: [{ name: "Mika", bag: ["Alpha"] }, { name: "Ren", bag: [] }] });
+    const stage = lootStage()!;
+    expect(stage.cards.map(Object.keys)).toEqual([["id", "x", "y"]]);
+    expect(Object.keys(stage.players[0]!).sort()).toEqual(["away", "id", "name", "x", "y"]);
+    closeLoot();
+    expect([lootBags(), lootStage()]).toEqual([null, null]);
   });
 
   it("stops everyone when the time is up, with what they hold", async () => {

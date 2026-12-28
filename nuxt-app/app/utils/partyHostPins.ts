@@ -49,6 +49,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   exportSession: "playback",
   videos: "queue",
   setLists: "queue",
+  looting: "queue",
   help: "playback",
   "panel-now-playing": "playback",
   "panel-show": "playback",

@@ -15,7 +15,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "tunnel" | "phone";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "looting" | "tunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -339,6 +339,14 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["playlist", "fixed", "order", "deck", "setlist"],
     kind: "action",
     local: "setLists",
+  },
+  {
+    id: "looting",
+    title: "Looting mode",
+    group: "Game",
+    keywords: ["loot", "box", "battle royale", "collect", "cards", "minigame"],
+    kind: "action",
+    local: "looting",
   },
   { id: "help", title: "Shortcuts list", group: "Game", keywords: ["hotkeys", "keys", "help"], kind: "action", hotkey: "?", local: "help" },
   {

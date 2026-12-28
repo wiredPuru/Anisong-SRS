@@ -117,6 +117,11 @@ export function bagOf(world: LootWorld, playerId: number): LootCard[] {
   return [...world.cards.values()].filter((card) => card.holder === playerId);
 }
 
+/** Cards still lying in the box. */
+export function cardsLeft(world: LootWorld): LootCard[] {
+  return [...world.cards.values()].filter((card) => card.holder === null);
+}
+
 const distance = (a: LootPoint, b: LootPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Puts a card in a player's bag. A full bag needs a card to give up, which happens only if the grab works. */
@@ -146,8 +151,8 @@ export function dropCard(world: LootWorld, playerId: number, cardId: number, ran
 }
 
 export function cardsAround(world: LootWorld, at: LootPoint): LootCardView[] {
-  return [...world.cards.values()]
-    .filter((card) => card.holder === null && distance(card, at) <= SEE_DISTANCE)
+  return cardsLeft(world)
+    .filter((card) => distance(card, at) <= SEE_DISTANCE)
     .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), title: distance(card, at) <= READ_DISTANCE ? card.title : null }));
 }
 

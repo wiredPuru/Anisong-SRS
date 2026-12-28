@@ -1,0 +1,342 @@
+<script setup lang="ts">
+import { forLibrary } from "~/utils/endlessDifficulties";
+import { describePreset, toPresetSettings, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
+import { clockLabel } from "~/utils/partyVideoCopy";
+import { countActiveFilters, readStoredFilters, type StudyFilters } from "~/utils/studyFilters";
+import type { PartyLootRound } from "~/composables/usePartyLootRound";
+import type { PartyLootStatus } from "~/composables/usePartyHost";
+import type { PartyNewGameDeck } from "~/composables/usePartyNewGame";
+
+const props = defineProps<{ open: boolean; status: PartyLootStatus | null; loot: PartyLootRound; playerCount: number }>();
+const emit = defineEmits<{ close: [] }>();
+
+const { round, error, busy, send } = props.loot;
+const { offlineMode } = useNetworkMode();
+
+const SOURCES = [
+  { id: "all", label: "All cards" },
+  { id: "deck", label: "Manual deck" },
+  { id: "online", label: "Online catalog" },
+] as const;
+type Source = (typeof SOURCES)[number]["id"];
+
+const FIELDS = [
+  { key: "titles", label: "Anime in the box", min: 5, max: 200 },
+  { key: "carry", label: "Each player can carry", min: 1, max: 30 },
+  { key: "seconds", label: "Seconds to loot", min: 15, max: 600 },
+  { key: "bonus", label: "Bonus for your own card", min: 0, max: 100 },
+] as const;
+
+const numbers = reactive({ titles: 60, carry: 5, seconds: 90, bonus: 1 });
+const source = ref<Source>("all");
+const deck = ref<PartyNewGameDeck | null>(null);
+const difficulties = ref<EndlessPresetSettings["difficulties"]>(null);
+const popularity = ref<EndlessPresetSettings["popularity"]>("any");
+const downloadedOnly = ref(false);
+const filters = ref<StudyFilters>(readStoredFilters(null));
+const filtersOpen = ref(false);
+const loaded = ref(false);
+const loadError = ref(false);
+const deckDeleted = ref(false);
+
+const outsideLibrary = computed(() => source.value === "online");
+const filterCount = computed(() => countActiveFilters(filters.value));
+const songs = computed<EndlessPresetSettings | null>(() =>
+  source.value === "deck" && !deck.value
+    ? null
+    : toPresetSettings({
+        difficulties: difficulties.value,
+        downloadedOnly: downloadedOnly.value,
+        outsideLibrary: outsideLibrary.value,
+        popularity: popularity.value,
+        deckId: source.value === "deck" ? deck.value!.id : null,
+        filters: filters.value,
+      }),
+);
+const blocked = computed(() => (outsideLibrary.value && offlineMode.value === true ? "The online catalog needs online mode." : songs.value ? null : "Pick a manual deck."));
+
+function showSongs(saved: EndlessPresetSettings, savedDeck: PartyNewGameDeck | null) {
+  difficulties.value = saved.difficulties && { ...saved.difficulties };
+  popularity.value = saved.popularity;
+  downloadedOnly.value = saved.downloadedOnly;
+  filters.value = readStoredFilters(JSON.stringify(saved.filters ?? {}));
+  deck.value = savedDeck && { ...savedDeck };
+  source.value = saved.outsideLibrary ? "online" : saved.deckId === null ? "all" : "deck";
+  deckDeleted.value = saved.deckId !== null && !savedDeck;
+}
+const applyPreset = (preset: EndlessPreset) => showSongs(preset.settings, preset.deck);
+
+function chooseSource(next: Source) {
+  source.value = next;
+  deckDeleted.value = false;
+  if (next !== "online") difficulties.value = forLibrary(difficulties.value);
+}
+
+async function load() {
+  loadError.value = false;
+  try {
+    const { setup, deck: savedDeck } = await props.loot.loadSetup();
+    for (const { key } of FIELDS) numbers[key] = setup[key];
+    showSongs(setup.songs, savedDeck);
+    loaded.value = true;
+  } catch {
+    loadError.value = true;
+  }
+}
+watch(() => props.open, (open) => {
+  if (open && !loaded.value) void load();
+}, { immediate: true });
+
+function setNumber(key: keyof typeof numbers, input: HTMLInputElement) {
+  const { min, max } = FIELDS.find((field) => field.key === key)!;
+  const value = Math.round(Number(input.value));
+  if (input.value.trim() && Number.isFinite(value)) numbers[key] = Math.min(max, Math.max(min, value));
+  input.value = String(numbers[key]);
+}
+
+const openBox = () => songs.value && void send("open", { ...numbers, songs: songs.value });
+
+const secondsLeft = computed(() => (round.value?.msLeft == null ? null : Math.ceil(round.value.msLeft / 1000)));
+const players = computed(() => [...(round.value?.players ?? [])].sort((a, b) => b.bag.length - a.bag.length || a.name.localeCompare(b.name)));
+const collected = computed(() => players.value.reduce((sum, { bag }) => sum + bag.length, 0));
+const headline = computed(() => {
+  const status = props.status;
+  if (!status) return "";
+  if (status.phase === "preparing") return `Finding songs: ${status.found} of ${status.wanted}`;
+  if (status.phase === "ready") return status.found ? `${status.found} mystery card${status.found === 1 ? "" : "s"} ready` : "No songs";
+  if (status.phase === "looting") return `Looting: ${clockLabel(secondsLeft.value)} left`;
+  return `Time's up: ${collected.value} song${collected.value === 1 ? "" : "s"} collected`;
+});
+</script>
+
+<template>
+  <PartyHostDialog :open="open" title="Looting mode" wide @close="emit('close')">
+    <template v-if="!status">
+      <p class="note">
+        Everyone's phone drops into one box full of mystery cards. Walking up to a card shows its anime, and the first to grab it owns
+        its song. The collected songs become the quiz.
+      </p>
+      <p v-if="loadError" class="problem" role="alert">Couldn't load the setup. <button type="button" class="btn" @click="load">Try again</button></p>
+      <template v-if="loaded">
+        <div class="numbers">
+          <label v-for="{ key, label, min, max } in FIELDS" :key="key" class="number">
+            <span>{{ label }}</span>
+            <input type="number" step="1" :min="min" :max="max" :value="numbers[key]" @change="setNumber(key, $event.target as HTMLInputElement)" />
+          </label>
+        </div>
+        <p v-if="playerCount > 0" class="note">
+          {{ playerCount }} player{{ playerCount === 1 ? "" : "s" }} can collect up to {{ Math.min(numbers.titles, playerCount * numbers.carry) }} songs in all.
+        </p>
+
+        <h3 class="heading">Which songs</h3>
+        <PartyEndlessPresets
+          state-key="partyLootPreset"
+          :current="songs"
+          :current-deck="deck?.label ?? null"
+          :running="false"
+          :offline="offlineMode === true"
+          @apply="applyPreset"
+        />
+        <div class="row" role="group" aria-label="Song source">
+          <button
+            v-for="{ id, label } in SOURCES"
+            :key="id"
+            type="button"
+            class="pill"
+            :class="{ active: source === id }"
+            :aria-pressed="source === id"
+            :disabled="id === 'online' && offlineMode === true"
+            @click="chooseSource(id)"
+          >
+            {{ label }}
+          </button>
+          <button type="button" class="btn" @click="filtersOpen = true">Filters{{ filterCount ? ` (${filterCount})` : "" }}</button>
+          <label v-if="!outsideLibrary" class="check"><input v-model="downloadedOnly" type="checkbox" /> Only songs I've downloaded</label>
+        </div>
+        <PartyDeckPicker v-if="source === 'deck'" v-model="deck" />
+        <p v-if="deckDeleted && !deck" class="problem">The deck used last time was deleted. Pick another.</p>
+        <PartySongPicks v-model:difficulties="difficulties" v-model:popularity="popularity" :outside-library="outsideLibrary" />
+
+        <div class="row">
+          <button type="button" class="btn main" :disabled="busy || blocked !== null" @click="openBox">Drop everyone in the box</button>
+          <span v-if="blocked" class="note">{{ blocked }}</span>
+          <span v-else class="note">They can walk around while the songs load. Cards show when you press Start.</span>
+        </div>
+      </template>
+    </template>
+
+    <template v-else>
+      <p class="headline" role="status">{{ headline }}</p>
+      <p v-if="status.error" class="problem" role="alert">{{ status.error }} Close the box to change the choices.</p>
+      <p v-else-if="status.phase === 'ready' && status.found < status.wanted" class="note">Only {{ status.found }} of the {{ status.wanted }} you asked for match, so the box is smaller.</p>
+
+      <div class="row">
+        <button v-if="status.phase === 'preparing' || status.phase === 'ready'" type="button" class="btn main" :disabled="busy || status.phase !== 'ready' || !status.found" @click="send('start')">
+          Start ({{ clockLabel(status.seconds) }})
+        </button>
+        <button v-if="status.phase === 'looting'" type="button" class="btn main" :disabled="busy" @click="send('finish')">Stop now</button>
+        <button v-if="status.phase === 'over'" type="button" class="btn" :disabled="busy" @click="send('open')">Loot again</button>
+        <button type="button" class="btn" :disabled="busy" @click="send('end')">Close the box</button>
+      </div>
+
+      <p v-if="!players.length" class="note">Nobody is in the box yet. Phones drop in by themselves.</p>
+      <ul v-else class="players">
+        <li v-for="player in players" :key="player.id" :class="{ away: player.away }">
+          <span class="who">{{ player.name }}<small v-if="player.away"> (away)</small></span>
+          <span class="count">{{ player.bag.length }}/{{ status.carry }}</span>
+          <span class="titles">{{ player.bag.join(", ") }}</span>
+        </li>
+      </ul>
+      <p v-if="round && (status.phase === 'looting' || status.phase === 'over')" class="note">{{ round.left }} card{{ round.left === 1 ? "" : "s" }} still in the box. Only you see who holds what.</p>
+      <p v-if="status.phase === 'preparing' && songs" class="note">{{ describePreset(songs, deck?.label ?? null) }}</p>
+    </template>
+    <p v-if="error" class="problem" role="alert">{{ error }}</p>
+  </PartyHostDialog>
+
+  <StudyFiltersModal
+    :open="filtersOpen"
+    :filters="filters"
+    api-base="/api/party/host"
+    title="Looting filters"
+    hint="Only songs matching every filter are put in the box."
+    @close="filtersOpen = false"
+    @apply="filters = $event; filtersOpen = false"
+  />
+</template>
+
+<style scoped>
+.note,
+.problem,
+.headline,
+.heading {
+  margin: 0;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.problem {
+  color: var(--fail);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.heading {
+  font-size: 16px;
+}
+
+.headline {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.number {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.number input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pill,
+.btn {
+  padding: 8px 16px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pill.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+}
+
+.pill:disabled,
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.players {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
+  display: grid;
+  grid-template-columns: minmax(90px, 180px) 52px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.players .away {
+  opacity: 0.6;
+}
+
+.who {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.count {
+  color: var(--accent);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.titles {
+  font-size: 14px;
+}
+</style>

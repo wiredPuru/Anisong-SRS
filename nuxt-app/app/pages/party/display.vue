@@ -240,6 +240,8 @@ onBeforeUnmount(() => {
       />
     </template>
 
+    <PartyLootStage v-if="started && state?.loot && !arranging" :join="state.join" />
+
     <!-- Stand-ins for pieces with nothing on screen, only while arranging. -->
     <template v-if="started && arranging">
       <PartyLayoutFrame v-if="!state?.answer" piece="reveal">

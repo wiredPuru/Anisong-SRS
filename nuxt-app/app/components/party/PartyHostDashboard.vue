@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
+import { clockLabel } from "~/utils/partyVideoCopy";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>();
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
@@ -176,6 +177,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "phone") togglePhone();
   else if (command.local === "videos") videosOpen.value = true;
   else if (command.local === "setLists") setListsOpen.value = true;
+  else if (command.local === "looting") lootingOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
   else if (command.local === "exportSession") downloadSession();
   else if (command.run && state.value) {
@@ -195,6 +197,14 @@ const moreOpen = ref(false);
 const libraryOpen = ref(false);
 const videosOpen = ref(false);
 const setListsOpen = ref(false);
+const lootingOpen = ref(false);
+const loot = usePartyLootRound(() => Boolean(state.value?.loot));
+const lootChip = computed(() => {
+  const status = state.value?.loot;
+  if (!status) return null;
+  if (status.phase === "looting") return `Looting: ${clockLabel(loot.round.value?.msLeft == null ? null : Math.ceil(loot.round.value.msLeft / 1000))}`;
+  return status.phase === "over" ? "Looting: time's up" : "Looting box open";
+});
 /** The set list a video was just made into, for the window to open on. */
 const freshSetList = ref<number | null>(null);
 function openSetList(id: number) {
@@ -227,6 +237,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <span v-if="state?.scoreboard.players.length" class="status-chip">
         {{ state.scoreboard.players.length }} player{{ state.scoreboard.players.length === 1 ? "" : "s" }}
       </span>
+      <button v-if="lootChip" type="button" class="link-btn loot-chip" @click="lootingOpen = true">{{ lootChip }}</button>
       <PartyOnlineControl v-if="state" :state="state" />
       <span class="dashboard-spacer" />
       <button type="button" class="link-btn" :aria-pressed="phoneOpen" title="See what a player sees on their phone" @click="togglePhone">Phone view: {{ phoneOpen ? "on" : "off" }}</button>
@@ -280,6 +291,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                 <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
                 <button type="button" class="link-btn" @click="videosOpen = true">YouTube</button>
                 <button type="button" class="link-btn" @click="setListsOpen = true">Set lists</button>
+                <button type="button" class="link-btn" @click="lootingOpen = true">Looting</button>
               </div>
               <div v-show="addSongsOpen" class="add-songs-body">
                 <PartyQueueSearch :state="state" />
@@ -399,6 +411,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
     </PartyHostDialog>
 
     <PartySetListPanel :open="setListsOpen" :has-game="hasGame" :start-with="freshSetList" @close="closeSetLists" @youtube="closeSetLists(); videosOpen = true" />
+    <PartyLootPanel :open="lootingOpen" :status="state?.loot ?? null" :loot="loot" :player-count="state?.scoreboard.players.length ?? 0" @close="lootingOpen = false" />
     <PartyVideoPanel :open="videosOpen" @close="videosOpen = false" @open-set-list="openSetList" />
     <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
     <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" @command="send" />
@@ -495,6 +508,12 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
+}
+
+.loot-chip {
+  border-color: var(--star);
+  color: var(--star);
+  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-grid {

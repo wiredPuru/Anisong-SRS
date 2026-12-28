@@ -62,10 +62,9 @@ export function parsePresetSettings(value: unknown): { settings: EndlessPresetSe
   };
 }
 
-export function listEndlessPresets(): EndlessPreset[] {
-  const rows = db.select().from(partyEndlessPreset).orderBy(partyEndlessPreset.id).all();
-  const deckIds = rows.flatMap((row) => row.settings.deckId ?? []);
-  const decks = deckIds.length
+/** The decks setups name, as they are now; a deleted one is missing. */
+export function presetDecks(deckIds: number[]): NonNullable<EndlessPreset["deck"]>[] {
+  return deckIds.length
     ? db
         .select({ id: deck.id, label: deck.name, cardCount: count(deckCard.id) })
         .from(deck)
@@ -74,6 +73,11 @@ export function listEndlessPresets(): EndlessPreset[] {
         .groupBy(deck.id)
         .all()
     : [];
+}
+
+export function listEndlessPresets(): EndlessPreset[] {
+  const rows = db.select().from(partyEndlessPreset).orderBy(partyEndlessPreset.id).all();
+  const decks = presetDecks(rows.flatMap((row) => row.settings.deckId ?? []));
   // Setups saved before the popularity choice have none stored.
   return rows.map((row) => ({ ...row, settings: { ...row.settings, popularity: row.settings.popularity ?? "any" }, deck: decks.find((entry) => entry.id === row.settings.deckId) ?? null }));
 }

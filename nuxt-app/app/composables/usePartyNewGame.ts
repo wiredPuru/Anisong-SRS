@@ -14,7 +14,6 @@ export interface PartyNewGameDeck {
  */
 export function usePartyNewGame() {
   const sourceType = useState<PartyNewGameSourceType>("partyNewGame:sourceType", () => "all");
-  const deckQuery = useState("partyNewGame:deckQuery", () => "");
   const selectedDeck = useState<PartyNewGameDeck | null>("partyNewGame:deck", () => null);
   const filters = useState<StudyFilters>("partyNewGame:filters", () => structuredClone(EMPTY_STUDY_FILTERS));
   const shuffle = useState("partyNewGame:shuffle", () => true);
@@ -29,5 +28,5 @@ export function usePartyNewGame() {
   // dashboard's watcher does not send it again with the old ones.
   const sentSource = useState<string | null>("partyNewGame:sentSource", () => null);
 
-  return { sourceType, deckQuery, selectedDeck, filters, shuffle, downloadedOnly, endlessSource, sentSource };
+  return { sourceType, selectedDeck, filters, shuffle, downloadedOnly, endlessSource, sentSource };
 }

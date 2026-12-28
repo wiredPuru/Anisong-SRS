@@ -1,30 +1,12 @@
 <script setup lang="ts">
-import { dryTiersNote, DEFAULT_AMOUNT, ENDLESS_TIERS, forLibrary, parseAmount, tickedTiers, TIER_LABELS, tierShare, toggleTier, type PartyDifficulties, type PartyEndlessTier } from "~/utils/endlessDifficulties";
+import { dryTiersNote, DEFAULT_AMOUNT, forLibrary, type PartyDifficulties } from "~/utils/endlessDifficulties";
 import type { PartyEndless, PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import type { PartyEndlessSource } from "~/components/party/partyEndlessSource";
-import { SONG_POPULARITIES, toPresetSettings, type SongPopularity, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
+import { toPresetSettings, type SongPopularity, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
 import { readStoredFilters } from "~/utils/studyFilters";
 
 const props = defineProps<{ state: PartyHostState; source: PartyEndlessSource }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
-
-// Catalog hints name each tier's cells in the popularity x guess-rate grid
-// (feature 128b); a song with no guess rate counts as 30-50%.
-const HINTS: Record<PartyEndlessTier, { library: string; catalog: string }> = {
-  veryEasy: { library: "", catalog: "Top 500 anime, songs at least half of AMQ players get right." },
-  easy: {
-    library: "Mostly the top 500 most popular anime, with a 10% sprinkle of anything.",
-    catalog: "Top 500 anime with songs 30-50% of players get right, or anime ranked 500-1000 with songs half get right.",
-  },
-  medium: {
-    library: "Mostly the top 1000 most popular anime, with a 10% sprinkle of anything.",
-    catalog: "Top 500 anime with songs under 30% get right, anime ranked 500-1000 with songs 30-50% get right, or less popular anime with songs half get right.",
-  },
-  hard: {
-    library: "Every anime in the pool, leaning on ones outside the top 500.",
-    catalog: "Anime ranked 500-1000 with songs under 30% get right, or less popular anime with songs under half get right.",
-  },
-};
 
 const difficulties = ref<PartyDifficulties>(props.state.endless ? props.state.endless.difficulties : { easy: DEFAULT_AMOUNT });
 const downloadedOnly = ref(props.state.endless?.downloadedOnly ?? false);
@@ -33,21 +15,10 @@ watch(() => props.state.endless?.downloadedOnly, (value) => {
   if (value !== undefined) downloadedOnly.value = value;
 });
 const popularity = ref<SongPopularity>(props.state.endless?.popularity ?? "any");
-const popularityHint = computed(() => SONG_POPULARITIES.find(({ id }) => id === popularity.value)!.hint);
 const { offlineMode } = useNetworkMode();
 const outsideLibrary = ref(props.state.endless?.outsideLibrary ?? false);
 const outsideBlocked = computed(() => offlineMode.value === true);
 const running = computed(() => props.state.endless !== null);
-const tiers = computed(() => ENDLESS_TIERS.filter((tier) => outsideLibrary.value || tier !== "veryEasy"));
-const ticked = computed(() => tickedTiers(difficulties.value));
-const mixed = computed(() => ticked.value.length > 1);
-const hint = computed(() => {
-  const [only] = ticked.value;
-  if (!only) return outsideLibrary.value ? "Any song, including ones with no difficulty rating." : "Any anime in the pool, no weighting.";
-  if (!mixed.value) return outsideLibrary.value ? HINTS[only].catalog : HINTS[only].library;
-  const chance = "Each song rolls its difficulty by these shares.";
-  return outsideLibrary.value ? chance : `${chance} By popularity: Easy is the top 500 anime, Medium is 500-1000, Hard is the rest.`;
-});
 const dryNote = computed(() => dryTiersNote(props.state.endless?.dryTiers ?? [], props.state.endless?.difficulties ?? null));
 
 const download = ref<{ partyAutoDownload: boolean; hasDownloadFolder: boolean } | null>(null);
@@ -100,7 +71,7 @@ function choose(next: PartyDifficulties) {
   resend();
 }
 
-const { sourceType, selectedDeck, deckQuery, filters, endlessSource, sentSource } = usePartyNewGame();
+const { sourceType, selectedDeck, filters, endlessSource, sentSource } = usePartyNewGame();
 const presetSettings = computed<EndlessPresetSettings | null>(() =>
   needsDeck.value
     ? null
@@ -119,7 +90,6 @@ function applyPreset({ settings: saved, deck }: EndlessPreset) {
   popularity.value = saved.popularity;
   sourceType.value = saved.deckId === null ? "all" : "created";
   selectedDeck.value = deck && { ...deck };
-  deckQuery.value = deck?.label ?? "";
   filters.value = structuredClone(readStoredFilters(JSON.stringify(saved.filters ?? {})));
   if (!running.value) return;
   // A deleted deck leaves no source to send, so the playlist keeps its old one.
@@ -130,12 +100,6 @@ function applyPreset({ settings: saved, deck }: EndlessPreset) {
 function setPopularity(value: SongPopularity) {
   popularity.value = value;
   resend();
-}
-
-function setAmount(tier: PartyEndlessTier, input: HTMLInputElement) {
-  const amount = parseAmount(input.value);
-  if (amount === null) input.value = String(difficulties.value![tier]);
-  else choose({ ...difficulties.value, [tier]: amount });
 }
 
 function setDownloaded(value: boolean) {
@@ -210,50 +174,13 @@ function setOutside(value: boolean) {
       <p v-if="downloadError" class="endless-hint" role="alert">{{ downloadError }}</p>
     </template>
 
-    <div class="levels" role="group" aria-label="Difficulty">
-      <button
-        v-for="tier in tiers"
-        :key="tier"
-        type="button"
-        class="level-pill"
-        :class="{ active: ticked.includes(tier) }"
-        :aria-pressed="ticked.includes(tier)"
-        @click="choose(toggleTier(difficulties, tier))"
-      >
-        {{ TIER_LABELS[tier] }}
-      </button>
-      <button type="button" class="level-pill" :class="{ active: difficulties === null }" :aria-pressed="difficulties === null" @click="choose(null)">Random</button>
-    </div>
-    <p v-if="difficulties && !mixed" class="endless-hint">Pick more than one to mix them.</p>
-    <div v-if="mixed" class="amounts">
-      <label v-for="tier in ticked" :key="tier" class="amount-field">
-        <span>{{ TIER_LABELS[tier] }}</span>
-        <input type="number" min="1" max="100" step="1" :value="difficulties![tier]" @change="setAmount(tier, $event.target as HTMLInputElement)" />
-        <span class="amount-share">{{ tierShare(difficulties, tier) }}%</span>
-      </label>
-    </div>
-    <p class="endless-hint">{{ hint }}</p>
-    <p v-if="running" class="endless-hint">Any change here replaces the songs still to come. Songs you added by hand stay.</p>
-    <p v-if="dryNote" class="endless-hint" role="status">{{ dryNote }}</p>
-    <p v-if="catalogNote?.rankingUnavailable && difficulties !== null" class="endless-hint" role="status">
-      Popularity ranking unavailable, using guess rate only.
-    </p>
-
-    <div class="levels" role="group" aria-label="Song popularity">
-      <span class="levels-label">Song popularity</span>
-      <button
-        v-for="level in SONG_POPULARITIES"
-        :key="level.id"
-        type="button"
-        class="level-pill"
-        :class="{ active: popularity === level.id }"
-        :aria-pressed="popularity === level.id"
-        @click="setPopularity(level.id)"
-      >
-        {{ level.label }}
-      </button>
-    </div>
-    <p class="endless-hint">{{ popularityHint }}{{ popularity === "any" ? "" : " Insert songs rarely have a count, so few come up." }}</p>
+    <PartySongPicks :difficulties="difficulties" :popularity="popularity" :outside-library="outsideLibrary" @update:difficulties="choose" @update:popularity="setPopularity">
+      <p v-if="running" class="endless-hint">Any change here replaces the songs still to come. Songs you added by hand stay.</p>
+      <p v-if="dryNote" class="endless-hint" role="status">{{ dryNote }}</p>
+      <p v-if="catalogNote?.rankingUnavailable && difficulties !== null" class="endless-hint" role="status">
+        Popularity ranking unavailable, using guess rate only.
+      </p>
+    </PartySongPicks>
     <PartyEndlessPopularityNote :endless="state.endless" />
 
     <label v-if="!outsideLibrary" class="endless-check">
@@ -308,65 +235,10 @@ function setOutside(value: boolean) {
   font-size: 13px;
 }
 
-.levels,
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.levels {
-  align-items: center;
-}
-
-.levels-label {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.level-pill {
-  padding: 6px 14px;
-  border: 2px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.level-pill.active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.amounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.amount-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.amount-field input {
-  width: 84px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface-sunken);
-  color: var(--text);
-}
-
-.amount-share {
-  color: var(--text);
-  font-weight: 700;
 }
 
 .endless-check {

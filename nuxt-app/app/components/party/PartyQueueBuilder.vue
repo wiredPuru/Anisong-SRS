@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import type { StudyFilters } from "~/utils/studyFilters";
-import type { PartyNewGameDeck as DeckOption, PartyNewGameSourceType as SourceType } from "~/composables/usePartyNewGame";
-
-interface DeckListItem {
-  id: number;
-  name?: string;
-  titleEnglish?: string;
-  cardCount: number;
-}
+import type { PartyNewGameSourceType as SourceType } from "~/composables/usePartyNewGame";
 
 const props = defineProps<{ gameRunning: boolean }>();
 const emit = defineEmits<{
@@ -20,10 +13,7 @@ const SOURCE_LABELS: Record<SourceType, string> = {
 };
 const DEBOUNCE_MS = 300;
 
-const { sourceType, deckQuery, selectedDeck, filters, shuffle, downloadedOnly } = usePartyNewGame();
-const decks = ref<DeckOption[]>([]);
-const decksLoading = ref(false);
-const deckListOpen = ref(false);
+const { sourceType, selectedDeck, filters, shuffle, downloadedOnly } = usePartyNewGame();
 const filtersOpen = ref(false);
 
 const previewTotal = ref<number | null>(null);
@@ -39,57 +29,12 @@ const scope = computed(() => {
   return selectedDeck.value ? { type: sourceType.value, id: selectedDeck.value.id } : null;
 });
 
-let deckTimer: ReturnType<typeof setTimeout> | null = null;
-let deckRequest = 0;
-async function fetchDecks() {
-  if (sourceType.value === "all") return;
-  const request = ++deckRequest;
-  decksLoading.value = true;
-  try {
-    const result = await $fetch<{ decks: DeckListItem[] }>("/api/party/host/decks", {
-      query: { type: sourceType.value, q: deckQuery.value.trim() || undefined },
-    });
-    if (request !== deckRequest) return;
-    decks.value = result.decks.map((deck) => ({
-      id: deck.id,
-      label: deck.name ?? deck.titleEnglish ?? `#${deck.id}`,
-      cardCount: deck.cardCount,
-    }));
-  } catch {
-    if (request === deckRequest) decks.value = [];
-  } finally {
-    if (request === deckRequest) decksLoading.value = false;
-  }
-}
-
 // Not a watcher: a saved endless setup sets the source and its deck together,
 // and a watcher would clear that deck again.
 function chooseSource(type: SourceType) {
   if (type === sourceType.value) return;
   sourceType.value = type;
   selectedDeck.value = null;
-  deckQuery.value = "";
-  decks.value = [];
-  deckListOpen.value = false;
-  void fetchDecks();
-}
-watch(deckQuery, (text) => {
-  if (selectedDeck.value && text !== selectedDeck.value.label) selectedDeck.value = null;
-  if (deckTimer) clearTimeout(deckTimer);
-  deckTimer = setTimeout(fetchDecks, DEBOUNCE_MS);
-});
-
-function pickDeck(deck: DeckOption) {
-  selectedDeck.value = deck;
-  deckQuery.value = deck.label;
-  deckListOpen.value = false;
-}
-
-// A click on an option lands before the input's blur closes the list.
-function closeDeckListSoon() {
-  setTimeout(() => {
-    deckListOpen.value = false;
-  }, 150);
 }
 
 function requestBody(withShuffle: boolean) {
@@ -192,29 +137,7 @@ function applyFilters(next: StudyFilters) {
       </button>
     </div>
 
-    <div v-if="sourceType === 'created'" class="deck-picker">
-      <input
-        v-model="deckQuery"
-        type="search"
-        class="deck-search"
-        placeholder="Pick or search a manual deck"
-        autocomplete="off"
-        aria-label="Manual deck"
-        @focus="deckListOpen = true; fetchDecks()"
-        @input="deckListOpen = true"
-        @blur="closeDeckListSoon"
-        @keydown.stop
-      />
-      <ul v-if="deckListOpen" class="deck-list deck-dropdown" :aria-busy="decksLoading" role="listbox">
-        <li v-for="deck in decks" :key="deck.id" role="option" :aria-selected="selectedDeck?.id === deck.id">
-          <button type="button" class="deck-option" :class="{ selected: selectedDeck?.id === deck.id }" @mousedown.prevent="pickDeck(deck)">
-            <span class="deck-label">{{ deck.label }}</span>
-            <span class="deck-count">{{ deck.cardCount }}</span>
-          </button>
-        </li>
-        <li v-if="!decks.length && !decksLoading" class="deck-empty">No manual deck matches.</li>
-      </ul>
-    </div>
+    <PartyDeckPicker v-if="sourceType === 'created'" v-model="selectedDeck" />
 
     <div class="builder-row">
       <button type="button" class="builder-btn secondary" @click="filtersOpen = true">
@@ -296,75 +219,6 @@ function applyFilters(next: StudyFilters) {
 .source-tab.active {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.deck-picker {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.deck-search {
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 16px;
-}
-
-.deck-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: 220px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-
-.deck-dropdown {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 5;
-  margin-top: 4px;
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-soft);
-}
-
-.deck-option {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border: none;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.deck-option.selected {
-  background: var(--surface-raised);
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.deck-count {
-  color: var(--muted);
-}
-
-.deck-empty {
-  padding: 10px 14px;
-  color: var(--muted);
 }
 
 .builder-row {
