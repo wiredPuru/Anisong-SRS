@@ -4,7 +4,7 @@ export type TypedAnswer = Record<TypedField, string>;
 /** The parts of a phone's own view (PartyPlayerState) a bot plays from. */
 export interface BotView {
   phase: "idle" | "guessing" | "revealed";
-  loot: "ready" | "looting" | "over" | null;
+  loot: "preparing" | "ready" | "looting" | "over" | null;
   song: { number: number } | null;
   skipVote: { voted: boolean } | null;
   choices: { options: string[]; guess: { min: number; max: number } | null; picked: number | null } | null;
@@ -40,10 +40,16 @@ export interface BotBox {
   size: number;
   speed: number;
   me: { x: number; y: number };
+  /** On the ground and in sight; none before the round starts. */
+  cards: { id: number; x: number; y: number }[];
+  bag: unknown[];
+  carry: number;
 }
 
 const BUZZ_AGAIN_MS = 10_000;
 const NEAR_GOAL = 20;
+/** A little inside the reach the server allows. */
+const GRAB_DISTANCE = 90;
 
 export function botTask(view: BotView, skips: boolean): BotTask | null {
   if (!view.song || view.loot) return null;
@@ -85,11 +91,14 @@ export function botAnswer(fields: readonly { id: TypedField }[], truth: BotTruth
   return answer;
 }
 
-/** Wanders: heads for a spot, and picks a new one on getting there. */
-export function botWalk({ size, speed, me }: BotBox, goal: BotBox["me"] | null, seconds: number, random = Math.random): { goal: BotBox["me"]; to: BotBox["me"] } {
+/** Heads for the nearest card while there is room in the bag, and otherwise wanders from spot to spot. */
+export function botWalk({ size, speed, me, cards, bag, carry }: BotBox, goal: BotBox["me"] | null, seconds: number, random = Math.random): { goal: BotBox["me"]; to: BotBox["me"]; take: number | null } {
+  const away = (spot: BotBox["me"]) => Math.hypot(spot.x - me.x, spot.y - me.y);
+  const card = bag.length < carry ? cards.reduce<BotBox["cards"][number] | null>((best, next) => (best && away(best) <= away(next) ? best : next), null) : null;
+  const take = card && away(card) <= GRAB_DISTANCE ? card.id : null;
   const arrived = !goal || Math.hypot(goal.x - me.x, goal.y - me.y) < NEAR_GOAL;
-  const next = arrived ? { x: random() * size, y: random() * size } : goal;
+  const next = card ? { x: card.x, y: card.y } : arrived ? { x: random() * size, y: random() * size } : goal;
   const distance = Math.hypot(next.x - me.x, next.y - me.y);
   const share = distance ? Math.min(1, (speed * seconds) / distance) : 0;
-  return { goal: next, to: { x: me.x + (next.x - me.x) * share, y: me.y + (next.y - me.y) * share } };
+  return { goal: next, take, to: { x: me.x + (next.x - me.x) * share, y: me.y + (next.y - me.y) * share } };
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { lootZoom } from "~/utils/partyLootWalk";
+import { clockLabel } from "~/utils/partyVideoCopy";
 import { STICK_RADIUS, type LootSync } from "~/composables/usePartyLootWalk";
 
 const props = defineProps<{ me: { id: number; name: string } | null; sync: LootSync }>();
@@ -8,7 +9,7 @@ const field = useTemplateRef<HTMLElement>("field");
 const zoom = ref(1);
 
 // Written straight to the element: sixty times a second is too often for a re-render.
-const { box, stick, failing, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
+const { box, stick, failing, near, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
   field.value?.style.setProperty("--me-x", String(x));
   field.value?.style.setProperty("--me-y", String(y));
 });
@@ -20,9 +21,22 @@ const knob = computed(() => {
   return { "--stick-x": `${x}px`, "--stick-y": `${y}px`, "--knob-x": `${dx / over}px`, "--knob-y": `${dy / over}px` };
 });
 
+const bagOpen = ref(false);
+const looting = computed(() => box.value?.phase === "looting");
+const nearCard = computed(() => box.value?.cards.find(({ id }) => id === near.value) ?? null);
+const secondsLeft = computed(() => (box.value?.msLeft == null ? null : Math.ceil(box.value.msLeft / 1000)));
+const swapping = computed(() => (swapFor.value === null ? null : (box.value?.cards.find(({ id }) => id === swapFor.value)?.title ?? "this card")));
+const sheetOpen = computed(() => box.value !== null && (bagOpen.value || swapping.value !== null || (box.value.phase === "over" && box.value.bag.length > 0)));
+
+function closeSheet() {
+  bagOpen.value = false;
+  swapFor.value = null;
+}
+
 const message = computed(() => {
   if (failing.value) return "Reconnecting...";
   if (box.value?.phase === "over") return "Time's up! Watch the screen.";
+  if (secondsLeft.value !== null) return clockLabel(secondsLeft.value);
   return "Look around! The host starts soon.";
 });
 
@@ -49,6 +63,17 @@ onBeforeUnmount(() => watcher?.disconnect());
     @contextmenu.prevent
   >
     <div v-if="box" class="world">
+      <div
+        v-for="card in box.cards"
+        :key="card.id"
+        class="card"
+        :class="{ near: card.id === near }"
+        :data-card="card.id"
+        :style="{ '--x': card.x, '--y': card.y }"
+      >
+        <span class="face" aria-hidden="true">?</span>
+        <span v-if="card.title" class="title">{{ card.title }}</span>
+      </div>
       <PartyLootWalker
         v-for="player in box.players"
         :id="player.id"
@@ -61,10 +86,32 @@ onBeforeUnmount(() => watcher?.disconnect());
       <PartyLootWalker v-if="me" :id="me.id" class="mine" :name="me.name" me />
     </div>
 
-    <p class="message" role="status">{{ box || failing ? message : "Dropping you in..." }}</p>
+    <p class="message" :class="{ clock: looting && !failing, urgent: secondsLeft !== null && secondsLeft <= 10 }">{{ box || failing ? message : "Dropping you in..." }}</p>
+    <p class="notice" role="status">{{ notice }}</p>
 
     <div v-if="knob" class="stick" :style="knob" aria-hidden="true"><span /></div>
-    <p v-else class="hint">Drag anywhere to walk, or use the arrow keys</p>
+    <p v-else-if="!looting && !sheetOpen" class="hint">Drag anywhere to walk, or use the arrow keys</p>
+
+    <div v-if="looting && box && !sheetOpen" class="actions" @pointerdown.stop @mousedown.prevent>
+      <button type="button" class="bag" @click="bagOpen = true">Bag {{ box.bag.length }}/{{ box.carry }}</button>
+      <button type="button" class="pick" :disabled="!nearCard" @click="pickUp(near)">
+        <template v-if="nearCard">Pick up<small>{{ nearCard.title }}</small></template>
+        <template v-else>Walk to a card</template>
+      </button>
+    </div>
+
+    <div v-if="sheetOpen && box" class="sheet" @pointerdown.stop>
+      <h2>{{ swapping ? "Your bag is full" : `Your songs (${box.bag.length}/${box.carry})` }}</h2>
+      <p v-if="swapping">Which one do you drop for <strong>{{ swapping }}</strong>?</p>
+      <p v-else-if="!box.bag.length">Nothing yet. Walk up to a card and pick it up.</p>
+      <ul>
+        <li v-for="card in box.bag" :key="card.id">
+          <span>{{ card.title }}</span>
+          <button v-if="looting" type="button" @click="letDrop(card.id)">Drop</button>
+        </li>
+      </ul>
+      <button v-if="looting" type="button" class="close" @click="closeSheet">{{ swapping ? "Keep my songs" : "Close" }}</button>
+    </div>
   </section>
 </template>
 
@@ -108,7 +155,67 @@ onBeforeUnmount(() => watcher?.disconnect());
   transition: transform 0.16s linear;
 }
 
+.card {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px));
+}
+
+.face {
+  position: absolute;
+  left: -30px;
+  top: -38px;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 76px;
+  border: 4px solid var(--outline);
+  border-radius: 12px;
+  background: var(--tone-answer);
+  color: var(--bg);
+  font-size: 38px;
+  font-weight: 700;
+}
+
+/* Wider than the card, for thumbs. */
+.face::after {
+  content: "";
+  position: absolute;
+  inset: -22px;
+}
+
+.near .face {
+  background: var(--tone-songs);
+  outline: 5px solid var(--text);
+  outline-offset: 3px;
+}
+
+.title {
+  position: absolute;
+  bottom: 48px;
+  left: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 230px;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.near {
+  z-index: 1;
+}
+
 .message,
+.notice,
 .hint {
   position: absolute;
   left: 50%;
@@ -126,6 +233,134 @@ onBeforeUnmount(() => watcher?.disconnect());
   padding: 8px 18px;
   background: var(--surface);
   font-weight: 700;
+}
+
+.clock {
+  padding: 4px 22px;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.urgent {
+  color: var(--fail);
+}
+
+.notice {
+  top: calc(74px + env(safe-area-inset-top));
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 6px 16px;
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.notice:empty {
+  display: none;
+}
+
+.actions {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 10px;
+  width: min(520px, calc(100% - 28px));
+  translate: -50% 0;
+}
+
+.actions button,
+.sheet button {
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bag {
+  flex: none;
+  padding: 0 18px;
+}
+
+.actions .pick {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  min-width: 0;
+  height: 76px;
+  padding: 0 16px;
+  background: var(--tone-songs);
+  color: var(--buzzer-ink);
+  font-size: 21px;
+}
+
+.actions .pick:disabled {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--muted);
+  font-size: 17px;
+  cursor: default;
+}
+
+.pick small {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet {
+  position: absolute;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(520px, calc(100% - 28px));
+  max-height: 60%;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  translate: -50% 0;
+}
+
+.sheet h2,
+.sheet p {
+  margin: 0;
+}
+
+.sheet h2 {
+  font-size: 20px;
+}
+
+.sheet ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  touch-action: pan-y;
+}
+
+.sheet li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.sheet button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--surface-sunken);
 }
 
 .hint {

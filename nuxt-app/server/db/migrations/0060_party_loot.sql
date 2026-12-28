@@ -1,0 +1,1 @@
+ALTER TABLE `party_settings` ADD `loot` text;

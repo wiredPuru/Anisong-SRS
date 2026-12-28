@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
+import { DEFAULT_LOOT_SETUP, type LootSetup } from "./partyLootSetup.ts";
+
+const game = vi.hoisted(() => ({
+  loot: null as unknown,
+  scoreboard: { players: [{ id: 1, name: "Mika" }, { id: 2, name: "Ren" }] },
+}));
+const finds = vi.hoisted(() => [] as { found: (total: number) => boolean; give: (songs: unknown[]) => void; fail: (error: Error) => void }[]);
+
+vi.mock("./partyStore.ts", () => ({ getPartyState: () => game, setPartyLoot: (status: unknown) => (game.loot = status) }));
+vi.mock("./partySettingsStore.ts", () => ({ loadLootSetup: () => DEFAULT_LOOT_SETUP, storeLootSetup: () => {} }));
+vi.mock("./partyLootSongs.ts", () => ({
+  findLootSongs: (_setup: LootSetup, found: (total: number) => boolean) => new Promise((give, fail) => finds.push({ found, give, fail })),
+}));
+
+const { closeLoot, finishLoot, openLoot, startLoot, walkLoot } = await import("./partyLoot.ts");
+
+const songs = (...titles: string[]) => titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: title, animeTitleRomaji: title } }) as PartyQueueItem);
+const status = () => game.loot as PartyLootStatus | null;
+const step = (id: number, more: { take?: number; drop?: number } = {}, target: { x: number; y: number } | null = null) =>
+  walkLoot(id, { target, take: more.take ?? null, drop: more.drop ?? null })!;
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+/** Opens a box holding these songs, with both players in it. */
+async function filled(...titles: string[]) {
+  openLoot({ ...DEFAULT_LOOT_SETUP, titles: 5, carry: 1, seconds: 60 });
+  finds.at(-1)!.give(songs(...titles));
+  await settle();
+  step(1);
+  step(2);
+}
+
+/** Walks a player onto a card. */
+async function reach(id: number, card: number) {
+  for (let n = 0; n < 40; n += 1) {
+    await vi.advanceTimersByTimeAsync(250);
+    const view = step(id);
+    const goal = view.cards.find((entry) => entry.id === card);
+    if (!goal) throw new Error("card out of sight");
+    const { me } = step(id, {}, goal);
+    if (Math.hypot(me.x - goal.x, me.y - goal.y) < 2) return;
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  // Everyone lands in the middle, where every card is in sight.
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
+});
+afterEach(() => {
+  closeLoot();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("a looting round", () => {
+  it("lets players walk while songs are found, and shows no cards before the start", async () => {
+    openLoot();
+    finds.at(-1)!.found(3);
+    expect(status()).toMatchObject({ phase: "preparing", wanted: 60, found: 3 });
+    expect(step(1)).toMatchObject({ phase: "preparing", cards: [], msLeft: null });
+    expect(startLoot()).toBe(false);
+    finds.at(-1)!.give(songs("A", "B"));
+    await settle();
+    expect(status()).toMatchObject({ phase: "ready", found: 2, error: null });
+    expect(step(1).cards).toEqual([]);
+    expect(startLoot()).toBe(true);
+    expect(step(1).cards).toHaveLength(2);
+    expect(step(1).msLeft).toBe(90_000);
+  });
+
+  it("keeps each bag secret from the other player", async () => {
+    await filled("Alpha", "Beta");
+    startLoot();
+    await reach(1, 0);
+    expect(step(1, { take: 0 })).toMatchObject({ took: "taken", bag: [{ id: 0, title: "Alpha" }] });
+    await reach(2, 1);
+    const other = step(2);
+    expect(other.cards.map(({ id }) => id)).toEqual([1]);
+    expect(JSON.stringify(other)).not.toContain("Alpha");
+  });
+
+  it("stops everyone when the time is up, with what they hold", async () => {
+    await filled("Alpha", "Beta");
+    startLoot();
+    await reach(1, 0);
+    step(1, { take: 0 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(status()).toMatchObject({ phase: "over", endsAt: null });
+    const { me } = step(1);
+    expect(step(1, { drop: 0 }, { x: me.x + 200, y: me.y })).toMatchObject({ me, cards: [], bag: [{ id: 0 }], msLeft: null });
+  });
+
+  it("can be ended early, and only once", async () => {
+    await filled("Alpha");
+    finishLoot();
+    expect(status()!.phase).toBe("ready");
+    startLoot();
+    finishLoot();
+    expect(status()!.phase).toBe("over");
+    expect(startLoot()).toBe(false);
+  });
+
+  it("ignores songs that arrive for a box that is gone", async () => {
+    openLoot();
+    const late = finds.at(-1)!;
+    openLoot();
+    expect(late.found(9)).toBe(false);
+    late.give(songs("Old"));
+    await settle();
+    expect(status()).toMatchObject({ phase: "preparing", found: 0 });
+    closeLoot();
+    finds.at(-1)!.give(songs("New"));
+    await settle();
+    expect(status()).toBeNull();
+    expect(walkLoot(1, { target: null, take: null, drop: null })).toBeNull();
+  });
+
+  it("stays open with the reason when no songs come", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    openLoot();
+    finds.at(-1)!.fail(new Error("Provider down"));
+    await settle();
+    expect(status()).toMatchObject({ phase: "ready", found: 0, error: "Provider down" });
+    openLoot();
+    finds.at(-1)!.give([]);
+    await settle();
+    expect(status()!.error).toBe("No songs match these choices.");
+    expect(startLoot()).toBe(false);
+  });
+});

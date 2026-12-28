@@ -159,7 +159,7 @@ async function walkBot(dummy: Dummy, seconds: number) {
   if (!walk) return;
   const step = walk.box && botWalk(walk.box, walk.goal, seconds);
   walk.goal = step?.goal ?? null;
-  walk.box = (await callPhone<{ box: BotBox | null }>(dummy, "loot", step?.to ?? {})).box;
+  walk.box = (await callPhone<{ box: BotBox | null }>(dummy, "loot", step ? { ...step.to, take: step.take } : {})).box;
 }
 
 let steppedAt = Date.now();
@@ -220,6 +220,9 @@ const actions: Record<string, (body: Record<string, unknown>) => Promise<unknown
   async loot() {
     const { loot } = await host<{ loot: unknown }>("state");
     await host("loot", { op: loot ? "end" : "open" });
+  },
+  async lootStart() {
+    await host("loot", { op: "start" });
   },
   async game() {
     const cardIds = randomCardIds(labDir, GAME_SONGS);

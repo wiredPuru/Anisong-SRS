@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { corrected, isWalkKey, keyDirection, LOOT_WALL, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
-import { LOOT_WALL as SERVER_WALL } from "../../server/utils/partyLootWorld";
+import { cardInReach, corrected, isWalkKey, keyDirection, LOOT_REACH, LOOT_WALL, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
+import { LOOT_REACH as SERVER_REACH, LOOT_WALL as SERVER_WALL } from "../../server/utils/partyLootWorld";
 
 const length = ({ x, y }: { x: number; y: number }) => Math.hypot(x, y);
 
@@ -35,6 +35,15 @@ describe("walking", () => {
   it("keeps the steps taken while the server answered", () => {
     expect(corrected({ x: 130, y: 50 }, { x: 110, y: 50 }, { x: 110, y: 50 })).toEqual({ x: 130, y: 50 });
     expect(corrected({ x: 130, y: 50 }, { x: 110, y: 50 }, { x: 100, y: 50 })).toEqual({ x: 120, y: 50 });
+  });
+});
+
+describe("cardInReach", () => {
+  const me = { x: 100, y: 100 };
+  it("offers the closest card, and none that is too far", () => {
+    expect(cardInReach([{ x: 100, y: 190 }, { x: 140, y: 100 }], me)).toEqual({ x: 140, y: 100 });
+    expect(cardInReach([{ x: 100 + LOOT_REACH + 1, y: 100 }], me)).toBeNull();
+    expect(LOOT_REACH).toBe(SERVER_REACH);
   });
 });
 

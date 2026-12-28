@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_CUTOFFS, type EndlessCandidate } from "./partyEndless.ts";
+import { pickCatalogShows, pickLibraryShows } from "./partyLootPick.ts";
+import { DEFAULT_LOOT_SETUP, parseLootSetup } from "./partyLootSetup.ts";
+import { EMPTY_ANSWER_FACTS } from "./partyAnswerFacts.ts";
+
+const POPULAR = 200_000;
+const song = (cardId: number, aniListId: number | undefined, title = `Show ${aniListId}`) => ({
+  cardId,
+  ...(aniListId === undefined ? {} : { aniListId }),
+  answer: { animeTitleEnglish: title, animeTitleRomaji: title, animeTitleNative: title, songTitle: "Song", artistName: "Artist", themeSlot: "OP1", coverImageUrl: null, facts: EMPTY_ANSWER_FACTS },
+});
+/** `shows` shows with three cards each; card 31 is show 3's second. */
+const library = (shows: number, popularity: number | null = POPULAR): EndlessCandidate[] =>
+  Array.from({ length: shows }, (_, show) => [0, 1, 2].map((n) => ({ cardId: (show + 1) * 10 + n, animeId: show + 1, popularity, downloaded: true, themeType: "OP" as const }))).flat();
+const options = { difficulties: null, cutoffs: DEFAULT_CUTOFFS, downloadedOnly: false, mix: null };
+const resolveAll = (ids: number[]) => ids.map((id) => song(id, Math.floor(id / 10)));
+
+describe("pickLibraryShows", () => {
+  it("takes one song per show, up to the count", () => {
+    const picked = pickLibraryShows({ ...options, candidates: library(40), count: 30, resolve: resolveAll });
+    expect(picked).toHaveLength(30);
+    expect(new Set(picked.map((entry) => entry.aniListId)).size).toBe(30);
+  });
+
+  it("gives every show there is when more are asked for", () => {
+    for (const difficulties of [null, { easy: 1 }, { easy: 1, medium: 1 }]) {
+      const picked = pickLibraryShows({ ...options, difficulties, candidates: library(12), count: 60, resolve: resolveAll });
+      expect(new Set(picked.map((entry) => entry.aniListId)).size).toBe(12);
+      expect(picked).toHaveLength(12);
+    }
+  });
+
+  it("tries a show's other songs when one has no clip", () => {
+    const picked = pickLibraryShows({ ...options, candidates: library(10), count: 10, resolve: (ids) => resolveAll(ids.filter((id) => id % 10 === 2)) });
+    expect(picked.map((entry) => entry.cardId % 10)).toEqual(Array(10).fill(2));
+  });
+
+  it("never goes outside the ticked difficulties", () => {
+    const candidates = [...library(5), ...library(10, 1).slice(15)];
+    const picked = pickLibraryShows({ ...options, difficulties: { easy: 1 }, candidates, count: 10, resolve: resolveAll });
+    expect(picked.map((entry) => entry.aniListId!).every((show) => show <= 5)).toBe(true);
+    expect(pickLibraryShows({ ...options, difficulties: { easy: 1 }, candidates: library(5, null), count: 5, resolve: resolveAll })).toEqual([]);
+  });
+});
+
+describe("pickCatalogShows", () => {
+  it("keeps asking until every card has its own show", async () => {
+    let next = 0;
+    const fetchRound = vi.fn(async (_seen: ReadonlySet<number>, count: number) => ({ songs: Array.from({ length: count }, () => song(-++next, Math.ceil(next / 2))), done: false }));
+    const totals: number[] = [];
+    const picked = await pickCatalogShows(30, fetchRound, (total) => totals.push(total) > 0);
+    expect(new Set(picked.map((entry) => entry.aniListId)).size).toBe(30);
+    expect(picked).toHaveLength(30);
+    expect(totals.at(-1)).toBe(30);
+    expect(fetchRound.mock.lastCall![0].has(1)).toBe(true);
+  });
+
+  it("matches shows with no AniList id by title", async () => {
+    const picked = await pickCatalogShows(5, async () => ({ songs: [song(-1, undefined, "Kochikame"), song(-2, undefined, "KOCHIKAME")], done: true }), () => true);
+    expect(picked).toHaveLength(1);
+  });
+
+  it("stops when nothing new comes, or when the box was closed", async () => {
+    const same = vi.fn(async () => ({ songs: [song(-1, 1)], done: false }));
+    expect(await pickCatalogShows(10, same, () => true)).toHaveLength(1);
+    expect(same).toHaveBeenCalledTimes(4);
+    const closed = vi.fn(async () => ({ songs: [song(-1, 1)], done: false }));
+    await pickCatalogShows(10, closed, () => false);
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("parseLootSetup", () => {
+  it("keeps a good setup and clamps its numbers", () => {
+    expect(parseLootSetup(DEFAULT_LOOT_SETUP)).toEqual(DEFAULT_LOOT_SETUP);
+    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, titles: 9999, carry: 0, seconds: 1, bonus: -3 })).toMatchObject({ titles: 200, carry: 1, seconds: 15, bonus: 0 });
+  });
+
+  it("refuses the wrong kinds of thing", () => {
+    for (const bad of [null, 5, {}, { ...DEFAULT_LOOT_SETUP, titles: "60" }, { ...DEFAULT_LOOT_SETUP, songs: null }, { ...DEFAULT_LOOT_SETUP, songs: { ...DEFAULT_LOOT_SETUP.songs, popularity: "loads" } }]) {
+      expect(parseLootSetup(bad)).toHaveProperty("error");
+    }
+  });
+});

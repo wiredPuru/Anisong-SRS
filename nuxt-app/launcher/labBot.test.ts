@@ -74,11 +74,18 @@ describe("botAnswer", () => {
 });
 
 describe("botWalk", () => {
-  const box = { size: 1000, speed: 200, me: { x: 100, y: 100 } };
+  const box = { size: 1000, speed: 200, me: { x: 100, y: 100 }, cards: [], bag: [], carry: 1 };
 
   it("heads for its goal no faster than a phone can", () => {
-    expect(botWalk(box, { x: 500, y: 100 }, 0.5)).toEqual({ goal: { x: 500, y: 100 }, to: { x: 200, y: 100 } });
+    expect(botWalk(box, { x: 500, y: 100 }, 0.5)).toEqual({ goal: { x: 500, y: 100 }, take: null, to: { x: 200, y: 100 } });
     expect(botWalk(box, { x: 150, y: 100 }, 5).to).toEqual({ x: 150, y: 100 });
+  });
+
+  it("goes for the nearest card and grabs it in reach, until the bag is full", () => {
+    const cards = [{ id: 4, x: 900, y: 100 }, { id: 7, x: 100, y: 180 }];
+    expect(botWalk({ ...box, cards }, { x: 500, y: 100 }, 0.1)).toMatchObject({ goal: { x: 100, y: 180 }, take: 7 });
+    expect(botWalk({ ...box, cards: [cards[0]!] }, null, 0.1)).toMatchObject({ goal: { x: 900, y: 100 }, take: null });
+    expect(botWalk({ ...box, cards, bag: [{}] }, { x: 500, y: 100 }, 0.1)).toMatchObject({ goal: { x: 500, y: 100 }, take: null });
   });
 
   it("picks somewhere new on arriving, and does nothing else while the box is open", () => {

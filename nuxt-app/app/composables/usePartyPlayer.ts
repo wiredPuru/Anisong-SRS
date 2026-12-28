@@ -35,7 +35,7 @@ export interface PartySongScorer {
   parts: { mark: PartyMark | "wrongBuzz" | "other"; points: number }[];
 }
 
-export type PartyLootPhase = "ready" | "looting" | "over";
+export type PartyLootPhase = "preparing" | "ready" | "looting" | "over";
 
 export interface PartyPlayerState {
   version: number;
@@ -384,8 +384,8 @@ export function usePartyPlayer() {
   }
 
   /** One step around the looting box. Not retried: the next step says the same and more. */
-  const lootSync: LootSync = async (target) =>
-    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: target ?? {}, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
+  const lootSync: LootSync = async (target, wish) =>
+    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: { ...target, ...wish }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
 
   onMounted(() => {
     savedName.value = readStoredName();

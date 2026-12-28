@@ -5,6 +5,8 @@ export interface LootPoint {
 
 /** Keep in step with LOOT_WALL in server/utils/partyLootWorld.ts, or a phone walks where the server will not. */
 export const LOOT_WALL = 30;
+/** How close a card must be to pick it up. Keep in step with LOOT_REACH in server/utils/partyLootWorld.ts. */
+export const LOOT_REACH = 120;
 /** A thumb resting near the middle of the stick stands still. */
 const DEAD_ZONE = 0.18;
 /** World units a screen shows, whatever its shape, so a big window sees no more than a phone. */
@@ -54,6 +56,19 @@ export function walk(from: LootPoint, direction: LootPoint, speed: number, secon
 export function corrected(now: LootPoint, sent: LootPoint, allowed: LootPoint): LootPoint {
   const off = { x: allowed.x - sent.x, y: allowed.y - sent.y };
   return Math.hypot(off.x, off.y) < 0.5 ? now : { x: now.x + off.x, y: now.y + off.y };
+}
+
+/** The card a player would pick up from where they stand: the closest one in reach. */
+export function cardInReach<T extends LootPoint>(cards: readonly T[], at: LootPoint): T | null {
+  let nearest: T | null = null;
+  let best = LOOT_REACH;
+  for (const card of cards) {
+    const away = Math.hypot(card.x - at.x, card.y - at.y);
+    if (away > best) continue;
+    nearest = card;
+    best = away;
+  }
+  return nearest;
 }
 
 export function lootZoom(width: number, height: number): number {

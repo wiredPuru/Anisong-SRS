@@ -1,10 +1,27 @@
-import { closeLoot, openLoot } from "../../../utils/partyLoot.ts";
+import { closeLoot, finishLoot, openLoot, startLoot } from "../../../utils/partyLoot.ts";
+import { parseLootSetup } from "../../../utils/partyLootSetup.ts";
 
-/** Opens and closes the looting box. */
+/** Runs a looting round. `open` takes the setup to use, or repeats the last one. */
 export default defineEventHandler(async (event) => {
-  const { op } = ((await readBody(event)) ?? {}) as { op?: unknown };
-  if (op === "open") openLoot();
-  else if (op === "end") closeLoot();
-  else throw createError({ statusCode: 400, statusMessage: "op must be open or end" });
+  const { op, setup } = ((await readBody(event)) ?? {}) as { op?: unknown; setup?: unknown };
+  switch (op) {
+    case "open": {
+      const parsed = setup === undefined ? undefined : parseLootSetup(setup);
+      if (parsed && "error" in parsed) throw createError({ statusCode: 400, statusMessage: parsed.error });
+      openLoot(parsed);
+      break;
+    }
+    case "start":
+      if (!startLoot()) throw createError({ statusCode: 409, statusMessage: "There are no songs in the box yet." });
+      break;
+    case "finish":
+      finishLoot();
+      break;
+    case "end":
+      closeLoot();
+      break;
+    default:
+      throw createError({ statusCode: 400, statusMessage: "op must be open, start, finish or end" });
+  }
   return { ok: true };
 });

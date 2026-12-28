@@ -10,6 +10,16 @@ const UNITS_PER_TITLE = 260;
 const SIZE_MIN = 1100;
 /** A phone quiet for this long is shown as away. */
 const AWAY_MS = 5000;
+/** How close a player must be to pick a card up; the phone offers it at the same distance. */
+export const LOOT_REACH = 120;
+/** The phone is a step ahead of the server, so a grab from just outside still counts. */
+const REACH_SLACK = 60;
+/** How close a card's title can be read. */
+const READ_DISTANCE = 200;
+/** A little past the edge of any screen. */
+const SEE_DISTANCE = 900;
+const CARD_MARGIN = 90;
+const DROP_DISTANCE = 70;
 
 export interface LootPoint {
   x: number;
@@ -22,9 +32,25 @@ interface LootWalker extends LootPoint {
   budget: number;
 }
 
+export interface LootCard extends LootPoint {
+  id: number;
+  title: string;
+  /** Whose bag it is in; null while it lies in the box. */
+  holder: number | null;
+}
+
 export interface LootWorld {
   size: number;
   walkers: Map<number, LootWalker>;
+  cards: Map<number, LootCard>;
+}
+
+export type LootTake = "taken" | "gone" | "far" | "full";
+
+/** A card as a phone sees it: a mystery until the player is close enough to read it. */
+export interface LootCardView extends LootPoint {
+  id: number;
+  title: string | null;
 }
 
 export interface LootWalkerView extends LootPoint {
@@ -32,8 +58,10 @@ export interface LootWalkerView extends LootPoint {
   away: boolean;
 }
 
+const boxSize = (titles: number) => Math.max(SIZE_MIN, Math.round(Math.sqrt(titles) * UNITS_PER_TITLE));
+
 export function createLootWorld(titles: number): LootWorld {
-  return { size: Math.max(SIZE_MIN, Math.round(Math.sqrt(titles) * UNITS_PER_TITLE)), walkers: new Map() };
+  return { size: boxSize(titles), walkers: new Map(), cards: new Map() };
 }
 
 function insideWalls(world: LootWorld, value: number): number {
@@ -57,22 +85,88 @@ export function walkTo(world: LootWorld, playerId: number, target: LootPoint | n
   walker.movedAt = now;
   if (target) {
     const wanted = { x: insideWalls(world, target.x), y: insideWalls(world, target.y) };
-    const distance = Math.hypot(wanted.x - walker.x, wanted.y - walker.y);
-    const share = distance <= walker.budget ? 1 : walker.budget / distance;
+    const wantedDistance = distance(wanted, walker);
+    const share = wantedDistance <= walker.budget ? 1 : walker.budget / wantedDistance;
     walker.x += (wanted.x - walker.x) * share;
     walker.y += (wanted.y - walker.y) * share;
-    walker.budget -= distance * share;
+    walker.budget -= wantedDistance * share;
   }
   return { x: walker.x, y: walker.y };
 }
 
-/** Takes players who left the game out of the box. */
+/** Spreads the cards evenly but not in rows, and fits the box to how many there are. */
+export function scatterCards(world: LootWorld, titles: string[], random: () => number = Math.random): void {
+  world.size = boxSize(titles.length);
+  for (const walker of world.walkers.values()) {
+    walker.x = insideWalls(world, walker.x);
+    walker.y = insideWalls(world, walker.y);
+  }
+  const side = Math.max(1, Math.ceil(Math.sqrt(titles.length)));
+  const cell = (world.size - CARD_MARGIN * 2) / side;
+  const cells = Array.from({ length: side * side }, (_, index) => index);
+  const jitter = () => (0.5 + (random() - 0.5) * 0.6) * cell;
+  world.cards = new Map(
+    titles.map((title, id) => {
+      const [at] = cells.splice(Math.floor(random() * cells.length), 1);
+      return [id, { id, title, holder: null, x: CARD_MARGIN + (at! % side) * cell + jitter(), y: CARD_MARGIN + Math.floor(at! / side) * cell + jitter() }];
+    }),
+  );
+}
+
+export function bagOf(world: LootWorld, playerId: number): LootCard[] {
+  return [...world.cards.values()].filter((card) => card.holder === playerId);
+}
+
+const distance = (a: LootPoint, b: LootPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Puts a card in a player's bag. A full bag needs a card to give up, which happens only if the grab works. */
+export function takeCard(world: LootWorld, playerId: number, cardId: number, carry: number, dropId: number | null, random: () => number = Math.random): LootTake {
+  const card = world.cards.get(cardId);
+  const walker = world.walkers.get(playerId);
+  if (!card || !walker) return "gone";
+  // Asked again because the first answer got lost.
+  if (card.holder === playerId) return "taken";
+  if (card.holder !== null) return "gone";
+  if (distance(card, walker) > LOOT_REACH + REACH_SLACK) return "far";
+  if (bagOf(world, playerId).length >= carry && (dropId === null || !dropCard(world, playerId, dropId, random))) return "full";
+  card.holder = playerId;
+  return "taken";
+}
+
+/** Lays one of a player's cards down beside them; false when it was not theirs. */
+export function dropCard(world: LootWorld, playerId: number, cardId: number, random: () => number = Math.random): boolean {
+  const card = world.cards.get(cardId);
+  const walker = world.walkers.get(playerId);
+  if (!card || !walker || card.holder !== playerId) return false;
+  const angle = random() * Math.PI * 2;
+  card.holder = null;
+  card.x = insideWalls(world, walker.x + Math.cos(angle) * DROP_DISTANCE);
+  card.y = insideWalls(world, walker.y + Math.sin(angle) * DROP_DISTANCE);
+  return true;
+}
+
+export function cardsAround(world: LootWorld, at: LootPoint): LootCardView[] {
+  return [...world.cards.values()]
+    .filter((card) => card.holder === null && distance(card, at) <= SEE_DISTANCE)
+    .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), title: distance(card, at) <= READ_DISTANCE ? card.title : null }));
+}
+
+/** Takes players who left the game out of the box; what they carried is left where they stood. */
 export function keepWalkers(world: LootWorld, playerIds: ReadonlySet<number>): void {
-  for (const id of [...world.walkers.keys()]) if (!playerIds.has(id)) world.walkers.delete(id);
+  for (const id of [...world.walkers.keys()]) {
+    if (playerIds.has(id)) continue;
+    for (const card of bagOf(world, id)) dropCard(world, id, card.id);
+    world.walkers.delete(id);
+  }
 }
 
 export function listWalkers(world: LootWorld, now: number): LootWalkerView[] {
   return [...world.walkers].map(([id, { x, y, movedAt }]) => ({ id, x: Math.round(x), y: Math.round(y), away: now - movedAt > AWAY_MS }));
+}
+
+/** The card a phone wants to take or drop, or null for none. */
+export function parseCardId(value: unknown): number | null {
+  return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 }
 
 /** Where a phone says it is, or null when it does not say. */

@@ -3586,7 +3586,7 @@ amount that sets its share of the songs, in and outside the library. No
     - **158a. Box and movement** - done 2026-12-28. `partyLootWorld.ts` holds the box rules and `partyLoot.ts` the open box; only `loot.phase`
       is in the game state. A phone posts its position to `/api/party/player/loot` about 8 times a second and gets back who is where
       (`usePartyLootWalk`, `PartyLootScreen.vue`). The game underneath stays paused. The lab has a box button, and its bots walk.
-    - **158b. Songs and bags** - not built.
+    - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as mystery cards whose title shows within reach. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
     - **158c. Host panel and big screen** - not built.
     - **158d. Quiz and bonus** - not built.
 

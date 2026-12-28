@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
+import { DEFAULT_LOOT_SETUP, parseLootSetup, type LootSetup } from "./partyLootSetup.ts";
 import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
 import { parsePartyOptions, upgradeSavedOptions, type PartyOptions } from "./partyOptions.ts";
 import { parsePartyPoints, upgradeSavedPoints, type PartyPoints } from "./partyPoints.ts";
@@ -114,5 +115,27 @@ export function storeScoresOnReveal(enabled: boolean): void {
       .run();
   } catch {
     // A failed save only means the choice is not remembered next time.
+  }
+}
+
+/** The last looting setup, or the one everyone starts with. */
+export function loadLootSetup(): LootSetup {
+  try {
+    const saved = db.select({ loot: partySettings.loot }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.loot;
+    const parsed = parseLootSetup(saved);
+    return "error" in parsed ? DEFAULT_LOOT_SETUP : parsed;
+  } catch {
+    return DEFAULT_LOOT_SETUP;
+  }
+}
+
+export function storeLootSetup(setup: LootSetup): void {
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, loot: setup })
+      .onConflictDoUpdate({ target: partySettings.id, set: { loot: setup } })
+      .run();
+  } catch {
+    // A failed save only means the setup is not remembered next time.
   }
 }

@@ -1,10 +1,14 @@
-import type { PartyLootPhase } from "./partyGame.ts";
-import { createLootWorld, keepWalkers, listWalkers, LOOT_SPEED, walkTo, type LootPoint, type LootWalkerView, type LootWorld } from "./partyLootWorld.ts";
+import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
+import type { LootSetup } from "./partyLootSetup.ts";
+import { findLootSongs } from "./partyLootSongs.ts";
+import {
+  bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, listWalkers, LOOT_SPEED, scatterCards, takeCard, walkTo,
+  type LootCardView, type LootPoint, type LootTake, type LootWalkerView, type LootWorld,
+} from "./partyLootWorld.ts";
+import { loadLootSetup, storeLootSetup } from "./partySettingsStore.ts";
 import { getPartyState, setPartyLoot } from "./partyStore.ts";
 
-const DEFAULT_TITLES = 60;
-
-/** What a phone in the box gets back for each step it takes. */
+/** What a phone in the box gets back for each step it takes. Nothing here may tell what other players hold. */
 export interface LootPhoneView {
   phase: PartyLootPhase;
   size: number;
@@ -12,47 +16,142 @@ export interface LootPhoneView {
   speed: number;
   me: LootPoint;
   players: (LootWalkerView & { name: string })[];
+  cards: LootCardView[];
+  bag: { id: number; title: string }[];
+  carry: number;
+  /** Until the time is up; a phone's own clock can be off. */
+  msLeft: number | null;
+  /** How this request's grab went; null when it asked for none. */
+  took: LootTake | null;
 }
 
-let world: LootWorld | null = null;
+export interface LootStep {
+  target: LootPoint | null;
+  take: number | null;
+  drop: number | null;
+}
 
-export function openLoot(): void {
-  world = createLootWorld(DEFAULT_TITLES);
-  setPartyLoot({ phase: "ready" });
+interface OpenBox {
+  world: LootWorld;
+  setup: LootSetup;
+  /** By card id. */
+  songs: PartyQueueItem[];
+  endsAt: number | null;
+}
+
+let box: OpenBox | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+
+function stopTimer(): void {
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
+/** The open box, unless the game was ended under it. Players removed since are taken out. */
+function openBox(): { box: OpenBox; status: PartyLootStatus } | null {
+  const { loot, scoreboard } = getPartyState();
+  if (!box || !loot) return null;
+  keepWalkers(box.world, new Set(scoreboard.players.map(({ id }) => id)));
+  return { box, status: loot };
+}
+
+function setStatus(change: Partial<PartyLootStatus>): void {
+  const { loot } = getPartyState();
+  if (loot) setPartyLoot({ ...loot, ...change });
+}
+
+/** Drops everyone into a new box and starts looking for its songs. */
+export function openLoot(given?: LootSetup): void {
+  if (given) storeLootSetup(given);
+  const setup = given ?? loadLootSetup();
+  stopTimer();
+  const opened: OpenBox = { world: createLootWorld(setup.titles), setup, songs: [], endsAt: null };
+  box = opened;
+  setPartyLoot({ phase: "preparing", wanted: setup.titles, found: 0, carry: setup.carry, seconds: setup.seconds, endsAt: null, error: null });
+  void fillBox(opened);
+}
+
+async function fillBox(opened: OpenBox): Promise<void> {
+  const wanted = () => box === opened && getPartyState().loot !== null;
+  let error: string | null = null;
+  try {
+    opened.songs = await findLootSongs(opened.setup, (found) => {
+      if (wanted()) setStatus({ found });
+      return wanted();
+    });
+    if (!opened.songs.length) error = "No songs match these choices.";
+  } catch (cause) {
+    console.warn("Looting songs:", cause);
+    error = cause instanceof Error && cause.message ? cause.message : "The songs could not be found.";
+  }
+  if (!wanted()) return;
+  scatterCards(opened.world, opened.songs.map(({ answer }) => answer.animeTitleEnglish || answer.animeTitleRomaji));
+  setStatus({ phase: "ready", found: opened.songs.length, error });
+}
+
+/** Shows the cards and starts the clock; false when there is nothing to collect yet. */
+export function startLoot(now = Date.now()): boolean {
+  const open = openBox();
+  if (open?.status.phase !== "ready" || !open.box.songs.length) return false;
+  const lasts = open.box.setup.seconds * 1000;
+  open.box.endsAt = now + lasts;
+  stopTimer();
+  timer = setTimeout(finishLoot, lasts);
+  setStatus({ phase: "looting", endsAt: open.box.endsAt });
+  return true;
+}
+
+/** Time is up: everyone stops where they are, with what they hold. */
+export function finishLoot(): void {
+  stopTimer();
+  if (openBox()?.status.phase === "looting") setStatus({ phase: "over", endsAt: null });
 }
 
 export function closeLoot(): void {
-  world = null;
+  stopTimer();
+  box = null;
   if (getPartyState().loot) setPartyLoot(null);
 }
 
-/** The open box with only players still in the game in it; null while there is none. */
-function openBox(): { world: LootWorld; phase: PartyLootPhase } | null {
-  const { loot, scoreboard } = getPartyState();
-  if (!world || !loot) return null;
-  keepWalkers(world, new Set(scoreboard.players.map(({ id }) => id)));
-  return { world, phase: loot.phase };
-}
-
-function phoneView({ world, phase }: { world: LootWorld; phase: PartyLootPhase }, playerId: number, me: LootPoint, now: number): LootPhoneView {
+function phoneView({ box: { world, setup, endsAt }, status: { phase } }: NonNullable<ReturnType<typeof openBox>>, playerId: number, me: LootPoint, took: LootTake | null, now: number): LootPhoneView {
   const names = new Map(getPartyState().scoreboard.players.map(({ id, name }) => [id, name]));
-  const players = listWalkers(world, now)
-    .filter(({ id }) => id !== playerId)
-    .map((walker) => ({ ...walker, name: names.get(walker.id) ?? "" }));
-  return { phase, size: world.size, speed: LOOT_SPEED, me, players };
+  return {
+    phase,
+    size: world.size,
+    speed: LOOT_SPEED,
+    me,
+    players: listWalkers(world, now)
+      .filter(({ id }) => id !== playerId)
+      .map((walker) => ({ ...walker, name: names.get(walker.id) ?? "" })),
+    cards: phase === "looting" ? cardsAround(world, me) : [],
+    bag: bagOf(world, playerId).map(({ id, title }) => ({ id, title })),
+    carry: setup.carry,
+    msLeft: phase === "looting" && endsAt !== null ? Math.max(0, endsAt - now) : null,
+    took,
+  };
 }
 
-/** Moves a player and tells them who is where; null while there is no box. */
-export function walkLoot(playerId: number, target: LootPoint | null, now = Date.now()): LootPhoneView | null {
-  const box = openBox();
-  if (!box) return null;
-  return phoneView(box, playerId, walkTo(box.world, playerId, box.phase === "over" ? null : target, now), now);
+/** Moves a player, picks up or drops what they asked to, and tells them what is around; null while there is no box. */
+export function walkLoot(playerId: number, { target, take, drop }: LootStep, now = Date.now()): LootPhoneView | null {
+  const open = openBox();
+  if (!open) return null;
+  const { world, setup } = open.box;
+  const { phase } = open.status;
+  const me = walkTo(world, playerId, phase === "over" ? null : target, now);
+  let took: LootTake | null = null;
+  if (phase === "looting") {
+    if (take !== null) took = takeCard(world, playerId, take, setup.carry, drop);
+    else if (drop !== null) dropCard(world, playerId, drop);
+  }
+  return phoneView(open, playerId, me, took, now);
 }
 
 /** What a player's phone shows, for the host to look at; the middle of the box for someone not in it. */
 export function lookLoot(playerId: number, now = Date.now()): LootPhoneView | null {
-  const box = openBox();
-  if (!box) return null;
-  const { x, y } = box.world.walkers.get(playerId) ?? { x: box.world.size / 2, y: box.world.size / 2 };
-  return phoneView(box, playerId, { x, y }, now);
+  const open = openBox();
+  if (!open) return null;
+  const { size, walkers } = open.box.world;
+  const { x, y } = walkers.get(playerId) ?? { x: size / 2, y: size / 2 };
+  return phoneView(open, playerId, { x, y }, null, now);
 }
+

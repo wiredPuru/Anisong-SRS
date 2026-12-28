@@ -1696,7 +1696,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 157. **Party resizable host panels** - Host panels shrink and scroll inside when a column runs out of room, and each can be dragged taller or shorter by its bottom edge.
 - [ ] 158. **Party looting mode** - Before a quiz, everyone's phone drops into one big box scattered with mystery cards. Players walk up to a card to see its anime title and collect it; the collected songs then become the quiz, with bonus points for scoring on a song you collected.
   - [x] 158a. **Box and movement** - The server's rules for the box (size, speed, walls) and moving around in it on phones with a thumb joystick or keys, everyone seeing each other. Tested with 20 lab bots.
-  - [ ] 158b. **Songs and bags** - Real songs scattered in the box from the endless choices, one per show. Titles show up close, the first to grab a card owns it, and a full bag drops one to take another.
+  - [x] 158b. **Songs and bags** - Real songs scattered in the box from the endless choices, one per show. Titles show up close, the first to grab a card owns it, and a full bag drops one to take another.
   - [ ] 158c. **Host panel and big screen** - The host's settings, timer, and who holds what; the display shows the whole box with everyone in it.
   - [ ] 158d. **Quiz and bonus** - Start turns the collected songs into the queue in random order, adds the owner's bonus by itself, and names the owner at the reveal.
 

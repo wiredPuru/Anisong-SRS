@@ -19,6 +19,16 @@ import type {
 } from "./usePartyDisplay";
 import type { PartyLootPhase, PartyNumberGuess } from "./usePartyPlayer";
 
+export interface PartyLootStatus {
+  phase: PartyLootPhase;
+  wanted: number;
+  found: number;
+  carry: number;
+  seconds: number;
+  endsAt: number | null;
+  error: string | null;
+}
+
 export type PartySeriesStatus = "loading" | "ready" | "partial";
 export type PartyClipStatus = "ready" | "fetching" | "failed" | "noSource";
 export type PartyClipProvider = "local" | "anisongdb" | "animethemes";
@@ -169,7 +179,7 @@ export interface PartyHostState {
   coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
-  loot: { phase: PartyLootPhase } | null;
+  loot: PartyLootStatus | null;
   /** Songs in the session log, for the export. */
   sessionSongs: number;
   currentToken: string | null;

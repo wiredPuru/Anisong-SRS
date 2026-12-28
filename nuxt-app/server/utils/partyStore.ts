@@ -539,6 +539,25 @@ function queuedAnnSongIds(): Set<number> {
   return new Set(state.queue.filter((item) => item.cardId < 0).map((item) => -item.cardId));
 }
 
+/** What online songs are drawn by: the endless settings, or a looting box's own. */
+export interface CatalogSource {
+  difficulties: PartyEndless["difficulties"];
+  filters: StudyFilters | null;
+  popular: PopularSongs | null;
+  /** AMQ song ids not to give again. */
+  queued: () => ReadonlySet<number>;
+  /** Genres and tags AnisongDB turned out not to know. */
+  unknownLabels: Set<string>;
+}
+
+const endlessSource = (): CatalogSource => ({
+  difficulties: state.endless?.difficulties ?? null,
+  filters: endlessFilters,
+  popular: endlessPopular() ?? null,
+  queued: queuedAnnSongIds,
+  unknownLabels: unknownCatalogLabels,
+});
+
 interface CatalogBatch {
   result: PartyQueueItem[] | "noMatch";
   /** What the host panel says about this batch. */
@@ -555,7 +574,7 @@ function setDryTiers(tried: EndlessTier[], dry: EndlessTier[]): void {
   if (dryTiers.join() !== known.join()) commit({ ...state, endless: { ...state.endless, dryTiers } });
 }
 
-const popularSongs = createPopularSongsLoader();
+export const popularSongsLoader = createPopularSongsLoader();
 
 function setPopularityNote(note: PartyEndless["popularityNote"]): void {
   if (!state.endless || (state.endless.popularityNote ?? null) === note) return;
@@ -565,7 +584,7 @@ function setPopularityNote(note: PartyEndless["popularityNote"]): void {
 /** The songs the popularity choice allows: null allows any, undefined has yet to be looked up. */
 function endlessPopular(): PopularSongs | null | undefined {
   const level = state.endless?.popularity ?? "any";
-  return level === "any" ? null : popularSongs.current(level);
+  return level === "any" ? null : popularSongsLoader.current(level);
 }
 
 /** Songs wait for the lookup; when it fails, any song beats a stopped playlist. */
@@ -573,7 +592,7 @@ async function lookUpPopular(): Promise<void> {
   const level = state.endless?.popularity ?? "any";
   if (level === "any") return;
   setPopularityNote("loading");
-  const songs = await popularSongs.load(level);
+  const songs = await popularSongsLoader.load(level);
   if (state.endless?.popularity !== level) return;
   setPopularityNote(songs ? null : "unavailable");
   topUpEndless();
@@ -586,21 +605,19 @@ function endlessCandidates(config: PartyEndless | null) {
   return popular ? candidates.filter(({ song: ref }) => ref && popular.has(ref)) : candidates;
 }
 
-async function fetchCatalogBatch(count: number): Promise<CatalogBatch> {
-  const difficulties = state.endless?.difficulties ?? null;
-  const filters = endlessFilters;
-  const popular = endlessPopular() ?? null;
+export async function fetchCatalogBatch(count: number, source: CatalogSource = endlessSource()): Promise<CatalogBatch> {
+  const { difficulties, filters, popular, unknownLabels } = source;
   const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
   let note: Partial<PartyCatalogNote> = {};
   let tiers: Pick<CatalogBatch, "triedTiers" | "dryTiers"> = { triedTiers: [], dryTiers: [] };
   for (let attempt = 0; attempt < CATALOG_ATTEMPTS; attempt++) {
-    const queued = queuedAnnSongIds();
+    const queued = source.queued();
     let pick;
     try {
-      pick = await pickCatalogSongs({ difficulties, filters, popular, options: withoutLabels(options, unknownCatalogLabels), seasons, queued, count });
+      pick = await pickCatalogSongs({ difficulties, filters, popular, options: withoutLabels(options, unknownLabels), seasons, queued, count });
     } catch (error) {
       if (!(error instanceof AnisongUnknownLabelsError)) throw error;
-      for (const label of error.labels) unknownCatalogLabels.add(label);
+      for (const label of error.labels) unknownLabels.add(label);
       continue;
     }
     note = {
@@ -918,7 +935,7 @@ function loadAnimeDetails(animeIds: number[]): Map<number, PartyAnimeDetails> {
   return new Map(rows.map(({ id, ...details }) => [id, details]));
 }
 
-function resolveQueue(cardIds: number[], downloadedOnly: boolean): { items: PartyQueueItem[]; skipped: number } {
+export function resolveQueue(cardIds: number[], downloadedOnly: boolean): { items: PartyQueueItem[]; skipped: number } {
   const settings = { clipSource: QUEUE_CLIP_SOURCE, playbackMode: getPlaybackMode(), downloadedOnly, offlineMode: getOfflineMode() };
   const cards = getCardsByIds(cardIds);
   const byId = new Map(cards.map((card) => [card.id, card]));

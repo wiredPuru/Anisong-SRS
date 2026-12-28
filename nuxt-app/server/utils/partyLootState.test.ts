@@ -32,7 +32,7 @@ function playing(): PartyGameState {
   state = applyPartyCommand(state, { type: "load", cardIds: [1, 2] }, { loaded: [item(1), item(2)] });
   return applyPartyCommand(state, { type: "play" });
 }
-const loot = (state: PartyGameState, phase: PartyLootPhase | null) => applyPartyCommand(state, { type: "loot", status: phase && { phase } });
+const loot = (state: PartyGameState, phase: PartyLootPhase | null) => applyPartyCommand(state, { type: "loot", status: phase && { phase, wanted: 5, found: 5, carry: 3, seconds: 60, endsAt: null, error: null } });
 
 describe("the looting box over a game", () => {
   it("pauses the song and keeps it paused whatever the host presses", () => {

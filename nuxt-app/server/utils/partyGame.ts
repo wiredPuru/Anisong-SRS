@@ -62,11 +62,21 @@ export interface PartyCatalogNote {
   usedUp: boolean;
 }
 
-/** Looting mode: walking around waiting for the host, collecting, or stopped with nobody able to move. */
-export type PartyLootPhase = "ready" | "looting" | "over";
+/** Looting mode: finding songs, waiting for the host, collecting, or stopped with nobody able to move. */
+export type PartyLootPhase = "preparing" | "ready" | "looting" | "over";
 /** The box everyone walks around in. Where each player is stays out of the game state, which every change re-sends. */
 export interface PartyLootStatus {
   phase: PartyLootPhase;
+  /** Shows asked for, and how many were found with a song that fits. */
+  wanted: number;
+  found: number;
+  /** Songs each player can hold. */
+  carry: number;
+  /** How long the round lasts, and when the running one is over. */
+  seconds: number;
+  endsAt: number | null;
+  /** Why the box has no songs. */
+  error: string | null;
 }
 
 /** Which parts of the answer the reveal shows. */
