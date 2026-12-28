@@ -273,6 +273,6 @@ describe("related shows", () => {
     fetch.mockResolvedValue(Response.json({ data: { Media: { ...node(1), relations } } }));
     const family = await client.fetchAnimeFamily(1);
     expect(family.map((member) => member.aniListId)).toEqual([1, 2, 3]);
-    expect(family[1]).toEqual({ aniListId: 2, malId: 20, title: "Show 2", year: 2014 });
+    expect(family[1]).toEqual({ aniListId: 2, malId: 20, title: "Show 2", names: ["Show 2"], year: 2014 });
   });
 });

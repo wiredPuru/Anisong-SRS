@@ -34,6 +34,21 @@ describe("nextEffectCommand", () => {
   });
 });
 
+describe("an effect given by difficulty", () => {
+  const auto = (overrides: Partial<PartyHostState> = {}) => {
+    const state = withNext(blurred, overrides);
+    state.queue[1]!.effectsFrom = "auto";
+    return state;
+  };
+
+  it("is what a key press starts from, but gives way to the host's own", () => {
+    expect(nextEffectCommand(auto(), "M")).toEqual({ type: "effects", target: "next", effects: { ...blurred, muted: true } });
+    expect(nextEffectCommand(auto(), "B")).toEqual({ type: "effects", target: "next", effects: NO_EFFECTS });
+    expect(nextEffectsLabel(auto())).toBe("Blur (auto)");
+    expect(nextEffectsLabel(auto({ nextEffects: { ...NO_EFFECTS, muted: true } }))).toBe("Mute");
+  });
+});
+
 describe("nextEffectsLabel", () => {
   it("names what the next song alone will start with", () => {
     expect(nextEffectsLabel(withNext(null))).toBeNull();

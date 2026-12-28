@@ -70,7 +70,6 @@ describe("buildHostAction", () => {
     expect(run("reveal", sampleState())).toEqual({ type: "reveal" });
     expect(run("next", sampleState())).toEqual({ type: "next" });
     expect(run("previous", sampleState())).toEqual({ type: "previous" });
-    expect(run("timer", sampleState())).toEqual({ type: "timer", seconds: 15, autoReveal: true });
   });
 
   it("skips to the last 3 seconds, or not at all while the duration is unknown", () => {

@@ -5,7 +5,6 @@ const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const MAX = 2000;
-const open = ref(false);
 const draft = ref(props.state.rules);
 const editing = ref(false);
 
@@ -23,29 +22,22 @@ function save() {
 
 <template>
   <section class="rules" aria-labelledby="rules-title">
-    <div class="rules-head">
-      <button type="button" class="rules-toggle" :aria-expanded="open" @click="open = !open">
-        <span class="rules-chevron" :class="{ open }" aria-hidden="true">&#9656;</span>
-        <span id="rules-title">Rules</span>
-      </button>
+    <h2 id="rules-title" class="rules-title">Rules</h2>
+    <textarea
+      v-model="draft"
+      class="rules-text"
+      rows="6"
+      :maxlength="MAX"
+      placeholder="One rule per line, for example: Buzz in before you answer. Wrong answers lock you out for the song."
+      aria-label="Game rules"
+      @focus="editing = true"
+      @blur="editing = false; save()"
+      @keydown.stop
+    />
+    <div class="rules-foot">
+      <span class="rules-count">{{ draft.length }} / {{ MAX }}. They show above the scores on the display.</span>
+      <button type="button" class="rules-save" :disabled="!dirty" @click="save">Save</button>
     </div>
-    <template v-if="open">
-      <textarea
-        v-model="draft"
-        class="rules-text"
-        rows="6"
-        :maxlength="MAX"
-        placeholder="One rule per line, for example: Buzz in before you answer. Wrong answers lock you out for the song."
-        aria-label="Game rules"
-        @focus="editing = true"
-        @blur="editing = false; save()"
-        @keydown.stop
-      />
-      <div class="rules-foot">
-        <span class="rules-count">{{ draft.length }} / {{ MAX }}. They show above the scores on the display.</span>
-        <button type="button" class="rules-save" :disabled="!dirty" @click="save">Save</button>
-      </div>
-    </template>
   </section>
 </template>
 
@@ -56,45 +48,12 @@ function save() {
   gap: 8px;
 }
 
-.rules-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.rules-toggle {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
+.rules-title {
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 16px;
-  text-align: left;
-  cursor: pointer;
+  font-size: 18px;
 }
 
-.rules-chevron {
-  display: inline-block;
-  transition: transform 0.15s;
-}
-
-.rules-chevron.open {
-  transform: rotate(90deg);
-}
-
-.rules-chip {
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.rules-show,
 .rules-save {
   padding: 6px 14px;
   border: 1px solid var(--accent);
@@ -106,12 +65,6 @@ function save() {
   cursor: pointer;
 }
 
-.rules-show.active {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.rules-show:disabled,
 .rules-save:disabled {
   opacity: 0.5;
   cursor: not-allowed;

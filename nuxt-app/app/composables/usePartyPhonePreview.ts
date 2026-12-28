@@ -6,24 +6,32 @@ export function usePartyPhonePreview(playerId: number): ReturnType<typeof usePar
   const state = ref<PartyPlayerState | null>(null);
   const connected = ref(true);
   let source: EventSource | null = null;
+  let stopWatching = () => {};
 
-  onMounted(() => {
+  function connect() {
+    stopWatching();
+    source?.close();
     source = new EventSource(`/api/party/host/phone?player=${playerId}`);
+    stopWatching = watchStream(source, connect);
     source.onopen = () => (connected.value = true);
     source.onerror = () => (connected.value = false);
     source.onmessage = (message) => {
       state.value = JSON.parse(message.data) as PartyPlayerState;
       view.value = "joined";
     };
+  }
+  onMounted(connect);
+  onBeforeUnmount(() => {
+    stopWatching();
+    source?.close();
   });
-  onBeforeUnmount(() => source?.close());
 
   const nothing = async () => {};
   const noError = async () => null;
   const saved = async () => true;
   return {
     view, state, connected,
-    notice: ref(null), savedName: ref(""), buzzing: ref(false), picking: ref(false), voting: ref(false),
+    notice: ref(null), savedName: ref(""), buzzing: ref(false), voting: ref(false),
     join: noError, rename: noError, joinAgain: () => {}, buzz: nothing, pickChoice: nothing, voteSkip: nothing, saveNumber: saved, saveTyped: saved,
   };
 }

@@ -38,6 +38,17 @@ function setAll(value: boolean) {
       {{ field.label }}
     </label>
     <p class="reveal-panel-hint">Unchecked parts are never sent to the screen or phones.</p>
+    <label class="reveal-check" data-palette-target="option-song-artist-colors">
+      <input
+        type="checkbox"
+        :checked="state.options.songArtistColors"
+        @change="emit('command', { type: 'options', options: { ...state.options, songArtistColors: ($event.target as HTMLInputElement).checked } })"
+      />
+      Color the song and artist
+    </label>
+    <p class="reveal-panel-hint">
+      Gives <span class="tint-song">the song</span> and <span class="tint-artist">the artist</span> a color each, here and on the screen, so you can tell which is which.
+    </p>
     <label class="reveal-check" data-palette-target="option-scores-on-reveal">
       <input type="checkbox" :checked="state.scoresOnReveal" @change="emit('command', { type: 'scoresOnReveal', enabled: ($event.target as HTMLInputElement).checked })" />
       Only show the scoreboard at the reveal
@@ -64,6 +75,16 @@ function setAll(value: boolean) {
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  font-weight: 700;
+}
+
+.tint-song {
+  color: var(--song-tint);
+  font-weight: 700;
+}
+
+.tint-artist {
+  color: var(--artist-tint);
   font-weight: 700;
 }
 

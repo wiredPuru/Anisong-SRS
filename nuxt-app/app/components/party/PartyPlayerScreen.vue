@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
+import { slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
 import { signedPoints } from "~/utils/partyRoundPoints";
 
 /** `preview` is the host looking at a player's phone: nothing in it can be pressed. */
 const props = defineProps<{ player: ReturnType<typeof usePartyPlayer>; preview?: boolean }>();
-const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped, voteSkip, voting } = props.player;
+const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting } = props.player;
 
 const name = ref("");
 const joinError = ref<string | null>(null);
@@ -103,6 +104,12 @@ const choiceResult = computed(() => {
   const said = choices.picked === choices.correct ? `It was ${choices.correct}.` : `You said ${choices.picked}, it was ${choices.correct}.`;
   const verdict = choices.result ? { exact: "Right on!", closest: "You were the closest!", near: "Close enough!" }[choices.result] : "Not quite.";
   return `${verdict} ${said}`;
+});
+
+const slotLabel = computed(() => {
+  const { answer, themeNote } = state.value ?? {};
+  if (!answer?.slot) return "";
+  return [slotWithOverall(formatThemeSlotLabel(answer.slot), themeNote), versionCountLabel(themeNote)].filter(Boolean).join(", ");
 });
 
 const alsoUsed = computed(() => otherUseLabels(state.value?.themeHistory ?? []));
@@ -203,8 +210,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           </form>
         </header>
 
-        <div class="progress">
-          <p v-if="state?.song" class="song">{{ state.song.video ?? `Song ${state.song.number} of ${state.song.total}` }}</p>
+        <div v-if="state?.song?.video || stage === 'waiting' || (stage === 'listen' && !buzzerShown)" class="progress">
+          <p v-if="state?.song?.video" class="song">{{ state.song.video }}</p>
           <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
           <p v-else-if="stage === 'listen' && !buzzerShown" class="play-note">
             <template v-if="state?.song?.video">Watch the screen and call out your guess!</template>
@@ -228,13 +235,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             type="button"
             class="choice-btn"
             :class="{ picked: state.choices.picked === index }"
-            :disabled="picking || state.choices.picked !== null"
+            :aria-pressed="state.choices.picked === index"
             @click="pickChoice(index)"
           >
             <span class="choice-letter">{{ "ABCDEF"[index] }}</span>
             {{ option }}
           </button>
-          <p v-if="!state.choices.guess && state.choices.picked !== null" class="play-note">Locked in. Wait for the reveal!</p>
+          <p v-if="!state.choices.guess && state.choices.picked !== null" class="play-note">You can change your pick until the reveal.</p>
         </div>
         <p v-else-if="choiceResult" class="choice-result" role="status">
           {{ choiceResult }}
@@ -251,7 +258,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <p class="reveal-anime">{{ state.answer.anime }}</p>
           <p v-if="state.answer.animeRomaji !== state.answer.anime" class="reveal-extra">{{ state.answer.animeRomaji }}</p>
           <p class="reveal-song">
-            {{ [state.answer.slot && formatThemeSlotLabel(state.answer.slot), state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
+            {{ [slotLabel, state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
           </p>
           <p v-if="alsoUsed.length" class="reveal-same">Also {{ alsoUsed.join(", ") }}</p>
           <p v-if="revealFactLine(state.answer.facts)" class="reveal-extra">{{ revealFactLine(state.answer.facts) }}</p>
@@ -552,10 +559,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 .choice-btn.picked {
   background: var(--accent);
   color: var(--accent-ink);
-}
-
-.choice-btn:disabled:not(.picked) {
-  opacity: 0.55;
 }
 
 .choice-letter {

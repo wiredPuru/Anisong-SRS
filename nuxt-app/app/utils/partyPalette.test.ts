@@ -46,6 +46,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
       "Now playing",
       "Scoreboard",
       "Rules",
+      "Buzzer lock",
       "Point values",
       "Lightning round",
       "Help this song",
@@ -112,10 +113,15 @@ describe("availability", () => {
     expect(command("buzzReset").available?.(sampleHostState())).toBe("Nobody has buzzed on this song");
   });
 
+  it("clears the queue only while songs are waiting", () => {
+    expect(command("queueClear").available?.(sampleHostState())).toBe("No songs are waiting");
+  });
+
   it("says Start a game first only without a game", () => {
+    const [song] = sampleHostState().queue;
     const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
-      expect(entry.available?.(sampleHostState({ sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
+      expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("panel-queue").available?.(idle)).toBe(NEEDS_GAME);
@@ -133,7 +139,7 @@ describe("run", () => {
   it("sends the same command as the pixelate hotkey", () => {
     const state = sampleHostState();
     expect(command("pixelate").run?.(state, context())).toEqual(buildHostAction(hostActionById("pixelate"), state, context()));
-    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 64 } });
+    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 77 } });
   });
 
   it("keeps the current effects for every song, and stops", () => {

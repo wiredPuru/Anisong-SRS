@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
 import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
+import { parsePartyOptions, upgradeSavedOptions, type PartyOptions } from "./partyOptions.ts";
 import { parsePartyPoints, upgradeSavedPoints, type PartyPoints } from "./partyPoints.ts";
 
 const ROW_ID = 1;
@@ -72,6 +73,28 @@ export function storeSavedPoints(points: PartyPoints): void {
       .run();
   } catch {
     // A failed save only means the values are not remembered next time.
+  }
+}
+
+/** The saved options, or null when none are saved. */
+export function loadPartyOptions(): PartyOptions | null {
+  try {
+    const saved = db.select({ options: partySettings.options }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.options;
+    const parsed = parsePartyOptions(upgradeSavedOptions(saved));
+    return "error" in parsed ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storePartyOptions(options: PartyOptions): void {
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, options })
+      .onConflictDoUpdate({ target: partySettings.id, set: { options } })
+      .run();
+  } catch {
+    // A failed save only means the options are not remembered next time.
   }
 }
 

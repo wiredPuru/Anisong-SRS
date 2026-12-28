@@ -36,6 +36,8 @@
   --accent-ink: #ffffff;
   --accent-glow: rgba(226, 58, 78, 0.25);
   --accent-secondary: var(--xmas-green);
+  --song-tint: var(--mark-song);
+  --artist-tint: var(--mark-artist);
   --accent-secondary-ink: #ffffff;
   --pass: #1f9a50;
   --fail: var(--xmas-red);

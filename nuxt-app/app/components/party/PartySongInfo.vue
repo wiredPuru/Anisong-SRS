@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostState } from "~/composables/usePartyHost";
 import type { QueuePosition } from "~/composables/usePartyQueueAdd";
+import { slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
 import { otherUseLabels, type PartyHistoryAdd } from "~/utils/partyThemeHistory";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -11,6 +12,7 @@ const rows = computed(() => songInfoRows(answer.value?.facts));
 const { shown: previewShown } = usePartyPreview();
 const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
 const copy = ref<{ show: (seconds: number) => void } | null>(null);
+const versions = computed(() => versionCountLabel(props.state.themeNote));
 const alsoUsed = computed(() => otherUseLabels(props.state.themeHistory ?? []));
 const { busy, note, place } = usePartyQueueAdd(() => props.state);
 const queueTheme = (song: PartyHistoryAdd, position: QueuePosition) =>
@@ -45,9 +47,9 @@ const showNative = computed(
       </div>
       <template v-else>
         <div class="si-theme">
-          <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" class="si-cover" :src="answer.coverImageUrl" alt="" />
+          <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" :key="answer.coverImageUrl" class="si-cover" :src="answer.coverImageUrl" alt="" />
           <div class="si-theme-text">
-            <p class="si-slot">{{ formatThemeSlotLabel(answer.themeSlot) }} · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
+            <p class="si-slot">{{ slotWithOverall(formatThemeSlotLabel(answer.themeSlot), state.themeNote) }}<template v-if="versions"> · {{ versions }}</template> · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
             <p class="si-song">{{ answer.songTitle }}</p>
             <p class="si-artist">
               by <PartyMainAppLink :path="artistLinkPath(current.artistId, answer.artistName)" :label="answer.artistName">{{

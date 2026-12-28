@@ -28,6 +28,10 @@ const HINTS: Record<PartyEndlessTier, { library: string; catalog: string }> = {
 
 const difficulties = ref<PartyDifficulties>(props.state.endless ? props.state.endless.difficulties : { easy: DEFAULT_AMOUNT });
 const downloadedOnly = ref(props.state.endless?.downloadedOnly ?? false);
+// The filters panel on the page has this switch too.
+watch(() => props.state.endless?.downloadedOnly, (value) => {
+  if (value !== undefined) downloadedOnly.value = value;
+});
 const popularity = ref<SongPopularity>(props.state.endless?.popularity ?? "any");
 const popularityHint = computed(() => SONG_POPULARITIES.find(({ id }) => id === popularity.value)!.hint);
 const { offlineMode } = useNetworkMode();
@@ -85,8 +89,7 @@ function send(config: Settings | null, source: PartyEndlessSource = props.source
   });
 }
 
-// While running, a change replaces the songs still to come, except a new
-// difficulty choice, which only steers the songs added next. Source and filter
+// While running, a change replaces the songs still to come. Source and filter
 // changes are re-sent by the dashboard, so they apply with this panel closed.
 function resend() {
   if (running.value && !needsDeck.value) send(settings.value);
@@ -230,7 +233,7 @@ function setOutside(value: boolean) {
       </label>
     </div>
     <p class="endless-hint">{{ hint }}</p>
-    <p v-if="running" class="endless-hint">Difficulty changes apply to songs added from now on.</p>
+    <p v-if="running" class="endless-hint">Any change here replaces the songs still to come. Songs you added by hand stay.</p>
     <p v-if="dryNote" class="endless-hint" role="status">{{ dryNote }}</p>
     <p v-if="catalogNote?.rankingUnavailable && difficulties !== null" class="endless-hint" role="status">
       Popularity ranking unavailable, using guess rate only.

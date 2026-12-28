@@ -2,6 +2,7 @@ import type { SongPopularity } from "~/utils/endlessPresets";
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
+import type { PartyOptions, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type { PartyScanLevel } from "~/utils/scanLevels";
 import type {
@@ -115,6 +116,7 @@ export interface PartyHostState {
     origin: "local" | "stream";
     manual: boolean;
     effects: PartyEffects | null;
+    effectsFrom: "host" | "auto" | null;
     status: PartyClipStatus | null;
     history: PartySeriesStatus | null;
     censor: PartySongCensor | null;
@@ -130,6 +132,7 @@ export interface PartyHostState {
   nextEffects: PartyEffects | null;
   keptEffects: PartyEffects | null;
   themeHistory: PartyHistoryShow[] | null;
+  themeNote: PartyThemeNote | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
   choices: PartyChoices | null;
@@ -158,6 +161,7 @@ export interface PartyHostState {
   scoresOnReveal: boolean;
   voteSkip: boolean;
   skipVote: { votes: number[]; needed: number } | null;
+  options: PartyOptions;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
@@ -190,6 +194,9 @@ export type PartyHostCommand =
   | { type: "stake"; config: PartyStake | null }
   | { type: "rules"; text: string }
   | { type: "endless"; config: PartyEndless | null; filters?: string }
+  | { type: "endlessDownloaded"; enabled: boolean }
+  | { type: "options"; options: PartyOptions }
+  | { type: "queueClear" }
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
@@ -242,6 +249,7 @@ export function usePartyHost() {
   let source: EventSource | null = null;
   let retryMs = RETRY_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let stopWatching = () => {};
 
   async function sessionStillValid(): Promise<boolean> {
     try {
@@ -253,8 +261,11 @@ export function usePartyHost() {
   }
 
   function connect() {
+    if (retryTimer) clearTimeout(retryTimer);
+    stopWatching();
     source?.close();
     source = new EventSource("/api/party/host/stream");
+    stopWatching = watchStream(source, connect);
     source.onopen = () => {
       connected.value = true;
       retryMs = RETRY_MIN_MS;
@@ -269,6 +280,7 @@ export function usePartyHost() {
     source.onerror = async () => {
       connected.value = false;
       if (source?.readyState !== EventSource.CLOSED) return;
+      stopWatching();
       // A stream that closes for good is usually an expired login (the
       // server restarted, or the password changed).
       if (!(await sessionStillValid())) {
@@ -299,6 +311,7 @@ export function usePartyHost() {
   onMounted(connect);
   onBeforeUnmount(() => {
     if (retryTimer) clearTimeout(retryTimer);
+    stopWatching();
     source?.close();
   });
 

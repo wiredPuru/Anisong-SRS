@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lastPart, replaceLastPart } from "~/utils/lastPart";
 import type { TypedField } from "~/utils/partyMarks";
 
 const props = defineProps<{ field: Exclude<TypedField, "slot">; label: string; points: number }>();
@@ -15,6 +16,9 @@ const active = ref(-1);
 const composing = ref(false);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let request = 0;
+// A song can have several artists, so that box takes a list and searches the name being typed.
+const isList = computed(() => props.field === "artist");
+const searched = computed(() => (isList.value ? lastPart(text.value) : text.value.trim()));
 
 function clear() {
   if (timer) clearTimeout(timer);
@@ -26,11 +30,12 @@ function clear() {
 function search() {
   if (timer) clearTimeout(timer);
   active.value = -1;
-  if (text.value.trim().length < 2) return clear();
+  const query = searched.value;
+  if (query.length < 2) return clear();
   const run = ++request;
   timer = setTimeout(async () => {
     try {
-      const found = await $fetch<{ results: string[] }>("/api/party/player/suggest", { query: { field: props.field, q: text.value } });
+      const found = await $fetch<{ results: string[] }>("/api/party/player/suggest", { query: { field: props.field, q: query } });
       if (run === request) results.value = found.results;
     } catch {
       // Suggestions are only a help; what was typed still counts.
@@ -44,7 +49,7 @@ function onInput() {
 }
 
 function choose(name: string) {
-  text.value = name;
+  text.value = isList.value ? replaceLastPart(text.value, name) : name;
   open.value = false;
   clear();
 }
@@ -95,8 +100,10 @@ onBeforeUnmount(clear);
       @compositionstart="composing = true"
       @compositionend="composing = false; search()"
       @focus="open = true"
+      :aria-describedby="isList ? `${listId}-hint` : undefined"
       @blur="open = false"
     />
+    <small v-if="isList" :id="`${listId}-hint`" class="field-hint">More than one artist? Put a comma between them. One right name is enough, but a wrong one loses it.</small>
     <ul v-if="open && results.length" :id="listId" role="listbox" :aria-label="`${label} suggestions`">
       <li
         v-for="(name, index) in results"
@@ -127,6 +134,11 @@ label {
   justify-content: space-between;
   font-size: 14px;
   font-weight: 700;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .worth {

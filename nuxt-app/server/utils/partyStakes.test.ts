@@ -128,10 +128,14 @@ describe("multiple choice answers", () => {
       choices: { category: "artist", question: "Who?", options: ["Other", "Show", "Third", "Fourth"], correct: 1, guess: null, source: "claude" },
     });
 
-  it("records one pick per player and rejects late or out-of-range ones", () => {
+  it("lets a pick be changed until the reveal, and rejects late or out-of-range ones", () => {
     const first = applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 0 });
     expect(first.choicePicks).toEqual({ 1: 0 });
-    expect(applyPartyCommand(first, { type: "choicePick", playerId: 1, pick: 1 })).toBe(first);
+    expect(applyPartyCommand(first, { type: "choicePick", playerId: 1, pick: 0 })).toBe(first);
+    const changed = applyPartyCommand(first, { type: "choicePick", playerId: 1, pick: 1 });
+    expect(changed.choicePicks).toEqual({ 1: 1 });
+    const revealed = applyPartyCommand(changed, { type: "reveal" });
+    expect(applyPartyCommand(revealed, { type: "choicePick", playerId: 1, pick: 0 })).toBe(revealed);
     expect(applyPartyCommand(withChoices(), { type: "choicePick", playerId: 1, pick: 9 }).choicePicks).toEqual({});
   });
 

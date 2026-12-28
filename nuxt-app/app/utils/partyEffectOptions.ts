@@ -14,10 +14,10 @@ export const NO_EFFECTS: PartyEffects = { blur: 0, pixelate: 0, decay: false, de
 // Full strength, matching BLUR_MAX and PIXELATE_MAX in server/utils/partyGame.ts.
 // An effect always comes on at full, and the host steps it down from there.
 export const FULL_BLUR = 100;
-export const FULL_PIXELATE = 64;
+export const FULL_PIXELATE = 77;
 /** The strengths the - and + buttons step through; the first is off. */
 export const BLUR_LEVELS: readonly number[] = [0, 8, 16, 28, 44, 64, FULL_BLUR];
-export const PIXELATE_LEVELS: readonly number[] = [0, 8, 16, 24, 32, 48, FULL_PIXELATE];
+export const PIXELATE_LEVELS: readonly number[] = [0, 8, 16, 24, 32, 48, 64, FULL_PIXELATE];
 
 export function levelIndex(levels: readonly number[], value: number): number {
   return levels.reduce((best, level, i) => (Math.abs(level - value) < Math.abs(levels[best]! - value) ? i : best), 0);

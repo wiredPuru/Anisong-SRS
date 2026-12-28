@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { PartyAnswer, PartyHistoryShow } from "~/composables/usePartyDisplay";
+import { slotWithOverall, versionCountLabel, type PartyThemeNote } from "~/utils/partyOptions";
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
 
-const props = withDefaults(defineProps<{ answer: PartyAnswer; alsoUsed?: PartyHistoryShow[] }>(), { alsoUsed: () => [] });
+const props = withDefaults(defineProps<{ answer: PartyAnswer; alsoUsed?: PartyHistoryShow[]; note?: PartyThemeNote | null }>(), { alsoUsed: () => [], note: null });
+const versions = computed(() => (props.answer.themeSlot ? versionCountLabel(props.note) : null));
 
 // A long-running franchise can reuse a song many times; the phones list them all.
 const ALSO_LIMIT = 3;
@@ -30,7 +32,8 @@ watch(() => props.answer.coverImageUrl, () => {
     />
     <div class="reveal-text">
       <div class="reveal-head">
-        <span v-if="answer.themeSlot" class="kai-banner kai-banner-pass reveal-banner">{{ formatThemeSlotLabel(answer.themeSlot) }}</span>
+        <span v-if="answer.themeSlot" class="kai-banner kai-banner-pass reveal-banner">{{ slotWithOverall(formatThemeSlotLabel(answer.themeSlot), note) }}</span>
+        <span v-if="versions" class="reveal-versions">{{ versions }}</span>
         <h2 v-if="answer.animeTitleEnglish" class="reveal-title">{{ answer.animeTitleEnglish }}</h2>
       </div>
       <p v-if="answer.animeTitleEnglish && showRomaji" class="reveal-sub">{{ answer.animeTitleRomaji }}</p>
@@ -122,6 +125,15 @@ watch(() => props.answer.coverImageUrl, () => {
 .reveal-song-title {
   font-weight: 700;
   color: var(--accent);
+}
+
+.reveal-versions {
+  padding: 0.1em 0.7em;
+  border: 2px solid var(--outline);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: clamp(12px, 1.1vw, 1.7vh);
+  font-weight: 700;
 }
 
 .reveal-artist {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyDisplayState, PartyEffects, PartyHints, PartyLightningMode, PartyPositionReport } from "~/composables/usePartyDisplay";
+import type { PartyBubbles } from "~/utils/partyOptions";
 import { assignPartyVideoSlots } from "~/utils/partyVideoSlots";
 
 const props = defineProps<{
@@ -17,6 +18,7 @@ const props = defineProps<{
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   ambient: boolean;
   censor: PartyDisplayState["censor"];
+  bubbles: PartyBubbles;
 }>();
 
 const emit = defineEmits<{ position: [report: PartyPositionReport] }>();
@@ -387,7 +389,7 @@ onBeforeUnmount(() => {
       alt=""
       @error="coverFailed = true"
     />
-    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :style="visualStyle" />
+    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :look="bubbles" :style="visualStyle" />
     <PartyPixelCanvas v-if="pixelSource" :source="pixelSource" :block-size="pixelBlock" :style="visualStyle" />
     <div
       v-if="censorBoxes.length"

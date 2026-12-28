@@ -47,6 +47,9 @@
   --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.45);
   --scrim: rgba(0, 0, 0, 0.62);
   --text-on-scrim: #fff;
+  /* A song and its artist, told apart by color where the host turns that on. */
+  --song-tint: #ffb454;
+  --artist-tint: #c9a0ff;
   /* What a point was for, and the podium. Fixed in every theme, on a light ground of their own. */
   --mark-ground: #fff;
   --mark-anime: #d02f6c;
@@ -617,6 +620,15 @@ summary {
   --muted: rgba(255, 255, 255, 0.8);
   --faint: rgba(255, 255, 255, 0.66);
   color: var(--text);
+}
+
+/* Off unless the host asks for it. Outranks a display theme's own song color. */
+.song-artist-colors.song-artist-colors.song-artist-colors :is(.reveal-song-title, .si-song, .history-song) {
+  color: var(--song-tint);
+}
+
+.song-artist-colors.song-artist-colors.song-artist-colors :is(.reveal-artist, .si-artist, .si-artist a, .history-artist) {
+  color: var(--artist-tint);
 }
 
 /* Panels are neutral near-black so a dark or greyscale frame never turns

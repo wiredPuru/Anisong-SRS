@@ -3,6 +3,7 @@ import type { PartyPositionReport } from "~/composables/usePartyDisplay";
 import "~/assets/css/party-display-moe.css";
 import "~/assets/css/party-display-themes.css";
 import "~/assets/css/party-display-christmas.css";
+import { DEFAULT_BUBBLES } from "~/utils/partyOptions";
 import { partyTheme, partyThemeFontsUrl } from "~/utils/partyThemes";
 definePageMeta({ layout: "party" });
 const { canUseRemote } = useNetworkMode();
@@ -155,7 +156,7 @@ onBeforeUnmount(() => {
 <template>
   <main
     class="display"
-    :class="[theme.rootClass, { 'is-started': started, 'is-lobby': !started || !state?.item, 'is-idle': started && !pointerActive && !arranging }]"
+    :class="[theme.rootClass, { 'song-artist-colors': state?.songArtistColors, 'is-started': started, 'is-lobby': !started || !state?.item, 'is-idle': started && !pointerActive && !arranging }]"
     @mousemove="onPointerMove"
     @pointerdown="onPointerDown"
     @click="onClick"
@@ -186,6 +187,7 @@ onBeforeUnmount(() => {
       :lightning="state?.lightning ?? null"
       :ambient="ambient"
       :censor="state?.censor ?? null"
+      :bubbles="state?.bubbles ?? DEFAULT_BUBBLES"
       @position="onPosition"
     />
 
@@ -197,7 +199,7 @@ onBeforeUnmount(() => {
         <PartyChoices :question="state.choices.question" :options="state.choices.options" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.answer && !resultsOnly" piece="reveal">
-        <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" />
+        <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" :note="state.themeNote" />
       </PartyLayoutFrame>
     </template>
 

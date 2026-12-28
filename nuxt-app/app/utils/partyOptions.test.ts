@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { AUTO_EFFECTS, AUTO_LEVELS, BUBBLE_RANGES, BUZZ_LOCK_MAX_S as SERVER_MAX, DEFAULT_PARTY_OPTIONS } from "../../server/utils/partyOptions";
+import { AUTO_EFFECT_CHOICES, AUTO_LEVEL_ROWS, BUBBLE_SLIDERS, BUZZ_LOCK_MAX_S, DEFAULT_BUBBLES, slotWithOverall, versionCountLabel } from "./partyOptions";
+
+describe("the host's copy of the options", () => {
+  it("offers exactly what the server accepts", () => {
+    expect(Object.fromEntries(BUBBLE_SLIDERS.map(({ id, min, max }) => [id, { min, max }]))).toEqual(BUBBLE_RANGES);
+    expect(AUTO_LEVEL_ROWS.map(({ id }) => id)).toEqual(AUTO_LEVELS);
+    expect(AUTO_EFFECT_CHOICES.map(({ id }) => id)).toEqual(AUTO_EFFECTS);
+    expect(DEFAULT_BUBBLES).toEqual(DEFAULT_PARTY_OPTIONS.bubbles);
+    expect(BUZZ_LOCK_MAX_S).toBe(SERVER_MAX);
+  });
+});
+
+describe("theme note labels", () => {
+  it("adds the overall number and counts versions only when there is something to say", () => {
+    expect(slotWithOverall("OP1", { overall: 15, versions: 1 })).toBe("OP1 (15)");
+    expect(slotWithOverall("OP1", { overall: null, versions: 2 })).toBe("OP1");
+    expect(slotWithOverall("OP1", null)).toBe("OP1");
+    expect(versionCountLabel({ overall: 15, versions: 1 })).toBeNull();
+    expect(versionCountLabel({ overall: null, versions: 3 })).toBe("3 versions");
+    expect(versionCountLabel(null)).toBeNull();
+  });
+});

@@ -7,9 +7,16 @@ export const NEXT_EFFECT_KEYS: Readonly<Record<string, string>> = { b: "blur", x
 
 type NextHost = Pick<PartyHostState, "queue" | "index" | "nextEffects" | "keptEffects">;
 
-/** What the next song will start with: its own queue effects win over the ones set for "next song". */
+/** What the next song will start with: its own queue effects, then the ones set for "next song", then the auto ones. */
 function effectsForNext(host: NextHost): PartyEffects {
-  return host.queue[host.index + 1]?.effects ?? host.nextEffects ?? host.keptEffects ?? NO_EFFECTS;
+  const next = host.queue[host.index + 1];
+  return ownEffects(host) ?? host.nextEffects ?? next?.effects ?? host.keptEffects ?? NO_EFFECTS;
+}
+
+/** What the host set on the next song itself, not what auto effects gave it. */
+function ownEffects(host: NextHost): PartyEffects | null {
+  const next = host.queue[host.index + 1];
+  return next?.effectsFrom === "auto" ? null : (next?.effects ?? null);
 }
 
 /** The command for Shift plus a letter, or null when that letter has no effect. */
@@ -18,18 +25,24 @@ export function nextEffectCommand(host: NextHost, key: string): PartyHostCommand
   if (!option) return null;
   const toggled = toggleOption(effectsForNext(host), option);
   const nextIndex = host.index + 1;
-  if (host.queue[nextIndex]?.effects) {
+  if (ownEffects(host)) {
     const fallsBack = host.nextEffects !== null || host.keptEffects !== null;
     return { type: "queueEffects", index: nextIndex, effects: isPlain(toggled) && !fallsBack ? null : toggled };
   }
-  // With effects kept for every song, a clear next song has to say so.
-  return { type: "effects", target: "next", effects: isPlain(toggled) && host.keptEffects === null ? null : toggled };
+  // With effects kept for every song, or given by difficulty, a clear next song has to say so.
+  const plainAnyway = host.keptEffects === null && !host.queue[nextIndex]?.effects;
+  return { type: "effects", target: "next", effects: isPlain(toggled) && plainAnyway ? null : toggled };
 }
 
 /** Names what was set for the next song alone; null when nothing was. */
 export function nextEffectsLabel(host: NextHost): string | null {
-  const effects = host.queue[host.index + 1]?.effects ?? host.nextEffects;
-  if (!effects) return null;
+  const own = ownEffects(host) ?? host.nextEffects;
+  if (own) return effectNames(own);
+  const auto = host.queue[host.index + 1]?.effects;
+  return auto ? `${effectNames(auto)} (auto)` : null;
+}
+
+export function effectNames(effects: PartyEffects): string {
   if (effects.random) return effects.muted ? "Random, Mute" : "Random";
   return EFFECT_OPTIONS.filter((option) => option.on(effects)).map((option) => option.label).join(", ") || "No effects";
 }

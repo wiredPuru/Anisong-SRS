@@ -9,7 +9,8 @@ import { fetchAnimeDetailsByIds } from "../lib/anilist.ts";
 import { AnisongUnknownLabelsError, toThemeSlot, type AnisongRandomSong, type AnisongSongResult } from "../lib/anisongdb.ts";
 import { catalogSongFilters, withoutLabels } from "./partyCatalogFilters.ts";
 import { noteCatalogShows, pickCatalogSongs, resetCatalogPicker } from "./partyCatalogPicker.ts";
-import { currentRanking } from "./popularityRanking.ts";
+import { currentRanking, loadPopularityRanking } from "./popularityRanking.ts";
+import { markItem, rankedLevels, withAutoEffects, type LevelOf } from "./partyAutoEffects.ts";
 import { getClipSource, getDefaultDownloadFolder, getIncludeInsertSongs, getPartyAutoDownload, getPlaybackMode } from "./mediaLibrary.ts";
 import { downloadCatalogClip, selectDownloadTargets, withLocalClip } from "./partyDownload.ts";
 import { cachedFilePathIfPresent, isStreamCached, removeCachedStream, resolveCachedPath } from "./streamCache.ts";
@@ -35,17 +36,17 @@ import {
 import { ENDLESS_TIERS, type EndlessTier } from "./difficultyMix.ts";
 import { createPopularSongsLoader } from "./popularSongsLoader.ts";
 import type { PopularSongs } from "./songPopularity.ts";
-import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, pickEndlessSongs } from "./partyEndless.ts";
+import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, libraryTier, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
-import { loadCensorSettings, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
+import { loadCensorSettings, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
-import type { TypedAnswer } from "./partyTyping.ts";
+import { parentShowNames, type TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
-import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
+import { loadSeriesShows, type SeriesLookup } from "./partyThemeHistoryLoad.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { scanLevelOf } from "./partyScanLevel.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
@@ -104,6 +105,8 @@ function ensureRulesLoaded(): void {
   if (censorSettings) state = applyPartyCommand(state, { type: "censorSettings", settings: censorSettings });
   const points = loadSavedPoints();
   if (points) state = applyPartyCommand(state, { type: "points", points });
+  const options = loadPartyOptions();
+  if (options) state = applyPartyCommand(state, { type: "options", options });
   if (loadScoresOnReveal()) state = applyPartyCommand(state, { type: "scoresOnReveal", enabled: true });
 }
 
@@ -336,6 +339,56 @@ function scheduleCooldown(): void {
   }, Math.max(1, Math.min(...ends) - Date.now()));
 }
 
+// A little past the last seconds, for a display that never reports the end.
+const SKIP_FALLBACK_MS = 9000;
+let skipHandle: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSkip(): void {
+  if (skipHandle) clearTimeout(skipHandle);
+  skipHandle = null;
+  if (!state.skipping) return;
+  const token = currentPartyItem(state)?.token;
+  skipHandle = setTimeout(() => {
+    skipHandle = null;
+    if (state.skipping && state.playing && currentPartyItem(state)?.token === token) commit(applyPartyCommand(state, { type: "next" }));
+  }, SKIP_FALLBACK_MS);
+}
+
+let levelOf: LevelOf | null = null;
+// False while the levels come from the library, so the ranking is tried again.
+let levelsRanked = false;
+let loadingLevels = false;
+
+// AniList's ranking, or how popular the library says a show is when the ranking cannot be loaded.
+async function loadLevels(): Promise<void> {
+  if (loadingLevels) return;
+  loadingLevels = true;
+  try {
+    const ranking = await loadPopularityRanking();
+    levelsRanked = ranking !== null;
+    levelOf = ranking ? rankedLevels(ranking) : savedLevels();
+    commit(withAutoEffects(state, levelOf));
+  } finally {
+    loadingLevels = false;
+  }
+}
+
+function savedLevels(): LevelOf {
+  const rows = db.select({ aniListId: anime.aniListId, popularity: anime.popularity }).from(anime).all();
+  const popularity = new Map(rows.map((row) => [row.aniListId, row.popularity]));
+  return ({ aniListId }) => libraryTier(aniListId === undefined ? null : (popularity.get(aniListId) ?? null), popularityCutoffs());
+}
+
+/** Marks a freshly found song, so even the first of a game starts with its effect. */
+function withAutoMark(item: PartyQueueItem): PartyQueueItem {
+  return levelOf ? markItem(item, state.options.autoEffects, levelOf) : item;
+}
+
+function syncAutoEffects(): void {
+  if (levelOf) commit(withAutoEffects(state, levelOf));
+  if (!levelsRanked && state.options.autoEffects.enabled) void loadLevels();
+}
+
 let toppingUp = false;
 let fetchingCatalog = false;
 let staleCatalogBatch = false;
@@ -364,7 +417,7 @@ function catalogItem(song: CatalogSong): PartyQueueItem | null {
     { clipSource: QUEUE_CLIP_SOURCE, playbackMode: getPlaybackMode() },
   );
   if (!clip) return null;
-  return {
+  return withAutoMark({
     token: randomBytes(12).toString("hex"),
     cardId: -song.annSongId,
     clip,
@@ -381,7 +434,7 @@ function catalogItem(song: CatalogSong): PartyQueueItem | null {
       // Season and year now; format, studios and the rest arrive with fillCatalogFacts.
       facts: { ...EMPTY_ANSWER_FACTS, ...parseAnimeVintage(song.animeVintage) },
     },
-  };
+  });
 }
 
 function fromRandom(song: AnisongRandomSong): PartyQueueItem | null {
@@ -602,9 +655,9 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
 // The filters an endless queue draws under. They can carry thousands of list
 // ids, so they live here rather than in the state every client receives.
 let endlessFilters: StudyFilters | null = null;
+let endlessQuery: string | undefined;
 // What the running endless queue was last set to, so a resend of the same settings keeps its songs.
-// Catalog songs ignore the deck, so a deck change alone keeps them too, and a
-// difficulty change is left out: it steers the songs added next.
+// Catalog songs ignore the deck, so a deck change alone keeps them too.
 let endlessKey: string | null = null;
 
 // Which kinds of song the filters let through, for the phones' opening / ending / insert box.
@@ -665,6 +718,8 @@ function commit(changed: PartyGameState): void {
   const timerChanged = next.timer !== state.timer;
   const marksChanged = next.roundPoints !== state.roundPoints || next.marks !== state.marks;
   const cooldownsChanged = next.buzzCooldowns !== state.buzzCooldowns;
+  const skippingChanged = next.skipping !== state.skipping;
+  const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects;
   state = next;
   if (moved) {
     prefetchAround(state);
@@ -673,16 +728,19 @@ function commit(changed: PartyGameState): void {
   if (timerChanged) scheduleTimer();
   if (marksChanged) scheduleVideoMarks();
   if (cooldownsChanged) scheduleCooldown();
+  if (skippingChanged) scheduleSkip();
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();
   if (moved) void fillThemeHistory();
+  if (autoChanged) syncAutoEffects();
   if (clipsChanged) void censorRunner.sync();
 }
 
-const seriesShows = new Map<number, SeriesShow[]>();
-
-const seriesLookups = new Map<number, Promise<SeriesShow[]>>();
+type Series = Pick<SeriesLookup, "shows" | "names">;
+const NO_SERIES: Series = { shows: [], names: [] };
+const knownSeries = new Map<number, Series>();
+const seriesLookups = new Map<number, Promise<Series>>();
 const SERIES_RETRY_MS = 4000;
 
 function themeHistoryOf({ aniListId, answer, video }: PartyQueueItem, shows: SeriesShow[]) {
@@ -700,7 +758,7 @@ function themeHistoryOf({ aniListId, answer, video }: PartyQueueItem, shows: Ser
 export async function playedSongDetail(number: number) {
   const item = playedPartyItem(state, number);
   if (!item) return null;
-  const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
+  const { shows } = item.aniListId === undefined ? NO_SERIES : await seriesOf(item.aniListId);
   return phoneSongDetail(item, themeHistoryOf(item, shows), state.revealFields);
 }
 
@@ -709,37 +767,44 @@ async function fillThemeHistory(): Promise<void> {
   const item = currentPartyItem(state);
   const upcoming = state.queue.slice(Math.max(state.index, 0) + 1, state.index + 1 + PARTY_READY_AHEAD);
   if (item && state.themeHistory?.token !== item.token) {
-    const shows = item.aniListId === undefined ? [] : await seriesShowsFor(item.aniListId);
-    commit(withThemeHistory(state, item.token, themeHistoryOf(item, shows)));
+    const { shows, names } = item.aniListId === undefined ? NO_SERIES : await seriesOf(item.aniListId);
+    commit(withThemeHistory(state, item.token, themeHistoryOf(item, shows), parentShowNames(item.answer, names)));
   }
-  for (const next of upcoming) if (next.aniListId !== undefined) await seriesShowsFor(next.aniListId);
+  for (const next of upcoming) if (next.aniListId !== undefined) await seriesOf(next.aniListId);
 }
 
-function seriesShowsFor(aniListId: number): Promise<SeriesShow[]> {
-  const known = seriesShows.get(aniListId);
+function seriesOf(aniListId: number): Promise<Series> {
+  const known = knownSeries.get(aniListId);
   if (known) {
     commit(withSeriesStatus(state, aniListId, "ready"));
     return Promise.resolve(known);
   }
   const running = seriesLookups.get(aniListId);
   if (running) return running;
-  const lookup = lookUpSeries(aniListId).finally(() => seriesLookups.delete(aniListId));
+  const lookup = lookUpSeries(aniListId)
+    // Without this the song panel would say it is still looking for as long as the song is on.
+    .catch((error: unknown) => {
+      console.warn(`Openings and endings: ${error instanceof Error ? error.message : "lookup failed"}`);
+      commit(withSeriesStatus(state, aniListId, "partial"));
+      return NO_SERIES;
+    })
+    .finally(() => seriesLookups.delete(aniListId));
   seriesLookups.set(aniListId, lookup);
   return lookup;
 }
 
-async function lookUpSeries(aniListId: number): Promise<SeriesShow[]> {
+async function lookUpSeries(aniListId: number): Promise<Series> {
   commit(withSeriesStatus(state, aniListId, "loading"));
-  let { shows, complete } = await loadSeriesShows(aniListId);
+  let { shows, names, complete } = await loadSeriesShows(aniListId);
   if (!complete && !getOfflineMode()) {
     await new Promise((resolve) => setTimeout(resolve, SERIES_RETRY_MS));
     const again = await loadSeriesShows(aniListId);
-    if (again.complete || again.shows.length >= shows.length) ({ shows, complete } = again);
+    if (again.complete || again.shows.length >= shows.length) ({ shows, names, complete } = again);
   }
   // An incomplete list is tried again the next time the show comes up.
-  if (complete) seriesShows.set(aniListId, shows);
+  if (complete) knownSeries.set(aniListId, { shows, names });
   commit(withSeriesStatus(state, aniListId, complete ? "ready" : "partial"));
-  return shows;
+  return { shows, names };
 }
 
 interface CatalogShowFacts {
@@ -857,7 +922,7 @@ function resolveQueue(cardIds: number[], downloadedOnly: boolean): { items: Part
     const card = byId.get(id);
     const clip = card ? pickPartyClip(card, settings, localFileUsable) : null;
     if (card && clip) {
-      items.push(toQueueItem(card, clip, randomBytes(12).toString("hex"), details.get(card.animeId) ?? EMPTY_DETAILS));
+      items.push(withAutoMark(toQueueItem(card, clip, randomBytes(12).toString("hex"), details.get(card.animeId) ?? EMPTY_DETAILS)));
     }
   }
   return { items, skipped: cardIds.length - items.length };
@@ -947,6 +1012,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
   if (command.type === "rules") storeSavedRules(command.text);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
   if (command.type === "points") storeSavedPoints(command.points);
+  if (command.type === "options") storePartyOptions(command.options);
   if (command.type === "scoresOnReveal") storeScoresOnReveal(command.enabled);
   if (command.type === "censorSettings") {
     storeCensorSettings(command.settings);
@@ -966,17 +1032,22 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     return openChoices(command);
   }
   if (command.type === "choices") choiceRequest++;
+  if (command.type === "endlessDownloaded") {
+    if (!state.endless) return {};
+    return runPartyCommand({ type: "endless", config: { ...state.endless, downloadedOnly: command.enabled }, filters: endlessQuery }, origin);
+  }
   if (command.type === "endless") {
     if (command.config?.outsideLibrary) assertOnline();
     const parsed = parseStudyFilters(command.filters);
     endlessFilters = "error" in parsed ? null : parsed.filters;
+    endlessQuery = command.filters;
     catalogGeneration++;
     // Start loading the popularity ranking now, so it is usually ready by the second batch.
     // A show pool goes by popularity cutoffs instead, and the ranking's 20 requests would eat its AniList allowance.
     if (command.config?.outsideLibrary && command.config.difficulties !== null && command.config.popularity === "any" && !hasShowFilters(endlessFilters)) currentRanking();
     const { filters, config, ...plain } = command;
     const key = config
-      ? JSON.stringify([config.downloadedOnly, config.popularity, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
+      ? JSON.stringify([config.difficulties, config.downloadedOnly, config.popularity, config.outsideLibrary, config.outsideLibrary ? null : config.scope, filters ?? null])
       : null;
     const keepUpcoming = key !== null && key === endlessKey;
     endlessKey = key;
@@ -1216,14 +1287,14 @@ let endedToken: string | null = null;
 // run their own clock, and a player answering a buzz is the host's to judge.
 function driveAutoAdvance(position: PartyPosition): void {
   if (!position.ended && endedToken === position.token) endedToken = null;
-  if (!position.ended || !state.autoAdvance || state.lightning || state.buzz.playerId !== null) return;
+  if (!position.ended || !(state.autoAdvance || state.skipping) || state.lightning || state.buzz.playerId !== null) return;
   if (endedToken === position.token) return;
   endedToken = position.token;
   const wasRevealed = state.phase === "revealed";
   if (!wasRevealed) commit(applyPartyCommand(state, { type: "reveal" }));
   setTimeout(
     () => {
-      if (currentPartyItem(state)?.token !== position.token || !state.autoAdvance) return;
+      if (currentPartyItem(state)?.token !== position.token || !(state.autoAdvance || state.skipping)) return;
       commit(applyPartyCommand(applyPartyCommand(state, { type: "next" }), { type: "play" }));
     },
     wasRevealed ? END_REVEALED_HOLD_MS : END_REVEAL_HOLD_MS,

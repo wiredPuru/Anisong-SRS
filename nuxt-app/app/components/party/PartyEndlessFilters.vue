@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { EMPTY_STUDY_FILTERS, type StudyFilters } from "~/utils/studyFilters";
-import type { PartyEndless } from "~/composables/usePartyHost";
+import type { PartyEndless, PartyHostCommand } from "~/composables/usePartyHost";
 
 const props = defineProps<{ endless: PartyEndless }>();
+const emit = defineEmits<{ command: [command: PartyHostCommand]; settings: [] }>();
 
 const { sourceType, selectedDeck, filters } = usePartyNewGame();
 const filtersOpen = ref(false);
@@ -36,7 +37,18 @@ function clear() {
     <div class="filters-actions">
       <button type="button" class="filters-btn primary" @click="filtersOpen = true">Edit filters</button>
       <button v-if="activeCount" type="button" class="filters-btn" @click="clear">Clear</button>
+      <button type="button" class="filters-btn" title="Difficulty, song popularity, where songs come from, saved setups" @click="emit('settings')">All endless settings</button>
     </div>
+    <label class="filters-check" :class="{ off: endless.outsideLibrary }">
+      <input
+        type="checkbox"
+        :checked="endless.downloadedOnly && !endless.outsideLibrary"
+        :disabled="endless.outsideLibrary"
+        @change="emit('command', { type: 'endlessDownloaded', enabled: ($event.target as HTMLInputElement).checked })"
+      />
+      Downloaded clips only
+    </label>
+    <p v-if="endless.outsideLibrary" class="filters-hint">Only for songs from your own library.</p>
     <PartyEndlessMatches v-if="catalogNote" :note="catalogNote" />
     <p v-if="catalogNote?.notApplied.length" class="filters-hint">Not applied: {{ catalogNote.notApplied.join(", ") }}.</p>
     <p class="filters-hint">Changes replace the songs still to come, from the next one on.</p>
@@ -69,6 +81,18 @@ function clear() {
   margin: 0;
   font-size: 14px;
   font-weight: 700;
+}
+
+.filters-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.filters-check.off {
+  opacity: 0.55;
 }
 
 .filters-hint {

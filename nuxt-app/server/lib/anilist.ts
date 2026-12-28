@@ -331,7 +331,7 @@ export async function fetchAniListIdsByMalIds(malIds: number[]): Promise<Map<num
   return found;
 }
 
-const FAMILY_FIELDS = "id idMal type title { romaji } startDate { year }";
+const FAMILY_FIELDS = "id idMal type title { romaji english native } startDate { year }";
 const FAMILY_QUERY = `
   query ($id: Int) {
     Media(id: $id, type: ANIME) {
@@ -350,6 +350,8 @@ export interface AniListFamilyMember {
   aniListId: number;
   malId: number | null;
   title: string;
+  /** Every title AniList has for it. */
+  names: string[];
   year: number | null;
 }
 
@@ -368,9 +370,11 @@ export async function fetchAnimeFamily(aniListId: number): Promise<AniListFamily
     const family = new Map<number, AniListFamilyMember>();
     for (const media of [data.Media, ...near, ...near.flatMap(relatedNodes)]) {
       if (typeof media.id !== "number" || family.has(media.id)) continue;
-      const title = isRecord(media.title) && typeof media.title.romaji === "string" ? media.title.romaji : "";
+      const titles = isRecord(media.title) ? media.title : {};
+      const names = [titles.romaji, titles.english, titles.native].filter((name): name is string => typeof name === "string" && name !== "");
+      const title = typeof titles.romaji === "string" ? titles.romaji : "";
       const year = isRecord(media.startDate) && typeof media.startDate.year === "number" ? media.startDate.year : null;
-      family.set(media.id, { aniListId: media.id, malId: typeof media.idMal === "number" ? media.idMal : null, title, year });
+      family.set(media.id, { aniListId: media.id, malId: typeof media.idMal === "number" ? media.idMal : null, title, names, year });
     }
     return [...family.values()];
   }, true);

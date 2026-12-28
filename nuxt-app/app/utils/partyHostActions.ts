@@ -17,7 +17,6 @@ export type HostActionId =
   | "effectsDown"
   | "picture"
   | "blurTitles"
-  | "timer"
   | "scoreboard";
 
 export interface HostActionContext {
@@ -35,8 +34,6 @@ export interface HostAction {
   needsGame: boolean;
   build(state: PartyHostState, ctx: HostActionContext): PartyHostCommand | null;
 }
-
-export const TIMER_HOTKEY_SECONDS = 15;
 
 /** A YouTube video is on: one long item with a question counter in place of a reveal. */
 export function playingVideo(state: PartyHostState): boolean {
@@ -109,13 +106,6 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     keys: ["c"],
     needsGame: true,
     build: (s) => (canScanTitles(s, s.index + 1) ? { type: "censorScan", index: s.index + 1 } : null),
-  },
-  {
-    id: "timer",
-    label: "Start 15s timer",
-    keys: ["t"],
-    needsGame: true,
-    build: () => ({ type: "timer", seconds: TIMER_HOTKEY_SECONDS, autoReveal: true }),
   },
   {
     id: "scoreboard",

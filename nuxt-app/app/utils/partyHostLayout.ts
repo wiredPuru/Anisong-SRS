@@ -6,7 +6,6 @@ export const HOST_PANELS = {
   pinned: "Quick controls",
   transport: "Now playing",
   scoreboard: "Scoreboard",
-  rules: "Rules",
   effects: "Effects",
   phone: "Phone view",
 } as const;
@@ -18,7 +17,7 @@ export const HOST_LAYOUT_STORAGE_KEY = "gaqSrs:partyHostLayout";
 export const DEFAULT_HOST_LAYOUT: readonly (readonly HostPanelId[])[] = [
   ["endless", "addSongs", "queue"],
   ["songInfo", "pinned", "transport"],
-  ["scoreboard", "rules", "effects", "phone"],
+  ["scoreboard", "effects", "phone"],
 ];
 
 export function defaultHostLayout(): HostLayout {

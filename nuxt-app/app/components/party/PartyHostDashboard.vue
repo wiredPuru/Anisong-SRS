@@ -2,11 +2,7 @@
 import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
-const props = defineProps<{ displayUrl: string; controlUrls: string[]; playerUrls: string[]; isLoopback: boolean }>();
-// The display door only listens on the machine running GAQ Party.
-const displayTitle = computed(() =>
-  props.isLoopback ? "Open the display screen in a new tab" : "Opens only on the computer running GAQ Party",
-);
+defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>();
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
 
 const { state, connected, sessionLost, commandError, send } = usePartyHost();
@@ -207,7 +203,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 <template>
   <PartyHostAmbient v-if="ambientOn" :state="state" />
-  <div class="dashboard" :class="{ ambient: ambientOn }">
+  <div class="dashboard" :class="{ ambient: ambientOn, 'song-artist-colors': state?.options.songArtistColors }">
     <header class="dashboard-header">
       <MascotKai pose="clap" size="small" />
       <h1 class="dashboard-title">GAQ Party</h1>
@@ -219,15 +215,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       </span>
       <PartyOnlineControl v-if="state" :state="state" />
       <span class="dashboard-spacer" />
-      <a v-if="displayUrl" :href="displayUrl" target="_blank" rel="noopener" class="link-btn" :title="displayTitle">Display ↗</a>
-      <a
-        v-if="playerUrls[0]"
-        :href="playerUrls[0]"
-        target="_blank"
-        rel="noopener"
-        class="link-btn"
-        :title="`Where players join: ${playerUrls[0]}`"
-      >Player page ↗</a>
       <button type="button" class="link-btn" :aria-pressed="phoneOpen" title="See what a player sees on their phone" @click="togglePhone">Phone view: {{ phoneOpen ? "on" : "off" }}</button>
       <button v-if="layout.changed.value" type="button" class="link-btn" title="Put every panel back where it started" @click="layout.reset()">Reset layout</button>
       <button type="button" class="link-btn" :aria-pressed="ambientOn" @click="toggleAmbient">Ambient: {{ ambientOn ? "on" : "off" }}</button>
@@ -267,7 +254,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             ><span aria-hidden="true" /></button>
 
             <section v-if="id === 'endless' && state?.endless" class="panel">
-              <PartyEndlessFilters :endless="state.endless" />
+              <PartyEndlessFilters :endless="state.endless" @command="send" @settings="jumpTo({ id: 'panel-endless', target: 'endless', kind: 'jump', tab: 'game' })" />
             </section>
             <section v-else-if="id === 'addSongs' && state" class="panel" data-palette-target="add-songs">
               <div class="add-songs-head">
@@ -318,9 +305,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             <section v-else-if="id === 'scoreboard' && state" class="panel">
               <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
             </section>
-            <section v-else-if="id === 'rules' && state" class="panel">
-              <PartyRulesPanel :state="state" data-palette-target="rules" @command="send" />
-            </section>
             <section v-else-if="id === 'effects' && state" class="panel">
               <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
             </section>
@@ -351,10 +335,13 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
       <template v-if="tab === 'round' && state">
         <section class="panel" data-palette-target="points"><PartyPointsPanel :state="state" @command="send" /></section>
+        <section class="panel" data-palette-target="buzzer"><PartyBuzzerPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="lightning"><PartyLightningPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="live"><PartyLivePanel :state="state" @command="send" /></section>
       </template>
       <template v-else-if="tab === 'screen' && state">
+        <section class="panel" data-palette-target="rules"><PartyRulesPanel :state="state" @command="send" /></section>
+        <section class="panel" data-palette-target="auto-effects"><PartyAutoEffectsPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="censor"><PartyCensorPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="reveal-fields"><PartyRevealPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="show"><PartyShowPanel :state="state" @command="send" /></section>
@@ -365,7 +352,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
           <h2 class="panel-title">Connect a display or phone</h2>
           <dl class="links">
             <dt>Display screen (open it on the computer running GAQ Party)</dt>
-            <dd><code>{{ displayUrl }}</code></dd>
+            <dd><a :href="displayUrl" target="_blank" rel="noopener"><code>{{ displayUrl }}</code></a></dd>
             <dt>Host panel from a phone or laptop</dt>
             <dd v-for="url in controlUrls" :key="url"><code>{{ url }}</code></dd>
           </dl>

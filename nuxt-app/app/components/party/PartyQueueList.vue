@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyEffects } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { effectNames } from "~/utils/partyNextEffects";
 import { downloadSession } from "~/utils/partySongExport";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -77,6 +78,15 @@ watch(() => props.state.queue.length, () => {
 });
 onMounted(() => nextTick(scrollToCurrent));
 
+const waiting = computed(() => props.state.queue.length - props.state.index - 1);
+// Clearing takes songs added by hand too, so it asks once more.
+const confirmingClear = ref(false);
+watch(waiting, () => (confirmingClear.value = false));
+function clearQueue() {
+  confirmingClear.value = false;
+  emit("command", { type: "queueClear" });
+}
+
 // Clicking a song opens its menu; it never plays on its own.
 const openIndex = ref<number | null>(null);
 function toggleMenu(index: number) {
@@ -150,6 +160,13 @@ function endDrag() {
       <button v-if="state.queue.length - state.index > 2" type="button" class="reroll-btn" title="Shuffle the songs still to come" @click="emit('command', { type: 'queueShuffle' })">
         &#8644; Shuffle upcoming
       </button>
+      <template v-if="waiting > 0">
+        <span v-if="confirmingClear" class="clear-confirm" role="group" aria-label="Clear the queue?">
+          <button type="button" class="reroll-btn clear-yes" @click="clearQueue">Clear {{ waiting }} song{{ waiting === 1 ? "" : "s" }}</button>
+          <button type="button" class="reroll-btn" @click="confirmingClear = false">Keep</button>
+        </span>
+        <button v-else type="button" class="reroll-btn" :title="endless ? 'Drop every song still to come; the endless playlist picks new ones' : 'Drop every song still to come'" @click="confirmingClear = true">Clear queue</button>
+      </template>
     </div>
     <label class="auto-scan" data-palette-target="option-auto-scan">
       <input
@@ -194,6 +211,7 @@ function endDrag() {
           {{ upNext.item.censor?.scannedAt ? "Scan again" : "Scan titles" }}
         </button>
       </div>
+      <p v-if="upNext.item.effects && !armed" class="up-next-fx">{{ upNext.item.effectsFrom === "auto" ? "Auto effect" : "Its own effect" }}: {{ effectNames(upNext.item.effects) }}</p>
       <PartyEffectToggles :effects="armed" label="Effects for the next song" @change="armNext" />
     </div>
     <ol ref="listEl" class="queue-list" @scroll.passive="onScroll">
@@ -229,6 +247,7 @@ function endDrag() {
               {{ songLine(item) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
               <span v-if="titlesOf(item)" class="titles-status" :class="`titles-${titlesOf(item)!.key}`" :title="titlesOf(item)!.label">Titles <span aria-hidden="true">{{ titlesOf(item)!.mark }}</span><span class="sr-only">: {{ titlesOf(item)!.label }}</span></span>
+              <span v-if="isUpcoming(index) && item.effects" class="fx-chip">{{ item.effectsFrom === "auto" ? "Auto: " : "" }}{{ effectNames(item.effects) }}</span>
             </span>
           </span>
         </button>
@@ -290,15 +309,6 @@ function endDrag() {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
-
-
-
-
-
-
-
-
-
 
 .queue-row {
   display: flex;
@@ -557,6 +567,34 @@ function endDrag() {
 
 .clip-status-failed,
 .clip-status-noSource {
+  color: var(--fail);
+}
+
+.fx-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.up-next-fx {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.clear-confirm {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.clear-yes {
+  border-color: var(--fail);
   color: var(--fail);
 }
 

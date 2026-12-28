@@ -1,4 +1,5 @@
 import type { PartyAnswer } from "./partyGame.ts";
+import { extendsName, parentNames } from "./seriesName.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 
 /** AMQ mode: what players type on their own devices. */
@@ -51,13 +52,34 @@ function slotIsRight(themeSlot: string, picked: string): boolean {
   return picked !== "" && /^(?:OP|ED)\d+/.exec(stored)?.[0] === picked;
 }
 
-export function typedIsRight(field: TypedField, answer: PartyAnswer, typed: string): boolean {
-  if (field === "slot") return slotIsRight(answer.themeSlot, typed);
+type ShowTitles = Pick<PartyAnswer, "animeTitleEnglish" | "animeTitleRomaji" | "animeTitleNative">;
+const titlesOf = (answer: ShowTitles) => [answer.animeTitleEnglish, answer.animeTitleRomaji, answer.animeTitleNative];
+
+/** The titles of the related shows this one is named after, as "Haikyuu!! To the Top" is after "Haikyuu!!". */
+export function parentShowNames(answer: ShowTitles, family: readonly string[][]): string[] {
+  return family.filter((names) => names.some((name) => titlesOf(answer).some((title) => extendsName(title, name)))).flat();
+}
+
+/** The show itself or its series is enough; another season by name is not. */
+function animeIsRight(answer: ShowTitles, key: string, parents: readonly string[]): boolean {
+  const names = titlesOf(answer).filter(Boolean).flatMap((title) => [title, ...parentNames(title)]);
+  return [...names, ...parents].some((name) => answerKey(name) === key);
+}
+
+/** What a song's series adds to its answer, once looked up. */
+export interface TypedContext {
+  parents?: readonly string[];
+  /** The opening or ending's number counting earlier seasons. */
+  overall?: number | null;
+}
+
+export function typedIsRight(field: TypedField, answer: PartyAnswer, typed: string, { parents = [], overall = null }: TypedContext = {}): boolean {
+  if (field === "slot") return slotIsRight(answer.themeSlot, typed) || (overall !== null && slotIsRight(answer.themeSlot.replace(/\d+/, String(overall)), typed));
   const key = answerKey(typed);
   if (!key) return false;
   if (field === "artist") return artistIsRight(answer.artistName, typed);
-  const right = field === "song" ? [answer.songTitle] : [answer.animeTitleEnglish, answer.animeTitleRomaji, answer.animeTitleNative];
-  return right.some((name) => name !== "" && answerKey(name) === key);
+  if (field === "anime") return animeIsRight(answer, key, parents);
+  return answer.songTitle !== "" && answerKey(answer.songTitle) === key;
 }
 
 /** A suggestion: any of `names` finds it, and the first one that matched is shown. */

@@ -21,7 +21,6 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Shift+L", action: "Next song: music player on / off" },
   { keys: "Shift+M", action: "Next song: mute on / off" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
-  { keys: "T", action: "Start a 15s timer" },
   { keys: "S", action: "Show / hide the scoreboard" },
   { keys: "1-4", action: "Settings: Round, Screen, Players, New game" },
   { keys: "Shift+P", action: "Command bar" },

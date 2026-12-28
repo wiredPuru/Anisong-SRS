@@ -7,6 +7,13 @@ import { fetchSeriesThemesByAniListIds } from "../lib/animethemes.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
 import { addMissingShows, missingFamily, type SeriesShow } from "./partyThemeHistory.ts";
 
+export interface SeriesLookup {
+  shows: SeriesShow[];
+  /** The titles of each related show. */
+  names: string[][];
+  complete: boolean;
+}
+
 /** How many related shows to look a series up through when AnimeThemes lacks the show itself. */
 const RELATED_LOOKUPS = 3;
 
@@ -34,8 +41,8 @@ function libraryShow(aniListId: number): SeriesShow[] {
  * themes of any AnimeThemes does not have. What one provider cannot answer the
  * others still do; `complete` is false so the caller can try again.
  */
-export async function loadSeriesShows(aniListId: number): Promise<{ shows: SeriesShow[]; complete: boolean }> {
-  if (getOfflineMode()) return { shows: libraryShow(aniListId), complete: false };
+export async function loadSeriesShows(aniListId: number): Promise<SeriesLookup> {
+  if (getOfflineMode()) return { shows: libraryShow(aniListId), names: [], complete: false };
   let complete = true;
   const orElse = <T>(request: Promise<T>, fallback: T) =>
     request.catch(() => {
@@ -65,5 +72,5 @@ export async function loadSeriesShows(aniListId: number): Promise<{ shows: Serie
     })));
   }
   if (!shows.some((show) => show.aniListIds.includes(aniListId) && show.themes.length)) shows = [...shows, ...libraryShow(aniListId)];
-  return { shows, complete };
+  return { shows, names: family.map((member) => member.names), complete };
 }

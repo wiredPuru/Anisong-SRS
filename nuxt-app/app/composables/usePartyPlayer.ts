@@ -1,4 +1,5 @@
 import type { NumberPoints, PartyMark, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
+import type { PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
 export interface PartyNumberGuess {
@@ -52,6 +53,7 @@ export interface PartyPlayerState {
     winner: string | null;
   };
   answer: PartyPhoneAnswer | null;
+  themeNote: PartyThemeNote | null;
   themeHistory: PartyHistoryShow[] | null;
   log: PartyLogEntry[];
 }
@@ -96,6 +98,7 @@ export function usePartyPlayer() {
   let retryMs = RETRY_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let freshConnection = true;
+  let stopWatching = () => {};
   let silentTimer: ReturnType<typeof setTimeout> | null = null;
   // Set once the stream proves silent, and kept until the page is reloaded.
   let polling = false;
@@ -111,6 +114,7 @@ export function usePartyPlayer() {
     if (pollTimer) clearTimeout(pollTimer);
     pollTimer = null;
     pollRun += 1;
+    stopWatching();
     source?.close();
     source = null;
     connected.value = false;
@@ -194,8 +198,11 @@ export function usePartyPlayer() {
     closeStream();
     watchForSilence();
     source = new EventSource("/api/party/player/stream");
+    stopWatching = watchStream(source, () => void resume());
     freshConnection = true;
     source.onopen = () => {
+      // EventSource also opens again by itself, maybe to a restarted server.
+      freshConnection = true;
       connected.value = true;
       retryMs = RETRY_MIN_MS;
       watchForSilence();
@@ -221,6 +228,7 @@ export function usePartyPlayer() {
       if (source?.readyState !== EventSource.CLOSED) return;
       if (silentTimer) clearTimeout(silentTimer);
       silentTimer = null;
+      stopWatching();
       retryTimer = setTimeout(() => void resume(), retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     };
@@ -303,19 +311,27 @@ export function usePartyPlayer() {
     }
   }
 
-  const picking = ref(false);
+  let picking = false;
+  let nextPick: number | null = null;
 
-  // One pick per song: the server keeps the first and ignores the rest.
+  // A pick can change until the reveal. One request at a time, the latest tap
+  // last, so an older pick never lands on top of a newer one.
   async function pickChoice(pick: number): Promise<void> {
-    if (picking.value || state.value?.choices?.picked != null) return;
-    picking.value = true;
+    nextPick = pick;
+    if (picking) return;
+    picking = true;
     try {
-      await $fetch("/api/party/player/choice", { method: "POST", body: { pick } });
+      while (nextPick !== null) {
+        const sending: number = nextPick;
+        nextPick = null;
+        await $fetch("/api/party/player/choice", { method: "POST", body: { pick: sending } });
+      }
       navigator.vibrate?.(60);
     } catch {
       // The stream still shows the true state; a lost pick can be tapped again.
+      nextPick = null;
     } finally {
-      picking.value = false;
+      picking = false;
       pollSoon();
     }
   }
@@ -374,5 +390,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, picking, saveNumber, saveTyped, voteSkip, voting };
+  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting };
 }

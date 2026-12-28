@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PartyAnswer } from "./partyGame.ts";
-import { answerKey, parseTypedAnswer, suggestNames, typedIsRight } from "./partyTyping.ts";
+import { answerKey, parentShowNames, parseTypedAnswer, suggestNames, typedIsRight } from "./partyTyping.ts";
 
 const answer = {
   animeTitleEnglish: "Oreimo",
@@ -15,6 +15,25 @@ describe("typedIsRight", () => {
     for (const typed of ["oreimo", "ORE NO IMOUTO ga konnani kawaii wakeganai", "俺の妹がこんなに可愛いわけがない"]) expect(typedIsRight("anime", answer, typed)).toBe(true);
     expect(typedIsRight("anime", answer, "Ore no Imouto")).toBe(false);
     expect(typedIsRight("song", answer, " signalize ")).toBe(true);
+  });
+
+  it("takes the series for any of its seasons, but not another season", () => {
+    const third = { ...answer, animeTitleEnglish: "Mob Psycho 100 III", animeTitleRomaji: "Mob Psycho 100 III", animeTitleNative: "モブサイコ100 III" };
+    for (const typed of ["mob psycho", "Mob Psycho 100", "mob psycho 100 iii"]) expect(typedIsRight("anime", third, typed)).toBe(true);
+    for (const typed of ["Mob Psycho 100 II", "Mob", "Psycho"]) expect(typedIsRight("anime", third, typed)).toBe(false);
+  });
+
+  it("takes any title of a related show this one is named after", () => {
+    const fourth = { ...answer, animeTitleEnglish: "HAIKYU!! TO THE TOP", animeTitleRomaji: "Haikyuu!! TO THE TOP", animeTitleNative: "" };
+    const parents = parentShowNames(fourth, [["Haikyuu!!", "HAIKYU!!"], ["Haikyuu!! Second Season", "HAIKYU!! 2nd Season"]]);
+    expect(parents).toEqual(["Haikyuu!!", "HAIKYU!!"]);
+    expect(typedIsRight("anime", fourth, "haikyu", { parents })).toBe(true);
+    expect(typedIsRight("anime", fourth, "haikyu second season", { parents })).toBe(false);
+  });
+
+  it("takes an opening's number counted over the whole series too", () => {
+    for (const typed of ["OP1", "OP15"]) expect(typedIsRight("slot", { ...answer, themeSlot: "OP1" }, typed, { overall: 15 })).toBe(true);
+    for (const typed of ["OP5", "ED15", ""]) expect(typedIsRight("slot", { ...answer, themeSlot: "OP1" }, typed, { overall: 15 })).toBe(false);
   });
 
   it("never takes a blank answer, even when the answer itself is missing", () => {

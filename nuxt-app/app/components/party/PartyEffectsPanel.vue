@@ -24,12 +24,15 @@ const SEND_THROTTLE_MS = 150;
 
 const target = ref<Target>("current");
 const kept = computed(() => props.state.keptEffects !== null);
-const upcoming = computed(() => props.state.nextEffects ?? props.state.keptEffects ?? NO_EFFECTS);
+const nextItem = computed(() => props.state.queue[props.state.index + 1]);
+/** What the next song starts with when the host sets nothing for it. */
+const unset = computed(() => nextItem.value?.effects ?? props.state.keptEffects);
+const upcoming = computed(() => props.state.nextEffects ?? unset.value ?? NO_EFFECTS);
 const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
 const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
 const nextLabel = computed(() => nextEffectsLabel(props.state));
-const nextHasOwn = computed(() => Boolean(props.state.queue[props.state.index + 1]?.effects));
+const nextHasOwn = computed(() => nextItem.value?.effectsFrom === "host");
 
 // The server is the source of truth; follow it unless a change of the host's
 // own is still on its way there.
@@ -44,8 +47,8 @@ watch(upcoming, (effects) => {
 function send(to: Target) {
   timers[to] = null;
   const effects = { ...drafts[to] };
-  // With effects kept for every song, a clear next song has to say so.
-  emit("command", { type: "effects", target: to, effects: to === "next" && isPlain(effects) && !kept.value ? null : effects });
+  // With effects kept for every song, or given by difficulty, a clear next song has to say so.
+  emit("command", { type: "effects", target: to, effects: to === "next" && isPlain(effects) && !unset.value ? null : effects });
 }
 
 function update(patch: Partial<PartyEffects>) {
@@ -66,7 +69,7 @@ function reset() {
   const to = target.value;
   if (timers[to]) clearTimeout(timers[to]);
   timers[to] = null;
-  drafts[to] = { ...(to === "next" && props.state.keptEffects ? props.state.keptEffects : NO_EFFECTS) };
+  drafts[to] = { ...((to === "next" && unset.value) || NO_EFFECTS) };
   emit("command", { type: "effects", target: to, effects: null });
 }
 
@@ -121,6 +124,7 @@ onBeforeUnmount(() => {
         {{ option.label }}
       </button>
     </div>
+    <PartyBubbleSliders v-if="draft.picture === 'bubbles' || state.effects.picture === 'bubbles'" :state="state" @command="emit('command', $event)" />
 
     <div class="fx-row">
       <label class="fx-check" data-palette-target="effects-mute">

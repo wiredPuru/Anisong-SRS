@@ -47,7 +47,7 @@ const parts = computed(() => splitHistory(props.shows));
             <span class="history-slot">{{ formatThemeSlotLabel(theme.slot) }}</span>
             <span class="history-text">
               <span class="history-song">{{ theme.song }}</span>
-              <small>{{ [theme.artist, versionsLabel(theme.versions)].filter(Boolean).join(" · ") }}</small>
+              <small><span class="history-artist">{{ theme.artist }}</span>{{ theme.artist && versionsLabel(theme.versions) ? " · " : "" }}{{ versionsLabel(theme.versions) }}</small>
             </span>
             <span v-if="theme.match" class="history-tag">{{ theme.match === "playing" ? (past ? "Played" : "Playing") : "Same song" }}</span>
             <span v-if="canQueue(show, theme)" class="history-actions">

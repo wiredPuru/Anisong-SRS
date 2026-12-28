@@ -4,6 +4,7 @@ import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
+import type { PartyOptions } from "../utils/partyOptions.ts";
 import type { PartyPoints } from "../utils/partyPoints.ts";
 import type { ScanLevel } from "../utils/scanLevels.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
@@ -234,6 +235,7 @@ export const partySettings = sqliteTable("party_settings", {
   scoresOnReveal: integer("scores_on_reveal", { mode: "boolean" }).notNull().default(false),
   // What each category is worth; null until the host changes one.
   points: text("points", { mode: "json" }).$type<PartyPoints>(),
+  options: text("options", { mode: "json" }).$type<PartyOptions>(),
 });
 
 // Named endless playlist setups the host can switch between.

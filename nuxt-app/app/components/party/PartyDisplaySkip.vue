@@ -23,7 +23,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 <template>
   <div v-if="shownAt !== null && !isHidden('skip')" :key="shownAt" class="skip-layer" aria-hidden="true" />
   <PartyLayoutFrame v-if="shownAt !== null || arranging" piece="skip">
-    <p class="kai-banner kai-banner-neutral skip-text" :role="shownAt !== null ? 'status' : undefined">Skipping...</p>
+    <p class="kai-banner kai-banner-neutral skip-text" :role="shownAt !== null ? 'status' : undefined">Skipping to next...</p>
   </PartyLayoutFrame>
 </template>
 

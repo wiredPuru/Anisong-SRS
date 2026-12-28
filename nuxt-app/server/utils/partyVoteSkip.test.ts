@@ -21,6 +21,37 @@ function game(phones: number): PartyGameState {
   return applyPartyCommand(joined, { type: "load", cardIds: [1] }, { loaded: [toQueueItem(card, clip, "t1"), toQueueItem(card, clip, "t2")] });
 }
 
+/** The game with its first song revealed and the display part way through a 90 second clip. */
+function playingAt(currentTime: number, extra: Partial<PartyGameState> = {}): PartyGameState {
+  const state = run(game(1), { type: "play" }, { type: "reveal" });
+  return { ...state, position: { token: "t1", currentTime, duration: 90, playing: true, blocked: false, elapsed: currentTime }, ...extra };
+}
+
+describe("skipping to the end of a song voted off", () => {
+  it("plays the last seconds out before moving on, and closes the vote", () => {
+    const voted = run(playingAt(40), vote(1));
+    expect(voted).toMatchObject({ index: 0, skipping: true, seekTo: 87, seekSeq: 1, skipSeq: 1 });
+    expect(skipVote(voted)).toBeNull();
+    expect(run(voted, vote(1, false))).toBe(voted);
+    expect(run(voted, { type: "next" })).toMatchObject({ index: 1, skipping: false, skipVotes: [] });
+  });
+
+  it("does not jump back when the song is already in its last seconds", () => {
+    expect(run(playingAt(88), vote(1))).toMatchObject({ index: 0, skipping: true, seekTo: null, seekSeq: 0, skipSeq: 1 });
+  });
+
+  it("moves straight on when there is no end to play to", () => {
+    const stale = { ...playingAt(40).position!, token: "other" };
+    const cases: Partial<PartyGameState>[] = [{ position: null }, { position: stale }, { position: { ...playingAt(40).position!, duration: null } }, { playing: false }];
+    for (const extra of cases) expect(run(playingAt(40, extra), vote(1))).toMatchObject({ index: 1, skipping: false, skipSeq: 1 });
+  });
+
+  it("is called off when the host goes back into the song", () => {
+    const back = run(run(playingAt(40), vote(1)), { type: "seek", seconds: 10 });
+    expect(back).toMatchObject({ skipping: false, skipVotes: [], index: 0 });
+  });
+});
+
 describe("vote to skip", () => {
   it("opens only once the song is revealed and the host allows it", () => {
     expect(skipVote(run(game(3), vote(1)))).toBeNull();

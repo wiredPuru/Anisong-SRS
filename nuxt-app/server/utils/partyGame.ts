@@ -10,7 +10,9 @@ import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedField } from ".
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
 import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
+import { DEFAULT_PARTY_OPTIONS, parsePartyOptions, type PartyBubbles, type PartyOptions } from "./partyOptions.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
+import { themeNote, type PartyThemeNote } from "./partyThemeNote.ts";
 import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
 import { DEFAULT_SCAN_LEVELS, parseScanLevels, SCAN_LEVELS, type ScanLevel } from "./scanLevels.ts";
 import { parseDifficulties, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
@@ -206,8 +208,10 @@ export interface PartyQueueItem {
   details: PartyAnimeDetails;
   // Added by the host into a running game, so an endless queue still lists it.
   manual?: boolean;
-  // Set for this song alone from the queue menu; wins over nextEffects.
+  // Set for this song alone.
   effects?: PartyEffects;
+  // Who set (or cleared) them: the host's choice stands, an automatic one can be redone.
+  effectsFrom?: "host" | "auto";
   // The show's AniList id: the host's AniList link, catalog facts, and Switch source use it.
   aniListId?: number;
   /** A saved YouTube video: one long item holding many questions, with no answer of its own to reveal. */
@@ -294,7 +298,7 @@ export interface PartyGameState {
   // Anchored effects: every song starts with these unless it, or nextEffects, has its own.
   keptEffects: PartyEffects | null;
   // The openings and endings of the song with this token; null until looked up.
-  themeHistory: { token: string; shows: PartyHistoryShow[] } | null;
+  themeHistory: { token: string; shows: PartyHistoryShow[]; parents: string[] } | null;
   /** Per AniList id: how far looking up the openings and endings of that show and its series has got. */
   seriesStatus: Record<number, PartySeriesStatus>;
   lightning: PartyLightning | null;
@@ -318,7 +322,7 @@ export interface PartyGameState {
   joinInfoVisible: boolean;
   rules: string;
   buzzerEnabled: boolean;
-  /** Until when each player who just answered on a video has to wait to buzz again. */
+  /** Until when each player who just answered has to wait to buzz again, on a video or with a timed buzzer lock. */
   buzzCooldowns: Record<number, number>;
   /** AMQ mode: phones type their answers instead of buzzing. */
   typingEnabled: boolean;
@@ -336,6 +340,9 @@ export interface PartyGameState {
   voteSkip: boolean;
   /** Player ids asking to skip the current song. */
   skipVotes: number[];
+  /** The vote passed: the song is playing its last seconds, and the next one follows whatever auto-next says. */
+  skipping: boolean;
+  options: PartyOptions;
   displayTheme: PartyDisplayTheme;
   buzz: PartyBuzz;
   // Who scored each song, by queue item token (feature 90c).
@@ -395,6 +402,7 @@ export type PartyCommand =
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
   | { type: "voteSkip"; enabled: boolean }
+  | { type: "options"; options: PartyOptions }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }
@@ -402,6 +410,8 @@ export type PartyCommand =
   | { type: "censorRemove"; index: number; box?: number }
   | { type: "queueReroll"; index: number }
   | { type: "queueShuffle" }
+  | { type: "queueClear" }
+  | { type: "endlessDownloaded"; enabled: boolean }
   | { type: "queueRetry"; index: number }
   | { type: "queueSwapSource"; index: number }
   | { type: "changeSource" }
@@ -469,6 +479,10 @@ export interface PartyDisplayState {
   songVolume: number;
   theme: PartyDisplayTheme;
   answer: PartyAnswer | null;
+  /** Set with the answer when its opening or ending number leaves something out. */
+  themeNote: PartyThemeNote | null;
+  songArtistColors: boolean;
+  bubbles: PartyBubbles;
   /** Other places the revealed song was used, e.g. as a later opening of the same show. */
   alsoUsed: PartyHistoryShow[];
   join: PartyJoinInfo | null;
@@ -523,12 +537,13 @@ export interface PartyPlayerState {
     /** Place in line behind the player answering; 1 is next. */
     place: number | null;
     lockedOut: boolean;
-    /** Milliseconds until they may buzz again after answering on a video; 0 when they need not wait. */
+    /** Milliseconds until they may buzz again after answering; 0 when they need not wait. */
     cooldownMs: number;
     winner: string | null;
   };
   // Only once revealed, when the display already shows it.
   answer: PartyPhoneAnswer | null;
+  themeNote: PartyThemeNote | null;
   /** The show's openings and endings, only once revealed; null when there is no list. */
   themeHistory: PartyHistoryShow[] | null;
   /** Songs already behind the game, newest first. */
@@ -547,6 +562,7 @@ export interface PartyHostState {
     origin: "local" | "stream";
     manual?: boolean;
     effects: PartyEffects | null;
+    effectsFrom: "host" | "auto" | null;
     status: PartyClipStatus | null;
     /** The openings and endings lookup; null until the song is near. */
     history: PartySeriesStatus | null;
@@ -564,6 +580,7 @@ export interface PartyHostState {
   keptEffects: PartyEffects | null;
   /** The current song's show and its other seasons; null while being looked up. */
   themeHistory: PartyHistoryShow[] | null;
+  themeNote: PartyThemeNote | null;
   lightning: PartyLightning | null;
   live: PartyLive | null;
   choices: PartyChoices | null;
@@ -595,10 +612,11 @@ export interface PartyHostState {
   scoresOnReveal: boolean;
   voteSkip: boolean;
   skipVote: PartySkipVote | null;
+  options: PartyOptions;
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: PartyBuzz;
-  /** Players waiting to buzz again after answering on a video. */
+  /** Players waiting to buzz again after answering. */
   coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
@@ -630,9 +648,9 @@ export const NO_EFFECTS: PartyEffects = {
 const PICTURES: readonly PartyPicture[] = ["video", "bubbles", "music"];
 // Blur is in pixels on a 1080-line screen, scaled to the display; pixelate is the block size as drawn.
 // The client keeps matching values in app/utils/partyEffectOptions.ts.
-const BLUR_MAX = 100;
+export const BLUR_MAX = 100;
 const PIXELATE_MIN = 4;
-const PIXELATE_MAX = 64;
+export const PIXELATE_MAX = 77;
 const DECAY_MIN_S = 5;
 const DECAY_MAX_S = 120;
 
@@ -681,7 +699,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -696,6 +714,7 @@ export function initialPartyState(
     autoAdvance: true,
     scoresOnReveal: false,
     voteSkip: false,
+    options: DEFAULT_PARTY_OPTIONS,
     displayTheme: "neutral",
     censorSettings: DEFAULT_CENSOR_SETTINGS,
     skipSeq: 0,
@@ -741,6 +760,7 @@ export function initialPartyState(
     typedReady: [],
     roundPoints: {},
     skipVotes: [],
+    skipping: false,
     summaryVisible: false,
     ...kept,
   };
@@ -1021,6 +1041,10 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
         ? { type, theme }
         : { error: `theme must be one of ${DISPLAY_THEMES.join(", ")}` };
     }
+    case "options": {
+      const options = parsePartyOptions((body as { options?: unknown }).options);
+      return "error" in options ? options : { type, options };
+    }
     case "censorSettings": {
       const settings = parseCensorSettings((body as { settings?: unknown }).settings);
       return "error" in settings ? settings : { type, settings };
@@ -1032,7 +1056,12 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       return { type, index, ...(box !== undefined ? { box } : {}) };
     }
     case "changeSource":
+    case "endlessDownloaded": {
+      const { enabled } = body as { enabled?: unknown };
+      return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
+    }
     case "queueShuffle":
+    case "queueClear":
       return { type };
     case "censorScan":
     case "queueRetry":
@@ -1203,9 +1232,15 @@ function nextInLine(buzz: PartyBuzz): PartyBuzz {
   return { ...buzz, playerId: next, waiting };
 }
 
-/** Out of the running: for the rest of a song, but on a video only until everyone in line has answered. */
+/** Seconds a player who answered wrong sits out, or null when it is for the rest of the song. */
+function rebuzzSeconds(state: PartyGameState): number | null {
+  if (currentPartyItem(state)?.video) return state.points.other.cooldown;
+  return state.options.buzzLock.mode === "time" ? state.options.buzzLock.seconds : null;
+}
+
+/** Out of the running: for the rest of a song, or with a timed wait only until everyone in line has answered. */
 function isLockedOut(state: PartyGameState, playerId: number): boolean {
-  return state.buzz.lockedOut.includes(playerId) && !(currentPartyItem(state)?.video && state.buzz.playerId === null);
+  return state.buzz.lockedOut.includes(playerId) && (rebuzzSeconds(state) === null || state.buzz.playerId !== null);
 }
 
 /** Whether this player may buzz in right now, to answer or to get in line behind someone answering. */
@@ -1257,9 +1292,9 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
   return choiceEarned(state, playerId)?.points ?? (isNameCategory(category) ? state.points.choices[category] : state.points.numbers[category].closest);
 }
 
-/** Once a video plays on, everyone who just answered waits before buzzing again. */
+/** Once it plays on, everyone who just answered waits before buzzing again, unless a wrong buzz sits out the whole song. */
 function coolDown(state: PartyGameState, playerIds: number[], now: number): PartyGameState {
-  const until = now + state.points.other.cooldown * 1000;
+  const until = now + (rebuzzSeconds(state) ?? 0) * 1000;
   return until > now ? { ...state, buzzCooldowns: { ...state.buzzCooldowns, ...Object.fromEntries(playerIds.map((id) => [id, until])) } } : state;
 }
 
@@ -1273,8 +1308,7 @@ function resetBuzzer(state: PartyGameState, id: number, now: number): PartyGameS
   const { [id]: _over, ...buzzCooldowns } = state.buzzCooldowns;
   const after = { ...state, buzz: answering ? nextInLine(without) : without, buzzCooldowns };
   if (!answering || after.buzz.playerId !== null) return after;
-  const playsOn = { ...after, playing: true };
-  return currentPartyItem(state)?.video ? coolDown(playsOn, without.lockedOut, now) : playsOn;
+  return coolDown({ ...after, playing: true }, without.lockedOut, now);
 }
 
 /** Points for whoever is answering are the host's yes: it plays on, and the host reveals a song when ready. */
@@ -1283,7 +1317,8 @@ function answerBuzz(before: PartyGameState, after: PartyGameState, now: number):
   const gained = id !== null && (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
   if (!gained || after.phase !== "guessing") return after;
   if (currentPartyItem(after)?.video) return { ...coolDown(after, [...after.buzz.lockedOut, id], now), playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
-  return { ...after, playing: true, buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
+  const playsOn = { ...after, playing: true, buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
+  return coolDown(playsOn, after.buzz.lockedOut, now);
 }
 
 /** Playing on past whoever is answering is the host's no. */
@@ -1293,13 +1328,14 @@ function passBuzz(state: PartyGameState, now: number): PartyGameState {
   const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
   // Playback stays paused until everyone in line has answered. A video takes no points for a miss.
   const playing = buzz.playerId === null;
-  if (currentPartyItem(state)?.video) return { ...(playing ? coolDown(state, buzz.lockedOut, now) : state), playing, buzz };
+  const waits = playing ? coolDown(state, buzz.lockedOut, now) : state;
+  if (currentPartyItem(state)?.video) return { ...waits, playing, buzz };
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
   const { answers, other } = state.points;
   const atRisk = state.stake?.risk === true && stakeApplies(state, id);
   const penalty = atRisk ? pointsFor(state, id, Math.max(answers.anime, other.wrongBuzz)) : other.wrongBuzz;
   const players = state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score - penalty } : p));
-  const base = penalty ? countForSong({ ...state, scoreboard: { ...state.scoreboard, players } }, id, -penalty) : state;
+  const base = penalty ? countForSong({ ...waits, scoreboard: { ...state.scoreboard, players } }, id, -penalty) : waits;
   const judged = { ...base, playing, buzz };
   if (buzz.playerId !== null) return judged;
   // The timer held its reveal for this answer; once it is wrong, it lands.
@@ -1396,13 +1432,13 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     // Someone already got this question of the video, so this buzz is for the one after it.
     if (currentPartyItem(state)?.video && state.buzz.winnerId !== null) return applyInternal(newRound(state), command);
     return state.buzz.playerId === null
-      ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId, lockedOut: currentPartyItem(state)?.video ? [] : state.buzz.lockedOut } }
+      ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId, lockedOut: rebuzzSeconds(state) === null ? state.buzz.lockedOut : [] } }
       : { ...state, buzz: { ...state.buzz, waiting: [...state.buzz.waiting, command.playerId] } };
   }
   if (command.type === "choicePick") {
     const held = state.choicePicks[command.playerId];
-    // A year or score can be changed until the reveal; an option is final.
-    const open = state.choices !== null && state.phase === "guessing" && (held === undefined || (state.choices.guess !== null && held !== command.pick));
+    // Any answer can be changed until the reveal.
+    const open = state.choices !== null && state.phase === "guessing" && held !== command.pick;
     const valid = state.choices !== null && pickAllowed(state.choices, command.pick);
     return open && valid && players.some((p) => p.id === command.playerId)
       ? { ...state, choicePicks: { ...state.choicePicks, [command.playerId]: command.pick } }
@@ -1497,6 +1533,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
   const item = state.queue[index];
   // A video is made to be watched as it is, from its start.
   const kept = item?.video ? null : state.keptEffects;
+  const byHost = item?.effectsFrom === "auto" ? undefined : item?.effects;
   return {
     ...state,
     index,
@@ -1507,7 +1544,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     position: null,
     // A lightning round always plays a random slice of each song.
     startFraction: !item?.video && (state.randomStart || state.lightning) ? random() : 0,
-    effects: resolveRandomEffect(item?.effects ?? state.nextEffects ?? kept ?? NO_EFFECTS, random),
+    effects: resolveRandomEffect(byHost ?? state.nextEffects ?? item?.effects ?? kept ?? NO_EFFECTS, random),
     nextEffects: null,
     live: null,
     choices: null,
@@ -1522,6 +1559,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     typedReady: [],
     roundPoints: {},
     skipVotes: [],
+    skipping: false,
     summaryVisible: false,
   };
 }
@@ -1579,6 +1617,8 @@ export function applyPartyCommand(
       if (hasItem) {
         next = { ...state, seekTo: command.seconds, seekSeq: state.seekSeq + 1 };
         if (command.skip) next = { ...next, skipSeq: state.skipSeq + 1 };
+        // The host going back into the song calls off the move that was coming.
+        else if (state.skipping) next = { ...next, skipping: false, skipVotes: [] };
       }
       break;
     case "next":
@@ -1625,7 +1665,7 @@ export function applyPartyCommand(
       next = { ...state, endless: command.config };
       // A change to a running endless queue takes effect from the very next song:
       // its own picks still to come are dropped so the store refills them.
-      // A resend of the same settings, or a new difficulty choice (keepUpcoming), leaves them be.
+      // A resend of the same settings (keepUpcoming) leaves them be.
       if (state.endless && command.config && hasItem && !options.keepUpcoming) {
         const queue = state.queue.filter((item, i) => i <= state.index || item.manual === true);
         if (queue.length !== state.queue.length) next = { ...next, queue };
@@ -1646,6 +1686,9 @@ export function applyPartyCommand(
     case "displayTheme":
       if (state.displayTheme !== command.theme) next = { ...state, displayTheme: command.theme };
       break;
+    case "options":
+      next = { ...state, options: command.options };
+      break;
     case "censorSettings":
       next = { ...state, censorSettings: command.settings };
       break;
@@ -1665,6 +1708,7 @@ export function applyPartyCommand(
           session: renameSessionToken(state.session, replaced.token, replacement.token),
           position: null,
           seekTo: null,
+          skipping: false,
         };
       }
       break;
@@ -1678,6 +1722,10 @@ export function applyPartyCommand(
       }
       break;
     }
+    case "queueClear":
+      // An endless playlist fills it again with new picks.
+      if (hasItem && state.queue.length > state.index + 1) next = { ...state, queue: state.queue.slice(0, state.index + 1) };
+      break;
     case "queueReroll": {
       // The store picks the replacement; without one the song stays.
       const replacement = options.loaded?.[0];
@@ -1744,7 +1792,7 @@ export function applyPartyCommand(
       if (hasItem && command.index > state.index && command.index < state.queue.length) {
         const queue = [...state.queue];
         const { effects: _old, ...item } = queue[command.index]!;
-        queue[command.index] = command.effects ? { ...item, effects: command.effects } : item;
+        queue[command.index] = { ...item, ...(command.effects ? { effects: command.effects } : {}), effectsFrom: "host" };
         next = { ...state, queue };
       }
       break;
@@ -1803,6 +1851,7 @@ export function applyPartyCommand(
           autoAdvance: state.autoAdvance,
           scoresOnReveal: state.scoresOnReveal,
           voteSkip: state.voteSkip,
+          options: state.options,
           displayTheme: state.displayTheme,
           censorSettings: state.censorSettings,
           skipSeq: state.skipSeq,
@@ -1823,7 +1872,7 @@ export function applyPartyCommand(
 
 /** The open vote, counting connected phones only; null when the song cannot be voted off. */
 export function skipVote(state: PartyGameState): PartySkipVote | null {
-  if (!state.voteSkip || state.phase !== "revealed" || !currentPartyItem(state) || state.summaryVisible) return null;
+  if (!state.voteSkip || state.skipping || state.phase !== "revealed" || !currentPartyItem(state) || state.summaryVisible) return null;
   const voters = state.scoreboard.players.filter((p) => p.phone && p.connected);
   return {
     votes: voters.filter((p) => state.skipVotes.includes(p.id)).map((p) => p.id),
@@ -1831,12 +1880,23 @@ export function skipVote(state: PartyGameState): PartySkipVote | null {
   };
 }
 
-/** Moves on, as the host's Next does, once more than half the phones want to; otherwise the same state. */
+/** A song voted off plays its last seconds out first, like Skip to end. */
+export const SKIP_TAIL_SECONDS = 3;
+
+/** Skips to the end of the song once more than half the phones want to; otherwise the same state. */
 export function settleSkipVote(state: PartyGameState, random: () => number = Math.random): PartyGameState {
   const vote = skipVote(state);
   if (!vote || vote.votes.length < vote.needed) return state;
+  const { position } = state;
+  // Without a playing clip of a known length there is no end to skip to. A lightning round moves on by itself.
+  const plays = state.playing && !state.lightning && position?.token === currentPartyItem(state)?.token && position?.playing && !position.blocked && !position.failed;
+  if (plays && position?.duration && position.duration > SKIP_TAIL_SECONDS) {
+    const tail = position.duration - SKIP_TAIL_SECONDS;
+    const jump = position.currentTime < tail ? { seekTo: tail, seekSeq: state.seekSeq + 1 } : {};
+    return { ...state, ...jump, skipSeq: state.skipSeq + 1, skipping: true, version: state.version + 1 };
+  }
   // Cleared even on the last song, so hiding its results does not bring them straight back.
-  return { ...applyPartyCommand(state, { type: "next" }, { random }), skipVotes: [] };
+  return { ...applyPartyCommand(state, { type: "next" }, { random }), skipVotes: [], skipSeq: state.skipSeq + 1 };
 }
 
 /** When a song is revealed, everyone who picked or typed a right answer is marked for it. */
@@ -1853,9 +1913,11 @@ function settleAnswers(before: PartyGameState, after: PartyGameState): PartyGame
 
 function settleTyped(state: PartyGameState, item: PartyQueueItem): PartyGameState {
   let settled = state;
+  const history = state.themeHistory?.token === item.token ? state.themeHistory : null;
+  const context = { parents: history?.parents, overall: themeNote(history?.shows ?? null)?.overall };
   for (const [id, answer] of Object.entries(state.typed)) {
     for (const field of typedFields(state)) {
-      if (typedIsRight(field, item.answer, answer[field])) settled = setMark(settled, Number(id), field, true);
+      if (typedIsRight(field, item.answer, answer[field], context)) settled = setMark(settled, Number(id), field, true);
     }
   }
   return settled;
@@ -1897,7 +1959,7 @@ function swapQueueClip(state: PartyGameState, index: number, replacement: PartyQ
   const { [replaced.token]: _status, ...clipStatus } = state.clipStatus;
   const queue = [...state.queue];
   queue[index] = replacement;
-  const current = index === state.index ? { position: null, seekTo: null } : {};
+  const current = index === state.index ? { position: null, seekTo: null, skipping: false } : {};
   return {
     ...state,
     ...current,
@@ -1987,6 +2049,16 @@ function revealedHistory(state: PartyGameState): PartyHistoryShow[] | null {
   return maskHistory(state.themeHistory.shows, state.revealFields);
 }
 
+/** Only once revealed, and only where the opening or ending number itself is shown. */
+function revealedNote(state: PartyGameState): PartyThemeNote | null {
+  return state.phase === "revealed" && state.revealFields.slot ? currentNote(state) : null;
+}
+
+function currentNote(state: PartyGameState): PartyThemeNote | null {
+  const item = currentPartyItem(state);
+  return item && state.themeHistory?.token === item.token ? themeNote(state.themeHistory.shows) : null;
+}
+
 /** Songs a phone may look back at: everything behind the game, and the current one once revealed. */
 function playedCount(state: PartyGameState): number {
   return state.index < 0 ? 0 : state.index + (state.phase === "revealed" ? 1 : 0);
@@ -2002,9 +2074,9 @@ export function phoneSongDetail(item: PartyQueueItem, shows: PartyHistoryShow[],
   return { answer: maskPhoneAnswer(item.answer, fields), history: maskHistory(shows, fields) };
 }
 
-export function withThemeHistory(state: PartyGameState, token: string, shows: PartyHistoryShow[]): PartyGameState {
+export function withThemeHistory(state: PartyGameState, token: string, shows: PartyHistoryShow[], parents: string[] = []): PartyGameState {
   if (currentPartyItem(state)?.token !== token) return state;
-  return { ...state, themeHistory: { token, shows }, version: state.version + 1 };
+  return { ...state, themeHistory: { token, shows, parents }, version: state.version + 1 };
 }
 
 export function withSeriesStatus(state: PartyGameState, aniListId: number, status: PartySeriesStatus): PartyGameState {
@@ -2051,6 +2123,9 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     songVolume: state.songVolume,
     theme: state.displayTheme,
     answer: item && state.phase === "revealed" ? displayAnswer(item, state.revealFields) : null,
+    themeNote: revealedNote(state),
+    songArtistColors: state.options.songArtistColors,
+    bubbles: state.options.bubbles,
     alsoUsed: otherUses(revealedHistory(state)),
     // Always on the idle screen, where people join; the host can hide the
     // small in-game chip.
@@ -2160,6 +2235,7 @@ export function toPlayerState(state: PartyGameState, playerId: number, now = Dat
       item && state.phase === "revealed"
         ? maskPhoneAnswer(item.answer, state.revealFields)
         : null,
+    themeNote: revealedNote(state),
     themeHistory: revealedHistory(state),
     log: buildPhoneLog(state, playerId),
   };
@@ -2232,6 +2308,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       origin: item.clip.source.type === "local" ? "local" : "stream",
       manual: item.manual === true,
       effects: item.effects ?? null,
+      effectsFrom: item.effectsFrom ?? null,
       status: state.clipStatus[item.token] ?? null,
       history: item.aniListId === undefined ? "ready" : (state.seriesStatus[item.aniListId] ?? null),
       censor: state.censor[item.token] ?? null,
@@ -2247,6 +2324,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     nextEffects: state.nextEffects,
     keptEffects: state.keptEffects,
     themeHistory: item && state.themeHistory?.token === item.token ? state.themeHistory.shows : null,
+    themeNote: currentNote(state),
     lightning: state.lightning,
     live: state.live,
     choices: state.choices,
@@ -2274,6 +2352,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     scoresOnReveal: state.scoresOnReveal,
     voteSkip: state.voteSkip,
     skipVote: skipVote(state),
+    options: state.options,
     displayTheme: state.displayTheme,
     censorSettings: state.censorSettings,
     buzz: state.buzz,

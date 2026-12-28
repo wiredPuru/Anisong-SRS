@@ -3102,7 +3102,7 @@ amount that sets its share of the songs, in and outside the library. No
       maps each command to a section (Queue, Toggles, Reveal, Playback and
       session, Scoreboard) and holds the pin rules (`parsePins`, `togglePin`,
       12 at most, defaults Reveal, Blur, Pixelate, Hide picture, Mute, Start
-      15s timer, Show scoreboard, Buzzer mode). Pins live in `localStorage`
+      15s timer (removed by 154), Show scoreboard, Buzzer mode). Pins live in `localStorage`
       `gaqSrs:partyHostPins` through `usePartyHostPins()`.
       `PartyMoreOptions.vue` lists every command by section with On/Off
       (`commandStatus` in `partyPalette.ts`, shared with the command bar) and
@@ -3490,6 +3490,30 @@ amount that sets its share of the songs, in and outside the library. No
     Same day: clicking a name on the host scoreboard also offers "Reset buzzer" for that player alone
     (`buzzReset` with an `id`): their buzz, wrong answer or wait is taken back at no cost, and the next
     in line answers or it plays on.
+
+154. **Party fixes and live options** - done 2026-12-27.
+    - **Skip:** a passed vote seeks to the song's last 3 seconds under "Skipping to next...", as
+      the host's skip does, then moves on (`skipping`, 9-second fallback if the display never
+      reports the end).
+    - **Reveal:** an opening or ending of a later season also shows its number across the series,
+      "OP1 (15)", and "3 versions" when it has several (`partyThemeNote.ts`, from the series
+      history); never sent before the reveal.
+    - **AMQ mode:** the parent series is enough ("Mob Psycho 100" for its third season), a wrong
+      season by name is not; several artists go in one box with commas, and a wrong one loses the
+      point; the overall number counts too. Every multiple choice pick can change until the reveal.
+    - **Options** (`PartyOptions`, `party_settings.options`, migration `0059`): after a wrong buzz,
+      locked until the next song or for a set number of seconds (Settings > Round); an automatic
+      effect per difficulty by AniList popularity (`partyAutoEffects.ts`, Settings > Screen, off by
+      default), which anything the host sets for a song beats; bubble speed, size, count and
+      pulse, changed live in Effects; song and artist colors on the display and host panel (off by
+      default).
+    - **Queue:** Clear queue removes every song still to come (`queueClear`), and endless builds new
+      ones; changing endless settings mid-game replaces the endless songs still to come. "Downloaded
+      clips only" sits in Endless filters.
+    - **Also:** pixelate's top level is 77 (was 64); a quiet live connection reconnects after 15
+      seconds and covers are keyed by song, against stuck song info; Rules moved into Settings >
+      Screen; the header's Display and Player page links, the phone's "Song x of y" and the
+      15-second timer action are gone (Settings keeps its timer).
 
 ## Data model
 

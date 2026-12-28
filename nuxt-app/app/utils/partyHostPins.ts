@@ -13,6 +13,7 @@ export const MORE_OPTIONS_SECTIONS: readonly { id: MoreOptionsSectionId; title: 
 const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   "panel-add-songs": "queue",
   "panel-queue": "queue",
+  queueClear: "queue",
   "panel-new-game": "queue",
   "panel-endless": "queue",
   "panel-lightning": "queue",
@@ -22,6 +23,8 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   picture: "toggles",
   blurTitles: "toggles",
   keepEffects: "toggles",
+  autoEffects: "toggles",
+  songArtistColors: "toggles",
   randomStart: "toggles",
   autoAdvance: "toggles",
   scoresOnReveal: "scoreboard",
@@ -43,7 +46,6 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   next: "playback",
   previous: "playback",
   skip: "playback",
-  timer: "playback",
   exportSession: "playback",
   videos: "queue",
   setLists: "queue",
@@ -59,6 +61,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   "panel-scoreboard": "scoreboard",
   "panel-rules": "scoreboard",
   "panel-points": "scoreboard",
+  "panel-buzzer": "scoreboard",
   "panel-join": "scoreboard",
 };
 
@@ -76,7 +79,7 @@ export function moreOptionsSections(): { id: MoreOptionsSectionId; title: string
 
 export const PIN_LIMIT = 12;
 export const PINS_STORAGE_KEY = "gaqSrs:partyHostPins";
-export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "timer", "scoreboard", "buzzer", "choices"];
+export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "scoreboard", "buzzer", "choices"];
 
 /** Stored pins, keeping known ids in order without repeats; anything unreadable gives the defaults. */
 export function parsePins(raw: string | null): string[] {

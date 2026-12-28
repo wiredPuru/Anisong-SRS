@@ -1,4 +1,5 @@
 import type { PartyMark } from "~/utils/partyMarks";
+import type { PartyBubbles, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 export type PartyPhase = "idle" | "guessing" | "revealed";
 export type PartyPicture = "video" | "blackout" | "cover" | "bubbles" | "music";
@@ -150,6 +151,9 @@ export interface PartyDisplayState {
   songVolume: number;
   theme: PartyDisplayTheme;
   answer: PartyAnswer | null;
+  themeNote: PartyThemeNote | null;
+  songArtistColors: boolean;
+  bubbles: PartyBubbles;
   alsoUsed: PartyHistoryShow[];
   join: PartyJoinInfo | null;
   rules: string | null;
@@ -180,15 +184,21 @@ export function usePartyDisplay() {
   let source: EventSource | null = null;
   let retryMs = RETRY_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let stopWatching = () => {};
   // A restarted server counts versions from 0 again, so the first message on
   // each connection is taken as-is; later ones must not go backwards.
   let freshConnection = true;
 
   function connect() {
+    if (retryTimer) clearTimeout(retryTimer);
+    stopWatching();
     source?.close();
     source = new EventSource("/api/party/display/stream");
+    stopWatching = watchStream(source, connect);
     freshConnection = true;
     source.onopen = () => {
+      // EventSource also opens again by itself, maybe to a restarted server.
+      freshConnection = true;
       connected.value = true;
       retryMs = RETRY_MIN_MS;
     };
@@ -208,6 +218,7 @@ export function usePartyDisplay() {
       // EventSource retries a dropped connection itself; it gives up only
       // once closed, which is when this takes over, backing off to 10s.
       if (source?.readyState !== EventSource.CLOSED) return;
+      stopWatching();
       retryTimer = setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     };
@@ -215,6 +226,7 @@ export function usePartyDisplay() {
 
   function disconnect() {
     if (retryTimer) clearTimeout(retryTimer);
+    stopWatching();
     source?.close();
     source = null;
     connected.value = false;

@@ -1,8 +1,14 @@
 <script setup lang="ts">
-const props = defineProps<{ source: HTMLVideoElement | null; seed: string }>();
+import { BUBBLE_SLIDERS, type PartyBubbles } from "~/utils/partyOptions";
+
+const props = defineProps<{ source: HTMLVideoElement | null; seed: string; look: PartyBubbles }>();
 
 // Few, small and quick, so only scraps of the picture show at any moment.
 const BUBBLE_COUNT = 7;
+// Every bubble the host could ask for, so changing how many never moves the rest.
+const MAX_BUBBLES = Math.ceil((BUBBLE_COUNT * BUBBLE_SLIDERS.find(({ id }) => id === "count")!.max) / 100);
+/** How far a full pulse swells and shrinks a circle. */
+const PULSE_SWING = 0.6;
 const canvas = ref<HTMLCanvasElement | null>(null);
 let frame = 0;
 
@@ -24,7 +30,7 @@ function makeBubbles(seed: string): Bubble[] {
     h ^= h >>> 16;
     return (h >>> 0) / 4294967296;
   };
-  return Array.from({ length: BUBBLE_COUNT }, () => ({
+  return Array.from({ length: MAX_BUBBLES }, () => ({
     x: 0.05 + random() * 0.9,
     radius: 0.025 + random() * 0.025,
     speed: 0.12 + random() * 0.12,
@@ -38,8 +44,14 @@ watch(() => props.seed, (seed) => {
   bubbles = makeBubbles(seed);
 });
 
+// Added up frame by frame: speeding up mid-song must not make the bubbles jump.
+let fallen = 0;
+let lastFrame = 0;
+
 function draw(now: number) {
   frame = requestAnimationFrame(draw);
+  fallen += Math.min(0.1, (now - lastFrame) / 1000) * (props.look.speed / 100);
+  lastFrame = now;
   const target = canvas.value;
   const source = props.source;
   const ctx = target?.getContext("2d");
@@ -65,10 +77,13 @@ function draw(now: number) {
   const base = Math.min(width, height);
   const seconds = now / 1000;
 
-  for (const bubble of bubbles) {
-    const radius = bubble.radius * base;
-    const travel = height + radius * 2;
-    const cy = ((bubble.offset + seconds * bubble.speed) % 1) * travel - radius;
+  const swing = (PULSE_SWING * props.look.pulse) / 100;
+  for (const bubble of bubbles.slice(0, Math.max(1, Math.round((BUBBLE_COUNT * props.look.count) / 100)))) {
+    const usual = (bubble.radius * base * props.look.size) / 100;
+    const radius = usual * (1 + swing * Math.sin(seconds * 3 + bubble.sway));
+    // From just above the picture to just below it, at its largest.
+    const reach = usual * (1 + swing);
+    const cy = ((bubble.offset + fallen * bubble.speed) % 1) * (height + reach * 2) - reach;
     const cx = bubble.x * width + Math.sin(seconds * 0.8 + bubble.sway) * radius * 0.6;
     ctx.save();
     ctx.beginPath();

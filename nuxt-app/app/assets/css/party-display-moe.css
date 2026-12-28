@@ -34,6 +34,8 @@
   --accent-ink: #ffffff;
   --accent-glow: rgba(255, 95, 168, 0.25);
   --accent-secondary: var(--moe-sky);
+  --song-tint: var(--moe-lemon);
+  --artist-tint: var(--moe-lilac);
   --accent-secondary-ink: var(--moe-ink);
   --pass: #5be59a;
   --fail: #ff6b81;
