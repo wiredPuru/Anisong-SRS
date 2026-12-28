@@ -320,6 +320,22 @@ function scheduleVideoMarks(): void {
   }, VIDEO_MARKS_MS);
 }
 
+let cooldownHandle: ReturnType<typeof setTimeout> | null = null;
+
+// Tells the phones when someone's wait is over.
+function scheduleCooldown(): void {
+  if (cooldownHandle) clearTimeout(cooldownHandle);
+  cooldownHandle = null;
+  const ends = Object.values(state.buzzCooldowns);
+  if (!ends.length) return;
+  cooldownHandle = setTimeout(() => {
+    cooldownHandle = null;
+    commit(applyPartyCommand(state, { type: "cooldownOver", now: Date.now() }));
+    // A timer can fire a moment early, which ends nothing.
+    if (!cooldownHandle) scheduleCooldown();
+  }, Math.max(1, Math.min(...ends) - Date.now()));
+}
+
 let toppingUp = false;
 let fetchingCatalog = false;
 let staleCatalogBatch = false;
@@ -648,6 +664,7 @@ function commit(changed: PartyGameState): void {
   const clipsChanged = moved || next.clipStatus !== state.clipStatus;
   const timerChanged = next.timer !== state.timer;
   const marksChanged = next.roundPoints !== state.roundPoints || next.marks !== state.marks;
+  const cooldownsChanged = next.buzzCooldowns !== state.buzzCooldowns;
   state = next;
   if (moved) {
     prefetchAround(state);
@@ -655,6 +672,7 @@ function commit(changed: PartyGameState): void {
   }
   if (timerChanged) scheduleTimer();
   if (marksChanged) scheduleVideoMarks();
+  if (cooldownsChanged) scheduleCooldown();
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();

@@ -10,6 +10,7 @@ const answer = computed(() => current.value?.answer ?? null);
 const rows = computed(() => songInfoRows(answer.value?.facts));
 const { shown: previewShown } = usePartyPreview();
 const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
+const copy = ref<{ show: (seconds: number) => void } | null>(null);
 const alsoUsed = computed(() => otherUseLabels(props.state.themeHistory ?? []));
 const { busy, note, place } = usePartyQueueAdd(() => props.state);
 const queueTheme = (song: PartyHistoryAdd, position: QueuePosition) =>
@@ -34,12 +35,13 @@ const showNative = computed(
     </div>
 
     <template v-if="current && answer">
-      <PartyVideoCopy v-if="hasPreview && current.video" :key="`copy-${state.currentToken}`" :state="state" :token="state.currentToken!" />
-      <PartyUncensoredPreview v-else-if="hasPreview" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
+      <PartyVideoAnswerKey v-if="current.video && state.currentToken" :key="`key-${state.currentToken}`" :state="state" :token="state.currentToken" @peek="copy?.show($event)" />
+      <PartyVideoCopy v-if="hasPreview && current.video" ref="copy" :key="`copy-${state.currentToken}`" :state="state" :token="state.currentToken!" />
+      <PartyUncensoredPreview v-if="hasPreview && !current.video" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
       <div v-if="current.video" class="si-titles">
         <p class="si-title">{{ answer.animeTitleEnglish }}</p>
         <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
-        <p class="si-alt">The video shows its own answers. Skip ahead in your copy to check one, then Sync. Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again.</p>
+        <p class="si-alt">Give points on the scoreboard as it plays. What you click stays lit for a few seconds, then fades so you can give it again.</p>
       </div>
       <template v-else>
         <div class="si-theme">

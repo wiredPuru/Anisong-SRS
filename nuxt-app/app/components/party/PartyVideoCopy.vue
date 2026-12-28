@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { PartyHostState } from "~/composables/usePartyHost";
 
-// The host's private copy of a YouTube video. It follows the display until one
-// of its own controls is used, then runs on its own until Sync. Nothing here
+// The host's private copy of a YouTube video. It follows the display, or stays a
+// set number of seconds ahead of it, until one of its own controls is used, then
+// runs on its own until Sync. Nothing here
 // is sent to the display.
 const props = defineProps<{ state: PartyHostState; token: string }>();
 
@@ -10,6 +11,7 @@ const JUMPS = [-10, -5, 5, 10];
 const TICK_MS = 200;
 
 const { shown, toggle } = usePartyPreview();
+const { ahead, setAhead } = usePartyCopyAhead();
 const video = ref<HTMLVideoElement | null>(null);
 const failed = ref(false);
 const synced = ref(true);
@@ -31,9 +33,10 @@ function follow() {
   const element = video.value;
   if (!synced.value || !element || !report.value || element.readyState < 1) return;
   readDisplayTime();
-  const seconds = previewSeek(element.currentTime, displayTime.value!);
+  const seconds = previewSeek(element.currentTime, jumpTarget(displayTime.value!, ahead.value, duration.value));
   if (seconds !== null) element.currentTime = seconds;
-  if (report.value.playing && element.paused) void element.play().catch(() => {});
+  // Playing on from the end would start over, and a copy that is ahead gets there first.
+  if (report.value.playing && element.paused && !element.ended) void element.play().catch(() => {});
   else if (!report.value.playing && !element.paused) element.pause();
 }
 
@@ -57,6 +60,17 @@ function moveTo(seconds: number) {
   time.value = seconds;
 }
 
+// A copy that is still loading goes there once it knows its length.
+let wanted: number | null = null;
+function show(seconds: number) {
+  if (!shown.value) toggle();
+  void nextTick(() => {
+    if (!video.value || video.value.readyState < 1) wanted = seconds;
+    else moveTo(seconds);
+  });
+}
+defineExpose({ show });
+
 function toggleFast() {
   synced.value = false;
   fast.value = !fast.value;
@@ -67,6 +81,16 @@ function sync() {
   synced.value = true;
   follow();
 }
+
+function stayAhead(seconds: number) {
+  setAhead(seconds);
+  sync();
+}
+const gap = computed(() => (displayTime.value === null ? 0 : Math.round(time.value - displayTime.value)));
+const status = computed(() => {
+  if (!synced.value) return gapLabel(time.value, displayTime.value);
+  return ahead.value ? `Staying ${ahead.value}s ahead of the display` : "In sync with the display";
+});
 
 // Set on the element: browsers reset the speed on load, and Vue only writes `muted` once.
 watch([video, fast, muted], () => {
@@ -85,7 +109,9 @@ watch(shown, () => {
 function onMetadata() {
   const seconds = video.value?.duration;
   duration.value = seconds && Number.isFinite(seconds) ? seconds : null;
-  follow();
+  if (wanted === null) return follow();
+  moveTo(wanted);
+  wanted = null;
 }
 
 function tick() {
@@ -104,7 +130,7 @@ onBeforeUnmount(() => {
     <div class="copy-head">
       <p class="copy-title">
         Your copy
-        <span v-if="shown && !failed" class="copy-status" :class="{ off: !synced }" role="status">{{ synced ? "In sync with the display" : gapLabel(time, displayTime) }}</span>
+        <span v-if="shown && !failed" class="copy-status" :class="{ off: !synced }" role="status">{{ status }}</span>
       </p>
       <button v-if="shown && !failed" type="button" class="copy-btn copy-sync" :disabled="synced || !report" @click="sync">Sync</button>
       <button type="button" class="copy-btn" :aria-expanded="shown" @click="toggle">{{ shown ? "Hide" : "Show" }}</button>
@@ -151,6 +177,14 @@ onBeforeUnmount(() => {
         </button>
         <button type="button" class="copy-btn" :class="{ on: fast }" :aria-pressed="fast" aria-label="Play your copy at double speed" @click="toggleFast">2x</button>
         <button type="button" class="copy-btn" :class="{ on: !muted }" :aria-pressed="!muted" @click="muted = !muted">Sound</button>
+      </div>
+      <div class="copy-row copy-buttons">
+        <label class="copy-ahead">
+          Stay ahead by
+          <input type="number" class="copy-seconds" min="0" :max="MAX_AHEAD_SECONDS" step="1" :value="ahead" @change="stayAhead(Number(($event.target as HTMLInputElement).value))" />
+          seconds
+        </label>
+        <button v-if="!synced && gap > 0 && gap <= MAX_AHEAD_SECONDS" type="button" class="copy-btn on" @click="stayAhead(gap)">Stay {{ gap }}s ahead</button>
       </div>
     </template>
   </div>
@@ -230,6 +264,23 @@ onBeforeUnmount(() => {
 .copy-btn.on {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.copy-ahead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.copy-seconds {
+  width: 64px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
 }
 
 .copy-sync {

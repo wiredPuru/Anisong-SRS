@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { answerSlot, joinAnswers, longestWord, parseAnswerReply, pickMatch, similarity, type MatchCandidate, type VideoAnswer } from "./partyVideoAnswers.ts";
+import { answerSlot, hasTimes, joinAnswers, longestWord, parseAnswerReply, pickMatch, similarity, timeAnswers, type MatchCandidate, type TimedVideoAnswer, type VideoAnswer } from "./partyVideoAnswers.ts";
 
 const read = (answer: Partial<VideoAnswer>): VideoAnswer => ({ anime: null, type: null, number: null, song: null, artist: null, ...answer });
+const framed = (answer: Partial<VideoAnswer>, first: number | null = null, last: number | null = null) => ({ ...read(answer), first, last });
+const timed = (start: number, end: number, answer: Partial<VideoAnswer>): TimedVideoAnswer => ({ ...read(answer), start, end });
 const song = (aniListId: number, anime: string, themeSlot: string, title: string, artistName: string): MatchCandidate => ({ aniListId, animeTitles: [anime], themeSlot, songTitles: [title], artistName });
 
 describe("parseAnswerReply", () => {
   it("reads the list out of the reply and drops what names nothing", () => {
-    const text = 'Here:\n```json\n[{"anime":" GOLDEN  BOY ","type":"OP","number":null,"song":"Opening","artist":"X"},{"anime":null,"song":""},{"anime":"A","type":"Theme","number":-1}]\n```';
-    expect(parseAnswerReply(text)).toEqual([read({ anime: "GOLDEN BOY", type: "OP", song: "Opening", artist: "X" }), read({ anime: "A" })]);
+    const text = 'Here:\n```json\n[{"first":3,"last":5,"anime":" GOLDEN  BOY ","type":"OP","number":null,"song":"Opening","artist":"X"},{"anime":null,"song":""},{"anime":"A","type":"Theme","number":-1,"first":0,"last":"x"}]\n```';
+    expect(parseAnswerReply(text)).toEqual([framed({ anime: "GOLDEN BOY", type: "OP", song: "Opening", artist: "X" }, 3, 5), framed({ anime: "A" })]);
     expect(parseAnswerReply("[]")).toEqual([]);
     expect(parseAnswerReply("no answers")).toBeNull();
     expect(parseAnswerReply("[{]")).toBeNull();
@@ -25,14 +27,31 @@ it("splits a song line copied whole and drops the quotes", () => {
   expect(line("Drivin` through the Night", "move")).toEqual(["Drivin` through the Night", "move"]);
 });
 
+describe("timeAnswers", () => {
+  it("turns frame numbers into seconds of the video", () => {
+    expect(timeAnswers([framed({ anime: "A" }, 11, 14), framed({ anime: "B" }, 60, 60)], 60, 120, 2)).toEqual([timed(140, 148, { anime: "A" }), timed(238, 240, { anime: "B" })]);
+  });
+
+  it("keeps the order when a number is missing, too high, or goes back", () => {
+    const answers = [framed({ anime: "A" }, 5, 7), framed({ anime: "B" }), framed({ anime: "C" }, 2, 1), framed({ anime: "D" }, 9, 99)];
+    expect(timeAnswers(answers, 10, 0, 2).map(({ start, end }) => [start, end])).toEqual([[8, 14], [12, 14], [12, 14], [16, 20]]);
+  });
+});
+
+it("knows a reading without times", () => {
+  expect(hasTimes([timed(1, 2, { anime: "A" })])).toBe(true);
+  expect(hasTimes([read({ anime: "A" })])).toBe(false);
+});
+
 describe("joinAnswers", () => {
-  it("counts an answer cut in two once, keeping the fuller reading", () => {
-    const full = read({ anime: "Naruto", song: "Blue Bird", artist: "Ikimono-gakari" });
-    expect(joinAnswers([[read({ anime: "NARUTO" })], [full, read({ anime: "Bleach" })]])).toEqual([full, read({ anime: "Bleach" })]);
+  it("counts an answer cut in two once, keeping the fuller reading and the whole time", () => {
+    const full = { anime: "Naruto", song: "Blue Bird", artist: "Ikimono-gakari" };
+    const next = timed(130, 136, { anime: "Bleach" });
+    expect(joinAnswers([[timed(116, 120, { anime: "NARUTO" })], [timed(120, 124, full), next]])).toEqual([timed(116, 124, full), next]);
   });
 
   it("keeps two songs of one show in a row", () => {
-    const [a, b] = [read({ anime: "Naruto", song: "Blue Bird" }), read({ anime: "Naruto", song: "Haruka Kanata" })];
+    const [a, b] = [timed(1, 2, { anime: "Naruto", song: "Blue Bird" }), timed(3, 4, { anime: "Naruto", song: "Haruka Kanata" })];
     expect(joinAnswers([[a], [b]])).toEqual([a, b]);
     expect(joinAnswers([[a, a]])).toHaveLength(2);
   });

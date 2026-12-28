@@ -318,6 +318,8 @@ export interface PartyGameState {
   joinInfoVisible: boolean;
   rules: string;
   buzzerEnabled: boolean;
+  /** Until when each player who just answered on a video has to wait to buzz again. */
+  buzzCooldowns: Record<number, number>;
   /** AMQ mode: phones type their answers instead of buzzing. */
   typingEnabled: boolean;
   /** By player id, for the current song. */
@@ -424,6 +426,7 @@ export type PartyInternalCommand =
   | { type: "playerJoin"; name: string; claimId: number | null }
   | { type: "playerConnection"; id: number; connected: boolean }
   | { type: "buzz"; playerId: number }
+  | { type: "cooldownOver"; now: number }
   | { type: "choicePick"; playerId: number; pick: number }
   // The song's number as the phone showed it, so a late answer never lands on the next song.
   | { type: "typedAnswer"; playerId: number; song: number; answer: TypedAnswer; ready: boolean }
@@ -520,6 +523,8 @@ export interface PartyPlayerState {
     /** Place in line behind the player answering; 1 is next. */
     place: number | null;
     lockedOut: boolean;
+    /** Milliseconds until they may buzz again after answering on a video; 0 when they need not wait. */
+    cooldownMs: number;
     winner: string | null;
   };
   // Only once revealed, when the display already shows it.
@@ -727,6 +732,7 @@ export function initialPartyState(
     timer: null,
     banner: null,
     buzz: NO_BUZZ,
+    buzzCooldowns: {},
     awards: {},
     marks: {},
     typed: {},
@@ -1207,6 +1213,7 @@ export function canBuzz(state: PartyGameState, playerId: number): boolean {
     state.buzz.playerId !== playerId &&
     !state.buzz.waiting.includes(playerId) &&
     !isLockedOut(state, playerId) &&
+    state.buzzCooldowns[playerId] === undefined &&
     state.scoreboard.players.some((p) => p.id === playerId)
   );
 }
@@ -1244,12 +1251,18 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
   return choiceEarned(state, playerId)?.points ?? (isNameCategory(category) ? state.points.choices[category] : state.points.numbers[category].closest);
 }
 
+/** Once a video plays on, everyone who just answered waits before buzzing again. */
+function coolDown(state: PartyGameState, playerIds: number[], now: number): PartyGameState {
+  const until = now + state.points.other.cooldown * 1000;
+  return until > now ? { ...state, buzzCooldowns: { ...state.buzzCooldowns, ...Object.fromEntries(playerIds.map((id) => [id, until])) } } : state;
+}
+
 /** Points for whoever is answering are the host's yes: it plays on, and the host reveals a song when ready. */
-function answerBuzz(before: PartyGameState, after: PartyGameState): PartyGameState {
+function answerBuzz(before: PartyGameState, after: PartyGameState, now: number): PartyGameState {
   const id = after.buzz.playerId;
   const gained = id !== null && (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
   if (!gained || after.phase !== "guessing") return after;
-  if (currentPartyItem(after)?.video) return { ...after, playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
+  if (currentPartyItem(after)?.video) return { ...coolDown(after, [...after.buzz.lockedOut, id], now), playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
   return { ...after, playing: true, buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
 }
 
@@ -1260,7 +1273,7 @@ function passBuzz(state: PartyGameState, now: number): PartyGameState {
   const buzz = nextInLine({ ...state.buzz, lockedOut: [...state.buzz.lockedOut, id] });
   // Playback stays paused until everyone in line has answered. A video takes no points for a miss.
   const playing = buzz.playerId === null;
-  if (currentPartyItem(state)?.video) return { ...state, playing, buzz };
+  if (currentPartyItem(state)?.video) return { ...(playing ? coolDown(state, buzz.lockedOut, now) : state), playing, buzz };
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
   const { answers, other } = state.points;
   const atRisk = state.stake?.risk === true && stakeApplies(state, id);
@@ -1353,6 +1366,10 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
       ...withPlayers([...players, { id: state.nextPlayerId, name: command.name, score: 0, phone: true, connected: false, teamId: null }]),
       nextPlayerId: state.nextPlayerId + 1,
     };
+  }
+  if (command.type === "cooldownOver") {
+    const waiting = Object.entries(state.buzzCooldowns).filter(([, until]) => until > command.now);
+    return waiting.length === Object.keys(state.buzzCooldowns).length ? state : { ...state, buzzCooldowns: Object.fromEntries(waiting) };
   }
   if (command.type === "buzz") {
     if (!canBuzz(state, command.playerId)) return state;
@@ -1480,6 +1497,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     revealedAtElapsed: null,
     timer: null,
     buzz: NO_BUZZ,
+    buzzCooldowns: {},
     typed: {},
     typedReady: [],
     roundPoints: {},
@@ -1508,7 +1526,7 @@ export function applyPartyCommand(
     return { ...state, queue, session, version: state.version + 1 };
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
-  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "choicesReady") {
+  if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "cooldownOver" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "choicesReady") {
     const next = applyInternal(state, command);
     return next === state ? state : { ...next, version: state.version + 1 };
   }
@@ -1659,7 +1677,7 @@ export function applyPartyCommand(
       if (state.timer) next = { ...state, timer: null };
       break;
     case "score":
-      next = answerBuzz(state, applyScore(state, command));
+      next = answerBuzz(state, applyScore(state, command), now());
       break;
     case "banner":
       if (command.text !== null) next = { ...state, banner: { text: command.text, shownAt: now() } };
@@ -1675,9 +1693,9 @@ export function applyPartyCommand(
       if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, typingEnabled: state.typingEnabled && !command.enabled, buzz: { ...state.buzz, waiting: [] } };
       break;
     case "buzzReset":
-      if (state.phase === "guessing" && !isFreshBuzz(state.buzz)) {
+      if (state.phase === "guessing" && (!isFreshBuzz(state.buzz) || Object.keys(state.buzzCooldowns).length)) {
         // Playback only stopped for whoever was answering, so it carries on.
-        next = { ...state, playing: state.playing || state.buzz.playerId !== null, buzz: { ...NO_BUZZ, winnerId: state.buzz.winnerId } };
+        next = { ...state, playing: state.playing || state.buzz.playerId !== null, buzz: { ...NO_BUZZ, winnerId: state.buzz.winnerId }, buzzCooldowns: {} };
       }
       break;
     case "typing":
@@ -2080,7 +2098,7 @@ function playerName(state: PartyGameState, id: number | null): string | null {
 
 // Built from scratch rather than trimmed from another view, so nothing the
 // phone must not see can ride along by accident.
-export function toPlayerState(state: PartyGameState, playerId: number): PartyPlayerState {
+export function toPlayerState(state: PartyGameState, playerId: number, now = Date.now()): PartyPlayerState {
   const item = currentPartyItem(state);
   const me = state.scoreboard.players.find((p) => p.id === playerId);
   const skip = skipVote(state);
@@ -2098,6 +2116,7 @@ export function toPlayerState(state: PartyGameState, playerId: number): PartyPla
       answeringIsMe: state.buzz.playerId === playerId,
       place: state.buzz.waiting.includes(playerId) ? state.buzz.waiting.indexOf(playerId) + 1 : null,
       lockedOut: isLockedOut(state, playerId),
+      cooldownMs: Math.max(0, (state.buzzCooldowns[playerId] ?? 0) - now),
       winner: playerName(state, state.buzz.winnerId),
     },
     typing: playerTyping(state, playerId),

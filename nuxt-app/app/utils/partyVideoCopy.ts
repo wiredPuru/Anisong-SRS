@@ -1,6 +1,15 @@
 /** Closer than this reads as the same spot; the display only reports about once a second. */
 const SAME_SPOT_SECONDS = 1;
 
+/** The furthest the host's copy can be set to stay ahead of the display. */
+export const MAX_AHEAD_SECONDS = 120;
+
+/** A typed or stored number of seconds to stay ahead; anything unusable is none. */
+export function aheadSeconds(value: unknown): number {
+  const seconds = Math.round(Number(value));
+  return Number.isFinite(seconds) ? Math.min(Math.max(0, seconds), MAX_AHEAD_SECONDS) : 0;
+}
+
 /** Seconds as m:ss, or dashes while unknown. */
 export function clockLabel(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) return "--:--";

@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ANSWER_PROMPT, joinAnswers, parseAnswerReply, type VideoAnswer } from "../utils/partyVideoAnswers.ts";
+import { ANSWER_PROMPT, joinAnswers, parseAnswerReply, timeAnswers, type TimedVideoAnswer } from "../utils/partyVideoAnswers.ts";
 import { askClaudeCode, LocalToolError, runTool } from "./localTools.ts";
 
 const PIECE_SECONDS = 120;
@@ -11,7 +11,7 @@ const PIECES_AT_ONCE = 2;
 const FFMPEG_TIMEOUT_MS = 120_000;
 const CLAUDE_TIMEOUT_MS = 120_000;
 
-async function readPiece(videoPath: string, start: number): Promise<VideoAnswer[]> {
+async function readPiece(videoPath: string, start: number): Promise<TimedVideoAnswer[]> {
   const folder = await mkdtemp(join(tmpdir(), "gaq-answers-"));
   try {
     // Two threads, so a game playing on this computer meanwhile stays smooth.
@@ -35,16 +35,16 @@ async function readPiece(videoPath: string, start: number): Promise<VideoAnswer[
     });
     const answers = parseAnswerReply(reply.text);
     if (!answers) throw new LocalToolError("Claude's answer could not be read.");
-    return answers;
+    return timeAnswers(answers, names.length, start, SECONDS_PER_FRAME);
   } finally {
     await rm(folder, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 /** Every answer a video shows, in order, read by the host's signed-in Claude Code. */
-export async function readVideoAnswers(videoPath: string, duration: number, onProgress: (done: number) => void, signal: AbortSignal): Promise<VideoAnswer[]> {
+export async function readVideoAnswers(videoPath: string, duration: number, onProgress: (done: number) => void, signal: AbortSignal): Promise<TimedVideoAnswer[]> {
   const starts = Array.from({ length: Math.max(1, Math.ceil(duration / PIECE_SECONDS)) }, (_, i) => i * PIECE_SECONDS);
-  const pieces: VideoAnswer[][] = [];
+  const pieces: TimedVideoAnswer[][] = [];
   let next = 0;
   let done = 0;
   let failed = false;

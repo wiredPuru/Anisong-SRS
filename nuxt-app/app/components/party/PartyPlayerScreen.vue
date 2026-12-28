@@ -36,7 +36,7 @@ async function submitRename() {
   if (!renameError.value) renaming.value = false;
 }
 
-type Stage = "waiting" | "revealed" | "mine" | "queued" | "other" | "locked" | "ready" | "listen";
+type Stage = "waiting" | "revealed" | "mine" | "queued" | "other" | "locked" | "cooling" | "ready" | "listen";
 
 const stage = computed<Stage>(() => {
   const current = state.value;
@@ -48,8 +48,20 @@ const stage = computed<Stage>(() => {
   if (buzzer.canBuzz) return "ready";
   if (buzzer.answering) return "other";
   if (buzzer.lockedOut) return "locked";
+  if (buzzer.cooldownMs > 0) return "cooling";
   return "listen";
 });
+
+// Counted from when the state arrived, since a phone's clock can be off.
+const cooldownLeft = ref(0);
+watch(state, (current, _before, onCleanup) => {
+  const wait = current?.buzzer.cooldownMs ?? 0;
+  cooldownLeft.value = Math.ceil(wait / 1000);
+  if (!wait) return;
+  const endsAt = performance.now() + wait;
+  const ticker = setInterval(() => (cooldownLeft.value = Math.max(1, Math.ceil((endsAt - performance.now()) / 1000))), 200);
+  onCleanup(() => clearInterval(ticker));
+}, { immediate: true });
 
 const roundWord = computed(() => (state.value?.song?.video ? "question" : "song"));
 
@@ -75,6 +87,8 @@ const buzzerText = computed(() => {
       return { title: "Hang on", note: `${answering} is answering.` };
     case "locked":
       return { title: "Not this one", note: `Wait for the next ${roundWord.value}.` };
+    case "cooling":
+      return { title: `Wait ${cooldownLeft.value}`, note: "You just answered. You can buzz again in a moment." };
     case "ready":
       return { title: "Buzz!", note: answering ? `${answering} is answering. Buzz to get in line!` : "Tap anywhere here" };
     default:

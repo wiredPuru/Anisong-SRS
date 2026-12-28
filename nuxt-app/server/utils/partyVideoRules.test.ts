@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyPartyCommand, initialPartyState, lightningStep, shouldRevealEarly, toDisplayState, toHostState, toPlayerState, videoMarksUp, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
 import { currentSession, sessionCsv } from "./partySessionLog.ts";
+import { DEFAULT_POINTS, upgradeSavedPoints } from "./partyPoints.ts";
 import { partyVideoCardId } from "./partyVideos.ts";
 
 type Command = Parameters<typeof applyPartyCommand>[1];
@@ -19,8 +20,8 @@ const buzz = (playerId: number): Command => ({ type: "buzz", playerId });
 const mark = (id: number): Command => ({ type: "score", op: "mark", id, mark: "anime", on: true });
 const plus = (id: number): Command => ({ type: "score", op: "adjust", id, delta: 1 });
 
-function game(): PartyGameState {
-  const joined = run(initialPartyState(), ...["Aki", "Bea"].map((name): Command => ({ type: "playerJoin", name, claimId: null })), { type: "buzzer", enabled: true });
+function game(cooldown = 0): PartyGameState {
+  const joined = run(initialPartyState(), ...["Aki", "Bea"].map((name): Command => ({ type: "playerJoin", name, claimId: null })), { type: "buzzer", enabled: true }, { type: "points", points: { ...DEFAULT_POINTS, other: { ...DEFAULT_POINTS.other, cooldown } } });
   return run(applyPartyCommand(joined, { type: "load", cardIds: [video.cardId] }, { loaded: [video] }), { type: "play" });
 }
 const rows = (state: PartyGameState) => sessionCsv(currentSession(state)).trim().split("\r\n").slice(1);
@@ -102,6 +103,41 @@ describe("a YouTube video in the queue", () => {
     const song = { ...video, token: "s", cardId: 1, video: undefined };
     const plain = applyPartyCommand(initialPartyState(), { type: "load", cardIds: [1] }, { loaded: [song] });
     expect(run(plain, { type: "newRound" })).toBe(plain);
+  });
+});
+
+describe("the wait before buzzing again on a video", () => {
+  const at = (state: PartyGameState, now: number, command: Command) => applyPartyCommand(state, command, { now: () => now });
+  const canBuzz = (state: PartyGameState, id: number) => toPlayerState(state, id).buzzer.canBuzz;
+
+  it("holds whoever got it right, for the set time only, while others can buzz", () => {
+    const right = at(run(game(4), buzz(1)), 1000, mark(1));
+    expect(toPlayerState(right, 1, 2500).buzzer).toMatchObject({ canBuzz: false, cooldownMs: 2500, lockedOut: false });
+    expect(run(right, buzz(1))).toBe(right);
+    expect(run(right, buzz(2)).buzz.playerId).toBe(2);
+    expect(run(right, { type: "cooldownOver", now: 4999 })).toBe(right);
+    const over = run(right, { type: "cooldownOver", now: 5000 });
+    expect(toPlayerState(over, 1).buzzer).toMatchObject({ canBuzz: true, cooldownMs: 0 });
+  });
+
+  it("starts for everyone who answered once the video plays on", () => {
+    const first = at(run(game(4), buzz(1), buzz(2)), 1000, { type: "play" });
+    expect(first.buzzCooldowns).toEqual({});
+    expect(at(first, 9000, { type: "play" }).buzzCooldowns).toEqual({ 1: 13000, 2: 13000 });
+    expect(at(first, 9000, mark(2)).buzzCooldowns).toEqual({ 1: 13000, 2: 13000 });
+  });
+
+  it("ends with Reset buzzers, and never applies at 0 or on a song", () => {
+    const held = at(run(game(4), buzz(1)), 1000, mark(1));
+    expect(canBuzz(run(held, { type: "buzzReset" }), 1)).toBe(true);
+    expect(canBuzz(run(game(0), buzz(1), mark(1)), 1)).toBe(true);
+    const song = applyPartyCommand(game(4), { type: "load", cardIds: [1] }, { loaded: [{ ...video, token: "s", cardId: 1, video: undefined }] });
+    expect(run(song, { type: "play" }, buzz(1), { type: "play" }).buzzCooldowns).toEqual({});
+  });
+
+  it("comes with its usual value to points saved before it", () => {
+    const { cooldown: _new, ...other } = { ...DEFAULT_POINTS.other, step: 3 };
+    expect(upgradeSavedPoints({ ...DEFAULT_POINTS, other })).toEqual({ ...DEFAULT_POINTS, other: { ...other, cooldown: 4 } });
   });
 });
 

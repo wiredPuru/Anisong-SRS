@@ -5,7 +5,7 @@ import { startPartyVideoRead } from "../../../../utils/partyVideoReads.ts";
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => null)) as { id?: unknown } | null;
   assertOnline();
-  const read = startPartyVideoRead(typeof body?.id === "string" ? body.id : "");
+  const read = startPartyVideoRead(typeof body?.id === "string" ? body.id : "", true);
   if ("error" in read) throw createError({ statusCode: read.status, statusMessage: read.error });
   return read;
 });

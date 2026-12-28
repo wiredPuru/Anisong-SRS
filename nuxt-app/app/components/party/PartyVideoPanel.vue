@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { videoLength, videoSize } from "~/utils/partyVideoList";
+import { readLabel } from "~/utils/partyAnswerKey";
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: []; openSetList: [id: number] }>();
@@ -11,6 +12,8 @@ interface SavedVideo {
   duration: number;
   addedAt: number;
   sizeBytes: number;
+  /** How many answers its key holds, or null without one. */
+  answers: number | null;
 }
 interface VideoJob {
   id: string;
@@ -21,7 +24,8 @@ interface VideoJob {
 }
 interface VideoRead {
   id: string;
-  step: "reading" | "matching";
+  setList: boolean;
+  step: "waiting" | "reading" | "matching";
   percent: number;
   error: string | null;
   result: { setListId: number; name: string; found: number; missing: number } | null;
@@ -99,6 +103,12 @@ const makeSetList = (id: string) =>
     return null;
   });
 
+const readAnswers = (id: string) =>
+  act(async () => {
+    await $fetch("/api/party/host/videos/answers", { method: "POST", body: { id } });
+    return null;
+  });
+
 const dropRead = (id: string) =>
   act(async () => {
     await $fetch("/api/party/host/videos/set-list", { method: "DELETE", body: { id } });
@@ -134,7 +144,8 @@ const remove = (id: string) =>
         <button type="button" class="vp-btn" :disabled="busy || !link.trim()" @click="save(true)">Make a set list</button>
       </div>
       <p class="vp-hint">It downloads to this computer, then plays on the display like any other song. You give the points.</p>
-      <p class="vp-hint">"Make a set list" also reads the answers the video shows and finds those songs, so you can play them as a normal game. It uses some of your Claude allowance the first time.</p>
+      <p class="vp-hint">Once it is saved, Claude reads the answers it shows, so you get a private answer key while it plays. That uses some of your Claude allowance, once per video.</p>
+      <p class="vp-hint">"Make a set list" also finds those songs, so you can play them as a normal game.</p>
     </form>
 
     <p v-if="error" class="vp-error" role="alert">{{ error }}</p>
@@ -159,7 +170,7 @@ const remove = (id: string) =>
       <li v-for="video in videos" :key="video.id" class="vp-item">
         <div class="vp-text">
           <span class="vp-title">{{ video.title }}</span>
-          <span class="vp-meta">{{ video.channel }} · {{ videoLength(video.duration) }} · {{ videoSize(video.sizeBytes) }}</span>
+          <span class="vp-meta">{{ video.channel }} · {{ videoLength(video.duration) }} · {{ videoSize(video.sizeBytes) }}<template v-if="video.answers !== null"> · Answer key: {{ video.answers }} answers</template></span>
         </div>
         <div v-if="confirming === video.id" class="vp-actions">
           <span class="vp-meta">Delete the saved video?</span>
@@ -169,6 +180,7 @@ const remove = (id: string) =>
         <div v-else class="vp-actions">
           <button type="button" class="vp-btn primary" :disabled="busy" @click="queue(video, 'now')">Play now</button>
           <button type="button" class="vp-btn" :disabled="busy" @click="queue(video, 'end')">Add to queue</button>
+          <button v-if="video.answers === null && !readOf(video.id)" type="button" class="vp-btn" :disabled="busy" @click="readAnswers(video.id)">Make an answer key</button>
           <button v-if="!readOf(video.id)" type="button" class="vp-btn" :disabled="busy" @click="makeSetList(video.id)">Make a set list</button>
           <button type="button" class="vp-btn" :disabled="busy" :aria-label="`Delete ${video.title}`" @click="confirming = video.id">Delete</button>
         </div>
@@ -180,13 +192,13 @@ const remove = (id: string) =>
           </div>
           <div v-else-if="read.error" class="vp-read">
             <span class="vp-text vp-error" role="alert">{{ read.error }}</span>
-            <button type="button" class="vp-btn" :disabled="busy" @click="makeSetList(video.id)">Try again</button>
+            <button type="button" class="vp-btn" :disabled="busy" @click="read.setList ? makeSetList(video.id) : readAnswers(video.id)">Try again</button>
             <button type="button" class="vp-btn" :disabled="busy" @click="dropRead(video.id)">Dismiss</button>
           </div>
           <div v-else class="vp-read">
             <span class="vp-text">
-              <span class="vp-meta">{{ read.step === "reading" ? "Reading the answers" : "Finding the songs" }} · {{ read.percent }}%</span>
-              <span class="vp-bar" role="progressbar" :aria-valuenow="read.percent" aria-valuemin="0" aria-valuemax="100" aria-label="Making a set list">
+              <span class="vp-meta">{{ readLabel(read) }}</span>
+              <span class="vp-bar" role="progressbar" :aria-valuenow="read.percent" aria-valuemin="0" aria-valuemax="100" :aria-label="read.setList ? 'Making a set list' : 'Making the answer key'">
                 <span class="vp-fill" :style="{ width: `${read.percent}%` }" />
               </span>
             </span>

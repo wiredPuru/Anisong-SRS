@@ -10,10 +10,22 @@ export interface VideoAnswer {
   artist: string | null;
 }
 
+/** An answer and the seconds it is on screen. */
+export interface TimedVideoAnswer extends VideoAnswer {
+  start: number;
+  end: number;
+}
+
+/** An answer as Claude gave it, with the numbers of its first and last frame. */
+export interface FramedVideoAnswer extends VideoAnswer {
+  first: number | null;
+  last: number | null;
+}
+
 export const ANSWER_PROMPT = `These are frames, in order, from an anime music quiz video. After each guess it shows the answer on screen: usually the anime's title, and often which opening or ending it is, the song and the artist.
 List every answer shown, once each, in order. Copy the text exactly as written; do not correct it, and do not name a song from the picture alone. Use null for what is not shown.
-Answer with only a JSON array: [{"anime": "..." | null, "type": "OP" | "ED" | "IN" | null, "number": 2 | null, "song": "..." | null, "artist": "..." | null}]
-"type" is IN for an insert song. For a line such as "Title" by Name, "song" is Title without the quotes and "artist" is Name. An empty array means no answers are shown.`;
+Answer with only a JSON array: [{"first": 6, "last": 8, "anime": "..." | null, "type": "OP" | "ED" | "IN" | null, "number": 2 | null, "song": "..." | null, "artist": "..." | null}]
+"first" and "last" are the numbers of the first and last frame that show that answer. "type" is IN for an insert song. For a line such as "Title" by Name, "song" is Title without the quotes and "artist" is Name. An empty array means no answers are shown.`;
 
 const TEXT_MAX = 200;
 
@@ -32,20 +44,24 @@ function songLine(song: string | null, artist: string | null): Pick<VideoAnswer,
   return { song: title?.replace(QUOTED, "$1") ?? null, artist: line ? line[2]! : artist };
 }
 
-function toAnswer(value: unknown): VideoAnswer | null {
+const countingNumber = (value: unknown) => (Number.isSafeInteger(value) && (value as number) > 0 ? (value as number) : null);
+
+function toAnswer(value: unknown): FramedVideoAnswer | null {
   if (typeof value !== "object" || value === null) return null;
-  const { anime, type, number, song, artist } = value as Record<string, unknown>;
-  const answer: VideoAnswer = {
+  const { first, last, anime, type, number, song, artist } = value as Record<string, unknown>;
+  const answer: FramedVideoAnswer = {
+    first: countingNumber(first),
+    last: countingNumber(last),
     anime: cleanText(anime),
     type: type === "OP" || type === "ED" || type === "IN" ? type : null,
-    number: Number.isSafeInteger(number) && (number as number) > 0 ? (number as number) : null,
+    number: countingNumber(number),
     ...songLine(cleanText(song), cleanText(artist)),
   };
   return answer.anime || answer.song ? answer : null;
 }
 
 /** The answers in a reply, or null when it holds no list. */
-export function parseAnswerReply(text: string): VideoAnswer[] | null {
+export function parseAnswerReply(text: string): FramedVideoAnswer[] | null {
   const from = text.indexOf("[");
   const to = text.lastIndexOf("]");
   if (from < 0 || to < from) return null;
@@ -57,17 +73,32 @@ export function parseAnswerReply(text: string): VideoAnswer[] | null {
   }
 }
 
-const known = (answer: VideoAnswer) => Object.values(answer).filter((value) => value !== null).length;
+/** Turns a piece's frame numbers into seconds of the video. One without a usable number goes right after the answer before it. */
+export function timeAnswers(answers: FramedVideoAnswer[], frames: number, pieceStart: number, secondsPerFrame: number): TimedVideoAnswer[] {
+  let before = 1;
+  return answers.map(({ first, last, ...answer }) => {
+    const from = Math.max(before, Math.min(first ?? before, frames));
+    const to = Math.max(from, Math.min(last ?? from, frames));
+    before = to;
+    return { ...answer, start: pieceStart + (from - 1) * secondsPerFrame, end: pieceStart + to * secondsPerFrame };
+  });
+}
+
+/** Whether saved answers say when they are shown. Those read for a set list before times were kept do not. */
+export const hasTimes = (answers: (VideoAnswer | TimedVideoAnswer)[]): answers is TimedVideoAnswer[] =>
+  answers.every((answer) => "start" in answer && "end" in answer);
+
+const known = ({ anime, type, number, song, artist }: VideoAnswer) => [anime, type, number, song, artist].filter((value) => value !== null).length;
 
 /** Joins the pieces a video was read in: an answer on screen across a cut is read twice. */
-export function joinAnswers(pieces: VideoAnswer[][]): VideoAnswer[] {
-  const joined: VideoAnswer[] = [];
+export function joinAnswers(pieces: TimedVideoAnswer[][]): TimedVideoAnswer[] {
+  const joined: TimedVideoAnswer[] = [];
   for (const piece of pieces) {
     piece.forEach((answer, i) => {
       const last = joined.at(-1);
       const across = i === 0 && last && similarity(last.anime, answer.anime) >= 0.8 && (!last.song || !answer.song || similarity(last.song, answer.song) >= 0.8);
       if (!across) joined.push(answer);
-      else if (known(answer) > known(last)) joined[joined.length - 1] = answer;
+      else joined[joined.length - 1] = { ...(known(answer) > known(last) ? answer : last), start: last.start, end: answer.end };
     });
   }
   return joined;

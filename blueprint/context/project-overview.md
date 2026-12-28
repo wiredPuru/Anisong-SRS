@@ -3474,6 +3474,20 @@ amount that sets its share of the songs, in and outside the library. No
     answer hidden until the host reveals it, others may buzz meanwhile, and the first one right stays
     the winner.
 
+153. **Party video answer key** - built 2026-12-27. On a YouTube video the song panel shows
+    `PartyVideoAnswerKey.vue`, for the host only: the answer to the question now playing with a
+    countdown to when the video shows it, over a list of every answer and its time. It follows the
+    display; a click on a row shows that moment in the host's own copy (147). Claude reads each
+    answer's first and last frame along with its text (144's reader, 2-second steps), so times are
+    good to about 2 seconds. A new video is read once it is saved, one video at a time; "Make an
+    answer key" reads one saved earlier. Kept in `<id>.answers`; a reading without times still
+    makes set lists. `GET`/`POST /api/party/host/videos/answers`.
+    The host's copy can also stay a set number of seconds ahead of the display (0-120, kept in that
+    browser, `usePartyCopyAhead`), following its play, pause and jumps, for a quiz without a key.
+    Same day: on a video, everyone who just answered waits before buzzing again (`points.other.cooldown`,
+    4 seconds, 0 for none, Settings > Round) from when it plays on; phones count it down
+    (`buzzCooldowns`, `cooldownOver`). Reset buzzers ends it.
+
 ## Data model
 
 ### Listen request queue (session-only)

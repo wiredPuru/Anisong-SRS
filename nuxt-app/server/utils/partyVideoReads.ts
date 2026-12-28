@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, song } from "../db/schema.ts";
@@ -7,14 +7,16 @@ import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { LocalToolError } from "../lib/localTools.ts";
 import { readVideoAnswers } from "../lib/videoAnswerReader.ts";
 import { getIncludeInsertSongs } from "./mediaLibrary.ts";
-import { answerSlot, isExact, pickMatch, longestWord, type MatchCandidate, type VideoAnswer } from "./partyVideoAnswers.ts";
+import { answerSlot, isExact, hasTimes, pickMatch, longestWord, type MatchCandidate, type TimedVideoAnswer, type VideoAnswer } from "./partyVideoAnswers.ts";
 import { getPartyVideo, partyVideoAnswersPath, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { createSetListFromVideo, rememberSetSongs } from "./partySetLists.ts";
 
-/** A set list being made from a saved video, or how that ended. */
+/** A saved video being read for its answers, or how that ended. */
 export interface PartyVideoRead {
   id: string;
-  step: "reading" | "matching";
+  /** Whether a set list is made of the answers, or they are only kept as the host's answer key. */
+  setList: boolean;
+  step: "waiting" | "reading" | "matching";
   percent: number;
   error: string | null;
   result: { setListId: number; name: string; found: number; missing: number } | null;
@@ -29,37 +31,67 @@ export const listPartyVideoReads = (): PartyVideoRead[] => [...reads.values()].m
 /** Stops a reading, or forgets one that ended. */
 export function dropPartyVideoRead(id: string): boolean {
   reads.get(id)?.stop.abort();
-  return reads.delete(id);
+  const dropped = reads.delete(id);
+  readNext();
+  return dropped;
 }
 
-const isRunning = (id: string) => {
-  const state = reads.get(id)?.state;
-  return state !== undefined && !state.error && !state.result;
-};
+const isOpen = (state: PartyVideoRead) => !state.error && !state.result;
 
-/** Starts making a set list from a saved video in the background. */
-export function startPartyVideoRead(id: string): { started: true } | { error: string; status: number } {
+function add(id: string, setList: boolean, error: string | null = null): void {
+  reads.set(id, { state: { id, setList, step: "waiting", percent: 0, error, result: null }, stop: new AbortController() });
+}
+
+/** One video at a time, in the order they were asked for. */
+function readNext(): void {
+  const open = [...reads.values()].filter(({ state }) => isOpen(state));
+  if (open.some(({ state }) => state.step !== "waiting")) return;
+  const next = open[0];
+  const video = next && getPartyVideo(next.state.id);
+  if (!next) return;
+  if (!video) {
+    reads.delete(next.state.id);
+    return readNext();
+  }
+  next.state.step = "reading";
+  void run(video, next.state, next.stop.signal).finally(readNext);
+}
+
+/** Reads a saved video in the background, for the host's answer key or also to make a set list. */
+export function startPartyVideoRead(id: string, setList: boolean): { started: true } | { error: string; status: number } {
   const video = getPartyVideo(id);
   if (!video) return { error: "Video not found", status: 404 };
-  if (isRunning(id)) return { started: true };
-  if (listPartyVideoReads().some((read) => isRunning(read.id))) return { error: "Another video is being read. Try again when it is done.", status: 409 };
-  if (video.duration > READ_MAX_SECONDS) return { error: "Only videos up to 2 hours long can be made into a set list.", status: 400 };
-  const state: PartyVideoRead = { id, step: "reading", percent: 0, error: null, result: null };
-  const stop = new AbortController();
-  reads.set(id, { state, stop });
-  void run(video, state, stop.signal);
+  const running = reads.get(id)?.state;
+  if (running && isOpen(running)) {
+    running.setList ||= setList;
+    return { started: true };
+  }
+  if (video.duration > READ_MAX_SECONDS) return { error: "Only videos up to 2 hours long can be read.", status: 400 };
+  add(id, setList);
+  readNext();
   return { started: true };
 }
 
 /** The same for a video that has just downloaded, when nobody is waiting for a reply: the panel shows why it could not. */
-export function readSavedVideo(id: string): void {
-  const read = startPartyVideoRead(id);
-  if ("error" in read) reads.set(id, { state: { id, step: "reading", percent: 0, error: read.error, result: null }, stop: new AbortController() });
+export function readSavedVideo(id: string, setList: boolean): void {
+  const read = startPartyVideoRead(id, setList);
+  if ("error" in read) add(id, setList, read.error);
+}
+
+/** When each answer is shown, or null while the video has not been read for that. */
+export function videoAnswerKey(id: string): TimedVideoAnswer[] | null {
+  const answers = savedAnswers(id);
+  return answers && hasTimes(answers) ? answers : null;
 }
 
 async function run(video: PartyVideo, state: PartyVideoRead, signal: AbortSignal): Promise<void> {
   try {
     const answers = await answersOf(video, state, signal);
+    signal.throwIfAborted();
+    if (!state.setList) {
+      reads.delete(video.id);
+      return;
+    }
     state.step = "matching";
     state.percent = 0;
     const picks = await matchAnswers(answers, (done) => (state.percent = Math.round(done * 100)), signal);
@@ -69,25 +101,28 @@ async function run(video: PartyVideo, state: PartyVideoRead, signal: AbortSignal
   } catch (error) {
     if (signal.aborted) return;
     const shown = error instanceof LocalToolError || error instanceof ProviderUnavailableError;
-    state.error = shown ? error.message : "The set list could not be made.";
-    if (!shown) console.warn("Party video set list:", error);
+    state.error = shown ? error.message : state.setList ? "The set list could not be made." : "The answers could not be read.";
+    if (!shown) console.warn("Party video answers:", error);
+  }
+}
+
+function savedAnswers(id: string): VideoAnswer[] | null {
+  try {
+    return JSON.parse(readFileSync(partyVideoAnswersPath(id), "utf8")) as VideoAnswer[];
+  } catch {
+    // Not read yet, or unreadable: the video can be read again.
+    return null;
   }
 }
 
 /** Reading costs Claude allowance, so what a video said is kept beside it. */
 async function answersOf(video: PartyVideo, state: PartyVideoRead, signal: AbortSignal): Promise<VideoAnswer[]> {
-  const file = partyVideoAnswersPath(video.id);
-  if (existsSync(file)) {
-    try {
-      return JSON.parse(readFileSync(file, "utf8")) as VideoAnswer[];
-    } catch {
-      // Unreadable: read the video again.
-    }
-  }
+  const saved = savedAnswers(video.id);
+  if (saved && (state.setList || hasTimes(saved))) return saved;
   const answers = await readVideoAnswers(partyVideoPath(video.id), video.duration, (done) => (state.percent = Math.round(done * 100)), signal);
   if (!answers.length) throw new LocalToolError("No answers were found in this video. It has to show the anime or the song as text.");
   // Deleted while it was being read: leave nothing behind.
-  if (getPartyVideo(video.id)) writeFileSync(file, JSON.stringify(answers));
+  if (getPartyVideo(video.id)) writeFileSync(partyVideoAnswersPath(video.id), JSON.stringify(answers));
   return answers;
 }
 

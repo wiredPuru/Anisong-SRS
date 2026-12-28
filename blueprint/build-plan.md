@@ -1689,6 +1689,7 @@ cleaned-up checkbox version before generating the project overview.
   right on a failed song in Now playing and Up next, and in the menu of any
   song in the queue, played ones included.
 - [x] 152. **Party wider scoreboard, buzzer reset and phone view** - the display scoreboard starts wider and its width can be dragged during a game; "Reset buzzers" lets everyone buzz again on the same song; "Phone view" on the host panel shows any player's phone live, look-only.
+- [x] 153. **Party video answer key** - Claude reads the answers a saved YouTube video shows and when, and the host panel shows the answer to the question now playing above a timeline of all of them, private to the host.  Same day: the host's copy can stay a set number of seconds ahead of the display, and whoever answers on a video waits a few seconds (4 by default) before buzzing again.
 
 ## Plan maintenance
 

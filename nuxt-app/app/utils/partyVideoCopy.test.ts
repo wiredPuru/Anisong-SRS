@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockLabel, gapLabel, jumpTarget } from "./partyVideoCopy";
+import { aheadSeconds, clockLabel, gapLabel, jumpTarget } from "./partyVideoCopy";
 
 describe("clockLabel", () => {
   it("shows minutes and seconds, or dashes while unknown", () => {
@@ -27,4 +27,8 @@ describe("gapLabel", () => {
     expect(gapLabel(20.6, 20)).toBe("Same spot as the display");
     expect(gapLabel(20, null)).toBe("The display hasn't reported yet");
   });
+});
+
+it("takes whole seconds ahead, within reason", () => {
+  expect([10, "7", 4.6, 0, -5, 999, "", null, "x", Number.NaN].map(aheadSeconds)).toEqual([10, 7, 5, 0, 0, 120, 0, 0, 0, 0]);
 });

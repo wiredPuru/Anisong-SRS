@@ -48,6 +48,7 @@ export interface PartyPlayerState {
     answeringIsMe: boolean;
     place: number | null;
     lockedOut: boolean;
+    cooldownMs: number;
     winner: string | null;
   };
   answer: PartyPhoneAnswer | null;
