@@ -21,7 +21,7 @@ export function effectStrength(level: number, decay: boolean, decaySeconds: numb
 // Below 2px a "block" is the picture's own pixels, so pixelation is simply off.
 const MIN_BLOCK = 2;
 
-export function pixelBlockSize(pixelate: number, decay: boolean, decaySeconds: number, elapsed: number): number {
-  const size = Math.round(effectStrength(pixelate, decay, decaySeconds, elapsed));
+export function visibleBlock(pixelate: number): number {
+  const size = Math.round(pixelate);
   return size < MIN_BLOCK ? 0 : size;
 }

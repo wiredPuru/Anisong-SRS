@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BUBBLE_SLIDERS, type PartyBubbles } from "~/utils/partyOptions";
 
-const props = defineProps<{ source: HTMLVideoElement | null; seed: string; look: PartyBubbles; playing: boolean }>();
+const props = defineProps<{ source: HTMLVideoElement | null; seed: string; look: PartyBubbles; cleared: number; playing: boolean }>();
 
 // Few, small and quick, so only scraps of the picture show at any moment.
 const BUBBLE_COUNT = 7;
@@ -81,6 +81,13 @@ function draw(now: number) {
   const y = (height - drawH) / 2;
   const base = Math.min(width, height);
 
+  // The whole picture comes through as the effect clears.
+  if (props.cleared > 0) {
+    ctx.globalAlpha = props.cleared;
+    ctx.drawImage(source, x, y, drawW, drawH);
+    ctx.globalAlpha = 1;
+  }
+
   const swing = (PULSE_SWING * props.look.pulse) / 100;
   for (const bubble of bubbles.slice(0, Math.max(1, Math.round((BUBBLE_COUNT * props.look.count) / 100)))) {
     const usual = (bubble.radius * base * props.look.size) / 100;
@@ -98,7 +105,7 @@ function draw(now: number) {
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.lineWidth = Math.max(2, radius * 0.06);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.55 * (1 - props.cleared)})`;
     ctx.stroke();
   }
 }

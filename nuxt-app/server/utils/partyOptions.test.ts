@@ -16,6 +16,7 @@ describe("parsePartyOptions", () => {
       null,
       { ...base, songArtistColors: 1 },
       { ...base, rulesSize: "small" },
+      { ...base, randomBubbles: "yes" },
       { ...base, songPart: { enabled: true } },
       { ...base, songPart: { enabled: 1, seconds: 30 } },
       { ...base, bubbles: { ...base.bubbles, size: "big" } },

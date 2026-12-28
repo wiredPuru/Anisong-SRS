@@ -3,6 +3,8 @@ import type { PartyPositionReport } from "~/composables/usePartyDisplay";
 import "~/assets/css/party-display-moe.css";
 import "~/assets/css/party-display-themes.css";
 import "~/assets/css/party-display-christmas.css";
+import { takeDisplayShot } from "~/utils/displayShot";
+import { downloadBlob, shotFileName } from "~/utils/partySongExport";
 import { DEFAULT_BUBBLES } from "~/utils/partyOptions";
 import { partyTheme, partyThemeFontsUrl } from "~/utils/partyThemes";
 definePageMeta({ layout: "party" });
@@ -50,6 +52,27 @@ function start() {
   // The same click that unlocks audio is the gesture full screen needs.
   void enter();
   connect();
+}
+
+// The host asks for a picture of this screen. The first number seen is not a request.
+watch(() => state.value?.shotSeq ?? null, async (seq, previous) => {
+  if (seq === null || previous === null || !started.value) return;
+  const picture = await takeDisplayShot().catch(() => null);
+  await $fetch("/api/party/display/shot", { method: "POST", query: { seq }, body: picture ?? undefined, headers: { "content-type": "application/octet-stream" } }).catch(() => {});
+});
+
+const shooting = ref(false);
+const shotFailed = ref(false);
+async function saveShot() {
+  shooting.value = true;
+  shotFailed.value = false;
+  try {
+    downloadBlob(await takeDisplayShot(), shotFileName(new Date()));
+  } catch {
+    shotFailed.value = true;
+  } finally {
+    shooting.value = false;
+  }
 }
 
 const IDLE_MS = 2000;
@@ -188,6 +211,7 @@ onBeforeUnmount(() => {
       :lightning="state?.lightning ?? null"
       :ambient="ambient"
       :censor="state?.censor ?? null"
+      :clear-from="state?.clearFrom ?? 0"
       :bubbles="state?.bubbles ?? DEFAULT_BUBBLES"
       @position="onPosition"
     />
@@ -272,6 +296,20 @@ onBeforeUnmount(() => {
     <PartyLayoutToolbar v-if="started && arranging" @done="arranging = false" />
 
     <div v-if="started" class="display-buttons">
+      <button
+        v-if="state?.summary && !arranging"
+        type="button"
+        class="display-button"
+        :disabled="shooting"
+        :aria-label="shotFailed ? 'This browser could not take the picture' : 'Save a picture of the results'"
+        :title="shotFailed ? 'This browser could not take the picture' : 'Save a picture of the results'"
+        @click="saveShot"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+          <circle cx="12" cy="13" r="3.4" />
+        </svg>
+      </button>
       <button
         v-if="!arranging"
         type="button"

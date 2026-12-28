@@ -2,7 +2,7 @@ import type { SongPopularity } from "~/utils/endlessPresets";
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
-import type { PartyOptions, PartyThemeNote } from "~/utils/partyOptions";
+import type { PartyBubbles, PartyOptions, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
 import type { PartyScanLevel } from "~/utils/scanLevels";
 import type {
@@ -140,6 +140,7 @@ export interface PartyHostState {
   }[];
   position: PartyPositionReport | null;
   effects: PartyEffects;
+  bubbles: PartyBubbles;
   nextEffects: PartyEffects | null;
   keptEffects: PartyEffects | null;
   themeHistory: PartyHistoryShow[] | null;

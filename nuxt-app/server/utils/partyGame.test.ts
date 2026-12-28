@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PARTY_OPTIONS } from "./partyOptions.ts";
 import type { CardWithDetails } from "./cards.ts";
 import {
+  BLUR_MAX,
   NO_EFFECTS,
+  PIXELATE_MAX,
   DEFAULT_LIGHTNING,
   applyPartyCommand,
   initialPartyState,
@@ -574,6 +576,54 @@ describe("effects", () => {
     expect(applyPartyCommand(armedEmpty, { type: "load", cardIds: [1] }, { loaded: items(2) }).effects).toEqual(blur);
   });
 
+  it("rolls a new effect and bubble look on every song while random is kept", () => {
+    const rolls = (value: number) => ({ random: () => value });
+    const random = { ...NO_EFFECTS, random: true };
+    let state = applyPartyCommand(loaded(4), { type: "effectsKeep", effects: NO_EFFECTS });
+    state = applyPartyCommand(state, { type: "effects", target: "current", effects: random }, rolls(0));
+    expect(state.effects).toMatchObject({ blur: BLUR_MAX, random: true });
+    expect(state.keptEffects).toEqual(random);
+    const second = applyPartyCommand(state, { type: "next" }, rolls(0.5));
+    expect(second.effects).toMatchObject({ blur: 0, pixelate: PIXELATE_MAX, random: true });
+    const third = applyPartyCommand(second, { type: "next" }, rolls(0.9));
+    expect(third.effects).toMatchObject({ pixelate: 0, picture: "bubbles", random: true });
+    expect(toDisplayState(third).bubbles).toEqual(third.bubbleLook);
+    expect(toDisplayState(third).bubbles).not.toEqual(second.bubbleLook);
+    const muted = applyPartyCommand(third, { type: "effects", target: "current", effects: { ...third.effects, muted: true } }, rolls(0));
+    expect(muted.effects.picture).toBe("bubbles");
+    expect(muted.keptEffects).toEqual({ ...random, muted: true });
+    const off = applyPartyCommand(muted, { type: "effects", target: "current", effects: NO_EFFECTS });
+    expect(applyPartyCommand(off, { type: "next" }).effects).toEqual(NO_EFFECTS);
+  });
+
+  it("uses the slider bubbles unless bubbles are random", () => {
+    const state = applyPartyCommand(loaded(), { type: "effects", target: "current", effects: { ...NO_EFFECTS, picture: "bubbles" } });
+    expect(toDisplayState(state).bubbles).toEqual(state.options.bubbles);
+    const random = { ...state, options: { ...state.options, randomBubbles: true } };
+    expect(toDisplayState(random).bubbles).toEqual(state.bubbleLook);
+    expect(toHostState(random).bubbles).toEqual(state.bubbleLook);
+  });
+
+  it("counts Clear over from an effect turned on late, and from the start of the next song", () => {
+    const clearing = { ...NO_EFFECTS, decay: true, decaySeconds: 20 };
+    const state = applyPartyCommand(loaded(), { type: "effectsKeep", effects: clearing });
+    const late = {
+      ...state,
+      effects: clearing,
+      position: { token: state.queue[0]!.token, currentTime: 45, duration: 90, playing: true, blocked: false, elapsed: 45 },
+    };
+    const on = applyPartyCommand(late, { type: "effects", target: "current", effects: { ...clearing, picture: "bubbles" } });
+    expect(on.clearFrom).toBe(45);
+    expect(toDisplayState(on).clearFrom).toBe(45);
+    expect(applyPartyCommand(on, { type: "next" })).toMatchObject({ clearFrom: 0, effects: { picture: "bubbles", decay: true } });
+  });
+
+  it("clears a song's own effects over the kept time", () => {
+    const kept = applyPartyCommand(loaded(), { type: "effectsKeep", effects: { ...NO_EFFECTS, decay: true, decaySeconds: 30 } });
+    const own = applyPartyCommand(kept, { type: "queueEffects", index: 1, effects: { ...NO_EFFECTS, picture: "music" } });
+    expect(applyPartyCommand(own, { type: "next" }).effects).toMatchObject({ picture: "music", decay: true, decaySeconds: 30 });
+  });
+
   it("cancels an armed preset with null", () => {
     const armed = applyPartyCommand(loaded(), { type: "effects", target: "next", effects: blur });
     expect(applyPartyCommand(armed, { type: "effects", target: "next", effects: null }).nextEffects).toBeNull();
@@ -1130,13 +1180,13 @@ describe("per-song effects from the queue menu", () => {
     expect(moved.nextEffects).toBeNull();
   });
 
-  it("resolves random to one effect per song", () => {
+  it("picks one effect per song for random, which stays on", () => {
     const randomFx = { ...blurred, blur: 0, muted: true, random: true };
     const picks = [0, 0.4, 0.9].map((roll) =>
       applyPartyCommand(applyPartyCommand(started(), { type: "queueEffects", index: 2, effects: randomFx }), { type: "next" }, { random: () => roll }).effects,
     );
     expect(picks.map((fx) => fx.blur > 0 || fx.pixelate > 0 || fx.picture === "bubbles")).toEqual([true, true, true]);
-    expect(picks.every((fx) => fx.muted && fx.random === undefined)).toBe(true);
+    expect(picks.every((fx) => fx.muted && fx.random === true)).toBe(true);
     expect(new Set(picks.map((fx) => `${fx.blur}-${fx.pixelate}-${fx.picture}`)).size).toBe(3);
   });
 
@@ -1282,6 +1332,33 @@ describe("round summary (feature 90d)", () => {
     state = applyPartyCommand(state, { type: "next" });
     expect(state).toMatchObject({ index: 2, summaryVisible: true });
     expect(applyPartyCommand(state, { type: "next" })).toBe(state);
+  });
+
+  it("answers the song on screen and lets it play out when the game ends", () => {
+    const playing = { ...applyPartyCommand(played(), { type: "play" }), skipping: true };
+    expect(playing.phase).toBe("guessing");
+    const over = applyPartyCommand(playing, { type: "summary", visible: true });
+    expect(over).toMatchObject({ phase: "revealed", playing: true, index: playing.index, summaryVisible: true, skipping: false, timer: null });
+    expect(applyPartyCommand(over, { type: "summary", visible: true })).toBe(over);
+    expect(applyPartyCommand(over, { type: "summary", visible: false })).toMatchObject({ summaryVisible: false, index: playing.index });
+  });
+
+  it("stops a quiz video at once, and takes no more buzzes on it", () => {
+    const state = applyPartyCommand(applyPartyCommand(played(), { type: "buzzer", enabled: true }), { type: "play" });
+    const video = { ...state, queue: state.queue.map((item) => ({ ...item, video: true as const })) } as unknown as PartyGameState;
+    const over = applyPartyCommand(video, { type: "summary", visible: true });
+    expect(over).toMatchObject({ phase: "guessing", playing: false, summaryVisible: true });
+    expect(canBuzz(over, 1)).toBe(false);
+  });
+
+  it("tells each phone how the game went, only once it is over", () => {
+    expect(toPlayerState(played(), 2).over).toBeNull();
+    const over = applyPartyCommand(played(), { type: "summary", visible: true });
+    expect(toPlayerState(over, 2).over).toEqual({ place: 1, of: 3, score: 1, team: null });
+    expect(toPlayerState(over, 1).over).toEqual({ place: 3, of: 3, score: 0, team: null });
+    expect(toPlayerState(over, 2).log).toHaveLength(2);
+    const scoreless = applyPartyCommand(over, { type: "score", op: "reset" });
+    expect(toPlayerState(scoreless, 2).over?.place).toBeNull();
   });
 
   it("ranks ties together and counts the songs played", () => {

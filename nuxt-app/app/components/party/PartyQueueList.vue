@@ -113,7 +113,10 @@ const upNextTitles = computed(() => (upNext.value ? titlesOf(upNext.value.item) 
 const armed = computed(() => props.state.nextEffects);
 
 function armNext(effects: PartyEffects | null) {
-  emit("command", { type: "effects", target: "next", effects });
+  const kept = props.state.keptEffects;
+  // These chips have no "Clear over" of their own, so they start from the one kept for every song.
+  const clears = effects && !armed.value && kept?.decay ? { decay: true, decaySeconds: kept.decaySeconds } : {};
+  emit("command", { type: "effects", target: "next", effects: effects && { ...effects, ...clears } });
 }
 
 function setSongEffects(index: number, effects: PartyEffects | null) {

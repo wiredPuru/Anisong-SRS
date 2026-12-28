@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { downloadBlob, downloadSession, shotFileName } from "~/utils/partySongExport";
 import { SONG_PART_RANGE } from "~/utils/partyOptions";
 import { parsePartSeconds } from "~/utils/partySongPart";
 
@@ -67,7 +68,7 @@ function nudge(seconds: number) {
 }
 const atStart = computed(() => props.state.index <= 0);
 const atEnd = computed(() => props.state.index >= props.state.queue.length - 1);
-const confirmingClear = ref(false);
+const confirmingEnd = ref(false);
 
 function seekFromBar(event: MouseEvent) {
   const duration = position.value?.duration;
@@ -85,9 +86,25 @@ function skipToEnd() {
   emit("command", { type: "seek", seconds: skipSeconds.value, skip: true });
 }
 
-function clearGame() {
-  confirmingClear.value = false;
-  emit("command", { type: "clear" });
+function endGame() {
+  confirmingEnd.value = false;
+  emit("command", { type: "summary", visible: true });
+}
+
+const shooting = ref(false);
+const shotNote = ref<string | null>(null);
+async function saveShot() {
+  shooting.value = true;
+  shotNote.value = null;
+  try {
+    const response = await fetch("/api/party/host/shot", { method: "POST" });
+    if (response.ok) downloadBlob(await response.blob(), shotFileName(new Date()));
+    else shotNote.value = ((await response.json()) as { statusMessage?: string }).statusMessage || "The picture could not be taken.";
+  } catch {
+    shotNote.value = "The picture could not be taken.";
+  } finally {
+    shooting.value = false;
+  }
 }
 
 // Dragging the slider sends at most one change per 120ms, and always the last.
@@ -119,6 +136,17 @@ function setSongVolume(volume: number) {
     <p v-else-if="blocked" class="np-notice" role="status">
       The display can't start playback. Tap or click the display screen.
     </p>
+    <section v-if="state.summaryVisible" class="np-over" aria-labelledby="np-over-title">
+      <h3 id="np-over-title" class="np-over-title">Game over</h3>
+      <p class="np-over-text">The results are on the display and stay there until you start a new game.</p>
+      <div class="np-over-actions">
+        <button type="button" class="tbtn" :disabled="shooting" @click="saveShot">{{ shooting ? "Taking it..." : "Save screenshot" }}</button>
+        <button type="button" class="tbtn" :disabled="!state.sessionSongs" @click="downloadSession">Export session</button>
+        <button type="button" class="tbtn" @click="emit('command', { type: 'summary', visible: false })">Keep playing</button>
+        <button type="button" class="tbtn" @click="emit('command', { type: 'clear' })">New game</button>
+      </div>
+      <p v-if="shotNote" class="np-over-text" role="alert">{{ shotNote }}</p>
+    </section>
     <div class="np-progress">
       <button
         type="button"
@@ -151,13 +179,13 @@ function setSongVolume(volume: number) {
       <button
         type="button"
         class="tbtn tbtn-icon"
-        :aria-label="atEnd ? 'Show results' : 'Next song'"
+        :aria-label="atEnd ? 'End game' : 'Next song'"
         :disabled="atEnd && state.summaryVisible"
         @click="emit('command', { type: 'next' })"
       >
         <svg v-if="atEnd" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10" /><path d="M12 20V4" /><path d="M19 20v-7" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 10 7-10 7z" /><path d="M19 5v14" /></svg>
-        <span class="tooltip">{{ atEnd ? "Show results" : "Next song \u00B7 N" }}</span>
+        <span class="tooltip">{{ atEnd ? "End game and show results" : "Next song \u00B7 N" }}</span>
       </button>
       <button
         type="button"
@@ -270,21 +298,14 @@ function setSongVolume(volume: number) {
         Vote to skip
       </label>
       <PartyClipSourcePicker />
-      <button
-        type="button"
-        class="link-btn"
-        @click="emit('command', { type: 'summary', visible: !state.summaryVisible })"
-      >
-        {{ state.summaryVisible ? "Hide results" : "Show results" }}
-      </button>
       <PartyAddToDeck v-if="current && !isVideo" :card-id="current.cardId" />
       <span class="np-spacer" />
-      <template v-if="confirmingClear">
-        <span class="np-confirm">End this game?</span>
-        <button type="button" class="link-btn danger" @click="clearGame">End game</button>
-        <button type="button" class="link-btn" @click="confirmingClear = false">Keep playing</button>
+      <template v-if="confirmingEnd && !state.summaryVisible">
+        <span class="np-confirm">End the game and show the results?</span>
+        <button type="button" class="link-btn danger" @click="endGame">End game</button>
+        <button type="button" class="link-btn" @click="confirmingEnd = false">Keep playing</button>
       </template>
-      <button v-else type="button" class="link-btn" @click="confirmingClear = true">End game</button>
+      <button v-else-if="!state.summaryVisible" type="button" class="link-btn" @click="confirmingEnd = true">End game</button>
     </div>
   </div>
 </template>
@@ -578,6 +599,34 @@ function setSongVolume(volume: number) {
 
 .np-spacer {
   flex: 1;
+}
+
+.np-over {
+  padding: 14px 16px;
+  border: 2px solid var(--star);
+  border-radius: var(--radius);
+}
+
+.np-over-title,
+.np-over-text {
+  margin: 0;
+}
+
+.np-over-text {
+  font-size: 14px;
+}
+
+.np-over-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.np-over-actions .tbtn {
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 14px;
 }
 
 .np-confirm {

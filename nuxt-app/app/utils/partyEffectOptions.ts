@@ -57,6 +57,11 @@ export function isPlain(effects: PartyEffects): boolean {
   return JSON.stringify(effects) === JSON.stringify(NO_EFFECTS);
 }
 
+/** The hiding effects a song has right now, by name; null for none. */
+export function effectsInUse(effects: PartyEffects): string | null {
+  return optionsIn("effects").filter((option) => option.on(effects)).map((option) => option.label.toLowerCase()).join(" and ") || null;
+}
+
 export function toggleOption(base: PartyEffects, option: EffectOption): PartyEffects {
   const { random: _flag, ...rest } = base;
   return option.set(rest, !option.on(rest));

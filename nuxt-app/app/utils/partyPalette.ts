@@ -1,6 +1,7 @@
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { buzzersUsed } from "./partyBuzzOrder";
 import { choicesOpen, choiceUnavailable } from "./partyChoiceCategories";
+import { setRandom } from "./partyEffectOptions";
 import {
   buildHostAction,
   hostActionById,
@@ -109,6 +110,16 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["title card", "censor", "scan next", "claude"],
     kind: "action",
   }),
+  {
+    id: "randomEffect",
+    title: "Random effect",
+    group: "Screen",
+    keywords: ["blur", "pixelate", "bubbles", "surprise", "effects"],
+    kind: "toggle",
+    target: "effects-random",
+    state: (host) => host.effects.random === true,
+    run: (host) => ({ type: "effects", target: "current", effects: setRandom(host.effects, !host.effects.random) }),
+  },
   {
     id: "keepEffects",
     title: "Keep effects for every song",
@@ -286,9 +297,9 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   },
   {
     id: "summary",
-    title: "Show results",
+    title: "End game and show results",
     group: "Round",
-    keywords: ["summary", "standings", "end screen", "podium", "stats", "thanks for playing"],
+    keywords: ["game over", "finish", "summary", "standings", "end screen", "podium", "stats", "thanks for playing"],
     kind: "toggle",
     target: "now-playing",
     state: (host) => host.summaryVisible,

@@ -20,6 +20,8 @@ export interface PartyOptions {
   /** Each song plays only a random part of itself, this many seconds long. */
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
+  /** Gives every song a bubble look of its own instead. */
+  randomBubbles: boolean;
   /** A wrong buzz sits the player out until the next song, or for some seconds. */
   buzzLock: { mode: "song" | "time"; seconds: number };
   /** Marks songs still to come with an effect by how well known the show is. */
@@ -42,6 +44,7 @@ export const DEFAULT_PARTY_OPTIONS: PartyOptions = {
   rulesSize: 100,
   songPart: { enabled: false, seconds: 30 },
   bubbles: { speed: 100, size: 100, count: 100, pulse: 0 },
+  randomBubbles: false,
   buzzLock: { mode: "song", seconds: 5 },
   autoEffects: { enabled: false, levels: { veryEasy: "mute", easy: "random", medium: "none", hard: "none" } },
 };
@@ -53,7 +56,7 @@ const within = (value: number, min: number, max: number) => Math.round(Math.min(
 /** Numbers are clamped into range; anything of the wrong type is an error. */
 export function parsePartyOptions(raw: unknown): PartyOptions | { error: string } {
   if (!isRecord(raw)) return { error: "options must be an object" };
-  const { songArtistColors, rulesSize, songPart, bubbles, buzzLock, autoEffects } = raw;
+  const { songArtistColors, rulesSize, songPart, bubbles, randomBubbles, buzzLock, autoEffects } = raw;
   if (typeof songArtistColors !== "boolean") return { error: "songArtistColors must be a boolean" };
   if (!isNumber(rulesSize)) return { error: "rulesSize must be a number" };
   if (!isRecord(songPart) || typeof songPart.enabled !== "boolean" || !isNumber(songPart.seconds)) return { error: "songPart needs enabled and seconds" };
@@ -64,6 +67,7 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
     if (!isNumber(value)) return { error: `bubbles.${key} must be a number` };
     parsedBubbles[key] = within(value, BUBBLE_RANGES[key].min, BUBBLE_RANGES[key].max);
   }
+  if (typeof randomBubbles !== "boolean") return { error: "randomBubbles must be a boolean" };
   if (!isRecord(buzzLock) || (buzzLock.mode !== "song" && buzzLock.mode !== "time")) return { error: "buzzLock.mode must be 'song' or 'time'" };
   if (!isNumber(buzzLock.seconds)) return { error: "buzzLock.seconds must be a number" };
   if (!isRecord(autoEffects) || typeof autoEffects.enabled !== "boolean" || !isRecord(autoEffects.levels)) return { error: "autoEffects needs enabled and levels" };
@@ -78,6 +82,7 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
     rulesSize: within(rulesSize, RULES_SIZE_RANGE.min, RULES_SIZE_RANGE.max),
     songPart: { enabled: songPart.enabled, seconds: within(songPart.seconds, SONG_PART_RANGE.min, SONG_PART_RANGE.max) },
     bubbles: parsedBubbles,
+    randomBubbles,
     buzzLock: { mode: buzzLock.mode, seconds: within(buzzLock.seconds, 1, BUZZ_LOCK_MAX_S) },
     autoEffects: { enabled: autoEffects.enabled, levels },
   };

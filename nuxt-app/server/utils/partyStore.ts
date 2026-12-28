@@ -704,7 +704,7 @@ function endlessThemeTypes(config: PartyEndless): ThemeType[] {
 // after every change, so a skip, a jump or a removal refills it too.
 function topUpEndless(): void {
   const config = state.endless;
-  if (!config || toppingUp) return;
+  if (!config || toppingUp || state.summaryVisible) return;
   const hasGame = state.index >= 0 && state.index < state.queue.length;
   const upcoming = hasGame ? state.queue.length - 1 - state.index : 0;
   if (hasGame && upcoming >= ENDLESS_AHEAD) return;
@@ -1273,6 +1273,11 @@ export function typePartyAnswer(playerId: number, song: number, answer: TypedAns
   return state.typed[playerId] === answer;
 }
 
+export function askForShot(): number {
+  commit({ ...state, shotSeq: state.shotSeq + 1, version: state.version + 1 });
+  return state.shotSeq;
+}
+
 export function setPartyLoot(status: PartyLootStatus | null): void {
   commit(applyPartyCommand(state, { type: "loot", status }));
 }
@@ -1310,6 +1315,7 @@ export function reportPartyPosition(position: PartyPosition, from: DisplayReport
 // A lightning round advances itself from the display's play time, which only
 // arrives with these reports, so this is where it steps.
 function driveLightning(): void {
+  if (state.summaryVisible) return;
   const step = lightningStep(state);
   if (step === "reveal") commit(applyPartyCommand(state, { type: "reveal" }));
   else if (step === "next") commit(applyPartyCommand(applyPartyCommand(state, { type: "next" }), { type: "play" }));
@@ -1327,6 +1333,10 @@ let endedToken: string | null = null;
 // run their own clock, and a player answering a buzz is the host's to judge.
 function driveAutoAdvance(position: PartyPosition): void {
   if (!position.ended && endedToken === position.token) endedToken = null;
+  if (position.ended && state.summaryVisible) {
+    if (state.playing) commit(applyPartyCommand(state, { type: "pause" }));
+    return;
+  }
   if (!position.ended || !(state.autoAdvance || state.skipping) || state.lightning || state.buzz.playerId !== null) return;
   if (endedToken === position.token) return;
   endedToken = position.token;
@@ -1334,7 +1344,7 @@ function driveAutoAdvance(position: PartyPosition): void {
   if (!wasRevealed) commit(applyPartyCommand(state, { type: "reveal" }));
   setTimeout(
     () => {
-      if (currentPartyItem(state)?.token !== position.token || !(state.autoAdvance || state.skipping)) return;
+      if (state.summaryVisible || currentPartyItem(state)?.token !== position.token || !(state.autoAdvance || state.skipping)) return;
       commit(applyPartyCommand(applyPartyCommand(state, { type: "next" }), { type: "play" }));
     },
     wasRevealed ? END_REVEALED_HOLD_MS : END_REVEAL_HOLD_MS,

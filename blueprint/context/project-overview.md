@@ -3591,6 +3591,19 @@ amount that sets its share of the songs, in and outside the library. No
     - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) plays the collected songs next, in random order: songs already played stay, anything still waiting is dropped, endless turns off and the box closes (`lootQuiz`). `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
     - **158e. Towers** - `LootSetup.towers` (0-40, default 3) places each offer five of the map's songs in one spot (`LootCard.tower`, `scatterCards`), never more than the songs can fill. Standing at one lists its songs on the phone (tap, or keys 1 to 5); a taken one keeps its row, marked Taken without saying by whom. The bag limit still applies, and a dropped song lies on its own. `groupTowers` draws them on phones and the display.
 
+159. **Party random effects** - done 2026-12-28. Random in the Effects panel picks blur, pixelate or bubbles. The
+    `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every
+    song also rolls a bubble look (`bubbleLook`), used under Random or with "Random look for every song"
+    (`options.randomBubbles`). Clear over now fades bubbles, the music player and mute too, counts from when an
+    effect was turned on (`clearFrom`), and applies to a song's own queue effects when kept for every song.
+
+160. **Party end of the game** - done 2026-12-28. "End game" replaces Show results: it reveals the song, shows the
+    results, and lets the song play to its end, where it pauses (a YouTube video pauses at once). Nothing moves on
+    after that: no auto-next, skip or endless refill. Keep playing takes it back; New game clears to the start
+    screen. "Save screenshot" on the host panel has the display draw itself to a PNG (`displayShot.ts`,
+    `shotSeq`, `partyShot.ts`, `POST /api/party/host/shot`); the display has the same button. Phones show a
+    thank-you with the player's or team's place (`PartyPlayerState.over`) and "Save the song list".
+
 ## Data model
 
 ### Listen request queue (session-only)

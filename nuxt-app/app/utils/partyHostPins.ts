@@ -21,6 +21,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   mute: "toggles",
   picture: "toggles",
   blurTitles: "toggles",
+  randomEffect: "toggles",
   keepEffects: "toggles",
   autoEffects: "toggles",
   songArtistColors: "toggles",

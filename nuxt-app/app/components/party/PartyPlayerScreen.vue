@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
-import { slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
+import { ordinal, slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
+import { downloadSongLog } from "~/utils/partySongExport";
 import { signedPoints } from "~/utils/partyRoundPoints";
 
 /** `preview` is the host looking at a player's phone: nothing in it can be pressed. */
@@ -112,6 +113,13 @@ const choiceResult = computed(() => {
   return `${verdict} ${said}`;
 });
 
+const finishLine = computed(() => {
+  const over = state.value?.over;
+  if (!over || over.place === null) return null;
+  const points = `${over.score} point${over.score === 1 ? "" : "s"}`;
+  return `${over.team ? `Team ${over.team}` : "You"} finished ${ordinal(over.place)} of ${over.of} with ${points}.`;
+});
+
 const slotLabel = computed(() => {
   const { answer, themeNote } = state.value ?? {};
   if (!answer?.slot) return "";
@@ -197,7 +205,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           &gt;&gt; {{ skipLabel(state.skipVote.voted, stage === "revealed") }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
         </button>
 
-        <PartySongProgress v-if="state?.song" :key="state.song.number" :clock="clock" />
+        <PartySongProgress v-if="state?.song && !state.over" :key="state.song.number" :clock="clock" />
 
         <header class="me-panel">
           <div class="me-row">
@@ -233,6 +241,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           </form>
         </header>
 
+        <section v-if="state?.over" class="thanks" role="status">
+          <MascotKai pose="cheer" size="companion" />
+          <h2 class="thanks-title">Thanks for playing, {{ state.me?.name ?? savedName }}!</h2>
+          <p v-if="finishLine" class="thanks-place">{{ finishLine }}</p>
+          <template v-if="state.log.length">
+            <p>Want to keep the songs? Save the list with every anime, song and artist.</p>
+            <button type="button" class="play-btn" @click="downloadSongLog(state.log)">Save the song list</button>
+          </template>
+        </section>
+
+        <template v-else>
         <div v-if="state?.song?.video || stage === 'waiting' || (stage === 'listen' && !buzzerShown)" class="progress">
           <p v-if="state?.song?.video" class="song">{{ state.song.video }}</p>
           <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
@@ -290,10 +309,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
           </p>
         </div>
+        </template>
       </div>
 
       <div class="play-songs">
-        <PartyThemeHistory v-if="stage === 'revealed' && state?.themeHistory" :shows="state.themeHistory" />
+        <PartyThemeHistory v-if="stage === 'revealed' && !state?.over && state?.themeHistory" :shows="state.themeHistory" />
 
         <PartySongLog v-if="state" :entries="state.log" :my-id="state.me?.id ?? null" />
       </div>
@@ -331,6 +351,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .me-panel,
+.thanks,
 .progress,
 .choice-list,
 .reveal,
@@ -360,6 +381,32 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   border: none;
   background: none;
   box-shadow: none;
+}
+
+.thanks {
+  --tone: var(--tone-songs);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.thanks p,
+.thanks-title {
+  margin: 0;
+}
+
+.thanks-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+
+.thanks-place {
+  color: var(--tone-songs);
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .me-panel {

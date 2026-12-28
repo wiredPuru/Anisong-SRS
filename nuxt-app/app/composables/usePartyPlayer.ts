@@ -63,6 +63,7 @@ export interface PartyPlayerState {
   lootOwner: string | null;
   themeHistory: PartyHistoryShow[] | null;
   log: PartyLogEntry[];
+  over: { place: number | null; of: number; score: number; team: string | null } | null;
 }
 
 export type PartyPlayerView = "checking" | "join" | "joined" | "kicked" | "banned";

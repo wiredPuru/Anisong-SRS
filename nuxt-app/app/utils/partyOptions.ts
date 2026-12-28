@@ -12,6 +12,7 @@ export interface PartyOptions {
   rulesSize: number;
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
+  randomBubbles: boolean;
   buzzLock: { mode: "song" | "time"; seconds: number };
   autoEffects: { enabled: boolean; levels: Record<AutoLevel, AutoEffect> };
 }
@@ -50,7 +51,7 @@ export const AUTO_EFFECT_CHOICES: readonly { id: AutoEffect; label: string }[] =
 
 const ORDINAL_RULES = new Intl.PluralRules("en", { type: "ordinal" });
 const ORDINAL_ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
-const ordinal = (number: number) => `${number}${ORDINAL_ENDINGS[ORDINAL_RULES.select(number)] ?? "th"}`;
+export const ordinal = (number: number) => `${number}${ORDINAL_ENDINGS[ORDINAL_RULES.select(number)] ?? "th"}`;
 
 /** "OP1 · 15th overall": the slot with its number counting the show's earlier seasons too. */
 export function slotWithOverall(slotLabel: string, note: PartyThemeNote | null | undefined): string {

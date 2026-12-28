@@ -2,7 +2,7 @@
 import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
-import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, stepEffects } from "~/utils/partyEffectOptions";
+import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, effectsInUse, isPlain, levelIndex, setRandom, stepEffects } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
 import { nextEffectsLabel } from "~/utils/partyNextEffects";
 
@@ -31,6 +31,13 @@ const upcoming = computed(() => props.state.nextEffects ?? unset.value ?? NO_EFF
 const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
 const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
+const randomNote = computed(() => {
+  if (!draft.value.random) return null;
+  if (target.value === "next") return "The next song gets blur, pixelate or bubbles, picked as it starts.";
+  const now = effectsInUse(props.state.effects);
+  const got = now ? `This song got ${now}. ` : "";
+  return got + (kept.value ? "Every song gets its own." : "Tick Keep for every song to pick again on each one.");
+});
 const nextLabel = computed(() => nextEffectsLabel(props.state));
 const nextHasOwn = computed(() => nextItem.value?.effectsFrom === "host");
 
@@ -53,7 +60,19 @@ function send(to: Target) {
 
 function update(patch: Partial<PartyEffects>) {
   const to = target.value;
-  drafts[to] = { ...drafts[to], ...patch };
+  // On this song a pick changes what Random chose; for the next one it stands in for Random.
+  const picks = "blur" in patch || "pixelate" in patch || "picture" in patch;
+  drafts[to] = { ...(to === "next" && picks ? setRandom(drafts[to], false) : drafts[to]), ...patch };
+  queueSend(to);
+}
+
+function toggleRandom() {
+  const to = target.value;
+  drafts[to] = setRandom(drafts[to], !drafts[to].random);
+  queueSend(to);
+}
+
+function queueSend(to: Target) {
   timers[to] ??= setTimeout(() => send(to), SEND_THROTTLE_MS);
 }
 
@@ -98,6 +117,13 @@ onBeforeUnmount(() => {
     <p v-if="nextLabel" class="effects-note" role="status">Next song: <strong>{{ nextLabel }}</strong></p>
     <p v-if="state.lightning" class="effects-note">A lightning round sets the screen itself. Only Mute applies until you stop it.</p>
     <p v-else-if="target === 'next' && nextHasOwn" class="effects-note">The next song has its own effects set in the queue. Those win over these.</p>
+
+    <div class="fx-row">
+      <button type="button" class="fx-pill fx-toggle" :class="{ on: draft.random }" :aria-pressed="draft.random === true" data-palette-target="effects-random" @click="toggleRandom">
+        Random
+      </button>
+      <span v-if="randomNote" class="fx-unit fx-random" role="status">{{ randomNote }}</span>
+    </div>
 
     <div v-for="row in STEPPED" :key="row.key" class="fx-stepper" :data-palette-target="`effects-${row.key}`">
       <button type="button" class="fx-pill fx-toggle" :class="{ on: draft[row.key] > 0 }" :aria-pressed="draft[row.key] > 0" @click="toggle(row)">
@@ -300,6 +326,10 @@ onBeforeUnmount(() => {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 14px;
+}
+
+.fx-random {
+  flex: 1;
 }
 
 .fx-unit {

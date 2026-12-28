@@ -20,6 +20,8 @@ const props = defineProps<{
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   ambient: boolean;
   censor: PartyDisplayState["censor"];
+  /** Seconds into the song that "Clear over" counts from. */
+  clearFrom: number;
   bubbles: PartyBubbles;
 }>();
 
@@ -90,26 +92,29 @@ const fx = computed<PartyEffects>(() => {
 
 // A reveal shows the answer clean; the stored effects wait for the next song.
 const active = computed(() => !props.revealed);
-const picture = computed(() => (active.value ? fx.value.picture : "video"));
+// A hint mode turned on mid-song counts up from the moment it was turned on.
+const roundElapsed = computed(() => elapsed.value - (props.lightning?.offset ?? 0));
+/** What an effect of this level is down to, with "Clear over" on. */
+const faded = (level: number) => effectStrength(level, fx.value.decay, fx.value.decaySeconds, props.lightning ? roundElapsed.value : elapsed.value - props.clearFrom);
+/** 1 while the picture or sound is fully held back, 0 once it is clear. A lightning round holds until its reveal. */
+const hold = computed(() => (!active.value ? 0 : props.lightning ? 1 : faded(1)));
+const picture = computed(() => (active.value && hold.value > 0 ? fx.value.picture : "video"));
 const showCover = computed(() => picture.value === "cover" && !coverFailed.value);
 const showVeil = computed(() => {
   if (showCover.value) return false;
   return picture.value === "blackout" || picture.value === "cover" || picture.value === "music" || props.kind === "audio";
 });
 const showMusic = computed(() => showVeil.value && (picture.value === "music" || props.kind === "audio"));
-// A hint mode turned on mid-song counts up from the moment it was turned on.
-const roundElapsed = computed(() => elapsed.value - (props.lightning?.offset ?? 0));
-const blurPx = computed(() =>
-  active.value ? effectStrength(fx.value.blur, fx.value.decay, fx.value.decaySeconds, roundElapsed.value) : 0,
-);
-const pixelBlock = computed(() =>
-  active.value ? pixelBlockSize(fx.value.pixelate, fx.value.decay, fx.value.decaySeconds, roundElapsed.value) : 0,
-);
+// The music player clears by fading off the video under it; a song with no video keeps it.
+const veilFading = computed(() => showMusic.value && props.kind === "video" && hold.value < 1);
+const pictureHidden = computed(() => showVeil.value && !veilFading.value);
+const blurPx = computed(() => (active.value ? faded(fx.value.blur) : 0));
+const pixelBlock = computed(() => (active.value ? visibleBlock(faded(fx.value.pixelate)) : 0));
 // The canvas draws whichever picture is showing; the element itself stays
 // loaded (and the clip keeps playing) underneath it.
 const bubbleSource = computed(() => (picture.value === "bubbles" && !showVeil.value ? media.value : null));
 const pixelSource = computed(() => {
-  if (pixelBlock.value <= 0 || showVeil.value || bubbleSource.value) return null;
+  if (pixelBlock.value <= 0 || pictureHidden.value || bubbleSource.value) return null;
   return showCover.value ? cover.value : media.value;
 });
 // Peek: a round window onto the clip that grows over the guess time and
@@ -147,7 +152,7 @@ const glowCanvas = ref<HTMLCanvasElement | null>(null);
 const clipTime = ref(0);
 const currentAspect = computed(() => aspects.value[slots.value.indexOf(props.token)] ?? 16 / 9);
 const censorBoxes = computed(() => {
-  if (!props.censor || failed.value || showVeil.value || showCover.value) return [];
+  if (!props.censor || failed.value || pictureHidden.value || showCover.value) return [];
   return props.censor.boxes.filter((box) => clipTime.value >= box.start && clipTime.value < box.end);
 });
 
@@ -229,8 +234,12 @@ function retryPlayback() {
   if (media.value && props.playing) requestPlay(media.value);
 }
 
-function followMuted() {
-  if (media.value) media.value.muted = active.value && fx.value.muted;
+/** Muted sound clears by getting louder. */
+const quiet = computed(() => (fx.value.muted ? hold.value : 0));
+function followSound() {
+  if (!media.value) return;
+  media.value.muted = quiet.value === 1;
+  media.value.volume = props.volume * (1 - (quiet.value === 1 ? 0 : quiet.value));
 }
 
 function registerElement(slot: number, element: unknown) {
@@ -279,7 +288,7 @@ function startCurrent() {
   if (part && !insidePart(part, element.currentTime + 0.01)) part = null;
   startPosition.value = element.currentTime;
   elapsed.value = 0;
-  followMuted();
+  followSound();
   followPlaying();
 }
 
@@ -345,9 +354,10 @@ watch(
   () => props.volume,
   (volume) => {
     for (const element of elements) if (element) element.volume = volume;
+    followSound();
   },
 );
-watch([() => fx.value.muted, active], followMuted);
+watch(quiet, followSound);
 watch(
   () => props.seekSeq,
   () => {
@@ -401,8 +411,8 @@ onBeforeUnmount(() => {
       :key="slotIndex"
       :ref="(element) => registerElement(slotIndex - 1, element)"
       class="party-media"
-      :class="slots[slotIndex - 1] === token && token ? { hidden: showVeil || showCover || pixelSource || bubbleSource } : 'preload'"
-      :style="[{ '--clip-aspect': aspects[slotIndex - 1] }, slots[slotIndex - 1] !== token || !token || showVeil || showCover || pixelSource || bubbleSource ? {} : visualStyle ?? {}]"
+      :class="slots[slotIndex - 1] === token && token ? { hidden: pictureHidden || showCover || pixelSource || bubbleSource } : 'preload'"
+      :style="[{ '--clip-aspect': aspects[slotIndex - 1] }, slots[slotIndex - 1] !== token || !token || pictureHidden || showCover || pixelSource || bubbleSource ? {} : visualStyle ?? {}]"
       :src="slots[slotIndex - 1] ? clipSrc(slots[slotIndex - 1]!) : UNLOCK_SRC"
       preload="auto"
       playsinline
@@ -424,7 +434,7 @@ onBeforeUnmount(() => {
       alt=""
       @error="coverFailed = true"
     />
-    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :look="bubbles" :playing="playing" :style="visualStyle" />
+    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :look="bubbles" :cleared="1 - hold" :playing="playing" :style="visualStyle" />
     <PartyPixelCanvas v-if="pixelSource" :source="pixelSource" :block-size="pixelBlock" :style="visualStyle" />
     <div
       v-if="censorBoxes.length"
@@ -458,7 +468,7 @@ onBeforeUnmount(() => {
     <div v-else-if="showVeil && loading" class="party-veil">
       <StudyPlayerKai mood="loading"><ActivityStatus label="Loading clip" :request-key="token" /></StudyPlayerKai>
     </div>
-    <PartyMusicVisual v-else-if="showMusic" :playing="playing" :analyser="analyser" />
+    <PartyMusicVisual v-else-if="showMusic" :playing="playing" :analyser="analyser" :style="veilFading ? { opacity: hold } : undefined" />
     <div v-else-if="showVeil" class="party-veil">
       <StudyPlayerKai :mood="playing ? 'listening' : 'paused'" :text="playing ? 'Listen closely!' : 'Paused'" />
     </div>

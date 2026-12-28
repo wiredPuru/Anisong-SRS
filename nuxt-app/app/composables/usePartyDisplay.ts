@@ -138,6 +138,7 @@ export interface PartyDisplayState {
   seekTo: number | null;
   seekSeq: number;
   skipSeq: number;
+  shotSeq: number;
   startFraction: number;
   partSeconds: number | null;
   effects: PartyEffects;
@@ -158,6 +159,8 @@ export interface PartyDisplayState {
   lootOwner: string | null;
   songArtistColors: boolean;
   rulesSize: number;
+  /** Seconds into the song that "Clear over" counts from. */
+  clearFrom: number;
   bubbles: PartyBubbles;
   alsoUsed: PartyHistoryShow[];
   showList: { shows: PartyHistoryShow[]; line: number } | null;

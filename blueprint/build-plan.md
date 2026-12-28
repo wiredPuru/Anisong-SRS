@@ -1700,6 +1700,8 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 158c. **Host panel and big screen** - The host's settings, timer, and who holds what; the display shows the whole box with everyone in it.
   - [x] 158d. **Quiz and bonus** - Start turns the collected songs into the queue in random order, adds the owner's bonus by itself, and names the owner at the reveal.
   - [x] 158e. **Towers** - Places on the map holding five songs at once: up close a player sees all five and picks one, and the rest stay for whoever comes next. The host sets how many towers there are.
+- [x] 159. **Party random effects** - A Random button in the host's Effects panel that, with Keep for every song, gives each song its own effect, a random bubble look, and Clear over working for every effect.
+- [x] 160. **Party end of the game** - Show results and End game become one step: the song plays out and pauses under the results, which stay until a new game. The host can save a screenshot of the display, and phones get a thank-you with the song list to save.
 
 ## Plan maintenance
 

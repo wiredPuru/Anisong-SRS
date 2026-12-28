@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurStyle, effectStrength, pixelBlockSize } from "./partyEffects";
+import { blurStyle, effectStrength, visibleBlock } from "./partyEffects";
 
 describe("effectStrength", () => {
   it("holds steady without decay", () => {
@@ -22,11 +22,11 @@ describe("effectStrength", () => {
   });
 });
 
-describe("pixelBlockSize", () => {
+describe("visibleBlock", () => {
   it("rounds the block size and switches off below 2px", () => {
-    expect(pixelBlockSize(32, true, 10, 5)).toBe(16);
-    expect(pixelBlockSize(32, true, 10, 9.6)).toBe(0);
-    expect(pixelBlockSize(0, false, 10, 0)).toBe(0);
+    expect(visibleBlock(15.6)).toBe(16);
+    expect(visibleBlock(1.3)).toBe(0);
+    expect(visibleBlock(0)).toBe(0);
   });
 });
 

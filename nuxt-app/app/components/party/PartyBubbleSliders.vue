@@ -6,11 +6,23 @@ const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const { draft, update } = usePartyOptions(() => props.state, (command) => emit("command", command));
+/** With random bubbles the sliders show what this song got. */
+const random = computed(() => props.state.effects.random === true || draft.value.randomBubbles);
+const look = computed(() => (random.value ? props.state.bubbles : draft.value.bubbles));
 const changed = computed(() => BUBBLE_SLIDERS.some(({ id }) => draft.value.bubbles[id] !== DEFAULT_BUBBLES[id]));
 </script>
 
 <template>
   <div class="bubble-sliders" role="group" aria-label="Bubbles">
+    <label class="bubble-random">
+      <input
+        type="checkbox"
+        :checked="random"
+        :disabled="state.effects.random === true"
+        @change="update({ randomBubbles: ($event.target as HTMLInputElement).checked })"
+      />
+      Random look for every song
+    </label>
     <label v-for="row in BUBBLE_SLIDERS" :key="row.id" class="bubble-row">
       <span>{{ row.label }}</span>
       <input
@@ -18,12 +30,13 @@ const changed = computed(() => BUBBLE_SLIDERS.some(({ id }) => draft.value.bubbl
         :min="row.min"
         :max="row.max"
         step="5"
-        :value="draft.bubbles[row.id]"
+        :value="look[row.id]"
+        :disabled="random"
         @input="update({ bubbles: { ...draft.bubbles, [row.id]: Number(($event.target as HTMLInputElement).value) } })"
       />
-      <span class="bubble-value">{{ draft.bubbles[row.id] }}%</span>
+      <span class="bubble-value">{{ look[row.id] }}%</span>
     </label>
-    <button v-if="changed" type="button" class="bubble-reset" @click="update({ bubbles: { ...DEFAULT_BUBBLES } })">Usual bubbles</button>
+    <button v-if="changed && !random" type="button" class="bubble-reset" @click="update({ bubbles: { ...DEFAULT_BUBBLES } })">Usual bubbles</button>
   </div>
 </template>
 
@@ -42,6 +55,14 @@ const changed = computed(() => BUBBLE_SLIDERS.some(({ id }) => draft.value.bubbl
   grid-template-columns: 6.5em minmax(0, 1fr) 3.5em;
   align-items: center;
   gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bubble-random {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 700;
 }

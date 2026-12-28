@@ -4,9 +4,9 @@ import type { PartyLogEntry, PartyPhoneAnswer, PartySongScorer } from "~/composa
 import { MARK_ICONS } from "~/utils/partyMarks";
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { signedPoints } from "~/utils/partyRoundPoints";
-import { downloadFile, songLogFileName, songLogToCsv } from "~/utils/partySongExport";
+import { downloadSongLog } from "~/utils/partySongExport";
 
-const props = defineProps<{ entries: PartyLogEntry[]; myId: number | null }>();
+defineProps<{ entries: PartyLogEntry[]; myId: number | null }>();
 
 const PART_LABELS = { wrongBuzz: "Wrong buzz", other: "Points" };
 type Part = PartySongScorer["parts"][number];
@@ -61,11 +61,6 @@ async function load(entry: PartyLogEntry) {
   }
 }
 
-function exportSongs() {
-  const url = URL.createObjectURL(new Blob([`\uFEFF${songLogToCsv(props.entries)}`], { type: "text/csv;charset=utf-8" }));
-  downloadFile(url, songLogFileName(new Date()));
-  URL.revokeObjectURL(url);
-}
 </script>
 
 <template>
@@ -74,7 +69,7 @@ function exportSongs() {
     <summary class="log-heading">Song log ({{ entries.length }})</summary>
     <div class="log-top">
       <span>Pick a song to see its show's openings and endings.</span>
-      <button type="button" class="log-link" @click="exportSongs">Export songs</button>
+      <button type="button" class="log-link" @click="downloadSongLog(entries)">Export songs</button>
     </div>
     <ol>
       <li v-for="entry in entries" :key="keyOf(entry)" :class="{ scored: entry.scored }">
