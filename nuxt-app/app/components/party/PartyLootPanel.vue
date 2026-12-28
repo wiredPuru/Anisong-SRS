@@ -182,7 +182,7 @@ const headline = computed(() => {
     <template v-else>
       <p class="headline" role="status">{{ headline }}</p>
       <p v-if="status.error" class="problem" role="alert">{{ status.error }} Close the box to change the choices.</p>
-      <p v-else-if="status.phase === 'ready' && status.found < status.wanted" class="note">Only {{ status.found }} of the {{ status.wanted }} you asked for match, so the box is smaller.</p>
+      <p v-else-if="status.phase !== 'preparing' && status.found < status.wanted" class="note">Only {{ status.found }} of the {{ status.wanted }} songs you asked for were found, so the box is smaller. Fewer filters or more difficulties give more.</p>
 
       <div class="row">
         <button v-if="status.phase === 'preparing' || status.phase === 'ready'" type="button" class="btn main" :disabled="busy || status.phase !== 'ready' || !status.found" @click="send('start')">

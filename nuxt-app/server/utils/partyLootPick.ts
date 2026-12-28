@@ -52,8 +52,10 @@ export interface CatalogRound<T> {
 }
 
 const CATALOG_ROUND = 25;
-/** Rounds in a row with no new show before the catalog counts as used up. */
+/** Rounds in a row with no new song before the catalog counts as used up. */
 const EMPTY_ROUNDS = 3;
+/** More patience while new songs come from shows already picked: only once those are gone are more shows looked up. */
+const REPEAT_ROUNDS = 15;
 
 /** Up to `count` online songs, each from a different show. `onFound` hears the total after each round. */
 export async function pickCatalogShows<T extends Song>(
@@ -64,15 +66,18 @@ export async function pickCatalogShows<T extends Song>(
   const seen = new Set<number>();
   const byShow = new Map<string, T>();
   let empty = 0;
-  while (byShow.size < count && empty < EMPTY_ROUNDS) {
-    const { songs, done } = await fetchRound(seen, Math.min(CATALOG_ROUND, count - byShow.size));
+  let repeats = 0;
+  while (byShow.size < count && empty < EMPTY_ROUNDS && repeats < REPEAT_ROUNDS) {
+    const { songs, done } = await fetchRound(seen, CATALOG_ROUND);
     const before = byShow.size;
+    const heard = seen.size;
     for (const song of songs) {
       seen.add(-song.cardId);
       const show = showOf(song);
       if (byShow.size < count && !byShow.has(show)) byShow.set(show, song);
     }
-    empty = byShow.size > before ? 0 : empty + 1;
+    empty = seen.size > heard ? 0 : empty + 1;
+    repeats = byShow.size > before ? 0 : repeats + 1;
     if (!onFound(byShow.size) || done) break;
   }
   return [...byShow.values()];

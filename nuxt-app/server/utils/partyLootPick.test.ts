@@ -56,6 +56,17 @@ describe("pickCatalogShows", () => {
     expect(fetchRound.mock.lastCall![0].has(1)).toBe(true);
   });
 
+  it("sits through repeats of shows it already has until new shows come", async () => {
+    // Six rounds of other songs from the same 25 shows, then 25 new shows.
+    const rounds = [0, 0, 0, 0, 0, 0, 25];
+    let next = 0;
+    const fetchRound = async () => {
+      const first = rounds.shift() ?? 25;
+      return { songs: Array.from({ length: 25 }, (_, n) => song(-++next, first + n + 1)), done: false };
+    };
+    expect(await pickCatalogShows(50, fetchRound, () => true)).toHaveLength(50);
+  });
+
   it("matches shows with no AniList id by title", async () => {
     const picked = await pickCatalogShows(5, async () => ({ songs: [song(-1, undefined, "Kochikame"), song(-2, undefined, "KOCHIKAME")], done: true }), () => true);
     expect(picked).toHaveLength(1);
