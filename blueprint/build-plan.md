@@ -1691,6 +1691,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 152. **Party wider scoreboard, buzzer reset and phone view** - the display scoreboard starts wider and its width can be dragged during a game; "Reset buzzers" lets everyone buzz again on the same song; "Phone view" on the host panel shows any player's phone live, look-only.
 - [x] 153. **Party video answer key** - Claude reads the answers a saved YouTube video shows and when, and the host panel shows the answer to the question now playing above a timeline of all of them, private to the host.  Same day: the host's copy can stay a set number of seconds ahead of the display, and whoever answers on a video waits a few seconds (4 by default) before buzzing again.
 - [x] 154. **Party fixes and live options** - Vote to skip plays the song's last seconds under "Skipping to next", openings show their overall number and versions on the reveal, AMQ mode takes a parent series and several artists, and picks can change until the reveal. New options: clear the queue, downloaded clips only, a timed or whole-song buzzer lock, automatic effects by difficulty, live bubble settings, and song and artist colors.
+- [x] 155. **Party lab** - `bun run party:lab` opens a test party on one screen: the display, the host panel, and up to 20 separate phones or bots, on a throwaway copy of the library.
 
 ## Plan maintenance
 

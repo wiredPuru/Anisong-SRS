@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GAQ Party lab</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg: #14151a; --panel: #1f2129; --line: #3a3d49; --text: #f1f1f4; --muted: #a9acb8; --accent: #ff9cc0; --on: #7fdc9d; --phone: 210px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 16px; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group > span { color: var(--muted); }
+  button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.main { background: var(--accent); border-color: var(--accent); color: #2a1019; font-weight: 700; }
+  button[aria-pressed="true"] { border-color: var(--on); color: var(--on); }
+  input[type="range"] { width: 90px; accent-color: var(--accent); }
+  input[type="checkbox"] { accent-color: var(--accent); }
+  label { display: flex; align-items: center; gap: 6px; }
+  output { min-width: 3em; }
+  #error { margin: 0; color: #ffb4a8; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; padding: 12px; }
+  .screens { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; }
+  .frame { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #000; }
+  .frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+  #phones { min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 10px; }
+  .player { width: var(--phone); padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .player.away { border-style: dashed; }
+  .player header { display: flex; justify-content: space-between; gap: 6px; font-weight: 700; }
+  .player .tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .player .tools button { padding: 2px 8px; font-size: 12px; }
+  .player .note { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .player .frame { margin-top: 8px; aspect-ratio: 390 / 780; }
+  .empty { max-width: 34em; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>GAQ Party lab</h1>
+  <div class="group"><button class="main" data-do="game">Start a test game</button></div>
+  <div class="group"><span>Add</span>
+    <button data-do="add" data-body='{"count":1}'>Phone</button>
+    <button data-do="add" data-body='{"count":4}'>4 phones</button>
+    <button data-do="add" data-body='{"count":1,"bot":true}'>Bot</button>
+    <button data-do="add" data-body='{"count":5,"bot":true}'>5 bots</button>
+    <button data-do="clear">Remove all</button>
+  </div>
+  <div class="group"><span>Everyone</span>
+    <button data-do="act" data-body='{"act":"race"}'>Buzz at once</button>
+    <button data-do="act" data-body='{"act":"buzz"}'>One buzzes</button>
+    <button data-do="act" data-body='{"act":"right"}'>Answer right</button>
+    <button data-do="act" data-body='{"act":"wrong"}'>Answer wrong</button>
+    <button data-do="act" data-body='{"act":"skip"}'>Vote to skip</button>
+  </div>
+  <div class="group"><span>Bots</span>
+    <label>Right <input id="accuracy" type="range" min="0" max="100" step="10"><output id="accuracyOut"></output></label>
+    <label>Think <input id="delay" type="range" min="0" max="20" step="1"><output id="delayOut"></output></label>
+    <label><input id="skips" type="checkbox"> Vote to skip</label>
+  </div>
+  <div class="group"><label><span>Phone size</span> <input id="size" type="range" min="130" max="400" step="10" value="210"></label></div>
+  <p id="error" role="alert"></p>
+</div>
+<main>
+  <div class="screens">
+    <div class="frame" id="display" data-width="1600"></div>
+    <div class="frame" id="host" data-width="1500"></div>
+  </div>
+  <div id="phones"><p class="empty" id="empty">Click the display once so it can play sound, then add phones or bots. Phones are yours to tap. Bots answer on their own, and "Show phone" opens what they see. You still judge buzzes and give points in the host panel. Everything runs on a copy of your library, thrown away when the lab stops.</p></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const base = Number(location.port);
+const cards = new Map();
+
+// Frames keep a real screen's size and are scaled to fit, so each page lays
+// itself out as it would for real.
+const fit = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const frame = target.querySelector("iframe");
+    if (!frame) continue;
+    const width = Number(target.dataset.width);
+    const scale = target.clientWidth / width;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${target.clientHeight / scale}px`;
+    frame.style.transform = `scale(${scale})`;
+  }
+});
+function openFrame(box, url, title) {
+  const frame = document.createElement("iframe");
+  frame.title = title;
+  frame.allow = "autoplay; clipboard-write";
+  frame.src = url;
+  box.append(frame);
+  fit.observe(box);
+}
+openFrame($("display"), `http://127.0.0.1:${base + 1}/party/display`, "Display");
+openFrame($("host"), `http://127.0.0.1:${base + 2}/party/host`, "Host panel");
+
+function make(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function setPhone(card, open) {
+  card.open = open;
+  card.show.textContent = open ? "Hide phone" : "Show phone";
+  if (!open) {
+    card.box?.remove();
+    card.box = null;
+  } else if (!card.box) {
+    card.box = make("div", { className: "frame" });
+    card.box.dataset.width = "390";
+    card.root.append(card.box);
+    openFrame(card.box, `http://127.0.0.1:${card.port}/party/play`, card.name.textContent);
+  }
+}
+
+function addCard(player) {
+  const seat = player.seat;
+  const card = { port: player.port, box: null, bot: player.bot };
+  card.name = make("span", { textContent: player.name });
+  card.score = make("span");
+  card.note = make("p", { className: "note" });
+  card.auto = make("button", { textContent: "Plays itself", onclick: () => send("bot", { seat, on: !card.bot }) });
+  card.show = make("button", { onclick: () => setPhone(card, !card.open) });
+  card.rejoin = make("button", { textContent: "Rejoin", onclick: async () => {
+    await send("rejoin", { seat });
+    if (card.open) { setPhone(card, false); setPhone(card, true); }
+  } });
+  const remove = make("button", { textContent: "Remove", onclick: () => send("remove", { seat }) });
+  card.root = make("article", { className: "player" }, make("header", {}, card.name, card.score), card.note, make("div", { className: "tools" }, card.auto, card.show, card.rejoin, remove));
+  $("phones").append(card.root);
+  setPhone(card, !player.bot);
+  return card;
+}
+
+function render({ players, settings }) {
+  const seats = new Set(players.map(({ seat }) => seat));
+  for (const [seat, card] of cards) if (!seats.has(seat)) { card.root.remove(); cards.delete(seat); }
+  for (const player of players) {
+    if (!cards.has(player.seat)) cards.set(player.seat, addCard(player));
+    const card = cards.get(player.seat);
+    card.bot = player.bot;
+    card.score.textContent = player.score;
+    card.auto.setAttribute("aria-pressed", player.bot);
+    card.rejoin.hidden = player.inGame;
+    card.root.classList.toggle("away", !player.connected);
+    card.note.textContent = !player.inGame ? "Not in the game" : player.connected ? (player.bot ? "Bot" : "Phone") : "Disconnected";
+  }
+  $("empty").hidden = players.length > 0;
+  if (!$("accuracy").matches(":active")) $("accuracy").value = settings.accuracy;
+  if (!$("delay").matches(":active")) $("delay").value = settings.delay;
+  $("skips").checked = settings.skips;
+  showSettings();
+}
+function showSettings() {
+  $("accuracyOut").textContent = `${$("accuracy").value}%`;
+  $("delayOut").textContent = `${$("delay").value}s`;
+}
+
+let latest = 0;
+async function ask(path, options) {
+  const run = ++latest;
+  try {
+    const response = await fetch(`/lab/${path}`, options);
+    const reply = await response.json();
+    if (reply.error) $("error").textContent = reply.error;
+    else if (run === latest) render(reply);
+    return !reply.error;
+  } catch {
+    $("error").textContent = "The lab has stopped. Start it again with: bun run party:lab";
+    return false;
+  }
+}
+async function send(action, body = {}) {
+  $("error").textContent = "";
+  return ask(action, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+
+for (const button of document.querySelectorAll("[data-do]")) {
+  button.onclick = async () => {
+    button.disabled = true;
+    await send(button.dataset.do, JSON.parse(button.dataset.body ?? "{}"));
+    button.disabled = false;
+  };
+}
+for (const id of ["accuracy", "delay", "skips"]) {
+  $(id).oninput = showSettings;
+  $(id).onchange = () => send("settings", { accuracy: Number($("accuracy").value), delay: Number($("delay").value), skips: $("skips").checked });
+}
+$("size").oninput = () => $("phones").style.setProperty("--phone", `${$("size").value}px`);
+
+ask("state");
+setInterval(() => ask("state"), 1000);
+</script>
+</body>
+</html>

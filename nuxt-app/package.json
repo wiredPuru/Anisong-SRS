@@ -10,6 +10,7 @@
     "preview": "node scripts/preview.mjs",
     "launch": "bun run launcher/index.ts",
     "party": "bun run launcher/party.ts",
+    "party:lab": "bun run launcher/partyLab.ts",
     "package": "bun run scripts/package.ts",
     "measure": "bun run scripts/measure.ts",
     "test": "vitest run",

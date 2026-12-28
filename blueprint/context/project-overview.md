@@ -3515,6 +3515,15 @@ amount that sets its share of the songs, in and outside the library. No
       Screen; the header's Display and Player page links, the phone's "Song x of y" and the
       15-second timer action are gone (Settings keeps its timer).
 
+155. **Party lab** - done 2026-12-27. `bun run party:lab` (`launcher/partyLab.ts`, `lab.html`) is a
+    developer tool: one page at `127.0.0.1:4200` framing the display, a signed-in host panel and up
+    to 20 phones, on a temporary copy of the database that is deleted when it stops. Browsers share
+    cookies between ports, so each phone gets its own port and the launcher holds its cookies
+    (`cookieJar.ts`), with an address of its own so a ban removes one phone. Any player can play
+    itself (`labBot.ts`: buzzes, typed answers, multiple choice, skip votes, by accuracy and think
+    time), and buttons make everyone buzz at once, answer right or wrong, or vote to skip. The host
+    still judges. No app route changed; `serveDoor.ts` is shared with `party.ts`. Not packaged.
+
 ## Data model
 
 ### Listen request queue (session-only)

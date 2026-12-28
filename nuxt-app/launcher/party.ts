@@ -1,7 +1,8 @@
 import { homedir, networkInterfaces } from "node:os";
-import { DOOR_HOME, type Door, decideDoorRequest, doorClientIp, lanAddresses } from "./partyDoors.ts";
+import { DOOR_HOME, type Door, lanAddresses } from "./partyDoors.ts";
 import { join } from "node:path";
 import { pickPartyDataDir } from "./partyDataDir.ts";
+import { serveDoor } from "./serveDoor.ts";
 import { applyServerEnv, isCompiled, openBrowser, realDir, startBuiltServer, waitForServer } from "./serverEnv.ts";
 import { resolveUserDataDir } from "./userDataDir.ts";
 
@@ -50,45 +51,9 @@ if (!(await waitForServer(`${internalOrigin}/`))) {
   process.exit(1);
 }
 
-function serveDoor(door: Door, hostname: string, port: number) {
+function openDoor(door: Door, hostname: string, port: number) {
   try {
-    return Bun.serve({
-      hostname,
-      port,
-      // Server-sent event streams sit quiet between the app's 5s heartbeats.
-      idleTimeout: 30,
-      // Never Bun's development error page, which would show a stack trace
-      // on the projector.
-      development: false,
-      async fetch(request, server) {
-        const url = new URL(request.url);
-        const decision = decideDoorRequest(door, url.pathname);
-        if (decision.kind === "notFound") return new Response("Not Found", { status: 404 });
-        if (decision.kind === "redirect") return Response.redirect(decision.location, 302);
-
-        // Overwritten, never passed through: the app trusts these two headers
-        // to know which door a request used and who sent it.
-        const headers = new Headers(request.headers);
-        headers.delete("host");
-        headers.set("x-gaq-party-door", door);
-        headers.set("x-gaq-party-client-ip", doorClientIp(server.requestIP(request)?.address, request.headers.get("cf-connecting-ip")));
-
-        const hasBody = request.method !== "GET" && request.method !== "HEAD";
-        try {
-          return await fetch(`${internalOrigin}${url.pathname}${url.search}`, {
-            method: request.method,
-            headers,
-            body: hasBody ? request.body : undefined,
-            redirect: "manual",
-            // Pass compressed bodies through as-is so Content-Encoding and
-            // Content-Length stay true for the browser.
-            decompress: false,
-          });
-        } catch {
-          return new Response("The party server is not responding.", { status: 502 });
-        }
-      },
-    });
+    serveDoor({ door, hostname, port, internalOrigin });
   } catch (err) {
     console.error(`Could not open the ${door} port ${port}. Is another copy of GAQ Party running?`);
     console.error(err);
@@ -96,9 +61,9 @@ function serveDoor(door: Door, hostname: string, port: number) {
   }
 }
 
-serveDoor("display", displayOnLan ? "0.0.0.0" : "127.0.0.1", displayPort);
-serveDoor("control", "0.0.0.0", controlPort);
-serveDoor("player", "0.0.0.0", playerPort);
+openDoor("display", displayOnLan ? "0.0.0.0" : "127.0.0.1", displayPort);
+openDoor("control", "0.0.0.0", controlPort);
+openDoor("player", "0.0.0.0", playerPort);
 
 // Nitro closes its own server on these signals but not the doors, which
 // would keep the process alive holding their ports with nothing behind them.
