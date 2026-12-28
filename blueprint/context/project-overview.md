@@ -3505,15 +3505,23 @@ amount that sets its share of the songs, in and outside the library. No
       locked until the next song or for a set number of seconds (Settings > Round); an automatic
       effect per difficulty by AniList popularity (`partyAutoEffects.ts`, Settings > Screen, off by
       default), which anything the host sets for a song beats; bubble speed, size, count and
-      pulse, changed live in Effects; song and artist colors on the display and host panel (off by
+      pulse, changed live in Effects, and still while the song is stopped (a buzz or a pause); song and artist colors on the display and host panel (off by
       default).
     - **Queue:** Clear queue removes every song still to come (`queueClear`), and endless builds new
       ones; changing endless settings mid-game replaces the endless songs still to come. "Downloaded
       clips only" sits in Endless filters.
     - **Also:** pixelate's top level is 77 (was 64); a quiet live connection reconnects after 15
       seconds and covers are keyed by song, against stuck song info; Rules moved into Settings >
-      Screen; the header's Display and Player page links, the phone's "Song x of y" and the
+      Screen, with a text size for the display (`rulesSize`, 40 to 150%); the header's Display and Player page links, the phone's "Song x of y" and the
       15-second timer action are gone (Settings keeps its timer).
+    Next day: phones can vote to skip before the reveal ("Skip after the reveal"). Nothing happens
+    until the answer is out; if more than half want it then, the song plays its last 5 seconds with
+    the answer up and moves on (`settleSkipVote`; a paused song or a lightning round holds the answer
+    for 5 seconds instead). Not on YouTube videos, which never reveal.
+    The phones' Vote to skip is a large yellow button at the very top of `/party/play`, kept in view
+    while scrolling. Under it a bar shows how far into the song the screen is, with the time left
+    (`partyClock.ts`, `PartySongProgress.vue`); in a lightning round it counts to the reveal, then to
+    the next song. It travels as its own small stream event, once a second.
 
 155. **Party lab** - done 2026-12-27. `bun run party:lab` (`launcher/partyLab.ts`, `lab.html`) is a
     developer tool: one page at `127.0.0.1:4200` framing the display, a signed-in host panel and up
@@ -3523,6 +3531,21 @@ amount that sets its share of the songs, in and outside the library. No
     itself (`labBot.ts`: buzzes, typed answers, multiple choice, skip votes, by accuracy and think
     time), and buttons make everyone buzz at once, answer right or wrong, or vote to skip. The host
     still judges. No app route changed; `serveDoor.ts` is shared with `party.ts`. Not packaged.
+
+156. **Party show list on screen** - done 2026-12-28. "Show this list on the screen", above the
+    openings and endings in the host's song panel (also More options and Shift+P), puts that list on
+    the display and scrolls it as the host scrolls theirs. It appears only once the answer is
+    revealed, and not at all while the reveal leaves out the anime, song or OP/ED number. The host
+    sends the row being read (`showListScroll`, `app/utils/partyShowList.ts`), since the two lists
+    differ in size; every song starts at the top. The toggle (`showList`) stays on across songs and
+    End game, not a restart. A movable, widenable layout piece (`showList`).
+    Same day: "Random part" with a number of seconds (5 to 300, `options.songPart`, remembered) in the
+    transport. From the next song, a random part that long plays and then the song counts as over:
+    the reveal, auto-next, Skip to end and the phones' time left all go by the part (`partySongPart.ts`,
+    `PartyPosition.part`). The host jumping outside it plays the rest of the song. Not for videos.
+    Same day: lightning rounds are off the host panel for now, at the user's request. Their code stays
+    (`PartyLightningPanel.vue` is not mounted), so putting the panel and its palette entry back
+    restores them.
 
 ## Data model
 

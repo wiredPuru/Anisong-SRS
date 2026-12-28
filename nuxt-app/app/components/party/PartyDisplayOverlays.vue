@@ -7,6 +7,7 @@ const props = defineProps<{
   roundPoints: PartyRoundPoint[];
   skipVote: PartySkipVote | null;
   rules: string | null;
+  rulesSize: number;
   banner: PartyBanner | null;
   join: PartyJoinInfo | null;
   answering: string | null;
@@ -47,7 +48,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
   <div class="overlays">
     <PartyLayoutFrame v-if="board || rulesShown" piece="scoreboard">
       <aside class="scoreboard" aria-label="Scoreboard">
-        <PartyRulesCard v-if="rulesShown" :text="rulesShown" :divided="Boolean(board)" />
+        <PartyRulesCard v-if="rulesShown" :text="rulesShown" :size="rulesSize" :divided="Boolean(board)" />
         <template v-if="board">
           <ol class="scoreboard-list">
             <li v-for="(player, index) in board" :key="player.id" class="scoreboard-item" :class="{ team: player.memberRows }">

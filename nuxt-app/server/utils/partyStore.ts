@@ -85,6 +85,7 @@ import {
   type PartyJoinInfo,
   type PartyPosition,
   type PartyQueueItem,
+  SKIP_REVEAL_SECONDS,
   settleSkipVote,
 } from "./partyGame.ts";
 
@@ -341,6 +342,8 @@ function scheduleCooldown(): void {
 
 // A little past the last seconds, for a display that never reports the end.
 const SKIP_FALLBACK_MS = 9000;
+// How long the answer stays when a song voted off early is not playing to an end.
+const SKIP_HOLD_MS = SKIP_REVEAL_SECONDS * 1000;
 let skipHandle: ReturnType<typeof setTimeout> | null = null;
 
 function scheduleSkip(): void {
@@ -348,10 +351,11 @@ function scheduleSkip(): void {
   skipHandle = null;
   if (!state.skipping) return;
   const token = currentPartyItem(state)?.token;
+  const held = !state.playing || state.lightning !== null;
   skipHandle = setTimeout(() => {
     skipHandle = null;
-    if (state.skipping && state.playing && currentPartyItem(state)?.token === token) commit(applyPartyCommand(state, { type: "next" }));
-  }, SKIP_FALLBACK_MS);
+    if (state.skipping && (state.playing || held) && currentPartyItem(state)?.token === token) commit(applyPartyCommand(state, { type: "next" }));
+  }, held ? SKIP_HOLD_MS : SKIP_FALLBACK_MS);
 }
 
 let levelOf: LevelOf | null = null;
@@ -711,7 +715,7 @@ function topUpEndless(): void {
 
 // Any change can settle a vote: a new vote, but also a phone leaving.
 function commit(changed: PartyGameState): void {
-  const next = settleSkipVote(changed);
+  const next = settleSkipVote(changed, state);
   if (next === state) return;
   const moved = next.index !== state.index || next.queue !== state.queue;
   const clipsChanged = moved || next.clipStatus !== state.clipStatus;

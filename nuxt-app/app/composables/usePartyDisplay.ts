@@ -138,6 +138,7 @@ export interface PartyDisplayState {
   seekSeq: number;
   skipSeq: number;
   startFraction: number;
+  partSeconds: number | null;
   effects: PartyEffects;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   choices: { question: string; options: string[] } | null;
@@ -153,8 +154,10 @@ export interface PartyDisplayState {
   answer: PartyAnswer | null;
   themeNote: PartyThemeNote | null;
   songArtistColors: boolean;
+  rulesSize: number;
   bubbles: PartyBubbles;
   alsoUsed: PartyHistoryShow[];
+  showList: { shows: PartyHistoryShow[]; line: number } | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };
@@ -171,6 +174,7 @@ export interface PartyPositionReport {
   elapsed: number;
   ended?: boolean;
   failed?: boolean;
+  part?: { start: number; end: number };
 }
 
 const RETRY_MIN_MS = 1000;

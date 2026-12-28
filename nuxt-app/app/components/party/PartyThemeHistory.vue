@@ -11,6 +11,8 @@ const props = defineProps<{
   note?: string | null;
   // Looking back at a song that is over.
   past?: boolean;
+  // The display: nobody there can open a group, so all of them are.
+  unfolded?: boolean;
 }>();
 const emit = defineEmits<{ add: [song: PartyHistoryAdd, position: QueuePosition] }>();
 
@@ -38,7 +40,7 @@ const parts = computed(() => splitHistory(props.shows));
 
 <template>
   <section class="history" aria-label="Openings and endings">
-    <details v-for="group in parts" :key="group.id" class="history-group" :open="group.open">
+    <details v-for="group in parts" :key="group.id" class="history-group" :class="{ unfolded }" :open="unfolded || group.open">
       <summary>{{ group.label }}</summary>
       <template v-for="(show, index) in group.shows" :key="index">
         <p v-if="group.id === 'other'" class="history-show">{{ show.title }}<span v-if="show.year"> ({{ show.year }})</span></p>
@@ -84,7 +86,7 @@ const parts = computed(() => splitHistory(props.shows));
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--history-size, 14px);
   text-align: left;
 }
 
@@ -96,6 +98,14 @@ const parts = computed(() => splitHistory(props.shows));
   padding: 4px 0;
   font-weight: 700;
   cursor: pointer;
+}
+
+.history-group.unfolded summary {
+  list-style: none;
+}
+
+.history-group.unfolded summary::-webkit-details-marker {
+  display: none;
 }
 
 .history .history-show {
@@ -144,13 +154,13 @@ const parts = computed(() => splitHistory(props.shows));
 .history-text small {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.86em;
 }
 
 .history-tag {
   flex: none;
   color: var(--pass);
-  font-size: 12px;
+  font-size: 0.86em;
   font-weight: 700;
 }
 

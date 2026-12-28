@@ -40,6 +40,12 @@ describe("shouldRevealEarly", () => {
     expect(shouldRevealEarly(base({}, 85))).toBe(true);
   });
 
+  it("goes by the end of the part being played", () => {
+    const at = (currentTime: number) => base({ position: { ...base({}, currentTime).position!, part: { start: 20, end: 50 } } }, currentTime);
+    expect(shouldRevealEarly(at(44))).toBe(false);
+    expect(shouldRevealEarly(at(45))).toBe(true);
+  });
+
   it("holds when auto-advance is off, a lightning round runs, or someone is buzzing", () => {
     expect(shouldRevealEarly(base({ autoAdvance: false }, 89))).toBe(false);
     expect(shouldRevealEarly(base({ lightning: { mode: "regular", guessSeconds: 12, revealSeconds: 5 } }, 89))).toBe(false);

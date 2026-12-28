@@ -1,3 +1,4 @@
+import { partyClock } from "../../../utils/partyClock.ts";
 import { toPlayerState } from "../../../utils/partyGame.ts";
 import { getSessionPlayer } from "../../../utils/partySession.ts";
 import { partyPlayers } from "../../../utils/partyStore.ts";
@@ -11,6 +12,6 @@ export default defineEventHandler((event) => {
   return streamPartyView(
     event,
     (state) => ({ ...toPlayerState(state, playerId), kicked: partyPlayers.wasKicked(playerId) }),
-    () => partyPlayers.streamClosed(playerId),
+    { onClosed: () => partyPlayers.streamClosed(playerId), clock: partyClock },
   );
 });

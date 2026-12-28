@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { SONG_PART_RANGE } from "~/utils/partyOptions";
+import { parsePartSeconds } from "~/utils/partySongPart";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -9,13 +11,24 @@ const position = computed(() => {
   const reported = props.state.position;
   return reported && current.value ? reported : null;
 });
+const { draft: options, update } = usePartyOptions(() => props.state, (command) => emit("command", command));
+function setPartSeconds(input: HTMLInputElement) {
+  const seconds = parsePartSeconds(input.value, SONG_PART_RANGE);
+  if (seconds !== null) update({ songPart: { ...options.value.songPart, seconds } });
+  input.value = String(options.value.songPart.seconds);
+}
+// Where in the song the part being played lies.
+const partBand = computed(() => {
+  const { part, duration } = position.value ?? {};
+  return part && duration ? { left: `${(part.start / duration) * 100}%`, width: `${((part.end - part.start) / duration) * 100}%` } : null;
+});
 const progress = computed(() => {
   const p = position.value;
   return p && p.duration ? Math.min(1, p.currentTime / p.duration) : 0;
 });
 const blocked = computed(() => props.state.playing && position.value?.blocked);
 // Asked to play, but the display has not said it is: the clip is loading.
-const loading = computed(() => props.state.playing && Boolean(current.value) && !position.value?.playing && !blocked.value);
+const loading = computed(() => props.state.playing && Boolean(current.value) && !position.value?.playing && !position.value?.ended && !blocked.value);
 const clipFailed = computed(() => Boolean(position.value?.failed));
 // Loading or failed: the host gets a way out that does not need the display.
 const stuck = computed(() => clipFailed.value || (loading.value && Boolean(position.value)));
@@ -56,7 +69,7 @@ function seekFromBar(event: MouseEvent) {
   emit("command", { type: "seek", seconds: Math.round(fraction * duration * 10) / 10 });
 }
 
-const skipSeconds = computed(() => (current.value ? skipTarget(position.value?.duration) : null));
+const skipSeconds = computed(() => (current.value ? skipTarget(position.value?.part?.end ?? position.value?.duration) : null));
 
 function skipToEnd() {
   if (skipSeconds.value === null) return;
@@ -122,6 +135,7 @@ function setSongVolume(volume: number) {
         @click="seekFromBar"
       >
         <span class="np-bar-fill" :style="{ width: `${progress * 100}%` }" />
+        <span v-if="partBand" class="np-bar-part" :style="partBand" />
       </button>
       <span class="np-time">{{ clockLabel(position?.currentTime) }} / {{ clockLabel(position?.duration) }}</span>
     </div>
@@ -198,6 +212,28 @@ function setSongVolume(volume: number) {
         />
         Random start
       </label>
+      <span class="np-toggle" data-palette-target="option-song-part" title="From the next song: a random part this long plays, then the song ends">
+        <label class="np-toggle">
+          <input
+            type="checkbox"
+            :checked="options.songPart.enabled"
+            @change="update({ songPart: { ...options.songPart, enabled: ($event.target as HTMLInputElement).checked } })"
+          />
+          Random part
+        </label>
+        <input
+          class="np-part-seconds"
+          type="number"
+          inputmode="numeric"
+          aria-label="Seconds of each song to play"
+          :min="SONG_PART_RANGE.min"
+          :max="SONG_PART_RANGE.max"
+          :value="options.songPart.seconds"
+          @change="setPartSeconds($event.target as HTMLInputElement)"
+          @keydown.stop
+        />
+        seconds
+      </span>
       <label class="np-toggle" data-palette-target="option-auto-advance" title="Go to the next song when one ends">
         <input
           type="checkbox"
@@ -352,6 +388,14 @@ function setSongVolume(volume: number) {
   position: absolute;
   inset: 0 auto 0 0;
   background: var(--accent);
+}
+
+/* The part that plays; the rest of the song dims around it. */
+.np-bar-part {
+  position: absolute;
+  inset-block: 0;
+  border-inline: 2px solid var(--text);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.55);
 }
 
 .np-time {
@@ -510,6 +554,16 @@ function setSongVolume(volume: number) {
   gap: 8px;
   font-weight: 700;
   font-size: 14px;
+}
+
+.np-part-seconds {
+  width: 64px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font: inherit;
 }
 
 .np-spacer {

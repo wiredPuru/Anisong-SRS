@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { RULES_SIZE_RANGE } from "~/utils/partyOptions";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
+
+const { draft: options, update } = usePartyOptions(() => props.state, (command) => emit("command", command));
 
 const MAX = 2000;
 const draft = ref(props.state.rules);
@@ -38,6 +41,18 @@ function save() {
       <span class="rules-count">{{ draft.length }} / {{ MAX }}. They show above the scores on the display.</span>
       <button type="button" class="rules-save" :disabled="!dirty" @click="save">Save</button>
     </div>
+    <label class="rules-size">
+      <span>Text size on the display</span>
+      <input
+        type="range"
+        :min="RULES_SIZE_RANGE.min"
+        :max="RULES_SIZE_RANGE.max"
+        step="5"
+        :value="options.rulesSize"
+        @input="update({ rulesSize: Number(($event.target as HTMLInputElement).value) })"
+      />
+      <span class="rules-size-value">{{ options.rulesSize }}%</span>
+    </label>
   </section>
 </template>
 
@@ -85,6 +100,25 @@ function save() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.rules-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.rules-size input {
+  flex: 1;
+  min-width: 80px;
+}
+
+.rules-size-value {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .rules-count {

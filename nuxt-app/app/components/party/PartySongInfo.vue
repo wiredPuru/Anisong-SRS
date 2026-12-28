@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { PartyHostState } from "~/composables/usePartyHost";
+import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import type { QueuePosition } from "~/composables/usePartyQueueAdd";
 import { slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
 import { otherUseLabels, type PartyHistoryAdd } from "~/utils/partyThemeHistory";
 
 const props = defineProps<{ state: PartyHostState }>();
+const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const current = computed(() => props.state.queue[props.state.index] ?? null);
 const answer = computed(() => current.value?.answer ?? null);
@@ -76,15 +77,9 @@ const showNative = computed(
           >View on AniList</a>
         </div>
 
-        <PartyThemeHistory
-          v-if="state.themeHistory"
-          :key="state.currentToken ?? ''"
-          :shows="state.themeHistory"
-          queueable
-          :busy="busy"
-          :note="note"
-          @add="queueTheme"
-        />
+        <PartyShowListBox v-if="state.themeHistory && state.currentToken" :key="state.currentToken" :state="state" :token="state.currentToken" @command="emit('command', $event)">
+          <PartyThemeHistory :shows="state.themeHistory" queueable :busy="busy" :note="note" @add="queueTheme" />
+        </PartyShowListBox>
         <p v-else class="si-alt">Looking up this show's openings and endings...</p>
 
         <dl v-if="rows.length" class="si-facts">

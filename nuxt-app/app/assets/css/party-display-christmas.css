@@ -133,6 +133,7 @@
 
 /* Sticker panels: cream with a thick green outline, a white rim and a solid drop. */
 .display.theme-christmas .reveal,
+.display.theme-christmas .show-list,
 .display.theme-christmas .scoreboard,
 .display.theme-christmas .display-join,
 .display.theme-christmas .hints-card {
@@ -147,6 +148,7 @@
 
 /* A candy-cane strip along the top edge. */
 .display.theme-christmas .reveal::before,
+.display.theme-christmas .show-list::before,
 .display.theme-christmas .scoreboard::before,
 .display.theme-christmas .display-join::before {
   content: "";

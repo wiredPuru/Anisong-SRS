@@ -159,6 +159,8 @@ export interface PartyHostState {
   revealFields: PartyRevealFields;
   autoAdvance: boolean;
   scoresOnReveal: boolean;
+  showList: boolean;
+  showListLine: number;
   voteSkip: boolean;
   skipVote: { votes: number[]; needed: number } | null;
   options: PartyOptions;
@@ -201,6 +203,8 @@ export type PartyHostCommand =
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
   | { type: "voteSkip"; enabled: boolean }
+  | { type: "showList"; enabled: boolean }
+  | { type: "showListScroll"; token: string; line: number }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }

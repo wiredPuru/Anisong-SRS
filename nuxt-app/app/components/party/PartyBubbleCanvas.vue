@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BUBBLE_SLIDERS, type PartyBubbles } from "~/utils/partyOptions";
 
-const props = defineProps<{ source: HTMLVideoElement | null; seed: string; look: PartyBubbles }>();
+const props = defineProps<{ source: HTMLVideoElement | null; seed: string; look: PartyBubbles; playing: boolean }>();
 
 // Few, small and quick, so only scraps of the picture show at any moment.
 const BUBBLE_COUNT = 7;
@@ -46,11 +46,16 @@ watch(() => props.seed, (seed) => {
 
 // Added up frame by frame: speeding up mid-song must not make the bubbles jump.
 let fallen = 0;
+// Song time only: bubbles drifting over a picture stopped by a buzz or a pause
+// would uncover more and more of it.
+let seconds = 0;
 let lastFrame = 0;
 
 function draw(now: number) {
   frame = requestAnimationFrame(draw);
-  fallen += Math.min(0.1, (now - lastFrame) / 1000) * (props.look.speed / 100);
+  const step = props.playing ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+  seconds += step;
+  fallen += step * (props.look.speed / 100);
   lastFrame = now;
   const target = canvas.value;
   const source = props.source;
@@ -75,7 +80,6 @@ function draw(now: number) {
   const x = (width - drawW) / 2;
   const y = (height - drawH) / 2;
   const base = Math.min(width, height);
-  const seconds = now / 1000;
 
   const swing = (PULSE_SWING * props.look.pulse) / 100;
   for (const bubble of bubbles.slice(0, Math.max(1, Math.round((BUBBLE_COUNT * props.look.count) / 100)))) {

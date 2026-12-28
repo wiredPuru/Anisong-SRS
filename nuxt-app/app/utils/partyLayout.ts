@@ -1,6 +1,7 @@
 /** The party display's floating pieces the host can move and resize (feature 91b). */
 export const PARTY_PIECES = [
   "reveal",
+  "showList",
   "scoreboard",
   "join",
   "hints",
@@ -38,12 +39,13 @@ export const SCALE_MAX = 3;
 export const WIDTH_MIN = 0.5;
 export const WIDTH_MAX = 2.5;
 /** Pieces whose width can be changed on its own, without scaling their text. */
-export const WIDTH_PIECES: readonly PartyPieceId[] = ["scoreboard"];
+export const WIDTH_PIECES: readonly PartyPieceId[] = ["scoreboard", "showList"];
 // Below this many pixels from the anchor, a resize has no direction to read.
 const RESIZE_DEAD_ZONE_PX = 4;
 
 export const PIECE_ANCHORS: Record<PartyPieceId, PartyAnchor> = {
   reveal: { ax: 0.5, ay: 1 },
+  showList: { ax: 0, ay: 0 },
   scoreboard: { ax: 1, ay: 0 },
   join: { ax: 0, ay: 1 },
   hints: { ax: 0.5, ay: 0.5 },
@@ -61,6 +63,7 @@ export const PIECE_ANCHORS: Record<PartyPieceId, PartyAnchor> = {
 // Approximates the fixed spots each piece had before it could move.
 export const DEFAULT_LAYOUT: PartyLayout = {
   reveal: { x: 0.5, y: 0.96, scale: 1 },
+  showList: { x: 0.015, y: 0.09, scale: 1 },
   scoreboard: { x: 0.985, y: 0.09, scale: 1 },
   join: { x: 0.015, y: 0.98, scale: 1 },
   hints: { x: 0.5, y: 0.5, scale: 1 },
@@ -111,7 +114,7 @@ const samePlacement = (a: PartyPlacement, b: PartyPlacement) =>
 
 /** Groups the host edits one at a time, so arranging stays manageable. */
 export const PIECE_CATEGORIES = [
-  { id: "main", label: "Main", pieces: ["reveal", "scoreboard"] },
+  { id: "main", label: "Main", pieces: ["reveal", "showList", "scoreboard"] },
   { id: "game", label: "Game", pieces: ["stake", "hints", "join", "buzz", "banner", "skip"] },
   { id: "choices", label: "Multiple choice", pieces: ["choices"] },
   { id: "results", label: "Results", pieces: ["thanks", "podium", "standings", "funStats"] },
@@ -120,6 +123,7 @@ export type PartyCategoryId = (typeof PIECE_CATEGORIES)[number]["id"];
 
 export const PIECE_LABELS: Record<PartyPieceId, string> = {
   reveal: "Answer",
+  showList: "Openings and endings",
   scoreboard: "Scores and rules",
   join: "Join chip",
   hints: "Hints",

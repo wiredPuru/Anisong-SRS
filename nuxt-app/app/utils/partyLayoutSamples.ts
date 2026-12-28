@@ -1,4 +1,4 @@
-import type { PartyAnswer, PartyHints, PartyJoinInfo, PartyRoundPoint, PartyScoreRow, PartySummary } from "~/composables/usePartyDisplay";
+import type { PartyAnswer, PartyHints, PartyHistoryShow, PartyJoinInfo, PartyRoundPoint, PartyScoreRow, PartySummary } from "~/composables/usePartyDisplay";
 
 // Stand-ins shown only while arranging the display (feature 91b), so a piece
 // with nothing to show yet can still be placed.
@@ -19,6 +19,18 @@ export const SAMPLE_ANSWER: PartyAnswer = {
     tags: ["Music", "School Club", "Female Protagonist"],
   },
 };
+const sampleTheme = (slot: string, song: string, episodes: string, match: "playing" | null = null) => ({
+  slot, song, artist: "Sample Artist", versions: [{ version: null, episodes }], match, slotMatters: false,
+});
+export const SAMPLE_SHOWS: PartyHistoryShow[] = [
+  {
+    aniListId: null,
+    title: "Sample Anime Title",
+    year: 2020,
+    current: true,
+    themes: [sampleTheme("OP1", "Sample Song", "1-12", "playing"), sampleTheme("OP2", "Another Song", "13-24"), sampleTheme("ED1", "A Slow Song", "1-24")],
+  },
+];
 export const SAMPLE_PLAYERS: PartyScoreRow[] = [
   { id: -1, name: "Player one", score: 5 },
   { id: -2, name: "Player two", score: 3 },

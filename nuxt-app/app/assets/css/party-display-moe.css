@@ -230,6 +230,7 @@
 
 /* Sticker panels: dark plum with a thick pink outline and an offset shadow. */
 .display.moe-theme .reveal,
+.display.moe-theme .show-list,
 .display.moe-theme .scoreboard,
 .display.moe-theme .display-join {
   border-width: 4px;

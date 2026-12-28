@@ -6,8 +6,8 @@ const base = DEFAULT_PARTY_OPTIONS;
 describe("parsePartyOptions", () => {
   it("keeps valid options and clamps numbers into range", () => {
     expect(parsePartyOptions(base)).toEqual(base);
-    const wild = { ...base, bubbles: { speed: 9999, size: 1, count: 80.4, pulse: -5 }, buzzLock: { mode: "time", seconds: 0 } };
-    expect(parsePartyOptions(wild)).toMatchObject({ bubbles: { speed: 400, size: 50, count: 80, pulse: 0 }, buzzLock: { mode: "time", seconds: 1 } });
+    const wild = { ...base, rulesSize: 5, songPart: { enabled: true, seconds: 1 }, bubbles: { speed: 9999, size: 1, count: 80.4, pulse: -5 }, buzzLock: { mode: "time", seconds: 0 } };
+    expect(parsePartyOptions(wild)).toMatchObject({ rulesSize: 40, songPart: { enabled: true, seconds: 5 }, bubbles: { speed: 400, size: 50, count: 80, pulse: 0 }, buzzLock: { mode: "time", seconds: 1 } });
   });
 
   it("refuses wrong types and unknown choices", () => {
@@ -15,6 +15,9 @@ describe("parsePartyOptions", () => {
     for (const bad of [
       null,
       { ...base, songArtistColors: 1 },
+      { ...base, rulesSize: "small" },
+      { ...base, songPart: { enabled: true } },
+      { ...base, songPart: { enabled: 1, seconds: 30 } },
       { ...base, bubbles: { ...base.bubbles, size: "big" } },
       { ...base, buzzLock: { mode: "ever", seconds: 5 } },
       { ...base, buzzLock: { mode: "time", seconds: Number.NaN } },

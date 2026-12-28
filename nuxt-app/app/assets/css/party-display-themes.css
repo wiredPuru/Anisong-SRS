@@ -71,8 +71,8 @@
 }
 
 /* Text over a see-through panel needs its own edge on bright frames. */
-.display.theme-neutral :is(.reveal, .scoreboard, .choice, .hints-card, .display-join),
-.display.moe-theme :is(.reveal, .scoreboard, .choice, .hints-card, .display-join) {
+.display.theme-neutral :is(.reveal, .show-list, .scoreboard, .choice, .hints-card, .display-join),
+.display.moe-theme :is(.reveal, .show-list, .scoreboard, .choice, .hints-card, .display-join) {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.45);
 }
 
@@ -85,6 +85,7 @@
    over bright frames. */
 .display.theme-glass .kai-banner,
 .display.theme-glass .reveal,
+.display.theme-glass .show-list,
 .display.theme-glass .scoreboard,
 .display.theme-glass .join-chip,
 .display.theme-glass .choice,

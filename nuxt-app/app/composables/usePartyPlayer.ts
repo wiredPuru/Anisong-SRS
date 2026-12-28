@@ -1,3 +1,4 @@
+import type { PartyClock } from "~/utils/partySongClock";
 import type { NumberPoints, PartyMark, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
@@ -89,6 +90,7 @@ function storeName(name: string): void {
 export function usePartyPlayer() {
   const view = ref<PartyPlayerView>("checking");
   const state = ref<PartyPlayerState | null>(null);
+  const clock = ref<PartyClock | null>(null);
   const connected = ref(false);
   // Why the phone is back at the join form, when it did not choose to be.
   const notice = ref<string | null>(null);
@@ -160,9 +162,10 @@ export function usePartyPlayer() {
     pollTimer = null;
     const run = ++pollRun;
     try {
-      const next = await $fetch<PartyPlayerState>("/api/party/player/state", { timeout: POLL_TIMEOUT_MS, retry: 0 });
+      const { clock: time, ...next } = await $fetch<PartyPlayerState & { clock: PartyClock | null }>("/api/party/player/state", { timeout: POLL_TIMEOUT_MS, retry: 0 });
       if (run !== pollRun) return;
       receive(next);
+      clock.value = time;
       connected.value = true;
     } catch (err) {
       if (run !== pollRun) return;
@@ -207,6 +210,7 @@ export function usePartyPlayer() {
       retryMs = RETRY_MIN_MS;
       watchForSilence();
     };
+    source.addEventListener("clock", (message) => (clock.value = JSON.parse(message.data) as PartyClock | null));
     source.onmessage = (message) => {
       if (silentTimer) clearTimeout(silentTimer);
       silentTimer = null;
@@ -390,5 +394,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting };
+  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting };
 }

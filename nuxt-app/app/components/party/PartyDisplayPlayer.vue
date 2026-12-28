@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyDisplayState, PartyEffects, PartyHints, PartyLightningMode, PartyPositionReport } from "~/composables/usePartyDisplay";
 import type { PartyBubbles } from "~/utils/partyOptions";
+import { insidePart, type PartySongPart, songPart } from "~/utils/partySongPart";
 import { assignPartyVideoSlots } from "~/utils/partyVideoSlots";
 
 const props = defineProps<{
@@ -12,6 +13,7 @@ const props = defineProps<{
   seekTo: number | null;
   seekSeq: number;
   startFraction: number;
+  partSeconds: number | null;
   effects: PartyEffects;
   revealed: boolean;
   volume: number;
@@ -49,7 +51,9 @@ let playAttempt = 0;
 // True only between the current clip's "playing" and its next stall or pause,
 // so "asked to play" and "actually audible" can be told apart.
 const audible = ref(false);
-const loading = computed(() => props.playing && !audible.value && !failed.value && !blocked.value);
+// The song has played as far as it is going to.
+const over = ref(false);
+const loading = computed(() => props.playing && !audible.value && !over.value && !failed.value && !blocked.value);
 const clipSrc = (token: string) => offlineMode.value === null ? UNLOCK_SRC : `/api/party/display/clip?t=${encodeURIComponent(token)}`;
 const coverSrc = computed(() => offlineMode.value === null ? undefined : `/api/party/display/cover?t=${encodeURIComponent(props.token)}&localOnly=${offlineMode.value ? "1" : "0"}`);
 
@@ -60,6 +64,8 @@ const { analyser } = audioTap;
 // which is what blur and pixelate decay against.
 const startPosition = ref(0);
 const elapsed = ref(0);
+// Null when the whole song plays.
+let part: PartySongPart | null = null;
 
 // A lightning mode owns the picture for its round; only the host's mute
 // carries through. Cover mode sharpens from coarse blocks by the deadline.
@@ -161,9 +167,19 @@ function drawGlow() {
   glowPrimed = true;
 }
 
+function endPart() {
+  const element = media.value;
+  if (!element || !part || over.value || element.currentTime < part.end) return;
+  over.value = true;
+  element.pause();
+  report();
+}
+
 function report() {
   const element = media.value;
   if (!element || !props.token) return;
+  // Frames stop on a hidden tab, so the end is watched for here as well.
+  if (part && !over.value && element.currentTime >= part.end) return endPart();
   emit("position", {
     token: props.token,
     currentTime: element.currentTime,
@@ -171,7 +187,8 @@ function report() {
     playing: !blocked.value && !element.paused && audible.value,
     blocked: blocked.value,
     elapsed: Math.max(0, element.currentTime - startPosition.value),
-    ended: element.ended,
+    ended: element.ended || over.value,
+    ...(part ? { part } : {}),
     ...(failed.value ? { failed: true } : {}),
   });
 }
@@ -193,6 +210,9 @@ function followPlaying() {
   const element = media.value;
   if (!element) return;
   if (props.playing && element.paused) {
+    // Played again after its part ran out: from the top of the part, as a finished clip would.
+    if (over.value && part) element.currentTime = part.start;
+    over.value = false;
     requestPlay(element);
   } else if (!props.playing) {
     playAttempt++;
@@ -247,10 +267,13 @@ function startCurrent() {
   const element = media.value;
   if (!element) return;
   failed.value = false;
-  const randomStart = Number.isFinite(element.duration)
+  over.value = false;
+  part = songPart(element.duration, props.partSeconds, props.startFraction);
+  const randomStart = part ? part.start : Number.isFinite(element.duration)
     ? props.startFraction * Math.max(0, element.duration - RANDOM_START_TAIL_S)
     : 0;
   element.currentTime = props.seekTo ?? (props.startAt || randomStart);
+  if (part && !insidePart(part, element.currentTime + 0.01)) part = null;
   startPosition.value = element.currentTime;
   elapsed.value = 0;
   followMuted();
@@ -288,6 +311,8 @@ watch(
     }
     slots.value = assignPartyVideoSlots(slots.value, next);
     if (!songChanged) return;
+    part = null;
+    over.value = false;
     failed.value = false;
     coverFailed.value = false;
     elapsed.value = 0;
@@ -323,7 +348,12 @@ watch([() => fx.value.muted, active], followMuted);
 watch(
   () => props.seekSeq,
   () => {
-    if (media.value && props.seekTo !== null) media.value.currentTime = props.seekTo;
+    if (!media.value || props.seekTo === null) return;
+    if (part && !insidePart(part, props.seekTo)) part = null;
+    media.value.currentTime = props.seekTo;
+    if (!over.value) return;
+    over.value = false;
+    if (props.playing) requestPlay(media.value);
   },
 );
 
@@ -341,6 +371,7 @@ function tick() {
   if (media.value) {
     elapsed.value = media.value.currentTime - startPosition.value;
     clipTime.value = media.value.currentTime;
+    endPart();
   }
   frame = requestAnimationFrame(tick);
 }
@@ -389,7 +420,7 @@ onBeforeUnmount(() => {
       alt=""
       @error="coverFailed = true"
     />
-    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :look="bubbles" :style="visualStyle" />
+    <PartyBubbleCanvas v-if="bubbleSource" :source="bubbleSource" :seed="token" :look="bubbles" :playing="playing" :style="visualStyle" />
     <PartyPixelCanvas v-if="pixelSource" :source="pixelSource" :block-size="pixelBlock" :style="visualStyle" />
     <div
       v-if="censorBoxes.length"

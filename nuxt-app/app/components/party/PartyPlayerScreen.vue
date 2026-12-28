@@ -6,7 +6,13 @@ import { signedPoints } from "~/utils/partyRoundPoints";
 
 /** `preview` is the host looking at a player's phone: nothing in it can be pressed. */
 const props = defineProps<{ player: ReturnType<typeof usePartyPlayer>; preview?: boolean }>();
-const { view, state, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting } = props.player;
+const { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting } = props.player;
+
+/** A vote before the reveal waits for it. */
+function skipLabel(voted: boolean, revealed: boolean): string {
+  if (revealed) return voted ? "Voted to skip" : "Vote to skip";
+  return voted ? "Skipping after the reveal" : "Skip after the reveal";
+}
 
 const name = ref("");
 const joinError = ref<string | null>(null);
@@ -177,6 +183,20 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     <section v-else class="play-card in-game">
       <p v-if="!connected" class="play-pill" role="status">Reconnecting...</p>
       <div class="play-main">
+        <button
+          v-if="state?.skipVote"
+          type="button"
+          class="skip-btn"
+          :class="{ voted: state.skipVote.voted }"
+          :aria-pressed="state.skipVote.voted"
+          :disabled="voting"
+          @click="voteSkip"
+        >
+          &gt;&gt; {{ skipLabel(state.skipVote.voted, stage === "revealed") }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
+        </button>
+
+        <PartySongProgress v-if="state?.song" :key="state.song.number" :clock="clock" />
+
         <header class="me-panel">
           <div class="play-header">
             <div class="me">
@@ -266,18 +286,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             {{ state.buzzer.winner ? (state.buzzer.winner === state.me?.name ? "You got it!" : `${state.buzzer.winner} got it!`) : "Check the screen!" }}
           </p>
         </div>
-
-        <button
-          v-if="state?.skipVote"
-          type="button"
-          class="play-btn"
-          :class="{ 'play-btn-secondary': !state.skipVote.voted }"
-          :aria-pressed="state.skipVote.voted"
-          :disabled="voting"
-          @click="voteSkip"
-        >
-          &gt;&gt; {{ state.skipVote.voted ? "Voted to skip" : "Vote to skip" }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
-        </button>
       </div>
 
       <div class="play-songs">
@@ -496,6 +504,34 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   cursor: pointer;
 }
 
+/* Stays in reach however far the page is scrolled. */
+.skip-btn {
+  position: sticky;
+  top: 8px;
+  z-index: 2;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 16px;
+  border: 3px solid var(--tone-songs);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--tone-songs) 22%, var(--surface));
+  color: var(--tone-songs);
+  font-family: var(--font-sans);
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.skip-btn.voted {
+  background: var(--tone-songs);
+  color: var(--bg);
+}
+
+.skip-btn:disabled {
+  cursor: default;
+}
+
 .score {
   display: flex;
   flex-direction: column;
@@ -674,6 +710,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 .play-pill {
   position: absolute;
+  z-index: 3;
   top: -12px;
   right: 16px;
   margin: 0;
@@ -723,6 +760,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
   .in-game .play-main > * {
     flex: none;
+  }
+
+  .skip-btn {
+    top: 0;
   }
 
   .in-game .choice-list {

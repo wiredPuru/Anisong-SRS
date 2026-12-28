@@ -8,7 +8,7 @@ const card = { id: 1, songId: 1, localVideoPath: null, localAudioPath: null, ani
   artistId: 1, artistName: "A", animeId: 1, animeTitleEnglish: "Show", animeTitleRomaji: "Show", animeTitleNative: "Show",
   animeCoverImageUrl: null, animeYear: null, animeStudios: [], animeTags: [] } as never;
 
-const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((at, command) => settleSkipVote(applyPartyCommand(at, command)), state);
+const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((at, command) => settleSkipVote(applyPartyCommand(at, command), at), state);
 const vote = (playerId: number, on = true, song = 1): Command => ({ type: "skipVote", playerId, song, on });
 
 /** A two-song game with this many connected phones, plus one player the host added by hand. */
@@ -36,6 +36,11 @@ describe("skipping to the end of a song voted off", () => {
     expect(run(voted, { type: "next" })).toMatchObject({ index: 1, skipping: false, skipVotes: [] });
   });
 
+  it("plays out the end of the part, not of the song", () => {
+    const position = { ...playingAt(40).position!, part: { start: 30, end: 60 } };
+    expect(run(playingAt(40, { position }), vote(1))).toMatchObject({ skipping: true, seekTo: 57 });
+  });
+
   it("does not jump back when the song is already in its last seconds", () => {
     expect(run(playingAt(88), vote(1))).toMatchObject({ index: 0, skipping: true, seekTo: null, seekSeq: 0, skipSeq: 1 });
   });
@@ -52,10 +57,44 @@ describe("skipping to the end of a song voted off", () => {
   });
 });
 
+describe("voting before the reveal", () => {
+  const guessing = (phones: number) => {
+    const state = run(game(phones), { type: "play" });
+    return { ...state, position: { token: "t1", currentTime: 20, duration: 90, playing: true, blocked: false, elapsed: 20 } };
+  };
+
+  it("waits for the reveal, then skips with time left to read the answer", () => {
+    const waiting = run(guessing(3), vote(1), vote(2));
+    expect(waiting).toMatchObject({ index: 0, phase: "guessing", skipping: false, seekTo: null, skipVotes: [1, 2] });
+    expect(toPlayerState(waiting, 1)).toMatchObject({ answer: null, skipVote: { voted: true, votes: 2, needed: 2 } });
+    expect(run(waiting, { type: "reveal" })).toMatchObject({ index: 0, phase: "revealed", skipping: true, seekTo: 85, skipSeq: 1 });
+  });
+
+  it("carries a vote short of a majority past the reveal", () => {
+    const revealed = run(guessing(3), vote(1), { type: "reveal" });
+    expect(revealed).toMatchObject({ skipping: false, skipVotes: [1] });
+    expect(run(revealed, vote(2))).toMatchObject({ skipping: true, seekTo: 87 });
+  });
+
+  it("can be taken back, and never follows the players to the next song", () => {
+    expect(run(guessing(1), vote(1), vote(1, false), { type: "reveal" })).toMatchObject({ skipping: false, index: 0 });
+    expect(run(guessing(1), vote(1), { type: "next" })).toMatchObject({ index: 1, skipVotes: [], skipping: false });
+  });
+
+  it("still shows the answer first when the song is paused", () => {
+    expect(run({ ...guessing(1), playing: false }, vote(1), { type: "reveal" })).toMatchObject({ index: 0, phase: "revealed", skipping: true, seekTo: null });
+  });
+
+  it("is not offered on a video, which never reveals", () => {
+    const state = guessing(1);
+    const video = { ...state, queue: state.queue.map((item) => ({ ...item, video: { id: "v" } as never })) };
+    expect(skipVote(video)).toBeNull();
+  });
+});
+
 describe("vote to skip", () => {
-  it("opens only once the song is revealed and the host allows it", () => {
-    expect(skipVote(run(game(3), vote(1)))).toBeNull();
-    expect(run(game(3), vote(1)).skipVotes).toEqual([]);
+  it("opens only when the host allows it", () => {
+    expect(skipVote(run(game(3), { type: "voteSkip", enabled: false }))).toBeNull();
     expect(skipVote(run(game(3), { type: "reveal" }, { type: "voteSkip", enabled: false }))).toBeNull();
     expect(skipVote(run(game(3), { type: "reveal" }))).toEqual({ votes: [], needed: 2 });
   });

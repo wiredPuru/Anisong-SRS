@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PARTY_OPTIONS } from "./partyOptions.ts";
 import type { CardWithDetails } from "./cards.ts";
 import {
   NO_EFFECTS,
@@ -500,6 +501,16 @@ describe("jump and random start", () => {
     const on = applyPartyCommand(loaded(), { type: "settings", randomStart: true });
     expect(applyPartyCommand(on, { type: "clear" }).randomStart).toBe(true);
     expect(applyPartyCommand(on, { type: "settings", randomStart: true })).toBe(on);
+  });
+
+  it("plays a random part of each song from the next one on, but never of a lightning round's", () => {
+    const random = () => 0.5;
+    const on = applyPartyCommand(loaded(3), { type: "options", options: { ...DEFAULT_PARTY_OPTIONS, songPart: { enabled: true, seconds: 20 } } });
+    expect(toDisplayState(on).partSeconds).toBeNull();
+    const next = applyPartyCommand(on, { type: "next" }, { random });
+    expect(toDisplayState(next)).toMatchObject({ partSeconds: 20, startFraction: 0.5 });
+    const lightning = { mode: "regular" as const, guessSeconds: 10, revealSeconds: 5 };
+    expect(applyPartyCommand({ ...on, lightning }, { type: "next" }, { random }).partSeconds).toBeNull();
   });
 
   it("carries the fraction to the display and the setting to the host", () => {
@@ -1455,6 +1466,32 @@ describe("theme history", () => {
     const revealed = applyPartyCommand(guessing, { type: "reveal" });
     expect(toPlayerState(revealed, 1).themeHistory).toEqual(shows);
     expect(toDisplayState(revealed).alsoUsed[0]!.themes.map((theme) => theme.slot)).toEqual(["OP7"]);
+  });
+
+  it("lists the show on the display only when the host asks, once revealed, at the row the host scrolled to", () => {
+    const on = applyPartyCommand(withThemeHistory(loaded(), "t1", shows), { type: "showList", enabled: true });
+    const scrolled = applyPartyCommand(on, { type: "showListScroll", token: "t1", line: 1.5 });
+    expect(toDisplayState(scrolled).showList).toBeNull();
+    expect(toHostState(scrolled)).toMatchObject({ showList: true, showListLine: 1.5 });
+    const revealed = applyPartyCommand(scrolled, { type: "reveal" });
+    expect(toDisplayState(revealed).showList).toEqual({ shows, line: 1.5 });
+    expect(toDisplayState(applyPartyCommand(revealed, { type: "showList", enabled: false })).showList).toBeNull();
+    expect(toDisplayState({ ...revealed, revealFields: { ...revealed.revealFields, song: false } }).showList).toBeNull();
+  });
+
+  it("starts each song's list at the top, and ignores a scroll meant for the last one", () => {
+    const scrolled = applyPartyCommand(applyPartyCommand(loaded(), { type: "showList", enabled: true }), { type: "showListScroll", token: "t1", line: 4 });
+    const next = applyPartyCommand(scrolled, { type: "next" });
+    expect(next).toMatchObject({ showList: true, showListLine: 0 });
+    expect(applyPartyCommand(next, { type: "showListScroll", token: "t1", line: 4 })).toBe(next);
+    expect(applyPartyCommand(next, { type: "clear" }).showList).toBe(true);
+  });
+
+  it("validates the list commands", () => {
+    expect(parsePartyCommand({ type: "showList", enabled: true })).toEqual({ type: "showList", enabled: true });
+    expect(parsePartyCommand({ type: "showListScroll", token: "t1", line: 2.5 })).toEqual({ type: "showListScroll", token: "t1", line: 2.5 });
+    for (const line of [-1, Number.NaN, "2", undefined, 1e9]) expect(parsePartyCommand({ type: "showListScroll", token: "t1", line })).toHaveProperty("error");
+    expect(parsePartyCommand({ type: "showListScroll", line: 1 })).toHaveProperty("error");
   });
 
   it("ignores an answer that arrives after the song changed, and never shows it on the next", () => {

@@ -278,7 +278,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             </template>
             <template v-else-if="id === 'songInfo'">
               <section v-if="state && hasGame" class="panel info-panel" aria-label="Current song">
-                <PartySongInfo :state="state" />
+                <PartySongInfo :state="state" @command="send" />
               </section>
               <!-- With no game this is where one starts; during a game New game lives in Settings. -->
               <template v-else>
@@ -336,7 +336,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <template v-if="tab === 'round' && state">
         <section class="panel" data-palette-target="points"><PartyPointsPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="buzzer"><PartyBuzzerPanel :state="state" @command="send" /></section>
-        <section class="panel" data-palette-target="lightning"><PartyLightningPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="live"><PartyLivePanel :state="state" @command="send" /></section>
       </template>
       <template v-else-if="tab === 'screen' && state">

@@ -67,9 +67,9 @@ describe("clearing the queue", () => {
 
 describe("options in the views", () => {
   it("survive End game and reach the display and the host", () => {
-    const state = run(game({ songArtistColors: true }), { type: "clear" });
+    const state = run(game({ songArtistColors: true, rulesSize: 60 }), { type: "clear" });
     expect(state.options.songArtistColors).toBe(true);
-    expect(toDisplayState(state)).toMatchObject({ songArtistColors: true, bubbles: DEFAULT_PARTY_OPTIONS.bubbles });
+    expect(toDisplayState(state)).toMatchObject({ songArtistColors: true, rulesSize: 60, bubbles: DEFAULT_PARTY_OPTIONS.bubbles });
     expect(toHostState(state).options).toBe(state.options);
   });
 

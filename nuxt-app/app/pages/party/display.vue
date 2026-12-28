@@ -181,6 +181,7 @@ onBeforeUnmount(() => {
       :seek-to="state?.seekTo ?? null"
       :seek-seq="state?.seekSeq ?? 0"
       :start-fraction="state?.startFraction ?? 0"
+      :part-seconds="state?.partSeconds ?? null"
       :effects="state?.effects ?? idleEffects"
       :revealed="state?.phase === 'revealed'"
       :volume="state?.songVolume ?? 1"
@@ -200,6 +201,9 @@ onBeforeUnmount(() => {
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.answer && !resultsOnly" piece="reveal">
         <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" :note="state.themeNote" />
+      </PartyLayoutFrame>
+      <PartyLayoutFrame v-if="state.showList && !resultsOnly" piece="showList">
+        <PartyShowList :key="state.item.token" :shows="state.showList.shows" :line="state.showList.line" />
       </PartyLayoutFrame>
     </template>
 
@@ -227,6 +231,7 @@ onBeforeUnmount(() => {
         :round-points="scores?.token ? scores.roundPoints : []"
         :skip-vote="state.skipVote"
         :rules="resultsOnly ? null : state.rules"
+        :rules-size="state.rulesSize"
         :banner="state.banner"
         :join="state.item && !state.answer && !resultsOnly ? state.join : null"
         :answering="state.item ? state.buzz.answering : null"
@@ -239,6 +244,9 @@ onBeforeUnmount(() => {
     <template v-if="started && arranging">
       <PartyLayoutFrame v-if="!state?.answer" piece="reveal">
         <PartyRevealOverlay :answer="SAMPLE_ANSWER" />
+      </PartyLayoutFrame>
+      <PartyLayoutFrame v-if="!state?.showList" piece="showList">
+        <PartyShowList :shows="SAMPLE_SHOWS" :line="0" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="!state?.stake" piece="stake">
         <PartyStakeBadge :stake="SAMPLE_STAKE" />

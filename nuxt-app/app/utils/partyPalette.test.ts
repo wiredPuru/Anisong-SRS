@@ -48,7 +48,6 @@ describe("PARTY_PALETTE_COMMANDS", () => {
       "Rules",
       "Buzzer lock",
       "Point values",
-      "Lightning round",
       "Help this song",
       "Effects",
       "Show on reveal",

@@ -15,6 +15,10 @@ export interface PartyBubbles {
 export interface PartyOptions {
   /** Gives the song and the artist a color each, so they are easy to tell apart. */
   songArtistColors: boolean;
+  /** The rules' text on the display, as a percentage of its usual size. */
+  rulesSize: number;
+  /** Each song plays only a random part of itself, this many seconds long. */
+  songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
   /** A wrong buzz sits the player out until the next song, or for some seconds. */
   buzzLock: { mode: "song" | "time"; seconds: number };
@@ -29,9 +33,14 @@ export const BUBBLE_RANGES: Record<keyof PartyBubbles, { min: number; max: numbe
   pulse: { min: 0, max: 100 },
 };
 export const BUZZ_LOCK_MAX_S = 120;
+// At least the five seconds an answer stays up for.
+export const SONG_PART_RANGE = { min: 5, max: 300 };
+export const RULES_SIZE_RANGE = { min: 40, max: 150 };
 
 export const DEFAULT_PARTY_OPTIONS: PartyOptions = {
   songArtistColors: false,
+  rulesSize: 100,
+  songPart: { enabled: false, seconds: 30 },
   bubbles: { speed: 100, size: 100, count: 100, pulse: 0 },
   buzzLock: { mode: "song", seconds: 5 },
   autoEffects: { enabled: false, levels: { veryEasy: "mute", easy: "random", medium: "none", hard: "none" } },
@@ -44,8 +53,10 @@ const within = (value: number, min: number, max: number) => Math.round(Math.min(
 /** Numbers are clamped into range; anything of the wrong type is an error. */
 export function parsePartyOptions(raw: unknown): PartyOptions | { error: string } {
   if (!isRecord(raw)) return { error: "options must be an object" };
-  const { songArtistColors, bubbles, buzzLock, autoEffects } = raw;
+  const { songArtistColors, rulesSize, songPart, bubbles, buzzLock, autoEffects } = raw;
   if (typeof songArtistColors !== "boolean") return { error: "songArtistColors must be a boolean" };
+  if (!isNumber(rulesSize)) return { error: "rulesSize must be a number" };
+  if (!isRecord(songPart) || typeof songPart.enabled !== "boolean" || !isNumber(songPart.seconds)) return { error: "songPart needs enabled and seconds" };
   if (!isRecord(bubbles)) return { error: "bubbles must be an object" };
   const parsedBubbles = { ...DEFAULT_PARTY_OPTIONS.bubbles };
   for (const key of Object.keys(BUBBLE_RANGES) as (keyof PartyBubbles)[]) {
@@ -64,6 +75,8 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
   }
   return {
     songArtistColors,
+    rulesSize: within(rulesSize, RULES_SIZE_RANGE.min, RULES_SIZE_RANGE.max),
+    songPart: { enabled: songPart.enabled, seconds: within(songPart.seconds, SONG_PART_RANGE.min, SONG_PART_RANGE.max) },
     bubbles: parsedBubbles,
     buzzLock: { mode: buzzLock.mode, seconds: within(buzzLock.seconds, 1, BUZZ_LOCK_MAX_S) },
     autoEffects: { enabled: autoEffects.enabled, levels },
@@ -73,11 +86,12 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
 /** Saved options read back over the defaults, so a setting added since is not lost with the rest. */
 export function upgradeSavedOptions(saved: unknown): unknown {
   if (!isRecord(saved)) return saved;
-  const nested = (key: "bubbles" | "buzzLock") => ({ ...DEFAULT_PARTY_OPTIONS[key], ...(isRecord(saved[key]) ? saved[key] : {}) });
+  const nested = (key: "songPart" | "bubbles" | "buzzLock") => ({ ...DEFAULT_PARTY_OPTIONS[key], ...(isRecord(saved[key]) ? saved[key] : {}) });
   const auto = isRecord(saved.autoEffects) ? saved.autoEffects : {};
   return {
     ...DEFAULT_PARTY_OPTIONS,
     ...saved,
+    songPart: nested("songPart"),
     bubbles: nested("bubbles"),
     buzzLock: nested("buzzLock"),
     autoEffects: { ...DEFAULT_PARTY_OPTIONS.autoEffects, ...auto, levels: { ...DEFAULT_PARTY_OPTIONS.autoEffects.levels, ...(isRecord(auto.levels) ? auto.levels : {}) } },

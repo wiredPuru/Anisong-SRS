@@ -58,7 +58,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     needsGame: true,
     build(s) {
       // The end of a video is the end of every question left in it.
-      const seconds = playingVideo(s) ? null : skipTarget(s.position?.duration);
+      const seconds = playingVideo(s) ? null : skipTarget(s.position?.part?.end ?? s.position?.duration);
       return seconds === null ? null : { type: "seek", seconds, skip: true };
     },
   },

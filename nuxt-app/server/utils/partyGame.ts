@@ -272,6 +272,8 @@ export interface PartyPosition {
   ended?: boolean;
   /** The clip could not be loaded or decoded. */
   failed?: boolean;
+  /** The part being played, in clip seconds, when it is not the whole song. */
+  part?: { start: number; end: number };
 }
 export interface PartyGameState {
   version: number;
@@ -293,6 +295,8 @@ export interface PartyGameState {
   position: PartyPosition | null;
   randomStart: boolean;
   startFraction: number;
+  /** Seconds of this song to play, from a random point; null plays it to its end. */
+  partSeconds: number | null;
   effects: PartyEffects;
   nextEffects: PartyEffects | null;
   // Anchored effects: every song starts with these unless it, or nextEffects, has its own.
@@ -336,7 +340,11 @@ export interface PartyGameState {
   autoAdvance: boolean;
   /** The display keeps the scoreboard, and the rules on it, back until the answer is out. */
   scoresOnReveal: boolean;
-  /** Phones may vote to skip a revealed song. */
+  /** The display lists the show's openings and endings once the answer is out. */
+  showList: boolean;
+  /** How far down the host has scrolled that list: a row's index, plus how far into it. */
+  showListLine: number;
+  /** Phones may vote to skip a song. Votes cast before the reveal wait for it. */
   voteSkip: boolean;
   /** Player ids asking to skip the current song. */
   skipVotes: number[];
@@ -402,6 +410,9 @@ export type PartyCommand =
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
   | { type: "voteSkip"; enabled: boolean }
+  | { type: "showList"; enabled: boolean }
+  // The token keeps a late scroll off the next song's list.
+  | { type: "showListScroll"; token: string; line: number }
   | { type: "options"; options: PartyOptions }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
@@ -464,6 +475,8 @@ export interface PartyDisplayState {
   seekSeq: number;
   skipSeq: number;
   startFraction: number;
+  /** Seconds of this song to play, from a random point; null plays it to its end. */
+  partSeconds: number | null;
   effects: PartyEffects;
   lightning: { mode: PartyLightningMode; guessSeconds: number; offset: number; hints: PartyHints } | null;
   /** The question; no options means it is answered with a number on the phones. Hidden once the answer is revealed. */
@@ -482,9 +495,12 @@ export interface PartyDisplayState {
   /** Set with the answer when its opening or ending number leaves something out. */
   themeNote: PartyThemeNote | null;
   songArtistColors: boolean;
+  rulesSize: number;
   bubbles: PartyBubbles;
   /** Other places the revealed song was used, e.g. as a later opening of the same show. */
   alsoUsed: PartyHistoryShow[];
+  /** The show's openings and endings, and the row the host has scrolled to; only once revealed. */
+  showList: { shows: PartyHistoryShow[]; line: number } | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };
@@ -610,6 +626,8 @@ export interface PartyHostState {
   autoAdvance: boolean;
   /** The display keeps the scoreboard, and the rules on it, back until the answer is out. */
   scoresOnReveal: boolean;
+  showList: boolean;
+  showListLine: number;
   voteSkip: boolean;
   skipVote: PartySkipVote | null;
   options: PartyOptions;
@@ -692,6 +710,8 @@ export function parsePartyEffects(raw: unknown): PartyEffects | { error: string 
   };
 }
 
+const MAX_LIST_LINE = 10_000;
+
 // randomStart, effects, and lightning are how the host wants to play, so
 // they outlive any one game.
 export function initialPartyState(
@@ -699,7 +719,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "showList" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -714,6 +734,7 @@ export function initialPartyState(
     autoAdvance: true,
     scoresOnReveal: false,
     voteSkip: false,
+    showList: false,
     options: DEFAULT_PARTY_OPTIONS,
     displayTheme: "neutral",
     censorSettings: DEFAULT_CENSOR_SETTINGS,
@@ -739,6 +760,7 @@ export function initialPartyState(
     position: null,
     randomStart,
     startFraction: 0,
+    partSeconds: null,
     effects,
     nextEffects: null,
     themeHistory: null,
@@ -761,6 +783,7 @@ export function initialPartyState(
     roundPoints: {},
     skipVotes: [],
     skipping: false,
+    showListLine: 0,
     summaryVisible: false,
     ...kept,
   };
@@ -1031,9 +1054,16 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     }
     case "scoresOnReveal":
     case "voteSkip":
+    case "showList":
     case "autoAdvance": {
       const { enabled } = body as { enabled?: unknown };
       return typeof enabled === "boolean" ? { type, enabled } : { error: "enabled must be a boolean" };
+    }
+    case "showListScroll": {
+      const { token, line } = body as { token?: unknown; line?: unknown };
+      if (typeof token !== "string") return { error: "token must be a string" };
+      if (typeof line !== "number" || !Number.isFinite(line) || line < 0 || line > MAX_LIST_LINE) return { error: `line must be 0 to ${MAX_LIST_LINE}` };
+      return { type, token, line };
     }
     case "displayTheme": {
       const { theme } = body as { theme?: unknown };
@@ -1533,6 +1563,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
   const item = state.queue[index];
   // A video is made to be watched as it is, from its start.
   const kept = item?.video ? null : state.keptEffects;
+  const partSeconds = !item?.video && !state.lightning && state.options.songPart.enabled ? state.options.songPart.seconds : null;
   const byHost = item?.effectsFrom === "auto" ? undefined : item?.effects;
   return {
     ...state,
@@ -1543,7 +1574,8 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     seekTo: null,
     position: null,
     // A lightning round always plays a random slice of each song.
-    startFraction: !item?.video && (state.randomStart || state.lightning) ? random() : 0,
+    startFraction: !item?.video && (state.randomStart || state.lightning || partSeconds !== null) ? random() : 0,
+    partSeconds,
     effects: resolveRandomEffect(byHost ?? state.nextEffects ?? item?.effects ?? kept ?? NO_EFFECTS, random),
     nextEffects: null,
     live: null,
@@ -1560,6 +1592,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     roundPoints: {},
     skipVotes: [],
     skipping: false,
+    showListLine: 0,
     summaryVisible: false,
   };
 }
@@ -1676,6 +1709,12 @@ export function applyPartyCommand(
       break;
     case "scoresOnReveal":
       if (state.scoresOnReveal !== command.enabled) next = { ...state, scoresOnReveal: command.enabled };
+      break;
+    case "showList":
+      if (state.showList !== command.enabled) next = { ...state, showList: command.enabled, showListLine: 0 };
+      break;
+    case "showListScroll":
+      if (command.token === currentPartyItem(state)?.token && command.line !== state.showListLine) next = { ...state, showListLine: command.line };
       break;
     case "voteSkip":
       if (state.voteSkip !== command.enabled) next = { ...state, voteSkip: command.enabled, skipVotes: [] };
@@ -1851,6 +1890,7 @@ export function applyPartyCommand(
           autoAdvance: state.autoAdvance,
           scoresOnReveal: state.scoresOnReveal,
           voteSkip: state.voteSkip,
+          showList: state.showList,
           options: state.options,
           displayTheme: state.displayTheme,
           censorSettings: state.censorSettings,
@@ -1872,7 +1912,9 @@ export function applyPartyCommand(
 
 /** The open vote, counting connected phones only; null when the song cannot be voted off. */
 export function skipVote(state: PartyGameState): PartySkipVote | null {
-  if (!state.voteSkip || state.skipping || state.phase !== "revealed" || !currentPartyItem(state) || state.summaryVisible) return null;
+  const item = currentPartyItem(state);
+  // A video never reveals, so a vote on one would wait forever.
+  if (!state.voteSkip || state.skipping || !item || item.video || state.phase === "idle" || state.summaryVisible) return null;
   const voters = state.scoreboard.players.filter((p) => p.phone && p.connected);
   return {
     votes: voters.filter((p) => state.skipVotes.includes(p.id)).map((p) => p.id),
@@ -1882,19 +1924,30 @@ export function skipVote(state: PartyGameState): PartySkipVote | null {
 
 /** A song voted off plays its last seconds out first, like Skip to end. */
 export const SKIP_TAIL_SECONDS = 3;
+/** Longer when the vote had passed before the reveal, so there is time to read the answer. */
+export const SKIP_REVEAL_SECONDS = 5;
 
-/** Skips to the end of the song once more than half the phones want to; otherwise the same state. */
-export function settleSkipVote(state: PartyGameState, random: () => number = Math.random): PartyGameState {
+/**
+ * Skips to the end of a revealed song once more than half the phones want to;
+ * otherwise the same state. `before` is the game a moment ago, which tells a
+ * vote that was only waiting for the reveal.
+ */
+export function settleSkipVote(state: PartyGameState, before: PartyGameState = state, random: () => number = Math.random): PartyGameState {
   const vote = skipVote(state);
-  if (!vote || vote.votes.length < vote.needed) return state;
+  if (state.phase !== "revealed" || !vote || vote.votes.length < vote.needed) return state;
+  const waited = before.phase === "guessing";
+  const tailSeconds = waited ? SKIP_REVEAL_SECONDS : SKIP_TAIL_SECONDS;
   const { position } = state;
   // Without a playing clip of a known length there is no end to skip to. A lightning round moves on by itself.
   const plays = state.playing && !state.lightning && position?.token === currentPartyItem(state)?.token && position?.playing && !position.blocked && !position.failed;
-  if (plays && position?.duration && position.duration > SKIP_TAIL_SECONDS) {
-    const tail = position.duration - SKIP_TAIL_SECONDS;
-    const jump = position.currentTime < tail ? { seekTo: tail, seekSeq: state.seekSeq + 1 } : {};
+  const end = songEnd(position);
+  if (plays && end !== null && end > tailSeconds) {
+    const tail = end - tailSeconds;
+    const jump = position!.currentTime < tail ? { seekTo: tail, seekSeq: state.seekSeq + 1 } : {};
     return { ...state, ...jump, skipSeq: state.skipSeq + 1, skipping: true, version: state.version + 1 };
   }
+  // The answer has only just come up: the store moves on once it has been seen.
+  if (waited) return { ...state, skipSeq: state.skipSeq + 1, skipping: true, version: state.version + 1 };
   // Cleared even on the last song, so hiding its results does not bring them straight back.
   return { ...applyPartyCommand(state, { type: "next" }, { random }), skipVotes: [], skipSeq: state.skipSeq + 1 };
 }
@@ -2049,6 +2102,11 @@ function revealedHistory(state: PartyGameState): PartyHistoryShow[] | null {
   return maskHistory(state.themeHistory.shows, state.revealFields);
 }
 
+function displayShowList(state: PartyGameState): PartyDisplayState["showList"] {
+  const shows = state.showList ? revealedHistory(state) : null;
+  return shows?.length ? { shows, line: state.showListLine } : null;
+}
+
 /** Only once revealed, and only where the opening or ending number itself is shown. */
 function revealedNote(state: PartyGameState): PartyThemeNote | null {
   return state.phase === "revealed" && state.revealFields.slot ? currentNote(state) : null;
@@ -2084,12 +2142,18 @@ export function withSeriesStatus(state: PartyGameState, aniListId: number, statu
   return { ...state, seriesStatus: { ...state.seriesStatus, [aniListId]: status }, version: state.version + 1 };
 }
 
+/** Where the song stops, in clip seconds: its own end, or that of the part being played. Null while unknown. */
+function songEnd(position: PartyPosition | null): number | null {
+  return position?.part?.end ?? (position?.duration || null);
+}
+
 /** True once a guessing song has [AUTO_REVEAL_LEAD_SECONDS] or less left and nothing is holding the reveal. */
 export function shouldRevealEarly(state: PartyGameState): boolean {
   const position = state.position;
   if (!state.autoAdvance || state.lightning || currentPartyItem(state)?.video || state.phase !== "guessing" || state.buzz.playerId !== null) return false;
-  if (!position || !position.playing || position.duration === null || !(position.duration > 0)) return false;
-  return position.duration - position.currentTime <= AUTO_REVEAL_LEAD_SECONDS;
+  const end = songEnd(position);
+  if (!position?.playing || end === null) return false;
+  return end - position.currentTime <= AUTO_REVEAL_LEAD_SECONDS;
 }
 
 export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null = null): PartyDisplayState {
@@ -2108,6 +2172,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     seekSeq: state.seekSeq,
     skipSeq: state.skipSeq,
     startFraction: state.startFraction,
+    partSeconds: state.partSeconds,
     effects: state.effects,
     lightning: displayLightning(state, item),
     choices: state.choices && state.phase !== "revealed" ? { question: state.choices.question, options: state.choices.options } : null,
@@ -2125,8 +2190,10 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     answer: item && state.phase === "revealed" ? displayAnswer(item, state.revealFields) : null,
     themeNote: revealedNote(state),
     songArtistColors: state.options.songArtistColors,
+    rulesSize: state.options.rulesSize,
     bubbles: state.options.bubbles,
     alsoUsed: otherUses(revealedHistory(state)),
+    showList: displayShowList(state),
     // Always on the idle screen, where people join; the host can hide the
     // small in-game chip.
     join: join && (!item || state.joinInfoVisible) ? join : null,
@@ -2350,6 +2417,8 @@ export function toHostState(state: PartyGameState): PartyHostState {
     revealFields: state.revealFields,
     autoAdvance: state.autoAdvance,
     scoresOnReveal: state.scoresOnReveal,
+    showList: state.showList,
+    showListLine: state.showListLine,
     voteSkip: state.voteSkip,
     skipVote: skipVote(state),
     options: state.options,

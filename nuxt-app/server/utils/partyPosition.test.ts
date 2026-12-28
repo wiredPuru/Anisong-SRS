@@ -4,6 +4,11 @@ import { parsePartyPosition } from "./partyPosition.ts";
 const valid = { token: "song-1", currentTime: 4, duration: 90, playing: false, blocked: true, elapsed: 3, ended: false };
 
 describe("parsePartyPosition", () => {
+  it("keeps a sensible part and drops any other", () => {
+    expect(parsePartyPosition({ ...valid, part: { start: 10, end: 40 } })).toEqual({ ...valid, part: { start: 10, end: 40 } });
+    for (const part of [null, {}, { start: 40, end: 10 }, { start: -1, end: 10 }, { start: "1", end: 10 }]) expect(parsePartyPosition({ ...valid, part })).toEqual(valid);
+  });
+
   it("passes a blocked report to the host unchanged", () => {
     expect(parsePartyPosition(valid)).toEqual(valid);
     expect(parsePartyPosition({ ...valid, blocked: false, playing: true })).toEqual({ ...valid, blocked: false, playing: true });

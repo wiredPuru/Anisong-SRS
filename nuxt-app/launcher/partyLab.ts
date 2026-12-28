@@ -166,7 +166,7 @@ async function actAll(act: Act) {
     asked += 1;
     await perform(dummy, view, task, () => act === "right");
   }));
-  if (!asked) throw new LabError(act === "skip" ? "Turn on Vote to skip and reveal the song first." : "Turn on AMQ mode or a multiple choice question first.");
+  if (!asked) throw new LabError(act === "skip" ? "Turn on Vote to skip and start a song first." : "Turn on AMQ mode or a multiple choice question first.");
 }
 
 const seated = (seat: unknown) => {
