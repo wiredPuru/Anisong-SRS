@@ -87,8 +87,9 @@ export interface NumberResult {
 /** What one guess earned; `picks` holds everyone's, since the closest depends on them all. */
 export function numberResult(rules: NumberPoints, correct: number, pick: number, picks: number[]): NumberResult | null {
   const off = Math.abs(pick - correct);
-  const best = Math.min(...picks.map((other) => Math.abs(other - correct)));
-  const closest = off === best ? rules.closest : 0;
+  // Someone being right on does not take the closest away from the rest.
+  const best = Math.min(...picks.map((other) => Math.abs(other - correct)).filter((distance) => distance > 0));
+  const closest = off === 0 || off === best ? rules.closest : 0;
   const near = off <= rules.within ? rules.near : 0;
   const points = Math.max(off === 0 ? rules.exact : 0, closest, near);
   if (off === 0) return { kind: "exact", points };

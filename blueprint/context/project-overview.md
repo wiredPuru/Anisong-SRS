@@ -3571,6 +3571,8 @@ amount that sets its share of the songs, in and outside the library. No
     (`POST /api/party/host/artist-fill`, `artistFill.ts`). An exact AnisongDB title match is saved at once;
     otherwise the host's Claude Code picks from that show's AnisongDB list or its own memory, and the host
     accepts it or not. "Fill all" (`artist-fill-all`) saves every exact match in the library at once.
+    Same day: on a year or score question the closest guess that is not right on still gets the closest
+    points when someone else is right on.
 
 ## Data model
 

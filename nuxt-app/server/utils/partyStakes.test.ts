@@ -213,7 +213,9 @@ describe("multiple choice answers", () => {
       const done = applyPartyCommand(picked, { type: "reveal" });
       return picks.map((_, i) => [score(done, i + 1), toPlayerState(done, i + 1).choices!.result]);
     };
-    expect(reveal([80, 77, 60])).toEqual([[5, "exact"], [1, "near"], [0, null]]);
+    expect(reveal([80, 77, 60])).toEqual([[5, "exact"], [3, "closest"], [0, null]]);
+    expect(reveal([80, 80, 60])).toEqual([[5, "exact"], [5, "exact"], [3, "closest"]]);
+    expect(reveal([80, 77, 78])).toEqual([[5, "exact"], [1, "near"], [3, "closest"]]);
     expect(reveal([50, 50, 20])).toEqual([[3, "closest"], [3, "closest"], [0, null]]);
     expect(reveal([78, 77, 60], { ...rules, closest: 0 })).toEqual([[1, "near"], [1, "near"], [0, null]]);
   });
