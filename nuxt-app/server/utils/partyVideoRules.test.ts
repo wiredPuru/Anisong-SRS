@@ -135,6 +135,16 @@ describe("the wait before buzzing again on a video", () => {
     expect(run(song, { type: "play" }, buzz(1), { type: "play" }).buzzCooldowns).toEqual({});
   });
 
+  it("ends for one player alone, and an accidental buzz taken back starts none for them", () => {
+    const both = at(at(run(game(4), buzz(1), buzz(2)), 1000, { type: "play" }), 1000, { type: "play" });
+    expect(toHostState(both).coolingDown).toEqual([1, 2]);
+    const one = run(both, { type: "buzzReset", id: 1 });
+    expect([canBuzz(one, 1), canBuzz(one, 2)]).toEqual([true, false]);
+    const slip = at(at(run(game(4), buzz(1), buzz(2)), 1000, { type: "play" }), 2000, { type: "buzzReset", id: 2 });
+    expect(slip).toMatchObject({ playing: true, buzzCooldowns: { 1: 6000 } });
+    expect(canBuzz(slip, 2)).toBe(true);
+  });
+
   it("comes with its usual value to points saved before it", () => {
     const { cooldown: _new, ...other } = { ...DEFAULT_POINTS.other, step: 3 };
     expect(upgradeSavedPoints({ ...DEFAULT_POINTS, other })).toEqual({ ...DEFAULT_POINTS, other: { ...other, cooldown: 4 } });

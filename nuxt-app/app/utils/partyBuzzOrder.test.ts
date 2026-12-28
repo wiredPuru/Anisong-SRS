@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { buzzedFirst, buzzersUsed, buzzLine } from "./partyBuzzOrder";
+import { buzzedFirst, buzzerHeld, buzzersUsed, buzzLine } from "./partyBuzzOrder";
 
 const players = [1, 2, 3, 4].map((id) => ({ id }));
 const order = (buzzed: number[]) => buzzedFirst(players, buzzed).map(({ id }) => id);
@@ -17,8 +17,14 @@ it("lists the answering player before those waiting", () => {
 
 it("knows when there are buzzes to reset", () => {
   const none = { playerId: null, waiting: [], lockedOut: [], winnerId: null };
-  expect(buzzersUsed({ phase: "guessing", buzz: none })).toBe(false);
-  expect(buzzersUsed({ phase: "guessing", buzz: { ...none, playerId: 2 } })).toBe(true);
-  expect(buzzersUsed({ phase: "guessing", buzz: { ...none, lockedOut: [1] } })).toBe(true);
-  expect(buzzersUsed({ phase: "revealed", buzz: { ...none, lockedOut: [1] } })).toBe(false);
+  expect(buzzersUsed({ phase: "guessing", coolingDown: [], buzz: none })).toBe(false);
+  expect(buzzersUsed({ phase: "guessing", coolingDown: [], buzz: { ...none, playerId: 2 } })).toBe(true);
+  expect(buzzersUsed({ phase: "guessing", coolingDown: [], buzz: { ...none, lockedOut: [1] } })).toBe(true);
+  expect(buzzersUsed({ phase: "revealed", coolingDown: [1], buzz: { ...none, lockedOut: [1] } })).toBe(false);
+});
+
+it("knows whose buzz can be reset, waits after a video's answer included", () => {
+  const state = { phase: "guessing" as const, coolingDown: [4], buzz: { playerId: 1, waiting: [2], lockedOut: [3], winnerId: null } };
+  expect([1, 2, 3, 4, 5].map((id) => buzzerHeld(state, id))).toEqual([true, true, true, true, false]);
+  expect(buzzersUsed({ phase: "guessing", coolingDown: [4], buzz: { playerId: null, waiting: [], lockedOut: [], winnerId: 4 } })).toBe(true);
 });

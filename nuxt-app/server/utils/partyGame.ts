@@ -414,7 +414,7 @@ export type PartyCommand =
   | { type: "joinInfo"; visible: boolean }
   | { type: "rules"; text: string }
   | { type: "buzzer"; enabled: boolean }
-  | { type: "buzzReset" }
+  | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
   | { type: "summary"; visible: boolean };
@@ -598,6 +598,8 @@ export interface PartyHostState {
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: PartyBuzz;
+  /** Players waiting to buzz again after answering on a video. */
+  coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   /** Songs in the session log, for the export. */
@@ -827,9 +829,13 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "previous":
     case "reveal":
     case "newRound":
-    case "buzzReset":
     case "clear":
       return { type };
+    case "buzzReset": {
+      const { id } = body as { id?: unknown };
+      if (id === undefined) return { type };
+      return Number.isSafeInteger(id) ? { type, id: id as number } : { error: "id must be a player id" };
+    }
     case "jump": {
       const { index } = body as { index?: unknown };
       if (!Number.isInteger(index) || (index as number) < 0) return { error: "index must be a whole number of 0 or more" };
@@ -1255,6 +1261,20 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
 function coolDown(state: PartyGameState, playerIds: number[], now: number): PartyGameState {
   const until = now + state.points.other.cooldown * 1000;
   return until > now ? { ...state, buzzCooldowns: { ...state.buzzCooldowns, ...Object.fromEntries(playerIds.map((id) => [id, until])) } } : state;
+}
+
+/** Takes back one player's buzz, wrong answer or wait, so they can buzz again; nobody else's changes. */
+function resetBuzzer(state: PartyGameState, id: number, now: number): PartyGameState {
+  const { buzz } = state;
+  const answering = buzz.playerId === id;
+  const held = answering || buzz.waiting.includes(id) || buzz.lockedOut.includes(id) || state.buzzCooldowns[id] !== undefined;
+  if (state.phase !== "guessing" || !held) return state;
+  const without = { ...buzz, waiting: buzz.waiting.filter((other) => other !== id), lockedOut: buzz.lockedOut.filter((other) => other !== id) };
+  const { [id]: _over, ...buzzCooldowns } = state.buzzCooldowns;
+  const after = { ...state, buzz: answering ? nextInLine(without) : without, buzzCooldowns };
+  if (!answering || after.buzz.playerId !== null) return after;
+  const playsOn = { ...after, playing: true };
+  return currentPartyItem(state)?.video ? coolDown(playsOn, without.lockedOut, now) : playsOn;
 }
 
 /** Points for whoever is answering are the host's yes: it plays on, and the host reveals a song when ready. */
@@ -1693,7 +1713,8 @@ export function applyPartyCommand(
       if (state.buzzerEnabled !== command.enabled) next = { ...state, buzzerEnabled: command.enabled, typingEnabled: state.typingEnabled && !command.enabled, buzz: { ...state.buzz, waiting: [] } };
       break;
     case "buzzReset":
-      if (state.phase === "guessing" && (!isFreshBuzz(state.buzz) || Object.keys(state.buzzCooldowns).length)) {
+      if (command.id !== undefined) next = resetBuzzer(state, command.id, now());
+      else if (state.phase === "guessing" && (!isFreshBuzz(state.buzz) || Object.keys(state.buzzCooldowns).length)) {
         // Playback only stopped for whoever was answering, so it carries on.
         next = { ...state, playing: state.playing || state.buzz.playerId !== null, buzz: { ...NO_BUZZ, winnerId: state.buzz.winnerId }, buzzCooldowns: {} };
       }
@@ -2256,6 +2277,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     displayTheme: state.displayTheme,
     censorSettings: state.censorSettings,
     buzz: state.buzz,
+    coolingDown: Object.keys(state.buzzCooldowns).map(Number),
     roundPoints: item ? listRoundPoints(state) : [],
     summaryVisible: state.summaryVisible,
     sessionSongs: state.session.songs.length,

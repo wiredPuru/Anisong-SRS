@@ -920,6 +920,20 @@ describe("buzzer rounds (feature 90b)", () => {
     expect(parsePartyCommand({ type: "buzzReset" })).toEqual({ type: "buzzReset" });
   });
 
+  it("resets one player's buzzer and leaves everyone else's alone", () => {
+    const line = applyPartyCommand(applyPartyCommand(ready(), { type: "buzz", playerId: 1 }), { type: "buzz", playerId: 2 });
+    const reset = (state: PartyGameState, id: number) => applyPartyCommand(state, { type: "buzzReset", id });
+    expect(reset(line, 1)).toMatchObject({ playing: false, buzz: { playerId: 2, waiting: [], lockedOut: [] } });
+    expect(reset(line, 2)).toMatchObject({ playing: false, buzz: { playerId: 1, waiting: [] } });
+    expect(reset(reset(line, 1), 2)).toMatchObject({ playing: true, buzz: { playerId: null }, scoreboard: line.scoreboard });
+    const bothWrong = applyPartyCommand(applyPartyCommand(line, { type: "play" }), { type: "play" });
+    const one = reset(bothWrong, 1);
+    expect([canBuzz(one, 1), canBuzz(one, 2)]).toEqual([true, false]);
+    expect(reset(one, 1)).toBe(one);
+    expect(parsePartyCommand({ type: "buzzReset", id: 2 })).toEqual({ type: "buzzReset", id: 2 });
+    expect(parsePartyCommand({ type: "buzzReset", id: "2" })).toHaveProperty("error");
+  });
+
   it("shows the host a player's phone, or a sample one when nobody has joined", () => {
     const state = ready();
     expect(toPhonePreview(state, 1)).toEqual(toPlayerState(state, 1));

@@ -161,6 +161,7 @@ export interface PartyHostState {
   displayTheme: PartyDisplayTheme;
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
+  coolingDown: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   /** Songs in the session log, for the export. */
@@ -220,7 +221,7 @@ export type PartyHostCommand =
   | { type: "songVolume"; volume: number }
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
-  | { type: "buzzReset" }
+  | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
   | { type: "queueRemove"; index: number }

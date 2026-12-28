@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { markToggles, typedLines, answerReadiness } from "~/utils/partyMarks";
-import { buzzersUsed, buzzLine, buzzedFirst } from "~/utils/partyBuzzOrder";
+import { buzzerHeld, buzzersUsed, buzzLine, buzzedFirst } from "~/utils/partyBuzzOrder";
 import { signedPoints } from "~/utils/partyRoundPoints";
 import { parseScoreInput } from "~/utils/partyScoreInput";
 
@@ -112,6 +112,10 @@ function buzzBadge(id: number): string | null {
   if (props.state.buzz.lockedOut.includes(id)) return "Wrong";
   const place = buzzed.value.indexOf(id);
   return place > 0 ? `Buzzed #${place + 1}` : place === 0 ? "Buzzed" : null;
+}
+function resetBuzzer(id: number) {
+  buzzed.value = buzzed.value.filter((other) => other !== id);
+  emit("command", { type: "buzzReset", id });
 }
 const isVideo = computed(() => props.state.queue[props.state.index]?.video === true);
 
@@ -262,7 +266,7 @@ function resetScores() {
           <button
             type="button"
             class="name"
-            title="Adjust score, rename, team, remove or ban"
+            title="Adjust score, reset buzzer, rename, team, remove or ban"
             :aria-expanded="openId === player.id"
             @click="toggleOptions(player.id, player.name)"
           >
@@ -309,6 +313,16 @@ function resetScores() {
             <button type="button" class="step" :aria-label="`Take ${step} from ${player.name}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: -step })">−{{ step }}</button>
             <button type="button" class="step plus" :aria-label="`Give ${player.name} ${step}`" @click="emit('command', { type: 'score', op: 'adjust', id: player.id, delta: step })">+{{ step }}</button>
           </div>
+          <button
+            v-if="state.buzzerEnabled"
+            type="button"
+            class="buzz-reset"
+            :disabled="!buzzerHeld(state, player.id)"
+            :title="`Lets ${player.name} buzz again. Nobody else's buzz changes, and scores stay.`"
+            @click="resetBuzzer(player.id)"
+          >
+            Reset buzzer
+          </button>
           <form class="rename" @submit.prevent="saveRename">
             <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
             <button type="submit" class="mini" :disabled="!editName.trim()">Rename</button>

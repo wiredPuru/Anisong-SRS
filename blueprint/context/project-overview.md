@@ -3487,6 +3487,9 @@ amount that sets its share of the songs, in and outside the library. No
     Same day: on a video, everyone who just answered waits before buzzing again (`points.other.cooldown`,
     4 seconds, 0 for none, Settings > Round) from when it plays on; phones count it down
     (`buzzCooldowns`, `cooldownOver`). Reset buzzers ends it.
+    Same day: clicking a name on the host scoreboard also offers "Reset buzzer" for that player alone
+    (`buzzReset` with an `id`): their buzz, wrong answer or wait is taken back at no cost, and the next
+    in line answers or it plays on.
 
 ## Data model
 
