@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOfflineModeError, networkModeChanged, networkModeEndpoint, parseNetworkMode } from "./networkMode.ts";
+import { isOfflineModeError, latestNetworkMode, networkModeChanged, networkModeEndpoint, parseNetworkMode } from "./networkMode.ts";
 
 describe("browser network bootstrap", () => {
   it.each([
@@ -15,6 +15,12 @@ describe("browser network bootstrap", () => {
   it("accepts only confirmed booleans", () => {
     expect(parseNetworkMode({ offlineMode: true })).toBe(true);
     expect(parseNetworkMode({ offlineMode: false })).toBe(false);
+  });
+  it("keeps the last confirmed answer when a later check fails, and stays unknown until one succeeds", () => {
+    expect(latestNetworkMode(false, null)).toBe(false);
+    expect(latestNetworkMode(true, null)).toBe(true);
+    expect(latestNetworkMode(null, null)).toBeNull();
+    expect(latestNetworkMode(true, false)).toBe(false);
   });
   it("reloads only on a confirmed change, not a failed or first read", () => {
     expect(networkModeChanged(true, false)).toBe(true);

@@ -3557,6 +3557,9 @@ amount that sets its share of the songs, in and outside the library. No
     plays (`playedFraction`, `partySongPart.ts`). A lightning round keeps its own countdown there.
     The phone's name card is one slim row: small name, this song's points, total, and a Settings button
     that holds the name change.
+    A failed offline-mode check keeps the last confirmed answer (`latestNetworkMode`): losing it made the
+    display drop its clip and restart the song. The host's loading box opens only after 4 seconds, below
+    the controls.
 
 ## Data model
 

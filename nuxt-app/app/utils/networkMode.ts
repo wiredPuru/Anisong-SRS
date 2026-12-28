@@ -15,6 +15,11 @@ export function parseNetworkMode(value: unknown): NetworkMode {
   return typeof offlineMode === "boolean" ? offlineMode : null;
 }
 
+/** A check that failed says nothing new, so what was last confirmed still holds. */
+export function latestNetworkMode(previous: NetworkMode, next: NetworkMode): NetworkMode {
+  return next ?? previous;
+}
+
 export function networkModeChanged(previous: NetworkMode, next: NetworkMode): boolean {
   return previous !== null && next !== null && previous !== next;
 }

@@ -181,14 +181,16 @@ function report() {
   if (!element || !props.token) return;
   // Frames stop on a hidden tab, so the end is watched for here as well.
   if (part && !over.value && element.currentTime >= part.end) return endPart();
+  // Between songs the element can still hold another clip, whose length and end are not this song's.
+  const own = matchesSlotSource(elements.indexOf(element));
   emit("position", {
     token: props.token,
-    currentTime: element.currentTime,
-    duration: Number.isFinite(element.duration) ? element.duration : null,
-    playing: !blocked.value && !element.paused && audible.value,
+    currentTime: own ? element.currentTime : 0,
+    duration: own && Number.isFinite(element.duration) ? element.duration : null,
+    playing: own && !blocked.value && !element.paused && audible.value,
     blocked: blocked.value,
-    elapsed: Math.max(0, element.currentTime - startPosition.value),
-    ended: element.ended || over.value,
+    elapsed: own ? Math.max(0, element.currentTime - startPosition.value) : 0,
+    ended: own && (element.ended || over.value),
     ...(part ? { part } : {}),
     ...(failed.value ? { failed: true } : {}),
   });

@@ -1,4 +1,4 @@
-import { NETWORK_MODE_EVENT, networkModeChanged, networkModeEndpoint, parseNetworkMode, type NetworkMode } from "~/utils/networkMode";
+import { latestNetworkMode, NETWORK_MODE_EVENT, networkModeChanged, networkModeEndpoint, parseNetworkMode, type NetworkMode } from "~/utils/networkMode";
 
 export function useNetworkMode() {
   const offlineMode = useState<NetworkMode>("networkMode", () => null);
@@ -13,10 +13,10 @@ export function useNetworkMode() {
     const previous = offlineMode.value;
     try {
       const next = parseNetworkMode(await request<unknown>(networkModeEndpoint(route.path), { cache: "no-store" }));
-      offlineMode.value = next;
+      offlineMode.value = latestNetworkMode(previous, next);
       if (import.meta.client && reloadOnChange && networkModeChanged(previous, next)) window.location.reload();
     } catch {
-      offlineMode.value = null;
+      offlineMode.value = latestNetworkMode(previous, null);
     } finally {
       pending.value = false;
     }

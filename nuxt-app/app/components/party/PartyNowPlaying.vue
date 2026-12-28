@@ -32,6 +32,15 @@ const loading = computed(() => props.state.playing && Boolean(current.value) && 
 const clipFailed = computed(() => Boolean(position.value?.failed));
 // Loading or failed: the host gets a way out that does not need the display.
 const stuck = computed(() => clipFailed.value || (loading.value && Boolean(position.value)));
+// Every song and jump loads for a moment; only a wait worth acting on opens the box.
+const SLOW_AFTER_MS = 4000;
+const slow = ref(false);
+watch([stuck, () => props.state.currentToken], ([waiting], _before, onCleanup) => {
+  slow.value = false;
+  if (!waiting) return;
+  const timer = setTimeout(() => (slow.value = true), SLOW_AFTER_MS);
+  onCleanup(() => clearTimeout(timer));
+}, { immediate: true });
 const canChangeSource = computed(() => (current.value?.cardId ?? 0) > 0);
 const sourceNote = ref<string | null>(null);
 const changing = ref(false);
@@ -99,27 +108,11 @@ function setSongVolume(volume: number) {
     <div class="np-head">
       <p class="np-count">{{ isVideo ? "Video" : "Song" }} {{ state.index + 1 }} of {{ state.queue.length }}</p>
       <span class="np-chips">
-        <span v-if="loading" class="np-chip chip-loading">Loading...</span>
+        <span v-if="clipFailed" class="np-chip chip-failed">Won't play</span>
+        <span v-else-if="loading" class="np-chip chip-loading">Loading...</span>
       </span>
     </div>
 
-    <div v-if="stuck" class="np-stuck" role="status">
-      <p class="np-stuck-text">
-        <template v-if="clipFailed">This clip won't play.</template>
-        <ActivityStatus v-else label="Loading clip" :request-key="current?.cardId ?? 0" />
-        <span class="np-stuck-source">
-          {{ current?.kind === "audio" ? "Audio" : "Video" }}, {{ current?.origin === "local" ? "from a local file" : "streamed" }}
-        </span>
-      </p>
-      <div class="np-stuck-actions">
-        <button v-if="!clipFailed" type="button" class="tbtn" @click="emit('command', { type: 'pause' })">Cancel</button>
-        <button v-if="!atEnd" type="button" class="tbtn" @click="emit('command', { type: 'next' })">Skip to next</button>
-        <button type="button" class="tbtn" :disabled="!canChangeSource || changing" :title="canChangeSource ? '' : 'Songs added from outside your library have one source'" @click="changeSource">
-          Change source
-        </button>
-      </div>
-      <p v-if="sourceNote" class="np-stuck-note">{{ sourceNote }}</p>
-    </div>
     <p v-if="!position" class="np-notice">
       The display hasn't reported yet. Open the display screen and click Start.
     </p>
@@ -183,6 +176,24 @@ function setSongVolume(volume: number) {
       </button>
     </div>
 
+    <!-- Below the controls, so it never moves them; mounted early so its count is right. -->
+    <div v-if="stuck" v-show="clipFailed || slow" class="np-stuck" role="status">
+      <p class="np-stuck-text">
+        <template v-if="clipFailed">This clip won't play.</template>
+        <ActivityStatus v-else label="Loading clip" :request-key="current?.cardId ?? 0" />
+        <span class="np-stuck-source">
+          {{ current?.kind === "audio" ? "Audio" : "Video" }}, {{ current?.origin === "local" ? "from a local file" : "streamed" }}
+        </span>
+      </p>
+      <div class="np-stuck-actions">
+        <button v-if="!clipFailed" type="button" class="tbtn" @click="emit('command', { type: 'pause' })">Cancel</button>
+        <button v-if="!atEnd" type="button" class="tbtn" @click="emit('command', { type: 'next' })">Skip to next</button>
+        <button type="button" class="tbtn" :disabled="!canChangeSource || changing" :title="canChangeSource ? '' : 'Songs added from outside your library have one source'" @click="changeSource">
+          Change source
+        </button>
+      </div>
+      <p v-if="sourceNote" class="np-stuck-note">{{ sourceNote }}</p>
+    </div>
     <div v-if="isVideo" class="np-nudge">
       <button v-for="seconds in [-10, -5, 5, 10]" :key="seconds" type="button" class="tbtn" :disabled="!position" @click="nudge(seconds)">
         {{ seconds > 0 ? "+" : "−" }}{{ Math.abs(seconds) }}s
@@ -294,6 +305,8 @@ function setSongVolume(volume: number) {
 }
 
 .np-head {
+  /* As tall as its chip, so the chip coming and going moves nothing. */
+  min-height: 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -323,6 +336,11 @@ function setSongVolume(volume: number) {
 .chip-loading {
   border-color: var(--accent-secondary);
   color: var(--accent-secondary);
+}
+
+.chip-failed {
+  border-color: var(--fail);
+  color: var(--fail);
 }
 
 .np-stuck {
