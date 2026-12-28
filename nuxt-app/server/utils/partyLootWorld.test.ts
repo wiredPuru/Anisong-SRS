@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLootWorld, keepWalkers, listWalkers, LOOT_SPEED, LOOT_WALL, walkTo } from "./partyLootWorld.ts";
+import { createLootWorld, keepWalkers, listWalkers, LOOT_SPEED, LOOT_WALL, scatterCards, walkTo } from "./partyLootWorld.ts";
 
 const middle = () => 0.5;
 
@@ -68,6 +68,14 @@ describe("walkTo", () => {
 });
 
 describe("the players in the box", () => {
+  it("keeps everyone in the same part of a box that turns out smaller", () => {
+    const world = worldWith();
+    walkTo(world, 2, null, 0, () => 0.9);
+    scatterCards(world, ["A", "B"]);
+    expect(world.size).toBeLessThan(createLootWorld(60).size);
+    expect(listWalkers(world, 0).map(({ x }) => x)).toEqual([world.size * 0.5, world.size * 0.9]);
+  });
+
   it("drops who left the game and marks who went quiet", () => {
     const world = worldWith(1);
     walkTo(world, 2, null, 4000, middle);

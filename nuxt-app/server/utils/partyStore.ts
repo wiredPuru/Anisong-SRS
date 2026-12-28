@@ -511,22 +511,19 @@ export function queueSetList(songs: SetListEntry[], when: "now" | PartyAddPositi
   if (!items.length) return { loaded: 0, moved: 0, skipped };
   const cardIds = items.map((item) => item.cardId);
   if (when !== "now") return { ...placeItems(cardIds, items, when), skipped };
-  playFixedQueue(items, false);
+  // An endless queue would keep adding songs after the list's last one.
+  if (state.endless) runPartyCommand({ type: "endless", config: null });
+  commit(applyPartyCommand(state, { type: "load", cardIds }, { loaded: items }));
+  commit(applyPartyCommand(state, { type: "play" }));
   return { loaded: items.length, moved: 0, skipped };
 }
 
-function playFixedQueue(items: PartyQueueItem[], shuffle: boolean): void {
-  // An endless queue would keep adding songs after the last one.
-  if (state.endless) runPartyCommand({ type: "endless", config: null });
-  commit(applyPartyCommand(state, { type: "load", cardIds: items.map((item) => item.cardId), shuffle }, { loaded: items }));
-  commit(applyPartyCommand(state, { type: "play" }));
-}
-
-/** Closes the looting box and plays what was collected, in random order. */
+/** Closes the looting box and plays what was collected, in random order, instead of anything still waiting. */
 export function playLootedSongs(items: PartyQueueItem[]): void {
   ensureRulesLoaded();
-  setPartyLoot(null);
-  playFixedQueue(items, true);
+  // An endless queue would refill what is cleared here.
+  if (state.endless) runPartyCommand({ type: "endless", config: null });
+  commit(applyPartyCommand(state, { type: "lootQuiz" }, { loaded: items }));
 }
 
 // Genres and tags AnisongDB refused for the current endless filters.

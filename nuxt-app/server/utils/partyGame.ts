@@ -472,6 +472,7 @@ export type PartyInternalCommand =
   | { type: "typedAnswer"; playerId: number; song: number; answer: TypedAnswer; ready: boolean }
   | { type: "skipVote"; playerId: number; song: number; on: boolean }
   | { type: "loot"; status: PartyLootStatus | null }
+  | { type: "lootQuiz" }
   // The options asked for are written; null when there were none to be had.
   | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
@@ -1789,6 +1790,14 @@ export function applyPartyCommand(
         const upcoming = shuffled(state.queue.slice(from), random);
         next = { ...state, queue: [...state.queue.slice(0, from), ...upcoming] };
       }
+      break;
+    }
+    case "lootQuiz": {
+      // Songs already played stay for going back to; whatever was still waiting makes way for what was looted.
+      const looted = shuffled(options.loaded ?? [], random);
+      if (!looted.length) break;
+      const played = state.queue.slice(0, state.index + 1);
+      next = { ...atItem({ ...state, queue: [...played, ...looted], loot: null }, played.length, random), playing: true };
       break;
     }
     case "queueClear":

@@ -21,8 +21,8 @@ const SOURCES = [
 type Source = (typeof SOURCES)[number]["id"];
 
 const FIELDS = [
-  { key: "titles", label: "Anime in the box", min: 5, max: 200 },
-  { key: "carry", label: "Each player can carry", min: 1, max: 30 },
+  { key: "titles", label: "Songs on the map", min: 5, max: 200 },
+  { key: "carry", label: "Songs each player can loot", min: 1, max: 30 },
   { key: "seconds", label: "Seconds to loot", min: 15, max: 600 },
   { key: "bonus", label: "Bonus for your own card", min: 0, max: 100 },
 ] as const;
@@ -128,6 +128,7 @@ const headline = computed(() => {
             <input type="number" step="1" :min="min" :max="max" :value="numbers[key]" @change="setNumber(key, $event.target as HTMLInputElement)" />
           </label>
         </div>
+        <p class="note">Each song is from a different anime. More songs make a bigger map.</p>
         <p v-if="playerCount > 0" class="note">
           {{ playerCount }} player{{ playerCount === 1 ? "" : "s" }} can collect up to {{ Math.min(numbers.titles, playerCount * numbers.carry) }} songs in all.
         </p>
@@ -187,7 +188,7 @@ const headline = computed(() => {
       </div>
 
       <p v-if="status.phase === 'over'" class="note">
-        {{ collected ? "The quiz plays only the collected songs, in random order, in place of the current queue." : "Nobody collected a song, so there is no quiz to play." }}
+        {{ collected ? "The collected songs play next, in random order. Any song still waiting in the queue is removed." : "Nobody collected a song, so there is no quiz to play." }}
       </p>
       <p v-if="!players.length" class="note">Nobody is in the box yet. Phones drop in by themselves.</p>
       <ul v-else class="players">

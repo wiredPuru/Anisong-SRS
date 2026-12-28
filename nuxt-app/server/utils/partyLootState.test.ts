@@ -56,6 +56,22 @@ describe("the looting box over a game", () => {
     expect(applyPartyCommand(after, { type: "play" }).playing).toBe(true);
   });
 
+  it("plays the looted songs next and drops whatever was still waiting", () => {
+    const looted = [item(1), item(7), item(8)].map((song) => ({ ...song, token: `loot${song.cardId}`, loot: { playerId: 1, bonus: 1 } }));
+    const quiz = applyPartyCommand(loot(playing(), "over"), { type: "lootQuiz" }, { loaded: looted });
+    expect(quiz).toMatchObject({ index: 1, phase: "guessing", playing: true, loot: null });
+    expect(quiz.queue[0]!.token).toBe("t1");
+    // The song on screen can be looted too, and still gets its turn.
+    expect(quiz.queue.slice(1).map(({ token }) => token).sort()).toEqual(["loot1", "loot7", "loot8"]);
+    expect(applyPartyCommand(quiz, { type: "previous" }).index).toBe(0);
+  });
+
+  it("starts from the first looted song when no game was running", () => {
+    const quiz = applyPartyCommand(loot(initialPartyState(), "over"), { type: "lootQuiz" }, { loaded: [item(7), item(8)] });
+    expect(quiz).toMatchObject({ index: 0, playing: true, loot: null });
+    expect(quiz.queue).toHaveLength(2);
+  });
+
   it("tells the phones only how far it has got", () => {
     expect(toPlayerState(loot(playing(), "over"), 1).loot).toBe("over");
     expect(toPlayerState(playing(), 1).loot).toBeNull();

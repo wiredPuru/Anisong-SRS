@@ -6,8 +6,9 @@ const MAX_SAVED_SECONDS = 1.5;
 const SPEED_SLACK = 1.15;
 /** Keeps a whole character inside the walls. */
 export const LOOT_WALL = 30;
-const UNITS_PER_TITLE = 260;
-const SIZE_MIN = 1100;
+/** About two and a half seconds of walking between neighbouring cards. */
+const UNITS_PER_TITLE = 650;
+const SIZE_MIN = 1800;
 /** A phone quiet for this long is shown as away. */
 const AWAY_MS = 5000;
 /** How close a player must be to pick a card up; the phone offers it at the same distance. */
@@ -96,10 +97,12 @@ export function walkTo(world: LootWorld, playerId: number, target: LootPoint | n
 
 /** Spreads the cards evenly but not in rows, and fits the box to how many there are. */
 export function scatterCards(world: LootWorld, titles: string[], random: () => number = Math.random): void {
+  const before = world.size;
   world.size = boxSize(titles.length);
+  // A smaller box brings everyone in together, rather than piling them up along a wall.
   for (const walker of world.walkers.values()) {
-    walker.x = insideWalls(world, walker.x);
-    walker.y = insideWalls(world, walker.y);
+    walker.x = insideWalls(world, (walker.x / before) * world.size);
+    walker.y = insideWalls(world, (walker.y / before) * world.size);
   }
   const side = Math.max(1, Math.ceil(Math.sqrt(titles.length)));
   const cell = (world.size - CARD_MARGIN * 2) / side;
