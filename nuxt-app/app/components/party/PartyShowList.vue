@@ -2,7 +2,7 @@
 import type { PartyHistoryShow } from "~/composables/usePartyDisplay";
 import { measureRows, scrollToRow } from "~/utils/partyShowList";
 
-/** The show's openings and endings on the display, following the host's scrolling. */
+/** The show's openings and endings on the display, following the host's scrolling, or scrolled here. */
 const props = defineProps<{ shows: PartyHistoryShow[]; line: number }>();
 const box = ref<HTMLElement | null>(null);
 
@@ -38,6 +38,19 @@ onMounted(() => follow("auto"));
   --history-size: clamp(14px, 1.3vw, 2vh);
   position: relative;
   max-height: 56vh;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The layout frame around it lets the pointer through. */
+  pointer-events: auto;
+}
+
+/* Always drawn when there is more, as a screen across the room has no other hint. */
+.show-list-scroll::-webkit-scrollbar {
+  width: 0.7vh;
+}
+
+.show-list-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--outline);
 }
 </style>

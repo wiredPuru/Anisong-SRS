@@ -3538,7 +3538,8 @@ amount that sets its share of the songs, in and outside the library. No
     revealed, and not at all while the reveal leaves out the anime, song or OP/ED number. The host
     sends the row being read (`showListScroll`, `app/utils/partyShowList.ts`), since the two lists
     differ in size; every song starts at the top. The toggle (`showList`) is a quick check: the
-    host can only turn it on after the reveal, and it goes off with the next song. A movable, widenable layout piece (`showList`).
+    host can only turn it on after the reveal, and it goes off with the next song. It can also be
+    scrolled on the display itself, until the host scrolls again. A movable, widenable layout piece (`showList`).
     Same day: "Random part" with a number of seconds (5 to 300, `options.songPart`, remembered) in the
     transport. From the next song, a random part that long plays and then the song counts as over:
     the reveal, auto-next, Skip to end and the phones' time left all go by the part (`partySongPart.ts`,
@@ -3560,6 +3561,9 @@ amount that sets its share of the songs, in and outside the library. No
     A failed offline-mode check keeps the last confirmed answer (`latestNetworkMode`): losing it made the
     display drop its clip and restart the song. The host's loading box opens only after 4 seconds, below
     the controls.
+    Next day: an open party page reloads itself within about 5 seconds when the server comes back with a new
+    build (`newerBuild`; the three party `network-mode` replies carry the build id), at most once per build.
+    The display still needs its click to start.
 
 ## Data model
 

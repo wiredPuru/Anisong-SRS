@@ -24,6 +24,13 @@ export function networkModeChanged(previous: NetworkMode, next: NetworkMode): bo
   return previous !== null && next !== null && previous !== next;
 }
 
+/** The build the server now serves, when it is not the one this page came from. Party pages stay open across restarts. */
+export function newerBuild(own: string, reply: unknown): string | null {
+  if (typeof reply !== "object" || reply === null) return null;
+  const served = (reply as { buildId?: unknown }).buildId;
+  return typeof served === "string" && served !== "" && own !== "" && served !== own ? served : null;
+}
+
 function hasOfflineCode(value: unknown): boolean {
   return typeof value === "object" && value !== null && (value as { code?: unknown }).code === "OFFLINE_MODE";
 }

@@ -199,7 +199,7 @@ export async function fetchThemeVersionsByAniListId(
           animethemesThemeId: theme.id,
           themeSlot: theme.slug,
           titles: [theme.song?.title.romaji ?? null, theme.song?.title.native ?? null],
-          artistName: theme.song?.performances.map((performance) => performance.artist.name.main).join(", ") || null,
+          artistName: creditLine(theme.song?.performances ?? []) || null,
           version: optionalInt(entry.version) ?? i + 1,
           videoUrl: video?.link ?? null,
           audioUrl: video?.audio?.link ?? null,
@@ -292,6 +292,11 @@ const SERIES_BY_ANILIST_QUERY = `
 
 const nodesOf = (value: unknown): unknown[] => (isRecord(value) && Array.isArray(value.nodes) ? value.nodes : []);
 
+/** AnimeThemes credits a group once per member singing in it, so each name is kept once. */
+function creditLine(performances: RawPerformance[]): string {
+  return [...new Set(performances.map((performance) => performance?.artist?.name?.main).filter(Boolean))].join(", ");
+}
+
 function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
   const themes = Array.isArray(raw.animethemes) ? raw.animethemes.filter(isRecord) : [];
   return {
@@ -309,7 +314,7 @@ function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
       return [{
         slot,
         titles,
-        artist: performances.map((performance) => performance?.artist?.name?.main).filter(Boolean).join(", "),
+        artist: creditLine(performances),
         versions: entries.map((entry) => ({ version: optionalInt(entry.version), episodes: optionalString(entry.episodes) })),
       }];
     }),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isOfflineModeError, latestNetworkMode, networkModeChanged, networkModeEndpoint, parseNetworkMode } from "./networkMode.ts";
+import { isOfflineModeError, latestNetworkMode, networkModeChanged, networkModeEndpoint, newerBuild, parseNetworkMode } from "./networkMode.ts";
 
 describe("browser network bootstrap", () => {
   it.each([
@@ -28,6 +28,19 @@ describe("browser network bootstrap", () => {
     expect(networkModeChanged(false, false)).toBe(false);
     expect(networkModeChanged(null, false)).toBe(false);
     expect(networkModeChanged(false, null)).toBe(false);
+  });
+});
+
+describe("newerBuild", () => {
+  it("names the served build when it differs from the page's own", () => {
+    expect(newerBuild("a", { offlineMode: false, buildId: "b" })).toBe("b");
+    expect(newerBuild("a", { offlineMode: false, buildId: "a" })).toBeNull();
+  });
+  it.each([null, undefined, "b", {}, { buildId: "" }, { buildId: 2 }, { offlineMode: false }])("says nothing for a reply without a build: %j", (reply) => {
+    expect(newerBuild("a", reply)).toBeNull();
+  });
+  it("says nothing when the page does not know its own build", () => {
+    expect(newerBuild("", { buildId: "b" })).toBeNull();
   });
 });
 

@@ -194,6 +194,13 @@ describe("AnimeThemes series themes", () => {
     });
   });
 
+  it("names a group once, however many of its members are credited", async () => {
+    const sung = theme("OP1", "Aozora Jumping Heart");
+    sung.song!.performances = ["Aqours", "Aqours", "Guest", "Aqours"].map((main) => ({ artist: { name: { main } } }));
+    fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [{ ...show(3, "Sunshine", [sung]), series: { nodes: [] } }] } }));
+    expect((await fetchSeriesThemesByAniListIds([103]))[0]!.themes[0]!.artist).toBe("Aqours, Guest");
+  });
+
   it("returns nothing for a show it does not have", async () => {
     fetch.mockResolvedValue(Response.json({ data: { findAnimeByExternalSite: [] } }));
     expect(await fetchSeriesThemesByAniListIds([102])).toEqual([]);
