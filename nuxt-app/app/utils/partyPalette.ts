@@ -254,16 +254,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (host) => Boolean(host) && host.tunnel.status !== "off",
   },
   {
-    id: "randomStart",
-    title: "Random start",
-    group: "Round",
-    keywords: ["random point", "start time"],
-    kind: "toggle",
-    target: "option-random-start",
-    state: (host) => host.randomStart,
-    run: (host) => ({ type: "settings", randomStart: !host.randomStart }),
-  },
-  {
     id: "songPart",
     title: "Play only a random part of each song",
     group: "Round",

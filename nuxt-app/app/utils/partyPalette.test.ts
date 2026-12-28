@@ -71,7 +71,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
 
 describe("toggle state", () => {
   it("reads Off from a fresh game", () => {
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "autoScan", "summary", "music"]) {
+    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(sampleHostState(), local), id).toBe(false);
     }
   });
@@ -83,13 +83,12 @@ describe("toggle state", () => {
       scoreboard: { ...base.scoreboard, visible: true },
       buzzerEnabled: true,
       joinInfoVisible: true,
-      randomStart: true,
       autoAdvance: true,
       censorSettings: { ...base.censorSettings, auto: true },
       summaryVisible: true,
       music: { enabled: true, volume: 0.5 },
     });
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "randomStart", "autoAdvance", "autoScan", "summary", "music"]) {
+    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(on, local), id).toBe(true);
     }
   });
@@ -158,7 +157,6 @@ describe("run", () => {
     const state = sampleHostState({ music: { enabled: false, volume: 0.3 } });
     expect(command("buzzer").run?.(state, context())).toEqual({ type: "buzzer", enabled: true });
     expect(command("joinInfo").run?.(state, context())).toEqual({ type: "joinInfo", visible: true });
-    expect(command("randomStart").run?.(state, context())).toEqual({ type: "settings", randomStart: true });
     expect(command("autoAdvance").run?.(state, context())).toEqual({ type: "autoAdvance", enabled: true });
     expect(command("summary").run?.(state, context())).toEqual({ type: "summary", visible: true });
     expect(command("music").run?.(state, context())).toEqual({ type: "music", enabled: true, volume: 0.3 });

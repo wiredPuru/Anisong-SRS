@@ -24,7 +24,6 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   keepEffects: "toggles",
   autoEffects: "toggles",
   songArtistColors: "toggles",
-  randomStart: "toggles",
   songPart: "toggles",
   autoAdvance: "toggles",
   scoresOnReveal: "scoreboard",

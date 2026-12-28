@@ -127,7 +127,6 @@ export interface PartyHostState {
     answer: PartyAnswer;
   }[];
   position: PartyPositionReport | null;
-  randomStart: boolean;
   effects: PartyEffects;
   nextEffects: PartyEffects | null;
   keptEffects: PartyEffects | null;
@@ -187,7 +186,6 @@ export type PartyHostCommand =
   | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
-  | { type: "settings"; randomStart: boolean }
   | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null }
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }

@@ -293,7 +293,6 @@ export interface PartyGameState {
   seekSeq: number;
   skipSeq: number;
   position: PartyPosition | null;
-  randomStart: boolean;
   startFraction: number;
   /** Seconds of this song to play, from a random point; null plays it to its end. */
   partSeconds: number | null;
@@ -398,7 +397,6 @@ export type PartyCommand =
   | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
-  | { type: "settings"; randomStart: boolean }
   | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null }
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
@@ -590,7 +588,6 @@ export interface PartyHostState {
     answer: PartyAnswer;
   }[];
   position: PartyPosition | null;
-  randomStart: boolean;
   effects: PartyEffects;
   nextEffects: PartyEffects | null;
   keptEffects: PartyEffects | null;
@@ -712,11 +709,10 @@ export function parsePartyEffects(raw: unknown): PartyEffects | { error: string 
 
 const MAX_LIST_LINE = 10_000;
 
-// randomStart, effects, and lightning are how the host wants to play, so
+// Effects and lightning are how the host wants to play, so
 // they outlive any one game.
 export function initialPartyState(
   version = 0,
-  randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
   kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
@@ -757,7 +753,6 @@ export function initialPartyState(
     seekSeq: 0,
     skipSeq: kept.skipSeq,
     position: null,
-    randomStart,
     startFraction: 0,
     partSeconds: null,
     effects,
@@ -883,11 +878,6 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       const { index } = body as { index?: unknown };
       if (!Number.isInteger(index) || (index as number) < 0) return { error: "index must be a whole number of 0 or more" };
       return { type, index: index as number };
-    }
-    case "settings": {
-      const { randomStart } = body as { randomStart?: unknown };
-      if (typeof randomStart !== "boolean") return { error: "randomStart must be a boolean" };
-      return { type, randomStart };
     }
     case "lightning": {
       const { config } = body as { config?: unknown };
@@ -1574,7 +1564,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     seekTo: null,
     position: null,
     // A lightning round always plays a random slice of each song.
-    startFraction: !item?.video && (state.randomStart || state.lightning || partSeconds !== null) ? random() : 0,
+    startFraction: !item?.video && (state.lightning || partSeconds !== null) ? random() : 0,
     partSeconds,
     effects: resolveRandomEffect(byHost ?? state.nextEffects ?? item?.effects ?? kept ?? NO_EFFECTS, random),
     nextEffects: null,
@@ -1667,10 +1657,6 @@ export function applyPartyCommand(
       if (hasItem && command.index < state.queue.length && command.index !== state.index) {
         next = atItem(state, command.index, random);
       }
-      break;
-    case "settings":
-      // Applies from the next song: the current one has already started.
-      if (state.randomStart !== command.randomStart) next = { ...state, randomStart: command.randomStart };
       break;
     case "lightning":
       next = { ...state, lightning: command.config };
@@ -1876,7 +1862,7 @@ export function applyPartyCommand(
       break;
     case "clear":
       if (state.index !== -1 || state.queue.length) {
-        next = initialPartyState(state.version, state.randomStart, state.effects, state.lightning, {
+        next = initialPartyState(state.version, state.effects, state.lightning, {
           scoreboard: state.scoreboard,
           nextPlayerId: state.nextPlayerId,
           music: state.music,
@@ -2387,7 +2373,6 @@ export function toHostState(state: PartyGameState): PartyHostState {
       answer: { ...item.answer, coverImageUrl: partyCoverPath("host", item.token, item.answer.coverImageUrl) },
     })),
     position: state.position,
-    randomStart: state.randomStart,
     effects: state.effects,
     nextEffects: state.nextEffects,
     keptEffects: state.keptEffects,

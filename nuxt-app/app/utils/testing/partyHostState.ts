@@ -10,7 +10,6 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     playing: true,
     queue: [{ cardId: 1, kind: "video", origin: "local", manual: false, effects: null, effectsFrom: null, status: null, history: "ready", censor: null, provider: "local", canSwap: true, aniListId: null, video: false, answer: { animeTitleEnglish: "Show" } as PartyHostState["queue"][number]["answer"] }],
     position: { token: "t", currentTime: 10, duration: 90, playing: true, blocked: false, elapsed: 10 },
-    randomStart: false,
     effects: { blur: 0, pixelate: 0, decay: false, decaySeconds: 30, muted: false, picture: "video" },
     nextEffects: null,
     keptEffects: null,

@@ -215,14 +215,6 @@ function setSongVolume(volume: number) {
     </label>
 
     <div class="np-options">
-      <label class="np-toggle" data-palette-target="option-random-start" title="Each song from the next one starts at a random point">
-        <input
-          type="checkbox"
-          :checked="state.randomStart"
-          @change="emit('command', { type: 'settings', randomStart: ($event.target as HTMLInputElement).checked })"
-        />
-        Random start
-      </label>
       <span class="np-toggle" data-palette-target="option-song-part" title="From the next song: a random part this long plays, then the song ends">
         <label class="np-toggle">
           <input

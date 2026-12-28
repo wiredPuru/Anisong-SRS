@@ -462,13 +462,11 @@ describe("toHostState", () => {
   });
 });
 
-describe("jump and random start", () => {
-  it("parses jump and settings", () => {
+describe("jump and random parts", () => {
+  it("parses jump", () => {
     expect(parsePartyCommand({ type: "jump", index: 2 })).toEqual({ type: "jump", index: 2 });
     expect(parsePartyCommand({ type: "jump", index: -1 })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "jump", index: 1.5 })).toHaveProperty("error");
-    expect(parsePartyCommand({ type: "settings", randomStart: true })).toEqual({ type: "settings", randomStart: true });
-    expect(parsePartyCommand({ type: "settings", randomStart: "on" })).toHaveProperty("error");
   });
 
   it("jumps within the queue only", () => {
@@ -480,10 +478,10 @@ describe("jump and random start", () => {
     expect(applyPartyCommand(empty, { type: "jump", index: 0 })).toBe(empty);
   });
 
-  it("rolls a start fraction on every move while random start is on", () => {
+  it("rolls a start fraction on every move while random parts are on", () => {
     const random = () => 0.25;
-    let state = applyPartyCommand(initialPartyState(), { type: "settings", randomStart: true });
-    expect(state).toMatchObject({ randomStart: true, startFraction: 0, version: 1 });
+    let state = applyPartyCommand(initialPartyState(), { type: "options", options: { ...DEFAULT_PARTY_OPTIONS, songPart: { enabled: true, seconds: 20 } } });
+    expect(state).toMatchObject({ startFraction: 0, version: 1 });
     state = applyPartyCommand(state, { type: "load", cardIds: [1] }, { loaded: items(3), random });
     expect(state.startFraction).toBe(0.25);
     for (const command of [{ type: "next" }, { type: "previous" }, { type: "jump", index: 2 }] as const) {
@@ -492,15 +490,9 @@ describe("jump and random start", () => {
     }
   });
 
-  it("starts at the beginning while random start is off", () => {
+  it("starts at the beginning while random parts are off", () => {
     const state = applyPartyCommand(loaded(3), { type: "next" }, { random: () => 0.9 });
     expect(state.startFraction).toBe(0);
-  });
-
-  it("keeps the random start preference through clear", () => {
-    const on = applyPartyCommand(loaded(), { type: "settings", randomStart: true });
-    expect(applyPartyCommand(on, { type: "clear" }).randomStart).toBe(true);
-    expect(applyPartyCommand(on, { type: "settings", randomStart: true })).toBe(on);
   });
 
   it("plays a random part of each song from the next one on, but never of a lightning round's", () => {
@@ -513,10 +505,8 @@ describe("jump and random start", () => {
     expect(applyPartyCommand({ ...on, lightning }, { type: "next" }, { random }).partSeconds).toBeNull();
   });
 
-  it("carries the fraction to the display and the setting to the host", () => {
-    const state = { ...loaded(), randomStart: true, startFraction: 0.4 };
-    expect(toDisplayState(state).startFraction).toBe(0.4);
-    expect(toHostState(state).randomStart).toBe(true);
+  it("carries the fraction to the display", () => {
+    expect(toDisplayState({ ...loaded(), startFraction: 0.4 }).startFraction).toBe(0.4);
   });
 });
 

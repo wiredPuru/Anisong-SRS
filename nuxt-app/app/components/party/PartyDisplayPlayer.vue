@@ -60,7 +60,7 @@ const coverSrc = computed(() => offlineMode.value === null ? undefined : `/api/p
 const audioTap = usePartyAudioTap();
 const { analyser } = audioTap;
 
-// Seconds played since this song's own start position (random start included),
+// Seconds played since this song's own start position (a random one included),
 // which is what blur and pixelate decay against.
 const startPosition = ref(0);
 const elapsed = ref(0);
