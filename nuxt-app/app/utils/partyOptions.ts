@@ -48,9 +48,13 @@ export const AUTO_EFFECT_CHOICES: readonly { id: AutoEffect; label: string }[] =
   { id: "mute", label: "Mute" },
 ];
 
-/** "OP1 (15)": the slot with its number counting the show's earlier seasons too. */
+const ORDINAL_RULES = new Intl.PluralRules("en", { type: "ordinal" });
+const ORDINAL_ENDINGS: Partial<Record<Intl.LDMLPluralRule, string>> = { one: "st", two: "nd", few: "rd" };
+const ordinal = (number: number) => `${number}${ORDINAL_ENDINGS[ORDINAL_RULES.select(number)] ?? "th"}`;
+
+/** "OP1 · 15th overall": the slot with its number counting the show's earlier seasons too. */
 export function slotWithOverall(slotLabel: string, note: PartyThemeNote | null | undefined): string {
-  return note?.overall ? `${slotLabel} (${note.overall})` : slotLabel;
+  return note?.overall ? `${slotLabel} · ${ordinal(note.overall)} overall` : slotLabel;
 }
 
 /** "3 versions", or null for a theme that only ever aired one way. */

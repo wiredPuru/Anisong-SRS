@@ -3496,7 +3496,7 @@ amount that sets its share of the songs, in and outside the library. No
       the host's skip does, then moves on (`skipping`, 9-second fallback if the display never
       reports the end).
     - **Reveal:** an opening or ending of a later season also shows its number across the series,
-      "OP1 (15)", and "3 versions" when it has several (`partyThemeNote.ts`, from the series
+      "OP1 · 15th overall", and "3 versions" when it has several (`partyThemeNote.ts`, from the series
       history); never sent before the reveal.
     - **AMQ mode:** the parent series is enough ("Mob Psycho 100" for its third season), a wrong
       season by name is not; several artists go in one box with commas, and a wrong one loses the
@@ -3537,8 +3537,8 @@ amount that sets its share of the songs, in and outside the library. No
     the display and scrolls it as the host scrolls theirs. It appears only once the answer is
     revealed, and not at all while the reveal leaves out the anime, song or OP/ED number. The host
     sends the row being read (`showListScroll`, `app/utils/partyShowList.ts`), since the two lists
-    differ in size; every song starts at the top. The toggle (`showList`) stays on across songs and
-    End game, not a restart. A movable, widenable layout piece (`showList`).
+    differ in size; every song starts at the top. The toggle (`showList`) is a quick check: the
+    host can only turn it on after the reveal, and it goes off with the next song. A movable, widenable layout piece (`showList`).
     Same day: "Random part" with a number of seconds (5 to 300, `options.songPart`, remembered) in the
     transport. From the next song, a random part that long plays and then the song counts as over:
     the reveal, auto-next, Skip to end and the phones' time left all go by the part (`partySongPart.ts`,
@@ -3553,6 +3553,10 @@ amount that sets its share of the songs, in and outside the library. No
     too, double-click or Home to fit), kept in that browser (`gaqSrs:partyHostHeights`,
     `partyPanelHeights.ts`, `usePartyPanelHeights`); Reset layout clears the heights as well. Below
     1100px the panels stack at full height and heights are ignored.
+    Same day: a thin line along the bottom of `/party/display` fills as the song, or its random part,
+    plays (`playedFraction`, `partySongPart.ts`). A lightning round keeps its own countdown there.
+    The phone's name card is one slim row: small name, this song's points, total, and a Settings button
+    that holds the name change.
 
 ## Data model
 

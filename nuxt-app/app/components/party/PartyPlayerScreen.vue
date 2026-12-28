@@ -28,19 +28,19 @@ async function submitJoin() {
   joining.value = false;
 }
 
-const renaming = ref(false);
+const settingsOpen = ref(false);
 const newName = ref("");
 const renameError = ref<string | null>(null);
 
-function startRename() {
+function toggleSettings() {
+  settingsOpen.value = !settingsOpen.value;
   newName.value = state.value?.me?.name ?? "";
   renameError.value = null;
-  renaming.value = true;
 }
 
 async function submitRename() {
   renameError.value = await rename(newName.value);
-  if (!renameError.value) renaming.value = false;
+  if (!renameError.value) settingsOpen.value = false;
 }
 
 type Stage = "waiting" | "revealed" | "mine" | "queued" | "other" | "locked" | "cooling" | "ready" | "listen";
@@ -198,34 +198,35 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <PartySongProgress v-if="state?.song" :key="state.song.number" :clock="clock" />
 
         <header class="me-panel">
-          <div class="play-header">
-            <div class="me">
-              <h1 class="play-title">{{ state?.me?.name ?? savedName }}</h1>
-              <button v-if="!renaming" type="button" class="link-btn" @click="startRename">Change name</button>
-            </div>
-            <div class="score">
-              <strong>{{ state?.me?.score ?? 0 }}</strong>
-              <span>points</span>
-            </div>
+          <div class="me-row">
+            <h1 class="me-name">{{ state?.me?.name ?? savedName }}</h1>
+            <!-- Always there, so points arriving never move the buzzer. -->
+            <p class="earned" role="status">
+              <template v-if="state?.earned">
+                <strong :class="{ minus: state.earned.points < 0 }">{{ signedPoints(state.earned.points) }}</strong>
+                <PartyMarkTags v-if="state.earned.marks.length" :marks="state.earned.marks" :labelled="state.earned.marks.length === 1" />
+                <span v-else>this {{ roundWord }}</span>
+              </template>
+              <span v-else-if="stage === 'revealed'">No points this time</span>
+            </p>
+            <p class="score"><strong>{{ state?.me?.score ?? 0 }}</strong> pts</p>
+            <button type="button" class="gear-btn" aria-label="Settings" title="Settings" :aria-expanded="settingsOpen" @click="toggleSettings">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+                <circle cx="15" cy="7" r="2.2" />
+                <circle cx="9" cy="17" r="2.2" />
+              </svg>
+            </button>
           </div>
-          <!-- Always takes up its line, so points arriving never move the buzzer. -->
-          <p class="earned" role="status">
-            <template v-if="state?.earned">
-              <strong :class="{ minus: state.earned.points < 0 }">{{ signedPoints(state.earned.points) }}</strong>
-              <PartyMarkTags v-if="state.earned.marks.length" :marks="state.earned.marks" :labelled="state.earned.marks.length < 4" />
-              <span v-else>this {{ roundWord }}</span>
-            </template>
-            <span v-else-if="stage === 'revealed'">No points this time</span>
-          </p>
-          <form v-if="renaming" class="play-form" @submit.prevent="submitRename">
+          <form v-if="settingsOpen" class="play-form" @submit.prevent="submitRename">
             <label class="play-field">
-              <span>New name</span>
+              <span>Your name</span>
               <input v-model="newName" maxlength="24" autocomplete="nickname" required />
             </label>
             <p v-if="renameError" class="play-error" role="alert">{{ renameError }}</p>
             <div class="play-actions">
               <button type="submit" class="play-btn" :disabled="!newName.trim()">Save</button>
-              <button type="button" class="play-btn play-btn-secondary" @click="renaming = false">Cancel</button>
+              <button type="button" class="play-btn play-btn-secondary" @click="settingsOpen = false">Close</button>
             </div>
           </form>
         </header>
@@ -363,21 +364,48 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding-block: 4px;
 }
 
-.earned {
-  min-height: 34px;
-  margin: 0;
+.me-row {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.me-row p {
+  margin: 0;
+}
+
+.me-name {
+  /* A long name gives way to the points before they do. */
+  flex: 0 1000 auto;
+  min-width: 3em;
+  max-width: 40%;
+  margin: 0;
+  overflow: hidden;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.earned {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .earned strong {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 22px;
   line-height: 1;
   color: var(--pass);
 }
@@ -388,18 +416,37 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 .earned :deep(.mark-tags) {
   flex-wrap: nowrap;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.gear-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gear-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
 .play-header {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-
-.me {
-  flex: 1;
-  min-width: 0;
 }
 
 .play-title {
@@ -433,6 +480,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+}
+
+.me-panel .play-form {
+  padding-bottom: 10px;
 }
 
 .play-form {
@@ -493,17 +544,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   color: var(--accent-secondary);
 }
 
-.link-btn {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent-secondary);
-  font-family: var(--font-sans);
-  font-weight: 700;
-  cursor: pointer;
-}
-
 /* Stays in reach however far the page is scrolled. */
 .skip-btn {
   position: sticky;
@@ -533,16 +573,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .score {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-shrink: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .score strong {
   font-family: var(--font-display);
-  font-size: 34px;
+  font-size: 20px;
   color: var(--text);
 }
 

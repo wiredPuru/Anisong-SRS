@@ -16,6 +16,14 @@ export function insidePart(part: PartySongPart, seconds: number): boolean {
   return seconds >= part.start && seconds < part.end;
 }
 
+/** How much of the song, or of its part, has played: 0 to 1, or null until the clip's length is known. */
+export function playedFraction(seconds: number, duration: number, part: PartySongPart | null): number | null {
+  const start = part?.start ?? 0;
+  const length = (part?.end ?? duration) - start;
+  if (!Number.isFinite(length) || length <= 0) return null;
+  return Math.min(1, Math.max(0, (seconds - start) / length));
+}
+
 /** Whole seconds typed by the host, kept in range; null when it is not a number. */
 export function parsePartSeconds(text: string, range: { min: number; max: number }): number | null {
   if (!/^\d+$/.test(text.trim())) return null;

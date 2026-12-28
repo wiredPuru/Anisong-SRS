@@ -120,11 +120,18 @@ describe("availability", () => {
     const [song] = sampleHostState().queue;
     const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
+      if (entry.id === "showList") continue;
       expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("panel-queue").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("summary").available?.(idle)).toBe(NEEDS_GAME);
+  });
+
+  it("offers the openings and endings on screen only after the reveal", () => {
+    expect(command("showList").available?.(idle)).toBe(NEEDS_GAME);
+    expect(command("showList").available?.(sampleHostState({ phase: "guessing" }))).toBe("Only after the reveal");
+    expect(command("showList").available?.(sampleHostState({ phase: "revealed" }))).toBeNull();
   });
 
   it("leaves commands that work without a game available", () => {

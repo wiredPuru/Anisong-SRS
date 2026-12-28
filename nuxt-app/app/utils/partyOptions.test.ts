@@ -14,7 +14,8 @@ describe("the host's copy of the options", () => {
 
 describe("theme note labels", () => {
   it("adds the overall number and counts versions only when there is something to say", () => {
-    expect(slotWithOverall("OP1", { overall: 15, versions: 1 })).toBe("OP1 (15)");
+    const overall = [2, 3, 4, 11, 12, 21].map((number) => slotWithOverall("OP1", { overall: number, versions: 1 }));
+    expect(overall).toEqual(["2nd", "3rd", "4th", "11th", "12th", "21st"].map((place) => `OP1 · ${place} overall`));
     expect(slotWithOverall("OP1", { overall: null, versions: 2 })).toBe("OP1");
     expect(slotWithOverall("OP1", null)).toBe("OP1");
     expect(versionCountLabel({ overall: 15, versions: 1 })).toBeNull();

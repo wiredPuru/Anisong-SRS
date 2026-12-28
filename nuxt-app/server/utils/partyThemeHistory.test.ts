@@ -84,3 +84,21 @@ describe("slotMatters", () => {
     expect(show!.themes.filter((row) => row.slotMatters).map((row) => row.slot)).toEqual(["OP1", "OP3-EN", "OP7"]);
   });
 });
+
+describe("the playing row's artist", () => {
+  const shows = [{ aniListIds: [7593], title: "Kiss x Sis (TV)", year: 2010, themes: [
+    { slot: "OP1", titles: ["Balance KISS"], artist: "Ayana Taketatsu", versions: [] },
+    { slot: "ED1", titles: ["Our Steady Boy"], artist: "YuiKaori", versions: [] },
+  ] }];
+  const artists = (artistName: string) =>
+    buildThemeHistory(shows, { aniListId: 7593, animeTitle: "Kiss x Sis", songTitle: "Balance KISS", artistName, themeSlot: "OP1" })[0]!.themes.map((row) => row.artist);
+
+  it("is the one on the reveal card, and the other rows keep theirs", () => {
+    expect(artists("AkoRiko")).toEqual(["AkoRiko", "YuiKaori"]);
+  });
+
+  it("stays the provider's when the song has no known artist", () => {
+    expect(artists("Unknown Artist")[0]).toBe("Ayana Taketatsu");
+    expect(artists("")[0]).toBe("Ayana Taketatsu");
+  });
+});

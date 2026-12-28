@@ -340,7 +340,7 @@ export interface PartyGameState {
   autoAdvance: boolean;
   /** The display keeps the scoreboard, and the rules on it, back until the answer is out. */
   scoresOnReveal: boolean;
-  /** The display lists the show's openings and endings once the answer is out. */
+  /** The display lists the show's openings and endings. Only after the reveal, until the next song. */
   showList: boolean;
   /** How far down the host has scrolled that list: a row's index, plus how far into it. */
   showListLine: number;
@@ -719,7 +719,7 @@ export function initialPartyState(
   randomStart = false,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "showList" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "keptEffects" | "choiceCategory" | "session"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -734,7 +734,6 @@ export function initialPartyState(
     autoAdvance: true,
     scoresOnReveal: false,
     voteSkip: false,
-    showList: false,
     options: DEFAULT_PARTY_OPTIONS,
     displayTheme: "neutral",
     censorSettings: DEFAULT_CENSOR_SETTINGS,
@@ -783,6 +782,7 @@ export function initialPartyState(
     roundPoints: {},
     skipVotes: [],
     skipping: false,
+    showList: false,
     showListLine: 0,
     summaryVisible: false,
     ...kept,
@@ -1592,6 +1592,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     roundPoints: {},
     skipVotes: [],
     skipping: false,
+    showList: false,
     showListLine: 0,
     summaryVisible: false,
   };
@@ -1711,6 +1712,7 @@ export function applyPartyCommand(
       if (state.scoresOnReveal !== command.enabled) next = { ...state, scoresOnReveal: command.enabled };
       break;
     case "showList":
+      if (command.enabled && state.phase !== "revealed") break;
       if (state.showList !== command.enabled) next = { ...state, showList: command.enabled, showListLine: 0 };
       break;
     case "showListScroll":
@@ -1890,7 +1892,6 @@ export function applyPartyCommand(
           autoAdvance: state.autoAdvance,
           scoresOnReveal: state.scoresOnReveal,
           voteSkip: state.voteSkip,
-          showList: state.showList,
           options: state.options,
           displayTheme: state.displayTheme,
           censorSettings: state.censorSettings,

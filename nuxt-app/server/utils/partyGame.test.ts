@@ -1469,22 +1469,24 @@ describe("theme history", () => {
   });
 
   it("lists the show on the display only when the host asks, once revealed, at the row the host scrolled to", () => {
-    const on = applyPartyCommand(withThemeHistory(loaded(), "t1", shows), { type: "showList", enabled: true });
-    const scrolled = applyPartyCommand(on, { type: "showListScroll", token: "t1", line: 1.5 });
-    expect(toDisplayState(scrolled).showList).toBeNull();
-    expect(toHostState(scrolled)).toMatchObject({ showList: true, showListLine: 1.5 });
-    const revealed = applyPartyCommand(scrolled, { type: "reveal" });
+    const guessing = withThemeHistory(loaded(), "t1", shows);
+    expect(applyPartyCommand(guessing, { type: "showList", enabled: true })).toBe(guessing);
+    const answered = applyPartyCommand(guessing, { type: "reveal" });
+    expect(toDisplayState(answered).showList).toBeNull();
+    const revealed = applyPartyCommand(applyPartyCommand(answered, { type: "showList", enabled: true }), { type: "showListScroll", token: "t1", line: 1.5 });
+    expect(toHostState(revealed)).toMatchObject({ showList: true, showListLine: 1.5 });
     expect(toDisplayState(revealed).showList).toEqual({ shows, line: 1.5 });
     expect(toDisplayState(applyPartyCommand(revealed, { type: "showList", enabled: false })).showList).toBeNull();
     expect(toDisplayState({ ...revealed, revealFields: { ...revealed.revealFields, song: false } }).showList).toBeNull();
   });
 
-  it("starts each song's list at the top, and ignores a scroll meant for the last one", () => {
-    const scrolled = applyPartyCommand(applyPartyCommand(loaded(), { type: "showList", enabled: true }), { type: "showListScroll", token: "t1", line: 4 });
+  it("takes the list off at the next song, and ignores a scroll meant for the last one", () => {
+    const scrolled = applyPartyCommand(applyPartyCommand(applyPartyCommand(loaded(), { type: "reveal" }), { type: "showList", enabled: true }), { type: "showListScroll", token: "t1", line: 4 });
     const next = applyPartyCommand(scrolled, { type: "next" });
-    expect(next).toMatchObject({ showList: true, showListLine: 0 });
+    expect(next).toMatchObject({ showList: false, showListLine: 0 });
+    expect(applyPartyCommand(next, { type: "reveal" }).showList).toBe(false);
     expect(applyPartyCommand(next, { type: "showListScroll", token: "t1", line: 4 })).toBe(next);
-    expect(applyPartyCommand(next, { type: "clear" }).showList).toBe(true);
+    expect(applyPartyCommand(scrolled, { type: "clear" }).showList).toBe(false);
   });
 
   it("validates the list commands", () => {

@@ -197,6 +197,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["song list", "bonus info", "op", "ed", "themes", "scroll"],
     kind: "toggle",
     target: "option-show-list",
+    available: (host) => needsGame(host) ?? (host.phase === "revealed" ? null : "Only after the reveal"),
     state: (host) => host.showList,
     run: (host) => ({ type: "showList", enabled: !host.showList }),
   },

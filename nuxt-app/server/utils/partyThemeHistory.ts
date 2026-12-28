@@ -145,7 +145,11 @@ const playingEntry = (song: CurrentSong): PartyHistoryTheme => ({
 function markPlaying(themes: PartyHistoryTheme[], song: CurrentSong): void {
   const same = themes.filter((theme) => theme.match === "same");
   const playing = same.find((theme) => theme.slot === song.themeSlot) ?? (same.length === 1 ? same[0] : undefined);
-  if (playing) playing.match = "playing";
+  if (playing) {
+    playing.match = "playing";
+    // Providers credit a duo or a group differently; the row agrees with the reveal card.
+    if (song.artistName && song.artistName !== "Unknown Artist") playing.artist = song.artistName;
+  }
   // Nothing by that title: the provider spells it differently, or lacks it.
   else if (!same.length) themes.unshift(playingEntry(song));
 }

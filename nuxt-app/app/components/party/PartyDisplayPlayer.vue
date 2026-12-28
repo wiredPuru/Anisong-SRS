@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyDisplayState, PartyEffects, PartyHints, PartyLightningMode, PartyPositionReport } from "~/composables/usePartyDisplay";
 import type { PartyBubbles } from "~/utils/partyOptions";
-import { insidePart, type PartySongPart, songPart } from "~/utils/partySongPart";
+import { insidePart, type PartySongPart, playedFraction, songPart } from "~/utils/partySongPart";
 import { assignPartyVideoSlots } from "~/utils/partyVideoSlots";
 
 const props = defineProps<{
@@ -66,6 +66,7 @@ const startPosition = ref(0);
 const elapsed = ref(0);
 // Null when the whole song plays.
 let part: PartySongPart | null = null;
+const played = ref<number | null>(null);
 
 // A lightning mode owns the picture for its round; only the host's mute
 // carries through. Cover mode sharpens from coarse blocks by the deadline.
@@ -373,6 +374,7 @@ function tick() {
     clipTime.value = media.value.currentTime;
     endPart();
   }
+  played.value = media.value ? playedFraction(media.value.currentTime, media.value.duration, part) : null;
   frame = requestAnimationFrame(tick);
 }
 onMounted(() => {
@@ -460,6 +462,9 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="countdown !== null" class="countdown" aria-hidden="true">
       <span class="countdown-fill" :style="{ transform: `scaleX(${countdown})` }" />
+    </div>
+    <div v-else-if="played !== null && !failed" class="song-line" aria-hidden="true">
+      <span class="countdown-fill" :style="{ transform: `scaleX(${played})` }" />
     </div>
   </div>
 </template>
@@ -554,6 +559,16 @@ onBeforeUnmount(() => {
   bottom: 0;
   height: clamp(6px, 1vh, 12px);
   background: var(--surface-sunken);
+}
+
+.song-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(4px, 0.55vh, 8px);
+  background: var(--veil-status);
+  opacity: 0.75;
 }
 
 .countdown-fill {
