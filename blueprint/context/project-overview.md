@@ -3547,6 +3547,13 @@ amount that sets its share of the songs, in and outside the library. No
     (`PartyLightningPanel.vue` is not mounted), so putting the panel and its palette entry back
     restores them.
 
+157. **Party resizable host panels** - done 2026-12-28. On `/party/host`, a column that runs out of
+    room shrinks its panels to a usable minimum and they scroll inside, like the song info; the queue's
+    list is always at least 320px tall. Every panel has a bottom edge to drag up or down (arrow keys
+    too, double-click or Home to fit), kept in that browser (`gaqSrs:partyHostHeights`,
+    `partyPanelHeights.ts`, `usePartyPanelHeights`); Reset layout clears the heights as well. Below
+    1100px the panels stack at full height and heights are ignored.
+
 ## Data model
 
 ### Listen request queue (session-only)

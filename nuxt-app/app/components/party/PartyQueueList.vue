@@ -277,8 +277,7 @@ function endDrag() {
 
 <style scoped>
 .queue {
-  height: 100%;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -303,8 +302,10 @@ function endDrag() {
   margin: 0;
   padding: 0;
   list-style: none;
-  flex: 1;
-  min-height: 120px;
+  flex: 1 0 320px;
+  /* Sized by the basis above, not by its rows, however many there are. */
+  height: 0;
+  min-height: 320px;
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

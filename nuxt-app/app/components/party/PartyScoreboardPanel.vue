@@ -474,9 +474,8 @@ function resetScores() {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: clamp(220px, 45vh, 460px);
+  max-height: var(--scores-max, clamp(220px, 45vh, 460px));
   overflow-y: auto;
-  overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
 

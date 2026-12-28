@@ -110,6 +110,20 @@ function panelShows(id: HostPanelId): boolean {
 }
 const layout = usePartyHostLayout(columnsGrid, panelShows);
 
+const panelHeights = usePartyPanelHeights();
+/** A folded panel, or one holding only a note or the New game form, keeps its natural height. */
+function canResize(id: HostPanelId): boolean {
+  if (id === "addSongs") return addSongsOpen.value;
+  return hasGame.value || (id !== "queue" && id !== "songInfo" && id !== "transport");
+}
+function panelHeight(id: HostPanelId): number | null {
+  return (canResize(id) && panelHeights.heights.value[id]) || null;
+}
+function resetLayout() {
+  layout.reset();
+  panelHeights.reset();
+}
+
 const helpOpen = ref(false);
 const { actionContext } = usePartyHotkeys(
   state,
@@ -203,7 +217,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 <template>
   <PartyHostAmbient v-if="ambientOn" :state="state" />
-  <div class="dashboard" :class="{ ambient: ambientOn, 'song-artist-colors': state?.options.songArtistColors }">
+  <div class="dashboard" :class="{ ambient: ambientOn, 'has-game': hasGame, 'song-artist-colors': state?.options.songArtistColors }">
     <header class="dashboard-header">
       <MascotKai pose="clap" size="small" />
       <h1 class="dashboard-title">GAQ Party</h1>
@@ -216,14 +230,14 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <PartyOnlineControl v-if="state" :state="state" />
       <span class="dashboard-spacer" />
       <button type="button" class="link-btn" :aria-pressed="phoneOpen" title="See what a player sees on their phone" @click="togglePhone">Phone view: {{ phoneOpen ? "on" : "off" }}</button>
-      <button v-if="layout.changed.value" type="button" class="link-btn" title="Put every panel back where it started" @click="layout.reset()">Reset layout</button>
+      <button v-if="layout.changed.value || panelHeights.changed.value" type="button" class="link-btn" title="Put every panel back to its usual place and height" @click="resetLayout">Reset layout</button>
       <button type="button" class="link-btn" :aria-pressed="ambientOn" @click="toggleAmbient">Ambient: {{ ambientOn ? "on" : "off" }}</button>
       <button type="button" class="link-btn" @click="commandBar.show()">Commands ({{ PALETTE_SHORTCUT_LABEL }})</button>
       <button type="button" class="link-btn" @click="helpOpen = true">Shortcuts (?)</button>
       <button type="button" class="link-btn" @click="emit('logout')">Log out</button>
     </header>
 
-    <div ref="columnsGrid" class="dashboard-grid" :class="{ resizing: columns.dragging.value !== null, moving: layout.dragging.value !== null }" :style="columns.columnVars.value">
+    <div ref="columnsGrid" class="dashboard-grid" :class="{ resizing: columns.dragging.value !== null, moving: layout.dragging.value !== null, stretching: panelHeights.dragging.value !== null }" :style="columns.columnVars.value">
       <template v-for="(ids, column) in layout.columns.value" :key="column">
         <div
           v-if="column > 0"
@@ -241,7 +255,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             v-for="id in ids"
             :key="id"
             class="panel-slot"
-            :class="[`slot-${id}`, { lifted: layout.dragging.value === id, 'drop-before': layout.drop.value?.column === column && layout.drop.value.before === id }]"
+            :class="[`slot-${id}`, { sized: panelHeight(id) !== null, lifted: layout.dragging.value === id, 'drop-before': layout.drop.value?.column === column && layout.drop.value.before === id }]"
+            :style="{ '--panel-height': panelHeight(id) === null ? undefined : `${panelHeight(id)}px` }"
             :data-host-panel="id"
           >
             <button
@@ -311,6 +326,17 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
             <section v-else-if="id === 'phone' && state" class="panel" data-palette-target="phone">
               <PartyPhoneView :state="state" @close="togglePhone" />
             </section>
+            <button
+              v-if="canResize(id)"
+              type="button"
+              class="panel-edge"
+              :class="{ dragging: panelHeights.dragging.value === id }"
+              :aria-label="`Resize ${HOST_PANELS[id]}: drag, or use the up and down arrow keys`"
+              title="Drag up or down to resize, double-click to fit"
+              @pointerdown="panelHeights.onEdgeDown(id, $event)"
+              @dblclick="panelHeights.fit(id)"
+              @keydown="panelHeights.onEdgeKeydown(id, $event)"
+            ><span aria-hidden="true" /></button>
           </div>
           <p v-if="!ids.length" class="column-empty">Drag a panel here by the grip at its top.</p>
         </div>
@@ -400,7 +426,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 }
 
 /* One screen, no page scroll: each column scrolls on its own if it must,
-   with its scrollbar hidden. Below 1100px it stacks into one long page. */
+   with a thin scrollbar. Below 1100px it stacks into one long page. */
 .dashboard {
   /* Lifted off the app's near-black, so panels, fields and buttons stand apart. */
   --surface: #1d2029;
@@ -519,11 +545,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   flex-direction: column;
   gap: 16px;
   overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.column::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
 .column.drop-end::after,
@@ -556,6 +579,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   text-align: center;
 }
 
+.dashboard-grid.stretching {
+  cursor: row-resize;
+  user-select: none;
+}
+
 .dashboard-grid.moving {
   cursor: grabbing;
   user-select: none;
@@ -586,9 +614,34 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   opacity: 0.45;
 }
 
-/* The queue and the song info fill what is left of their column and scroll
-   inside their own panels, so the controls below the song info stay in view;
-   on a short window the column itself scrolls instead. */
+/* When a column runs out of room its panels shrink to these heights and scroll
+   inside; only past that does the column itself scroll. */
+.slot-endless {
+  flex: 0 1 auto;
+  min-height: 140px;
+}
+
+.slot-scoreboard {
+  flex: 0 1 auto;
+  min-height: 200px;
+}
+
+.slot-effects {
+  flex: 0 1 auto;
+  min-height: 180px;
+}
+
+.slot-phone {
+  flex: 0 1 auto;
+  min-height: 320px;
+}
+
+/* Tall enough for the progress bar and the playback buttons. */
+.has-game .slot-transport {
+  flex: 0 1 auto;
+  min-height: 210px;
+}
+
 .slot-songInfo {
   flex: 1 1 0;
   min-height: 220px;
@@ -604,24 +657,66 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   flex: none;
 }
 
+/* Never shorter than its own content, whose list keeps a set minimum. */
 .slot-queue {
-  flex: 1 1 0;
-  min-height: 380px;
+  flex: 1 0 auto;
 }
 
-.panel-slot > .info-panel {
-  flex: 1;
+.panel-slot > .panel {
+  flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
 .panel-slot > .queue-panel {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+}
+
+/* A height the host dragged wins over everything above. */
+.panel-slot.sized {
+  flex: none;
+  height: var(--panel-height);
+  min-height: 0;
+  --scores-max: none;
+}
+
+.panel-slot.sized > .queue-panel {
+  flex: 1 1 0;
+}
+
+.panel-edge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 14px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.panel-edge span {
+  width: 44px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--tone);
+  opacity: 0.4;
+}
+
+.panel-edge:hover span,
+.panel-edge:focus-visible span,
+.panel-edge.dragging span {
+  width: 64px;
+  opacity: 1;
 }
 
 .panel-grip {
@@ -835,13 +930,13 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   }
 
   .panel-grip,
+  .panel-edge,
   .column-empty {
     display: none;
   }
 
   .slot-queue {
     flex: none;
-    height: 560px;
     order: 4;
   }
 
@@ -850,7 +945,12 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
     order: 2;
   }
 
-  .panel-slot > .info-panel {
+  .panel-slot.sized {
+    height: auto;
+  }
+
+  .panel-slot > .panel {
+    flex: none;
     overflow: visible;
   }
 

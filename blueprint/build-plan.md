@@ -1693,6 +1693,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 154. **Party fixes and live options** - Vote to skip plays the song's last seconds under "Skipping to next", openings show their overall number and versions on the reveal, AMQ mode takes a parent series and several artists, and picks can change until the reveal. New options: clear the queue, downloaded clips only, a timed or whole-song buzzer lock, automatic effects by difficulty, live bubble settings, and song and artist colors.
 - [x] 155. **Party lab** - `bun run party:lab` opens a test party on one screen: the display, the host panel, and up to 20 separate phones or bots, on a throwaway copy of the library.
 - [x] 156. **Party show list on screen** - A host toggle puts the revealed show's openings and endings on the display, scrolling as the host scrolls.
+- [x] 157. **Party resizable host panels** - Host panels shrink and scroll inside when a column runs out of room, and each can be dragged taller or shorter by its bottom edge.
 
 ## Plan maintenance
 
