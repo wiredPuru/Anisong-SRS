@@ -3573,6 +3573,7 @@ amount that sets its share of the songs, in and outside the library. No
     accepts it or not. "Fill all" (`artist-fill-all`) saves every exact match in the library at once.
     Same day: on a year or score question the closest guess that is not right on still gets the closest
     points when someone else is right on. Random start is gone from the party (Random part covers it).
+    The display's ambient glow fills only the empty bars; the picture's edges no longer fade into it.
 
 ## Data model
 

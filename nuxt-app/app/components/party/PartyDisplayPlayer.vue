@@ -486,9 +486,9 @@ onBeforeUnmount(() => {
   inset: -6%;
   width: 112%;
   height: 112%;
-  /* Softer and darker than Study's wash: on a TV the bars sit right beside
-     the picture, so a bright glow would compete with it. */
-  filter: blur(8vmin) saturate(1.3) brightness(0.55);
+  /* A little darker than the picture it sits beside, so it does not compete.
+     The picture keeps its own edges: fading them into this read as an inner shadow. */
+  filter: blur(8vmin) saturate(1.3) brightness(0.8);
   pointer-events: none;
 }
 
@@ -522,18 +522,6 @@ onBeforeUnmount(() => {
   border-radius: 0;
   -webkit-backdrop-filter: blur(calc(var(--censor-blur) * 2));
   backdrop-filter: blur(calc(var(--censor-blur) * 2));
-}
-
-/* Spill: the picture's edges fade into the glow, as on Study. */
-.party-player.ambient .party-media {
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent),
-    linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent),
-    linear-gradient(180deg, transparent, #000 5%, #000 95%, transparent);
-  mask-composite: intersect;
 }
 
 .party-cover {
