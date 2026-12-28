@@ -3564,6 +3564,9 @@ amount that sets its share of the songs, in and outside the library. No
     Next day: an open party page reloads itself within about 5 seconds when the server comes back with a new
     build (`newerBuild`; the three party `network-mode` replies carry the build id), at most once per build.
     The display still needs its click to start.
+    Same day: with several displays open, one tells the time and the rest are ignored
+    (`nextDisplayLead`, `partyDisplayLead.ts`), until it goes quiet, or is hidden or stuck while another is
+    not. Two reporting at once made the host's time flash 0:00.
 
 ## Data model
 

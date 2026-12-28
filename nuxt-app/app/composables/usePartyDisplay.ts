@@ -236,8 +236,12 @@ export function usePartyDisplay() {
     connected.value = false;
   }
 
+  // Names this page, so the server follows one display when several are open.
+  const display = Math.random().toString(36).slice(2);
+
   async function reportPosition(report: PartyPositionReport) {
-    await $fetch("/api/party/display/position", { method: "POST", body: report }).catch(() => {});
+    const visible = document.visibilityState === "visible";
+    await $fetch("/api/party/display/position", { method: "POST", body: { ...report, display, visible } }).catch(() => {});
   }
 
   onBeforeUnmount(disconnect);

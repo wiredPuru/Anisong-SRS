@@ -36,6 +36,7 @@ import {
 import { ENDLESS_TIERS, type EndlessTier } from "./difficultyMix.ts";
 import { createPopularSongsLoader } from "./popularSongsLoader.ts";
 import type { PopularSongs } from "./songPopularity.ts";
+import { nextDisplayLead, type DisplayLead, type DisplayReporter } from "./partyDisplayLead.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, libraryTier, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
@@ -1258,8 +1259,13 @@ export function findPartyItemByToken(token: string): PartyQueueItem | null {
 // Only the current item's reports count; a late one from the previous clip
 // is dropped. No version bump: the display view is unchanged, so its stream
 // stays quiet while the host's stream carries the new position.
-export function reportPartyPosition(position: PartyPosition): boolean {
+let displayLead: DisplayLead | null = null;
+
+export function reportPartyPosition(position: PartyPosition, from: DisplayReporter): boolean {
   if (currentPartyItem(state)?.token !== position.token) return false;
+  const next = nextDisplayLead(displayLead, from, Date.now());
+  displayLead = next.lead;
+  if (!next.accepted) return false;
   commit({ ...state, position });
   if (position.failed) commit(withClipStatus(state, position.token, "failed"));
   else if (position.playing && position.elapsed > 0 && state.clipStatus[position.token] === "failed") {
