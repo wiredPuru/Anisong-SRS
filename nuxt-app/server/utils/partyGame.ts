@@ -9,7 +9,7 @@ import { typeOfSlot } from "./themeMix.ts";
 import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedField } from "./partyTyping.ts";
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
-import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
+import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, sessionPoints, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
 import { DEFAULT_PARTY_OPTIONS, parsePartyOptions, type PartyBubbles, type PartyOptions } from "./partyOptions.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { themeNote, type PartyThemeNote } from "./partyThemeNote.ts";
@@ -235,6 +235,8 @@ export interface PartyQueueItem {
   video?: { id: string };
   // The host switched this song to a provider the Clip source setting excludes; it plays anyway.
   clipOverride?: boolean;
+  /** Who collected it in the looting box, and what scoring on it is worth to them on top. */
+  loot?: { playerId: number; bonus: number };
 }
 /** How a queued song's clip is doing: ready to play, being fetched, failed to load, or no other source was found. */
 /** "partial" is what could be found when a provider did not answer. */
@@ -393,7 +395,7 @@ export type PartyScoreCommand =
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
   | { type: "score"; op: "set"; id: number; score: number }
-  | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
+  | { type: "score"; op: "mark"; id: number; mark: Exclude<PartyMark, "own">; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }
   | { type: "score"; op: "teamAdd"; name: string }
@@ -512,6 +514,8 @@ export interface PartyDisplayState {
   answer: PartyAnswer | null;
   /** Set with the answer when its opening or ending number leaves something out. */
   themeNote: PartyThemeNote | null;
+  /** Who looted the song; null until the reveal. */
+  lootOwner: string | null;
   songArtistColors: boolean;
   rulesSize: number;
   bubbles: PartyBubbles;
@@ -582,6 +586,8 @@ export interface PartyPlayerState {
   // Only once revealed, when the display already shows it.
   answer: PartyPhoneAnswer | null;
   themeNote: PartyThemeNote | null;
+  /** Who looted the song; null until the reveal. */
+  lootOwner: string | null;
   /** The show's openings and endings, only once revealed; null when there is no list. */
   themeHistory: PartyHistoryShow[] | null;
   /** Songs already behind the game, newest first. */
@@ -609,6 +615,7 @@ export interface PartyHostState {
     canSwap: boolean;
     aniListId: number | null;
     video: boolean;
+    lootOwner: string | null;
     answer: PartyAnswer;
   }[];
   position: PartyPosition | null;
@@ -1419,16 +1426,21 @@ function moveMarks(marks: PartyGameState["marks"], from: string, to: string): Pa
   return held ? { ...others, [to]: held } : others;
 }
 
+function markWorth(state: PartyGameState, item: PartyQueueItem, playerId: number, mark: PartyMark): number {
+  // The bonus is what the host set for the box: a stake does not multiply it.
+  if (mark === "own") return item.loot?.bonus ?? 0;
+  return pointsFor(state, playerId, mark === "choice" ? choiceWorth(state, playerId) : state.points.answers[mark]);
+}
+
 /** Marks a player right for one thing on the current song, or takes the mark and its points back. */
-function setMark(state: PartyGameState, playerId: number, mark: PartyMark, on: boolean, value?: number): PartyGameState {
+function setMark(state: PartyGameState, playerId: number, mark: PartyMark, on: boolean): PartyGameState {
   const item = currentPartyItem(state);
   if (!item || !state.scoreboard.players.some((p) => p.id === playerId)) return state;
   const songMarks = state.marks[item.token] ?? {};
   const { [mark]: held, ...others } = songMarks[playerId] ?? {};
   if ((held !== undefined) === on) return state;
   if (on && mark === "choice" && !state.choices) return state;
-  const worth = value ?? (mark === "choice" ? choiceWorth(state, playerId) : state.points.answers[mark]);
-  const given = on ? pointsFor(state, playerId, worth) : 0;
+  const given = on ? markWorth(state, item, playerId, mark) : 0;
   const delta = given - (held ?? 0);
   const marked: PartyGameState = {
     ...state,
@@ -1923,10 +1935,29 @@ export function applyPartyCommand(
   // Whatever the host presses, the song waits until the looting box is closed.
   if (next.loot && next.playing) next = { ...next, playing: false };
   if (next === state) return state;
+  const was = currentPartyItem(state);
+  if (was?.loot && state.phase !== "revealed" && command.type !== "changeSource" && currentPartyItem(next)?.token !== was.token) {
+    // Paid while the song is still on; once settled, it comes back unchanged.
+    const paid = settleOwnCard(state);
+    if (paid !== state) return applyPartyCommand(paid, command, options);
+  }
   const settled = settleAnswers(state, next);
   // None of these plays or scores a song: one swaps the clip, the others correct or clear the board.
   const unrecorded = command.type === "changeSource" || (command.type === "score" && (command.op === "reset" || command.op === "set"));
-  return { ...(unrecorded ? settled : recordSession(state, settled)), version: state.version + 1 };
+  if (unrecorded) return { ...settled, version: state.version + 1 };
+  const recorded = recordSession(state, settled);
+  return { ...(recorded.phase === "revealed" ? settleOwnCard(recorded) : recorded), version: state.version + 1 };
+}
+
+/** Gives the song's owner their bonus while they are up on it, and takes it back when they no longer are. */
+function settleOwnCard(state: PartyGameState): PartyGameState {
+  const item = currentPartyItem(state);
+  if (!item?.loot) return state;
+  const { playerId, bonus } = item.loot;
+  const held = state.marks[item.token]?.[playerId]?.own;
+  const scored = bonus > 0 && sessionPoints(state, playerId) - (held ?? 0) > 0;
+  const settled = setMark(state, playerId, "own", scored);
+  return settled === state ? state : recordSession(state, settled);
 }
 
 /** The open vote, counting connected phones only; null when the song cannot be voted off. */
@@ -2208,6 +2239,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     theme: state.displayTheme,
     answer: item && state.phase === "revealed" ? displayAnswer(item, state.revealFields) : null,
     themeNote: revealedNote(state),
+    lootOwner: revealedOwner(state),
     songArtistColors: state.options.songArtistColors,
     rulesSize: state.options.rulesSize,
     bubbles: state.options.bubbles,
@@ -2259,7 +2291,7 @@ export function buildSummary(state: PartyGameState): PartySummary {
   return { standings, stats: funStats(session, state.revealFields), played };
 }
 
-const MARK_ORDER: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice"];
+const MARK_ORDER: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];
 
 function listRoundPoints(state: PartyGameState): PartyRoundPoint[] {
   const token = currentPartyItem(state)?.token;
@@ -2273,6 +2305,16 @@ function listRoundPoints(state: PartyGameState): PartyRoundPoint[] {
 function earnedBy(state: PartyGameState, playerId: number): PartyPlayerState["earned"] {
   const mine = listRoundPoints(state).find((row) => row.id === playerId);
   return mine ? { points: mine.points, marks: mine.marks } : null;
+}
+
+function lootOwner(state: PartyGameState, item: PartyQueueItem): string | null {
+  return playerName(state, item.loot?.playerId ?? null);
+}
+
+/** Whose card it was, once everyone may know. */
+function revealedOwner(state: PartyGameState): string | null {
+  const item = currentPartyItem(state);
+  return item && state.phase === "revealed" ? lootOwner(state, item) : null;
 }
 
 function playerName(state: PartyGameState, id: number | null): string | null {
@@ -2324,6 +2366,7 @@ export function toPlayerState(state: PartyGameState, playerId: number, now = Dat
         ? maskPhoneAnswer(item.answer, state.revealFields)
         : null,
     themeNote: revealedNote(state),
+    lootOwner: revealedOwner(state),
     themeHistory: revealedHistory(state),
     log: buildPhoneLog(state, playerId),
   };
@@ -2404,6 +2447,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       canSwap: item.aniListId !== undefined,
       aniListId: item.aniListId ?? null,
       video: item.video !== undefined,
+      lootOwner: lootOwner(state, item),
       answer: { ...item.answer, coverImageUrl: partyCoverPath("host", item.token, item.answer.coverImageUrl) },
     })),
     position: state.position,

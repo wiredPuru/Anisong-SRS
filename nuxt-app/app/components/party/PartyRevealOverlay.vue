@@ -4,7 +4,7 @@ import { slotWithOverall, versionCountLabel, type PartyThemeNote } from "~/utils
 import { revealFactLine } from "~/utils/partyRevealFacts";
 import { otherUseLabels } from "~/utils/partyThemeHistory";
 
-const props = withDefaults(defineProps<{ answer: PartyAnswer; alsoUsed?: PartyHistoryShow[]; note?: PartyThemeNote | null }>(), { alsoUsed: () => [], note: null });
+const props = withDefaults(defineProps<{ answer: PartyAnswer; alsoUsed?: PartyHistoryShow[]; note?: PartyThemeNote | null; owner?: string | null }>(), { alsoUsed: () => [], note: null, owner: null });
 const versions = computed(() => (props.answer.themeSlot ? versionCountLabel(props.note) : null));
 
 // A long-running franchise can reuse a song many times; the phones list them all.
@@ -34,6 +34,7 @@ watch(() => props.answer.coverImageUrl, () => {
       <div class="reveal-head">
         <span v-if="answer.themeSlot" class="kai-banner kai-banner-pass reveal-banner">{{ slotWithOverall(formatThemeSlotLabel(answer.themeSlot), note) }}</span>
         <span v-if="versions" class="reveal-versions">{{ versions }}</span>
+        <span v-if="owner" class="reveal-versions reveal-owner">{{ owner }}'s card</span>
         <h2 v-if="answer.animeTitleEnglish" class="reveal-title">{{ answer.animeTitleEnglish }}</h2>
       </div>
       <p v-if="answer.animeTitleEnglish && showRomaji" class="reveal-sub">{{ answer.animeTitleRomaji }}</p>
@@ -138,6 +139,11 @@ watch(() => props.answer.coverImageUrl, () => {
 
 .reveal-artist {
   color: var(--text);
+}
+
+.reveal-owner {
+  border-color: var(--star);
+  background: color-mix(in srgb, var(--star) 25%, transparent);
 }
 
 .reveal-also {

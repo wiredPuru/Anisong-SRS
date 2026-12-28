@@ -154,6 +154,8 @@ export interface PartyDisplayState {
   theme: PartyDisplayTheme;
   answer: PartyAnswer | null;
   themeNote: PartyThemeNote | null;
+  /** Who looted the song; null until the reveal. */
+  lootOwner: string | null;
   songArtistColors: boolean;
   rulesSize: number;
   bubbles: PartyBubbles;

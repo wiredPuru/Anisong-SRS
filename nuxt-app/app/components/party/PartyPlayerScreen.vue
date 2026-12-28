@@ -283,6 +283,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <p class="reveal-song">
             {{ [slotLabel, state.answer.song, state.answer.artist].filter(Boolean).join(" - ") }}
           </p>
+          <p v-if="state.lootOwner" class="reveal-owner">{{ state.lootOwner === state.me?.name ? "Your card!" : `${state.lootOwner}'s card` }}</p>
           <p v-if="alsoUsed.length" class="reveal-same">Also {{ alsoUsed.join(", ") }}</p>
           <p v-if="revealFactLine(state.answer.facts)" class="reveal-extra">{{ revealFactLine(state.answer.facts) }}</p>
           <p class="reveal-winner">
@@ -472,6 +473,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   color: var(--text);
 }
 
+.reveal .reveal-owner,
 .reveal .reveal-same {
   margin: 0;
   color: var(--pass);

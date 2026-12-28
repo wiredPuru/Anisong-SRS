@@ -57,15 +57,18 @@ export function usePartyLootRound(isOpen: () => boolean) {
     return { setup, deck };
   };
 
-  async function send(op: "open" | "start" | "finish" | "end", setup?: LootSetup) {
-    if (busy.value) return;
+  /** Whether it went through. */
+  async function send(op: "open" | "start" | "finish" | "quiz" | "end", setup?: LootSetup): Promise<boolean> {
+    if (busy.value) return false;
     busy.value = true;
     error.value = null;
     try {
       await $fetch(URL, { method: "POST", body: { op, setup } });
       await poll();
+      return true;
     } catch (err) {
       error.value = extractErrorMessage(err, "That did not work. Try again.");
+      return false;
     } finally {
       busy.value = false;
     }

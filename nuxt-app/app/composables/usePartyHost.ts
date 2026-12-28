@@ -134,6 +134,8 @@ export interface PartyHostState {
     canSwap: boolean;
     aniListId: number | null;
     video: boolean;
+    /** Who looted this song, for the host only until the reveal. */
+    lootOwner: string | null;
     answer: PartyAnswer;
   }[];
   position: PartyPositionReport | null;
@@ -230,7 +232,7 @@ export type PartyHostCommand =
   | { type: "score"; op: "remove"; id: number }
   | { type: "score"; op: "adjust"; id: number; delta: number }
   | { type: "score"; op: "set"; id: number; score: number }
-  | { type: "score"; op: "mark"; id: number; mark: PartyMark; on: boolean }
+  | { type: "score"; op: "mark"; id: number; mark: Exclude<PartyMark, "own">; on: boolean }
   | { type: "score"; op: "reset" }
   | { type: "score"; op: "show"; visible: boolean }
   | { type: "score"; op: "teamAdd"; name: string }

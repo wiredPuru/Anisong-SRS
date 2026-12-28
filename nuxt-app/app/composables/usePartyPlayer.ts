@@ -59,6 +59,8 @@ export interface PartyPlayerState {
   };
   answer: PartyPhoneAnswer | null;
   themeNote: PartyThemeNote | null;
+  /** Who looted the song; null until the reveal. */
+  lootOwner: string | null;
   themeHistory: PartyHistoryShow[] | null;
   log: PartyLogEntry[];
 }

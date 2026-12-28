@@ -244,6 +244,7 @@ function endDrag() {
             <span class="queue-anime">{{ item.answer.animeTitleEnglish }}</span>
             <span v-if="index === state.index" class="now-chip">{{ playingLabel }}</span>
             <span class="queue-song">
+              <span v-if="item.lootOwner" class="owner-chip">{{ item.lootOwner }}'s card</span>
               {{ songLine(item) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
               <span v-if="titlesOf(item)" class="titles-status" :class="`titles-${titlesOf(item)!.key}`" :title="titlesOf(item)!.label">Titles <span aria-hidden="true">{{ titlesOf(item)!.mark }}</span><span class="sr-only">: {{ titlesOf(item)!.label }}</span></span>
@@ -571,6 +572,7 @@ function endDrag() {
   color: var(--fail);
 }
 
+.owner-chip,
 .fx-chip {
   display: inline-block;
   margin-left: 6px;
@@ -580,6 +582,12 @@ function endDrag() {
   color: var(--accent-ink);
   font-size: 11px;
   font-weight: 700;
+}
+
+.owner-chip {
+  margin: 0 6px 0 0;
+  background: color-mix(in srgb, var(--star) 30%, transparent);
+  color: var(--text);
 }
 
 .up-next-fx {

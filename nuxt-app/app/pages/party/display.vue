@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
         <PartyChoices :question="state.choices.question" :options="state.choices.options" :variant="settings.choiceStyle" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.answer && !resultsOnly" piece="reveal">
-        <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" :note="state.themeNote" />
+        <PartyRevealOverlay :answer="state.answer" :also-used="state.alsoUsed" :note="state.themeNote" :owner="state.lootOwner" />
       </PartyLayoutFrame>
       <PartyLayoutFrame v-if="state.showList && !resultsOnly" piece="showList">
         <PartyShowList :key="state.item.token" :shows="state.showList.shows" :line="state.showList.line" />

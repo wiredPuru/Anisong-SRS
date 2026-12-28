@@ -43,6 +43,12 @@ const songToken = (state: PartyGameState) => {
   return video && state.round > 1 ? `${token}#${state.round}` : token;
 };
 
+/** What a player has got on the current song, over every visit to it. */
+export function sessionPoints({ session, queue, index }: PartyGameState, id: number): number {
+  const token = queue[index]?.token;
+  return session.songs.find((song) => song.game === session.game && song.token === token)?.points[id] ?? 0;
+}
+
 /** The session under the names players go by now. */
 export function currentSession(state: PartyGameState): PartySession {
   return { ...state.session, names: namesOf(state) };
@@ -166,10 +172,10 @@ export function startSessionGame(session: PartySession): PartySession {
 
 const HEADER = [
   "Game", "#", "Anime", "Romaji", "OP/ED", "Song", "Artist", "Player", "Points",
-  "Anime points", "OP/ED points", "Song points", "Artist points", "Multiple choice points", "Other points",
+  "Anime points", "OP/ED points", "Song points", "Artist points", "Multiple choice points", "Own card points", "Other points",
   "Buzz", "Typed anime", "Typed OP/ED", "Typed song", "Typed artist", "Question", "Answered", "Right answer",
 ];
-const MARK_COLUMNS: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice"];
+const MARK_COLUMNS: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];
 
 const quote = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 // Players type these, and a spreadsheet would run one that starts like a formula.

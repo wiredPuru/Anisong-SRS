@@ -6,7 +6,7 @@ import {
   type LootCardView, type LootPoint, type LootTake, type LootWalkerView, type LootWorld,
 } from "./partyLootWorld.ts";
 import { loadLootSetup, storeLootSetup } from "./partySettingsStore.ts";
-import { getPartyState, setPartyLoot } from "./partyStore.ts";
+import { getPartyState, playLootedSongs, setPartyLoot } from "./partyStore.ts";
 
 /** What a phone in the box gets back for each step it takes. Nothing here may tell what other players hold. */
 export interface LootPhoneView {
@@ -130,6 +130,18 @@ export function closeLoot(): void {
   stopTimer();
   box = null;
   if (getPartyState().loot) setPartyLoot(null);
+}
+
+/** Turns what everyone collected into the queue and plays it; false while there is nothing to play. */
+export function startLootQuiz(): boolean {
+  const open = openBox();
+  if (open?.status.phase !== "over") return false;
+  const { world, songs, setup } = open.box;
+  const collected = [...world.cards.values()].flatMap(({ id, holder }) => (holder === null ? [] : [{ ...songs[id]!, loot: { playerId: holder, bonus: setup.bonus } }]));
+  if (!collected.length) return false;
+  box = null;
+  playLootedSongs(collected);
+  return true;
 }
 
 type Opened = NonNullable<ReturnType<typeof openBox>>;

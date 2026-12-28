@@ -96,6 +96,10 @@ function setNumber(key: keyof typeof numbers, input: HTMLInputElement) {
 
 const openBox = () => songs.value && void send("open", { ...numbers, songs: songs.value });
 
+async function startQuiz() {
+  if (await send("quiz")) emit("close");
+}
+
 const secondsLeft = computed(() => (round.value?.msLeft == null ? null : Math.ceil(round.value.msLeft / 1000)));
 const players = computed(() => [...(round.value?.players ?? [])].sort((a, b) => b.bag.length - a.bag.length || a.name.localeCompare(b.name)));
 const collected = computed(() => players.value.reduce((sum, { bag }) => sum + bag.length, 0));
@@ -175,10 +179,16 @@ const headline = computed(() => {
           Start ({{ clockLabel(status.seconds) }})
         </button>
         <button v-if="status.phase === 'looting'" type="button" class="btn main" :disabled="busy" @click="send('finish')">Stop now</button>
-        <button v-if="status.phase === 'over'" type="button" class="btn" :disabled="busy" @click="send('open')">Loot again</button>
+        <template v-if="status.phase === 'over'">
+          <button type="button" class="btn main" :disabled="busy || !collected" @click="startQuiz">Start the quiz</button>
+          <button type="button" class="btn" :disabled="busy" @click="send('open')">Loot again</button>
+        </template>
         <button type="button" class="btn" :disabled="busy" @click="send('end')">Close the box</button>
       </div>
 
+      <p v-if="status.phase === 'over'" class="note">
+        {{ collected ? "The quiz plays only the collected songs, in random order, in place of the current queue." : "Nobody collected a song, so there is no quiz to play." }}
+      </p>
       <p v-if="!players.length" class="note">Nobody is in the box yet. Phones drop in by themselves.</p>
       <ul v-else class="players">
         <li v-for="player in players" :key="player.id" :class="{ away: player.away }">

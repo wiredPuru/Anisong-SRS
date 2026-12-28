@@ -3,8 +3,8 @@ import { NAME_CATEGORIES, type NameCategory } from "./partyChoices.ts";
 /** What the host can mark a player right for on one song. */
 export const ANSWER_CATEGORIES = ["anime", "slot", "song", "artist"] as const;
 export type AnswerCategory = (typeof ANSWER_CATEGORIES)[number];
-/** "choice" is the multiple choice question, whose worth depends on what it asks. */
-export type PartyMark = AnswerCategory | "choice";
+/** "choice" is the multiple choice question, whose worth depends on what it asks; "own" is the bonus for a song the player looted. */
+export type PartyMark = AnswerCategory | "choice" | "own";
 
 export const NUMBER_CATEGORIES = ["year", "score"] as const;
 export type NumberCategory = (typeof NUMBER_CATEGORIES)[number];
@@ -46,7 +46,8 @@ export const DEFAULT_POINTS: PartyPoints = {
   other: { wrongBuzz: 0, step: 1, cooldown: 4 },
 };
 
-export function isPartyMark(value: unknown): value is PartyMark {
+/** What the host can mark; the own-card bonus comes by itself. */
+export function isPartyMark(value: unknown): value is Exclude<PartyMark, "own"> {
   return value === "choice" || ANSWER_CATEGORIES.includes(value as AnswerCategory);
 }
 

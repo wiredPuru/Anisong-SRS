@@ -6,15 +6,16 @@ const game = vi.hoisted(() => ({
   loot: null as unknown,
   scoreboard: { players: [{ id: 1, name: "Mika" }, { id: 2, name: "Ren" }] },
 }));
+const quizzes = vi.hoisted(() => [] as PartyQueueItem[][]);
 const finds = vi.hoisted(() => [] as { found: (total: number) => boolean; give: (songs: unknown[]) => void; fail: (error: Error) => void }[]);
 
-vi.mock("./partyStore.ts", () => ({ getPartyState: () => game, setPartyLoot: (status: unknown) => (game.loot = status) }));
+vi.mock("./partyStore.ts", () => ({ getPartyState: () => game, setPartyLoot: (status: unknown) => (game.loot = status), playLootedSongs: (songs: PartyQueueItem[]) => quizzes.push(songs) }));
 vi.mock("./partySettingsStore.ts", () => ({ loadLootSetup: () => DEFAULT_LOOT_SETUP, storeLootSetup: () => {} }));
 vi.mock("./partyLootSongs.ts", () => ({
   findLootSongs: (_setup: LootSetup, found: (total: number) => boolean) => new Promise((give, fail) => finds.push({ found, give, fail })),
 }));
 
-const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, walkLoot } = await import("./partyLoot.ts");
+const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
 
 const songs = (...titles: string[]) => titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: title, animeTitleRomaji: title } }) as PartyQueueItem);
 const status = () => game.loot as PartyLootStatus | null;
@@ -104,6 +105,28 @@ describe("a looting round", () => {
     expect(status()).toMatchObject({ phase: "over", endsAt: null });
     const { me } = step(1);
     expect(step(1, { drop: 0 }, { x: me.x + 200, y: me.y })).toMatchObject({ me, cards: [], bag: [{ id: 0 }], msLeft: null });
+  });
+
+  it("makes a quiz of the collected songs only, each with its owner and bonus", async () => {
+    await filled("Alpha", "Beta", "Gamma");
+    startLoot();
+    await reach(1, 0);
+    step(1, { take: 0 });
+    await reach(2, 2);
+    step(2, { take: 2 });
+    expect(startLootQuiz()).toBe(false);
+    finishLoot();
+    expect(startLootQuiz()).toBe(true);
+    expect(quizzes.at(-1)).toMatchObject([{ cardId: 0, loot: { playerId: 1, bonus: 1 } }, { cardId: 2, loot: { playerId: 2, bonus: 1 } }]);
+    expect([lootBags(), startLootQuiz()]).toEqual([null, false]);
+  });
+
+  it("has no quiz when nobody collected anything, and keeps the box open", async () => {
+    await filled("Alpha");
+    startLoot();
+    finishLoot();
+    expect(startLootQuiz()).toBe(false);
+    expect(status()!.phase).toBe("over");
   });
 
   it("can be ended early, and only once", async () => {

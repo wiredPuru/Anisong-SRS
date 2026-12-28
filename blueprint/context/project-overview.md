@@ -3575,7 +3575,7 @@ amount that sets its share of the songs, in and outside the library. No
     points when someone else is right on. Random start is gone from the party (Random part covers it).
     The display's ambient glow fills only the empty bars; the picture's edges no longer fade into it.
 
-158. **Party looting mode** - added to `build-plan.md` 2026-12-28, in four sub-features. Before a
+158. **Party looting mode** - done 2026-12-28, in four sub-features. Before a
     quiz, phones drop into one shared box scattered with mystery cards, one random matching song per
     show. A card's anime title shows only up close; the first to grab it owns it, and a full bag drops
     one to take another. The host sets how many titles, how many each player can carry, the time and the
@@ -3588,7 +3588,7 @@ amount that sets its share of the songs, in and outside the library. No
       (`usePartyLootWalk`, `PartyLootScreen.vue`). The game underneath stays paused. The lab has a box button, and its bots walk.
     - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as mystery cards whose title shows within reach. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
     - **158c. Host panel and big screen** - "Looting" beside Set lists (also More options, Shift+P) opens `PartyLootPanel.vue`: setup, Start, Stop now, and every player's bag, polled once a second (`usePartyLootRound`). `PartyLootStage.vue` covers the display with the whole box, five updates a second, without titles or counts. Endless and looting share `PartySongPicks` and `PartyDeckPicker`.
-    - **158d. Quiz and bonus** - not built.
+    - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) puts the collected songs in the queue in random order, turns endless off and closes the box. `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
 
 ## Data model
 

@@ -71,4 +71,8 @@ defineProps<{
 .choice {
   color: var(--mark-choice);
 }
+
+.own {
+  color: var(--mark-own);
+}
 </style>

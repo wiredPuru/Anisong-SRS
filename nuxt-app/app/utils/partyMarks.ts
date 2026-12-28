@@ -4,7 +4,7 @@ import { CHOICE_CATEGORIES, type ChoiceCategory } from "./partyChoiceCategories"
 
 // Hand-kept copies of server/utils/partyPoints.ts and partyTyping.ts.
 export type AnswerCategory = "anime" | "slot" | "song" | "artist";
-export type PartyMark = AnswerCategory | "choice";
+export type PartyMark = AnswerCategory | "choice" | "own";
 export type PartyMarks = Partial<Record<PartyMark, number>>;
 export type TypedField = "anime" | "slot" | "song" | "artist";
 export type TypedAnswer = Record<TypedField, string>;
@@ -86,6 +86,7 @@ export const MARK_ICONS: Record<PartyMark, { icon: PartyIconName; label: string 
   song: { icon: "musicNotes", label: "Song" },
   artist: { icon: "microphone3", label: "Artist" },
   choice: { icon: "questionCircle", label: "Multiple choice" },
+  own: { icon: "medalRibbonStar", label: "Own card" },
 };
 
 export interface MarkToggle {

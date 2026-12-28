@@ -1,4 +1,4 @@
-import { closeLoot, finishLoot, openLoot, startLoot } from "../../../utils/partyLoot.ts";
+import { closeLoot, finishLoot, openLoot, startLoot, startLootQuiz } from "../../../utils/partyLoot.ts";
 import { parseLootSetup } from "../../../utils/partyLootSetup.ts";
 
 /** Runs a looting round. `open` takes the setup to use, or repeats the last one. */
@@ -17,11 +17,14 @@ export default defineEventHandler(async (event) => {
     case "finish":
       finishLoot();
       break;
+    case "quiz":
+      if (!startLootQuiz()) throw createError({ statusCode: 409, statusMessage: "Nobody has collected a song to play yet." });
+      break;
     case "end":
       closeLoot();
       break;
     default:
-      throw createError({ statusCode: 400, statusMessage: "op must be open, start, finish or end" });
+      throw createError({ statusCode: 400, statusMessage: "op must be open, start, finish, quiz or end" });
   }
   return { ok: true };
 });

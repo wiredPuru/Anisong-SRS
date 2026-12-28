@@ -222,7 +222,9 @@ checks do not make the Blueprint unusable.
   and up to 20 phones or bots, each on its own port (4201-4229,
   `GAQ_PARTY_LAB_PORT` moves the range). This computer only. It runs on a
   temporary copy of the database, deleted when it stops, so it can run beside a
-  live party. Run from source only; it is not in the release zips.
+  live party. It can also open a looting box (feature 158) and start its round,
+  where bots walk around and collect cards by themselves. Run from source only;
+  it is not in the release zips.
 - Package release binaries (after `bun run build`): `bun run package` -
   cross-compiles the launcher (and the `gaq-party` party-mode launcher,
   feature 86; pass `--no-party` to leave it out of the zips) into standalone executables for each of

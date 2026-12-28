@@ -34,6 +34,7 @@ const showNative = computed(
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
         {{ state.phase === "revealed" ? "Revealed" : "Hidden" }}
       </span>
+      <span v-if="current?.lootOwner" class="si-chip chip-owner">{{ current.lootOwner }}'s card</span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
     </div>
 
@@ -125,6 +126,11 @@ const showNative = computed(
   border-color: var(--accent);
   color: var(--accent);
   text-transform: capitalize;
+}
+
+.chip-owner {
+  border-color: var(--star);
+  background: color-mix(in srgb, var(--star) 20%, transparent);
 }
 
 .chip-same {
