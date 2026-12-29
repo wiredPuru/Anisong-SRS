@@ -4,6 +4,7 @@ const backdropTint = ref<Record<string, string> | null>(null);
 
 <template>
   <div class="app-shell" :class="{ 'ambient-tinted': backdropTint }" :style="backdropTint ?? undefined">
+    <AmbientAppThemeDecor />
     <AmbientBackdrop @update:tint="backdropTint = $event" />
     <NavBar />
     <div class="app-content">

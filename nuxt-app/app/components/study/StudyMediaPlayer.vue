@@ -2085,7 +2085,7 @@ onUnmounted(() => stopDrag?.());
   background:
     radial-gradient(120% 120% at 30% 20%, var(--accent-glow), transparent 55%),
     radial-gradient(120% 120% at 80% 80%, var(--accent-secondary-glow), transparent 55%),
-    #0b0b0e;
+    var(--surface-veil);
   cursor: pointer;
 }
 
@@ -2188,7 +2188,7 @@ onUnmounted(() => stopDrag?.());
   padding: 6px 16px 6px 6px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
-  background: rgba(14, 14, 17, 0.82);
+  background: var(--control-surface);
   box-shadow: var(--shadow-soft);
 }
 
@@ -2390,7 +2390,7 @@ onUnmounted(() => stopDrag?.());
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: #ffffff;
+  background: var(--accent);
 }
 
 .time {

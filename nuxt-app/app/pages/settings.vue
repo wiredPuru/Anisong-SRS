@@ -25,6 +25,7 @@ type SettingsSection =
   | "library"
   | "study"
   | "playback"
+  | "appearance"
   | "hotkeys"
   | "cache"
   | "import"
@@ -35,6 +36,7 @@ const SECTIONS: SettingsSection[] = [
   "library",
   "study",
   "playback",
+  "appearance",
   "hotkeys",
   "cache",
   "import",
@@ -45,6 +47,7 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
   library: "Media library",
   study: "Study pacing",
   playback: "Playback",
+  appearance: "Appearance",
   hotkeys: "Hotkeys",
   cache: "Cache",
   import: "Import & export",
@@ -314,7 +317,17 @@ async function importDeck() {
           <SettingsLibraryRecover class="panel-full" />
         </div>
 
-        <!-- Bindings live in the browser, so no settings fetch is needed. -->
+        <!-- These two live in the browser, so no settings fetch is needed. -->
+        <div v-else-if="activeSection === 'appearance'" class="section-panels">
+          <div class="panel panel-full">
+            <div class="panel-header">
+              <span class="panel-title">Theme</span>
+              <span class="panel-hint">Saved in this browser. The party screen has its own, on the host panel.</span>
+            </div>
+            <SettingsThemeControl />
+          </div>
+        </div>
+
         <div v-else-if="activeSection === 'hotkeys'" class="section-panels">
           <SettingsHotkeys class="panel-full" />
         </div>

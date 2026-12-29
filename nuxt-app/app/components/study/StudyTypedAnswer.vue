@@ -206,7 +206,7 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 .overlay input:focus,
 .overlay input:focus-visible {
   outline: none;
-  border-color: #ffffff;
+  border-color: var(--accent);
   box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.12);
 }
 
@@ -214,7 +214,7 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
   padding: 6px;
   border-radius: 14px;
   border-color: var(--border);
-  background: #141418;
+  background: var(--surface-solid);
 }
 
 .overlay li {
@@ -223,11 +223,11 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 
 .overlay li:hover {
-  background: color-mix(in srgb, var(--accent) 16%, #141418);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-solid));
 }
 
 .overlay li.active {
-  background: color-mix(in srgb, var(--accent) 30%, #141418);
+  background: color-mix(in srgb, var(--accent) 30%, var(--surface-solid));
   color: var(--text);
 }
 
@@ -253,8 +253,8 @@ button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .overlay .submit-btn {
   border: 0;
-  background: #ffffff;
-  color: #0b0b0d;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .overlay .give-up-btn {

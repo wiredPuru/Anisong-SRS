@@ -1,0 +1,117 @@
+/* The app's Christmas theme (Settings > Appearance): party mode's holiday look
+   on dark evergreen, since most of the app's text sits straight on the page and
+   its components are drawn for a dark ground. Snow and lights are
+   AppThemeDecor's. */
+
+:root[data-theme="christmas"] {
+  --bg: #0b2e1c;
+  --surface: #123f28;
+  --surface-raised: #185033;
+  --surface-sunken: #0d3622;
+  --surface-solid: #123f28;
+  --surface-card: #0f3823;
+  --surface-float: rgba(18, 63, 40, 0.96);
+  --border: rgba(126, 224, 143, 0.34);
+  --outline: #2fae5e;
+
+  --text: #fffaf0;
+  --muted: #dcefe0;
+  --faint: #b9d6c2;
+
+  --accent: #ffd25e;
+  --accent-strong: #ffe08f;
+  --accent-ink: #2b1d00;
+  --accent-glow: rgba(255, 210, 94, 0.22);
+  --accent-secondary: #ffb3c0;
+  --accent-secondary-ink: #3a0a12;
+  --accent-secondary-glow: rgba(226, 58, 78, 0.28);
+
+  --pass: #8ff0a8;
+  --fail: #ffa3a8;
+  --warning: #ffc83d;
+  --star: #ffc83d;
+  --note: #ffb3c0;
+  --focus-ring: #ffd25e;
+
+  --glass-surface: rgba(11, 46, 28, 0.78);
+  --glass-surface-panel: rgba(11, 46, 28, 0.88);
+  --glass-surface-display: rgba(11, 46, 28, 0.62);
+  --glass-border: rgba(126, 224, 143, 0.4);
+  --surface-veil: #0b2e1c;
+  --control-surface: rgba(11, 46, 28, 0.84);
+  --ambient-chrome-surface: rgba(11, 46, 28, 0.55);
+  --tabbar-surface: #0d3622;
+
+  /* Party mode's green plaid under a soft spotlight. */
+  --page-bg:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 50%, transparent 50%) 0 0 / 80px 80px,
+    linear-gradient(rgba(255, 255, 255, 0.035) 50%, transparent 50%) 0 0 / 80px 80px,
+    radial-gradient(60% 50% at 50% 35%, #175736, #0b2e1c 80%);
+
+  --font-display: "Mochiy Pop One", "M PLUS Rounded 1c", system-ui, sans-serif;
+}
+
+/* The player's bars, menus and round buttons, which main.css keeps black. */
+:root[data-theme="christmas"] .on-picture {
+  --glass-surface: rgba(11, 46, 28, 0.84);
+  --glass-surface-panel: rgba(11, 46, 28, 0.9);
+  --glass-border: rgba(126, 224, 143, 0.4);
+  --text: #fffaf0;
+  --muted: #dcefe0;
+  --faint: #b9d6c2;
+}
+
+/* A candy cane down the rail, or along the top of a phone's tab bar. */
+:root[data-theme="christmas"] .app-nav::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 5px;
+  background: repeating-linear-gradient(-45deg, #e23a4e 0 10px, #fffaf0 10px 20px);
+  pointer-events: none;
+}
+
+@media (max-width: 820px) {
+  :root[data-theme="christmas"] .app-nav::after {
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 4px;
+  }
+}
+
+/* Kai's Santa hat. */
+:root[data-theme="christmas"] .nav-logo {
+  position: relative;
+}
+
+:root[data-theme="christmas"] .nav-logo::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 46px;
+  height: 31px;
+  transform: translateX(-44%) rotate(5deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 54'%3E%3Cpath d='M12 42C16 16 34 4 50 7c13 2 20 11 22 23-7-6-12-7-16-5 4 6 6 11 6 17z' fill='%23e23a4e' stroke='%238c1527' stroke-width='3' stroke-linejoin='round'/%3E%3Crect x='5' y='37' width='64' height='14' rx='7' fill='%23fffaf0' stroke='%23c9b896' stroke-width='2.5'/%3E%3Ccircle cx='72' cy='32' r='7' fill='%23fffaf0' stroke='%23c9b896' stroke-width='2.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* The page you are on is a red sticker, like the party's pill labels. */
+@media (min-width: 821px) {
+  :root[data-theme="christmas"] .nav-link.active {
+    border-color: #fffaf0;
+    /* main.css paints the rail's links with !important over an ambient page */
+    background: #b8233a !important;
+    color: #fffaf0;
+  }
+}
+
+@media (max-width: 820px) {
+  :root[data-theme="christmas"] .nav-link.active .nav-icon {
+    background: #b8233a;
+  }
+}

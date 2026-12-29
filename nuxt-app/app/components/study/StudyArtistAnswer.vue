@@ -184,7 +184,7 @@ ul {
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: #141418;
+  background: var(--surface-solid);
   box-shadow: var(--shadow-soft);
 }
 

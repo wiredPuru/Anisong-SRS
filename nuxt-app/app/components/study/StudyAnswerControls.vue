@@ -100,13 +100,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .pass,
 .reveal {
   border: 0;
-  background: #ffffff;
-  color: #0b0b0d;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .pass:hover:not(:disabled),
 .reveal:hover:not(:disabled) {
-  background: #e9e9ee;
+  background: color-mix(in srgb, var(--accent) 91%, #000);
 }
 
 /* Phones: the buttons split the bar's width between them, so each is a large

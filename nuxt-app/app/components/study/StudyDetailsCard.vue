@@ -44,7 +44,7 @@ watch(() => props.coverImageUrl, () => (coverFailed.value = false));
   overflow: hidden;
   border-radius: 22px;
   border: 1px solid var(--border);
-  background: #121215;
+  background: var(--surface-card);
   box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
 }
 

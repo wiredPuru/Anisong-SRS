@@ -100,7 +100,7 @@ const native = computed(() =>
   padding: 12px 14px 12px 12px;
   border-radius: 22px;
   border: 1px solid var(--border);
-  background: rgba(14, 14, 17, 0.86);
+  background: var(--glass-surface-panel);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
   color: var(--text);
 }

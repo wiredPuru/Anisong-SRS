@@ -76,8 +76,8 @@ onMounted(() => continueButton.value?.focus({ preventScroll: true }));
 
 .btn.primary {
   border: 0;
-  background: #ffffff;
-  color: #0b0b0d;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn.ghost {

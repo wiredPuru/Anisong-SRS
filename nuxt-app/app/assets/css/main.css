@@ -12,6 +12,11 @@
   --surface-raised: #1b1b1f;
   --surface-sunken: #101013;
   --surface-float: rgba(20, 20, 24, 0.94);
+  /* never see-through, unlike --surface over an ambient page */
+  --surface-solid: #141418;
+  --surface-card: #121215;
+  --surface-veil: #0b0b0e;
+  --control-surface: rgba(14, 14, 17, 0.82);
   --border: rgba(255, 255, 255, 0.1);
 
   /* text: white first, and the quieter tiers stay light enough to read at a

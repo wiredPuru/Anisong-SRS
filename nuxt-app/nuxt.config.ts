@@ -1,10 +1,11 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { APP_THEME_BOOT_SCRIPT } from './app/utils/appTheme'
 import { version } from './package.json'
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/app-christmas.css'],
   // Read from package.json at build time so the running app and the release
   // tag can't drift apart. A compiled binary has no package.json beside it,
   // which is why this is baked in rather than read at runtime.
@@ -34,8 +35,8 @@ export default defineNuxtConfig({
       // screen edge and pad itself clear of the home indicator with
       // env(safe-area-inset-bottom), which reads 0 without it.
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
-      meta: [
-        { name: 'theme-color', content: '#0b0b0d' }
+      script: [
+        { innerHTML: APP_THEME_BOOT_SCRIPT, tagPosition: 'head' }
       ],
       link: [
         { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },

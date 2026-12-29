@@ -204,8 +204,8 @@ onMounted(() => nextTick(() => {
 
 .result-bar .bar-btn.primary {
   border: 0;
-  background: #ffffff;
-  color: #0b0b0d;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .result-bar .bar-btn.ghost {

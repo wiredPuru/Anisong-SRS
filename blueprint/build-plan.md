@@ -1711,6 +1711,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 166. **Hidden picture per deck** - Each deck in My decks can hide its picture (hidden, blur, pixelate, peephole or random) until the answer is shown, without marking its cards.
 - [x] 167. **Music player on Listen and Study** - Party mode's music player as bars moving with the song: a remembered toggle in Listen's Display menu, and in Study whenever the picture is hidden.
 - [x] 168. **Random start and Auto reveal per deck** - Both are set under a deck's gear and remembered for that version of the deck; the Display menu changes the same setting.
+- [x] 169. **Christmas theme** - The main app takes party mode's holiday look by default: snow, lights, green plaid and candy-cane stripes. Settings > Appearance switches to Midnight, the black look.
 
 ## Plan maintenance
 

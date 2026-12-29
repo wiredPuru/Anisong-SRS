@@ -62,67 +62,15 @@
     radial-gradient(60% 50% at 50% 35%, #1d6b40, #0b2e1c 80%);
 }
 
-/* Snow and lights sit above the clip but under every piece. */
-.xmas-sky {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
+/* Over a clip, snow and lights (xmas-sky.css) sit above it but under every piece. */
 .display.theme-christmas.is-started:not(.is-lobby) .xmas-sky {
   z-index: 1;
-}
-
-.xmas-flake {
-  position: absolute;
-  top: -4vh;
-  width: calc(4px + var(--z) * 8px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #ffffff;
-  opacity: calc(0.35 + var(--z) * 0.5);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
-  animation: xmas-fall calc(9s + (1 - var(--z)) * 10s) linear infinite;
-  animation-delay: calc(var(--delay) * -19s);
 }
 
 /* Over a playing clip the snow is lighter and fainter. */
 .xmas-sky:not(.is-lobby) .xmas-flake {
   width: calc(3px + var(--z) * 4px);
   opacity: calc(0.12 + var(--z) * 0.25);
-}
-
-@keyframes xmas-fall {
-  from { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(calc((var(--drift) - 0.5) * 6vw), 54vh, 0); }
-  to { transform: translate3d(0, 108vh, 0); }
-}
-
-.xmas-lights {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: clamp(48px, 6.5vh, 90px);
-  background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20240%2070%27%3E%3Cpath%20d%3D%27M0%2010%20Q60%2046%20120%2010%20T240%2010%27%20stroke%3D%27%231d5a35%27%20stroke-width%3D%275%27%20fill%3D%27none%27/%3E%3Cg%20stroke%3D%27%231d5a35%27%20stroke-width%3D%274%27%3E%3Cpath%20d%3D%27M40%2026v8%27/%3E%3Cpath%20d%3D%27M80%2026v8%27/%3E%3Cpath%20d%3D%27M160%2026v8%27/%3E%3Cpath%20d%3D%27M200%2026v8%27/%3E%3Cpath%20d%3D%27M120%2010v6%27/%3E%3C/g%3E%3Cg%3E%3Cellipse%20cx%3D%2740%27%20cy%3D%2744%27%20rx%3D%278%27%20ry%3D%2712%27%20fill%3D%27%23e23a4e%27/%3E%3Cellipse%20cx%3D%2780%27%20cy%3D%2744%27%20rx%3D%278%27%20ry%3D%2712%27%20fill%3D%27%23ffc83d%27/%3E%3Cellipse%20cx%3D%27120%27%20cy%3D%2726%27%20rx%3D%278%27%20ry%3D%2712%27%20fill%3D%27%236fc3ff%27/%3E%3Cellipse%20cx%3D%27160%27%20cy%3D%2744%27%20rx%3D%278%27%20ry%3D%2712%27%20fill%3D%27%23ff8fb7%27/%3E%3Cellipse%20cx%3D%27200%27%20cy%3D%2744%27%20rx%3D%278%27%20ry%3D%2712%27%20fill%3D%27%237ee08f%27/%3E%3C/g%3E%3Cg%20fill%3D%27%23fff%27%20opacity%3D%27.7%27%3E%3Ccircle%20cx%3D%2737%27%20cy%3D%2740%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%2777%27%20cy%3D%2740%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%27117%27%20cy%3D%2722%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%27157%27%20cy%3D%2740%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%27197%27%20cy%3D%2740%27%20r%3D%273%27/%3E%3C/g%3E%3C/svg%3E") 0 0 / auto 100% repeat-x;
-  animation: xmas-twinkle 2.4s steps(2) infinite;
-}
-
-@keyframes xmas-twinkle {
-  50% { filter: brightness(1.25) saturate(1.2); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .xmas-flake,
-  .xmas-lights {
-    animation: none;
-  }
-
-  .xmas-flake {
-    top: calc(var(--delay) * 100%);
-  }
 }
 
 .display.theme-christmas .display-start,

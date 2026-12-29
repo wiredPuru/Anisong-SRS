@@ -1157,8 +1157,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .transport-btn.next {
   border-color: transparent;
-  background: #ffffff;
-  color: #0b0b0d;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .transport-btn:disabled {

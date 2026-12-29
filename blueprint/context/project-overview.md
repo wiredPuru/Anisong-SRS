@@ -3669,6 +3669,11 @@ amount that sets its share of the songs, in and outside the library. No
     migration `0067`). A deck whose Auto reveal was never chosen, and Study all, use the browser's own setting
     (`useBrowserAutoReveal`); Study all's Random start lasts for the visit. Turning Auto reveal off leaves song details hidden.
 
+169. **Christmas theme** - done 2026-12-29. Settings > Appearance picks Christmas (the default) or Midnight, saved in the browser
+    (`gaqSrs:appTheme`, `useAppTheme`, `app/utils/appTheme.ts`). A boot script sets `data-theme` before the first paint;
+    `app-christmas.css` overrides `main.css`'s variables under it, and `AppThemeDecor.vue` draws the snow and lights
+    (`xmas-sky.css`, shared with party's Christmas display). Party pages never take it (`themeForPage`).
+
 ## Data model
 
 ### Listen request queue (session-only)

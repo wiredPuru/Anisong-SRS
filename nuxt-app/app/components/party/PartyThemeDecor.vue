@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import "~/assets/css/xmas-sky.css";
 import type { PartyThemeDecor } from "~/utils/partyThemes";
+import { SNOWFLAKES, snowflakeStyle } from "~/utils/snowflakes";
 
 // The layer a theme draws behind every piece: Moe's sparkle sky and ticker,
 // Christmas's snowfall and lights. Never catches the pointer.
@@ -10,15 +12,8 @@ const props = defineProps<{ decor: PartyThemeDecor; lobby: boolean }>();
 const TICKER = "♪ GAQ PARTY ☆ GUESS THE ANIME ☆ アニソン クイズ ☆ ";
 const tickerRun = Array.from({ length: 6 }, () => TICKER);
 
-// Fixed flake positions (a seeded spread), so the snow looks the same on every
-// screen and nothing reshuffles when the state changes. Fewer, smaller flakes
-// fall over a playing clip than over the lobby.
-const FLAKES = (() => {
-  let seed = 7;
-  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  return Array.from({ length: 90 }, () => ({ x: next() * 100, z: next(), delay: next(), drift: next() }));
-})();
-const flakes = computed(() => (props.lobby ? FLAKES : FLAKES.slice(0, 20)));
+// Fewer, smaller flakes fall over a playing clip than over the lobby.
+const flakes = computed(() => (props.lobby ? SNOWFLAKES : SNOWFLAKES.slice(0, 20)));
 </script>
 
 <template>
@@ -40,7 +35,7 @@ const flakes = computed(() => (props.lobby ? FLAKES : FLAKES.slice(0, 20)));
       v-for="(flake, index) in flakes"
       :key="index"
       class="xmas-flake"
-      :style="{ left: `${flake.x}%`, '--z': flake.z.toFixed(2), '--delay': flake.delay.toFixed(2), '--drift': flake.drift.toFixed(2) }"
+      :style="snowflakeStyle(flake)"
     />
   </div>
 </template>

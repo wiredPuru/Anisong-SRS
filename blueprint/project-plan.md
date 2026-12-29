@@ -229,15 +229,9 @@ Non-profit. No monetization planned.
 
 ## 7. UI/UX - How should this look and feel?
 
-- Kai's world: the app looks like its mascot's sticker sheet - sakura pink
-  and cream, candy-yellow stars and music notes, periwinkle blue for a wrong
-  answer, chunky rounded outlined display lettering, and pill buttons and
-  banners with soft outlines, over cute and moe first (build 84, superseding
-  build 62's gruvbox-only look and build 50's arcade signage before it).
-- Two themes, picked in Settings > Appearance and remembered per browser: a
-  light Kai theme on a pink-and-cream ground (the default) and a dark theme,
-  build 62's warm gruvbox palette retuned toward Kai's pinks, plus a System
-  option that follows the OS (build 84).
+- Two themes, chosen in Settings > Appearance: Christmas (the default), party
+  mode's holiday look on dark evergreen with snow, lights and candy-cane
+  stripes, and Midnight, plain black and white. Party screens keep their own.
 - Rounded corners on panels and controls, with full pills kept for buttons
   and badges (build 62).
 - A mascot, Kai - a pink-twintailed girl in bunny-eared headphones and a
