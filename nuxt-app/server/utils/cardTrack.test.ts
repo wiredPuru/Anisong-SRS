@@ -9,7 +9,7 @@ import {
   trackStreakExpr,
 } from "./cardTrack.ts";
 
-const NON_TITLE = ["song", "title+song", "title+slot+artist"] as const;
+const NON_TITLE = ["song", "slot", "artist"] as const;
 
 const selectSql = (expr: Parameters<typeof db.select>[0][string]) =>
   db.select({ value: expr }).from(card).toSQL();

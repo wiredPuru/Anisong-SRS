@@ -1,27 +1,20 @@
-import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCriterion } from "./gradingCriterion.ts";
+import { GRADING_CATEGORIES } from "./gradingCriterion.ts";
+import type { RoundResults } from "./study.ts";
 
 export interface ReviewBody {
   cardId: number;
-  result: "pass" | "fail";
-  criterion: GradingCriterion;
+  results: RoundResults;
 }
 
 /** Validates a POST /api/study/review body, returning an error message when it is unusable. */
 export function parseReviewBody(body: unknown): ReviewBody | { error: string } {
-  if (typeof body !== "object" || body === null) {
-    return { error: "cardId is required and must be a number" };
-  }
-  const { cardId, result, criterion: criterionRaw } = body as {
-    cardId?: unknown;
-    result?: unknown;
-    criterion?: unknown;
-  };
-
+  const { cardId, results } = (typeof body === "object" && body !== null ? body : {}) as { cardId?: unknown; results?: unknown };
   if (typeof cardId !== "number") return { error: "cardId is required and must be a number" };
-  if (result !== "pass" && result !== "fail") return { error: "result must be 'pass' or 'fail'" };
-
-  if (criterionRaw === undefined) return { cardId, result, criterion: DEFAULT_GRADING_CRITERION };
-  const criterion = parseGradingCriterion(criterionRaw);
-  if (!criterion) return { error: "criterion must be a valid grading criterion, such as 'title' or 'title+song'" };
-  return { cardId, result, criterion };
+  const entries = typeof results === "object" && results !== null ? Object.entries(results) : [];
+  if (entries.length === 0) return { error: "results must grade at least one category" };
+  for (const [category, result] of entries) {
+    if (!(GRADING_CATEGORIES as readonly string[]).includes(category)) return { error: `results can only grade ${GRADING_CATEGORIES.join(", ")}` };
+    if (result !== "pass" && result !== "fail") return { error: "each result must be 'pass' or 'fail'" };
+  }
+  return { cardId, results: Object.fromEntries(entries) as RoundResults };
 }

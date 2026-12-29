@@ -1,23 +1,27 @@
 export const GRADING_CATEGORIES = ["title", "song", "slot", "artist"] as const;
 
+/** One thing to learn about a card. Each has its own schedule. */
 export type GradingCategory = (typeof GRADING_CATEGORIES)[number];
 
-// Every valid criterion, spelled out so the type is an exact union. Each is its
-// categories joined by "+" in GRADING_CATEGORIES order; "slot" never appears
-// without "title", since an OP/ED number means nothing without the show. The
-// order is also the order /stats offers tracks in. Before feature 72,
-// "title+song" was stored as "both"; migration 0019 renamed it.
+// Every valid criterion, spelled out so the type is an exact union: one or more
+// categories joined by "+" in GRADING_CATEGORIES order. A combination is what a
+// deck asks, not a schedule of its own (feature 165). Reviews logged before that
+// can still carry one. The order is also the order /stats offers tracks in.
 export const GRADING_CRITERIA = [
   "title",
   "song",
+  "slot",
   "artist",
   "title+song",
   "title+slot",
   "title+artist",
+  "song+slot",
   "song+artist",
+  "slot+artist",
   "title+song+slot",
   "title+song+artist",
   "title+slot+artist",
+  "song+slot+artist",
   "title+song+slot+artist",
 ] as const;
 
@@ -38,7 +42,7 @@ export function criterionCategories(criterion: GradingCriterion): GradingCategor
   return criterion.split("+") as GradingCategory[];
 }
 
-/** The canonical criterion for a set of categories, or null when it is empty or grades "slot" without "title". */
+/** The canonical criterion for a set of categories, or null when it is empty. */
 export function buildCriterion(categories: Iterable<GradingCategory>): GradingCriterion | null {
   const chosen = new Set(categories);
   return parseGradingCriterion(GRADING_CATEGORIES.filter((category) => chosen.has(category)).join("+"));

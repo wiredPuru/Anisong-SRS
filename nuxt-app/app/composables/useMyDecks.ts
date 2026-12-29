@@ -1,4 +1,4 @@
-import type { GradingCriterion } from "~/utils/criterionGrading";
+import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
 
 /** One entry of My decks. The same deck can be there once for each grading. */
@@ -20,6 +20,8 @@ export interface MyDeck extends MyDeckRef {
   cardCount: number;
   newCardsPerDay: number;
   due: DueCounts;
+  /** The same counts split by what is being learned, in the usual order. */
+  dueBy: { category: GradingCategory; due: DueCounts }[];
 }
 
 export function useMyDecks() {

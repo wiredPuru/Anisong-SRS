@@ -13,7 +13,7 @@ import { getCardsByIds, getDueCardCount, studyMembers } from "./cards.ts";
 import { trackPopulationCondition } from "./newCards.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 import type { CardWithDetails } from "./cards.ts";
-import { DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
+import { criterionCategories, DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 import { getBoxOneStreakRequired } from "./mediaLibrary.ts";
 
 export interface OverallStats {
@@ -73,7 +73,7 @@ export function getAvailableTracks(): GradingCriterion[] {
   return listAvailableTracks([
     ...db.selectDistinct({ criterion: reviewLog.criterion }).from(reviewLog).all().map((row) => row.criterion),
     ...db.selectDistinct({ criterion: cardTrack.criterion }).from(cardTrack).all().map((row) => row.criterion),
-    ...db.selectDistinct({ criterion: myDeck.gradingCriterion }).from(myDeck).all().map((row) => row.criterion),
+    ...db.selectDistinct({ criterion: myDeck.gradingCriterion }).from(myDeck).all().flatMap((row) => criterionCategories(row.criterion)),
   ]);
 }
 
@@ -526,9 +526,9 @@ export function getReviewForecast(criterion: GradingCriterion = DEFAULT_GRADING_
   endExclusive.setHours(0, 0, 0, 0);
   endExclusive.setDate(endExclusive.getDate() + FORECAST_DAYS);
   // Study only serves the title track from My decks, so the forecast stays inside them.
-  const population = isTitleCriterion(criterion) ? studyMembers({ type: "all" }, criterion) : trackPopulationCondition(criterion);
+  const population = isTitleCriterion(criterion) ? studyMembers(criterion) : trackPopulationCondition(criterion);
   // Suspended and known cards are never served, so the forecast leaves them out
-  // the same way baseDueCondition does for dueNow.
+  // the same way rotationCondition does for dueNow.
   const inRotation = and(eq(card.suspended, false), eq(card.known, false));
 
   const dueDateExpr = sql<string>`date(${trackNextReviewAtExpr(criterion)}, 'unixepoch', 'localtime')`;

@@ -3,7 +3,7 @@ import type { CardWithDetails, StudyScope } from "~/composables/useStudySession"
 import type { AnimeAnswerOption } from "~/composables/useAnimeAnswerSearch";
 import type { TypedAnswerCategories } from "~/utils/typedAnswerCategories";
 import type { ThemeSlotSelection } from "~/utils/themeSlotAnswer";
-import type { GradingCriterion } from "~/utils/criterionGrading";
+import type { GradingCategory, GradingCriterion, RoundResults } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
 import type { BonusCategoryResult, QuizScore } from "~/utils/quizScore";
 import type { BurstRect } from "~/utils/scoreBurst";
@@ -148,13 +148,12 @@ const {
   presentationKey,
   newCardsToday,
   dueCounts,
-  cardKind,
   offlineHidden,
   withheldNewCount,
   criterion,
   infinite,
   practice,
-  lastReviewLogId,
+  lastReviewLogIds,
   submit,
   undo: undoReview,
   studyNewCards,
@@ -165,20 +164,35 @@ const {
 } = useStudySession(scope, effectiveAudioOnly, clipSource, studyFilters, studyTrack);
 
 const studyDeck = computed(() => (scope.value && scope.value.type !== "all" ? { ...scope.value, criterion: criterion.value } : null));
-const requiredAnswers = computed(() => requiredCategories(criterion.value));
+const sessionCategories = computed(() => requiredCategories(criterion.value));
+// What this card is due for, which can be less than the deck learns.
+const asked = computed<GradingCriterion>(() => buildCriterion(currentCard.value?.asks.map((ask) => ask.category) ?? []) ?? criterion.value);
+const askedKinds = computed(() => (practice.value ? [] : (currentCard.value?.asks.map((ask) => ask.kind) ?? [])));
+const requiredAnswers = computed(() => requiredCategories(asked.value));
 const categoryLockState = computed(() => categoryLock(scope.value?.type ?? null, criterion.value));
-const visibleAnswers = computed(() => visibleAnswerCategories(criterion.value, typedAnswerCategories.value));
+const visibleAnswers = computed(() => visibleAnswerCategories(criterion.value, asked.value, typedAnswerCategories.value));
 const showSongAnswer = computed(() => visibleAnswers.value.songName);
 const showThemeSlotAnswer = computed(() => visibleAnswers.value.themeSlot);
-// A deck that asks no anime question makes the song, or failing that the
-// artist, the round's main answer rather than a row under it.
-const mainAnswer = computed<"anime" | "song" | "artist">(() =>
-  requiredAnswers.value.anime ? "anime" : requiredAnswers.value.songName ? "song" : "artist",
-);
-// Artist is never an optional bonus; it only shows when the deck grades it.
+// A round with no anime question makes the song, or failing that the artist or
+// the OP/ED number, its main answer rather than a row under it.
+const mainAnswer = computed<"anime" | "song" | "artist" | "slot">(() => {
+  const { anime, songName, artist } = requiredAnswers.value;
+  return anime ? "anime" : songName ? "song" : artist ? "artist" : "slot";
+});
+const MAIN_LABELS = { anime: "Anime", song: "Song", artist: "Artist", slot: "OP/ED" } as const;
+const MAIN_CATEGORIES = { anime: "title", song: "song", artist: "artist", slot: "slot" } as const;
 const showArtistAnswer = computed(() => visibleAnswers.value.artist && mainAnswer.value !== "artist");
-// Absent for the title criterion so those scopes render exactly as before.
-const criterionCopy = computed(() => (criterion.value === "title" ? null : describeCriterion(criterion.value)));
+// Absent for a session on the anime title alone, which needs no reminder.
+const askedCopy = computed(() => (criterion.value === "title" ? null : describeCriterion(asked.value)));
+const knownAnime = computed(() => {
+  const { anime, themeSlot } = requiredAnswers.value;
+  return themeSlot && !anime && currentCard.value ? correctAnimeTitle(currentCard.value) : null;
+});
+const learningParts = computed(() =>
+  (currentCard.value?.asks ?? [])
+    .filter((ask) => ask.box === 1)
+    .map((ask) => ({ streak: ask.streak, label: askedCopy.value ? describeCriterion(ask.category).track : undefined })),
+);
 const currentSourceLinks = computed(() => (currentCard.value ? buildSourceLinks(currentCard.value) : []));
 
 // Snapshotted only when a new presentation begins (StudyMediaPlayer fully
@@ -208,9 +222,11 @@ function onLocalPathCleared({ kind }: { kind: "video" | "audio" }) {
 
 interface SessionHistoryEntry {
   card: CardWithDetails;
+  // Right only when everything asked was; results has each part.
   result: "pass" | "fail";
+  results: RoundResults;
   // Null for a practice answer in infinite mode, which is never saved.
-  reviewLogId: number | null;
+  reviewLogIds: number[] | null;
   // The typed-answer score before this round, so undo can take its points and
   // combo back. Null for a manual Pass/Fail, which never touches the score.
   scoreBefore: QuizScore | null;
@@ -221,6 +237,7 @@ interface QuizResultPhase {
   result: "pass" | "fail";
   selectedTitle: string | null;
   correctTitle: string;
+  mainCorrect: boolean;
   pointsAwarded: number;
   bonusResults: BonusCategoryResult[];
 }
@@ -233,7 +250,19 @@ const sessionHistory = ref<SessionHistoryEntry[]>([]);
 const quizScore = ref(createQuizScore());
 const quizResult = ref<QuizResultPhase | null>(null);
 // A manual Pass/Fail holds on the card, flipped to its details, until Next.
-const manualResult = ref<{ presentationKey: number; result: "pass" | "fail" } | null>(null);
+const manualResult = ref<{ presentationKey: number; result: "pass" | "fail"; results: RoundResults } | null>(null);
+// A card due for several things is graded one at a time. These are the ones
+// done so far; the round is saved once the last is in.
+const manualParts = ref<RoundResults>({});
+const nextManualPart = computed<GradingCategory | null>(() =>
+  criterionCategories(asked.value).find((category) => !manualParts.value[category]) ?? null,
+);
+const manualResultParts = computed(() =>
+  criterionCategories(asked.value).flatMap((category) => {
+    const result = manualResult.value?.results[category];
+    return result ? [{ label: describeCriterion(category).track, result }] : [];
+  }),
+);
 const roundResult = computed(() => quizResult.value !== null || manualResult.value !== null);
 // Whatever the Opening/Ending picker currently holds when the anime answer
 // is submitted or given up - null means the bonus category was skipped for
@@ -375,9 +404,22 @@ watch([presentationKey, scope], () => {
   themeSlotSelection.value = null;
   songAnswerText.value = null;
   artistAnswerText.value = null;
+  manualParts.value = {};
 });
 
-async function submitReview(result: "pass" | "fail") {
+function gradeManualPart(result: "pass" | "fail") {
+  const part = nextManualPart.value;
+  if (!part || answerControlsDisabled.value) return;
+  manualParts.value = { ...manualParts.value, [part]: result };
+  if (nextManualPart.value === null) void submitReview(manualParts.value);
+}
+
+function regradeManualPart(category: GradingCategory) {
+  const { [category]: _, ...rest } = manualParts.value;
+  manualParts.value = rest;
+}
+
+async function submitReview(results: RoundResults) {
   if (submissionBusy.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value || !currentCard.value) return;
   const reviewedCard = currentCard.value;
   const presentation = presentationKey.value;
@@ -385,12 +427,18 @@ async function submitReview(result: "pass" | "fail") {
   const stillCurrent = () => presentationKey.value === presentation && JSON.stringify(scope.value) === scopeKey;
   submissionBusy.value = true;
   try {
-    const saveState = await reviewSubmission.saveOnce(() => submit(result));
-    if (saveState !== "saved" || !stillCurrent()) return;
+    const saveState = await reviewSubmission.saveOnce(() => submit(results));
+    if (!stillCurrent()) return;
+    if (saveState !== "saved") {
+      // Nothing was stored, so the card can be graded again.
+      manualParts.value = {};
+      return;
+    }
     awaitingNextCard.value = true;
+    const result = overallResult(results);
     flashGrade(result);
-    sessionHistory.value.push({ card: reviewedCard, result, reviewLogId: lastReviewLogId.value, scoreBefore: null });
-    manualResult.value = { presentationKey: presentation, result };
+    sessionHistory.value.push({ card: reviewedCard, result, results, reviewLogIds: lastReviewLogIds.value, scoreBefore: null });
+    manualResult.value = { presentationKey: presentation, result, results };
     revealCurrentCard();
   } finally {
     submissionBusy.value = false;
@@ -485,7 +533,7 @@ function gradeBonusCategories(reviewedCard: CardWithDetails): BonusCategoryResul
     });
   }
   const themeSlotPick = themeSlotSelection.value;
-  if (requiredAnswers.value.themeSlot) {
+  if (requiredAnswers.value.themeSlot && mainAnswer.value !== "slot") {
     results.push({
       category: "themeSlot",
       correct: themeSlotAnswerCorrect(reviewedCard) === true,
@@ -494,7 +542,7 @@ function gradeBonusCategories(reviewedCard: CardWithDetails): BonusCategoryResul
       correctLabel: expectedThemeSlotLabel(reviewedCard),
       required: true,
     });
-  } else if (themeSlotPick) {
+  } else if (themeSlotPick && mainAnswer.value !== "slot") {
     const correct = evaluateThemeSlotAnswer(reviewedCard.themeSlot, themeSlotPick);
     const transition = applyBonusCategory(quizScore.value, correct);
     quizScore.value = transition.score;
@@ -534,23 +582,27 @@ function gradeBonusCategories(reviewedCard: CardWithDetails): BonusCategoryResul
 async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: string | null) {
   if (submissionBusy.value || quizResult.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value || !currentCard.value) return;
   const reviewedCard = currentCard.value;
-  const result = gradeTypedRound(criterion.value, {
+  const results = gradeTypedRound(asked.value, {
     anime: selectedTitle === null ? null : animeResult,
     song: songAnswerCorrect(reviewedCard),
     themeSlot: themeSlotAnswerCorrect(reviewedCard),
     artist: artistAnswerCorrect(reviewedCard),
   });
+  const result = overallResult(results);
+  const mainCorrect = results[MAIN_CATEGORIES[mainAnswer.value]] === "pass";
+  const slotPick = themeSlotSelection.value;
   const shown = {
     anime: { selected: selectedTitle, correct: correctAnimeTitle(reviewedCard) },
     song: { selected: songAnswerText.value?.trim() || null, correct: reviewedCard.songTitle },
     artist: { selected: artistAnswerText.value?.trim() || null, correct: reviewedCard.artistName },
+    slot: { selected: slotPick ? formatThemeSlot(slotPick) : null, correct: expectedThemeSlotLabel(reviewedCard) },
   }[mainAnswer.value];
   const presentation = presentationKey.value;
   const scopeKey = JSON.stringify(scope.value);
   const stillCurrent = () => presentationKey.value === presentation && JSON.stringify(scope.value) === scopeKey;
   submissionBusy.value = true;
   try {
-    const saveState = await reviewSubmission.saveOnce(() => submit(result));
+    const saveState = await reviewSubmission.saveOnce(() => submit(results));
     if (saveState !== "saved" || !stillCurrent()) return;
     const scoreBefore = quizScore.value;
     const previousCombo = scoreBefore.combo;
@@ -559,7 +611,7 @@ async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: stri
     quizScore.value = transition.score;
     const bonusResults = gradeBonusCategories(reviewedCard);
     flashGrade(result);
-    sessionHistory.value.push({ card: reviewedCard, result, reviewLogId: lastReviewLogId.value, scoreBefore });
+    sessionHistory.value.push({ card: reviewedCard, result, results, reviewLogIds: lastReviewLogIds.value, scoreBefore });
     launchScoreBursts({
       result,
       answered: shown.selected !== null,
@@ -573,6 +625,7 @@ async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: stri
       result,
       selectedTitle: shown.selected,
       correctTitle: shown.correct,
+      mainCorrect,
       pointsAwarded: transition.pointsAwarded,
       bonusResults,
     };
@@ -587,7 +640,7 @@ function submitTypedAnswer(selection: AnimeAnswerOption) {
   if (result !== "unavailable") void saveTypedAnswer(result, selection.titleEnglish || selection.titleRomaji || selection.titleNative);
 }
 
-// The song or artist box as the main answer: no anime is asked, so the anime
+// The song, artist or OP/ED box as the main answer: no anime is asked, so the
 // result passed here is never read by gradeTypedRound.
 function submitMainAnswer() {
   if (!typedAnswers.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value) return;
@@ -596,7 +649,8 @@ function submitMainAnswer() {
 
 // Giving up must not be graded on whatever is still in the box.
 function giveUpMainAnswer() {
-  if (mainAnswer.value === "artist") artistAnswerText.value = null;
+  if (mainAnswer.value === "slot") themeSlotSelection.value = null;
+  else if (mainAnswer.value === "artist") artistAnswerText.value = null;
   else songAnswerText.value = null;
   submitMainAnswer();
 }
@@ -619,7 +673,7 @@ function isGiveUpKey(event: KeyboardEvent): boolean {
   if (key === null) return false;
   const target = event.target;
   const inTextField = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-  if (inTextField && event.shiftKey) return false;
+  if (inTextField && (event.shiftKey || !answerStackRef.value?.contains(target))) return false;
   if (!inTextField && isTypingTarget(event)) return false;
   const caretAtEnd = inTextField && target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
   return typedGiveUpApplies({ passKeys: hotkeys.keys("pass"), key, inTextField, caretAtEnd });
@@ -700,7 +754,7 @@ async function undoLastReview() {
   if (!canUndo.value || !entry) return;
   submissionBusy.value = true;
   try {
-    const undone = await undoReview(entry.reviewLogId, entry.card.id);
+    const undone = await undoReview(entry.reviewLogIds, entry.card.id);
     if (!undone) return;
     sessionHistory.value.pop();
     if (entry.scoreBefore) quizScore.value = entry.scoreBefore;
@@ -708,6 +762,7 @@ async function undoLastReview() {
     scoreChipRef.value?.settle();
     quizResult.value = null;
     manualResult.value = null;
+    manualParts.value = {};
     awaitingNextCard.value = false;
   } finally {
     submissionBusy.value = false;
@@ -1007,6 +1062,7 @@ watch(presentationKey, () => {
 watch(detailsHidden, (hidden, wasHidden) => {
   if (isAnswerReveal(hidden, wasHidden)) audioFirstAnswerRevealed.value = true;
 });
+const awaitingReveal = computed(() => hideInfo.value && !autoRevealedThisCard.value);
 const audioFirstHidden = computed(() =>
   audioFirstVeiled({
     audioFirst: Boolean(currentCard.value?.audioFirst),
@@ -1387,12 +1443,17 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
   audioFirstRandom: () => { void markRandomAudioFirst(); },
 };
 
+// Caught on the way down, since the answer boxes keep their keys to themselves.
+function onGiveUpKeydown(event: KeyboardEvent) {
+  if (!isGiveUpKey(event)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  giveUpRound();
+}
+onMounted(() => window.addEventListener("keydown", onGiveUpKeydown, true));
+onUnmounted(() => window.removeEventListener("keydown", onGiveUpKeydown, true));
+
 function onKeydown(event: KeyboardEvent) {
-  if (isGiveUpKey(event)) {
-    event.preventDefault();
-    giveUpRound();
-    return;
-  }
   if (isTypingTarget(event) || showFilters.value || showFindSource.value) return;
   if (roundResult.value && event.key === "Enter" && !shouldIgnoreAnswerKey(false, event.isComposing, false, event.repeat)) {
     event.preventDefault();
@@ -1522,7 +1583,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <strong class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
           <span class="counts">
             <template v-if="practice">Infinite practice</template>
-            <StudyDueCounts v-else-if="typedAnswers" :counts="dueCounts" :current="cardKind" />
+            <StudyDueCounts v-else-if="typedAnswers" :counts="dueCounts" :current="askedKinds" />
             <template v-if="offlineHidden > 0"> &middot; <OfflineHiddenNote :count="offlineHidden" /></template>
           </span>
           <div v-if="newCardsToday" ref="newCardLimitPopoverRef" class="new-card-chip-wrap">
@@ -1557,7 +1618,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :typed-answers="typedAnswers"
             :locked="Boolean(quizResult) || submissionBusy"
             :categories="typedAnswerCategories"
-            :required-categories="requiredAnswers"
+            :required-categories="sessionCategories"
             :lock="categoryLockState"
             @toggle="typedAnswers = !typedAnswers"
             @update:categories="typedAnswerCategories = $event"
@@ -1694,7 +1755,6 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               <div v-if="error || sourceActionError" class="stage-alerts" role="alert">
                 <p v-if="error">{{ error }}</p>
                 <p v-if="sourceActionError">{{ sourceActionError }}</p>
-                <button v-if="error && awaitingNextCard && !roundResult" type="button" :disabled="submissionBusy" @click="submitReview('fail')">Retry loading next card</button>
               </div>
             </template>
           </StudyMediaPlayer>
@@ -1729,10 +1789,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 :notes="currentCard.notes"
                 :status="currentCard.status"
                 :source-links="currentSourceLinks"
-                :box="currentCard.box"
-                :streak="currentCard.streak"
+                :learning="learningParts"
                 :streak-required="studySettings?.boxOneStreakRequired"
-                :track-label="criterionCopy?.track"
                 @streak-required-saved="onSettingsSaved"
               />
               <button
@@ -1819,7 +1877,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :artist-name="currentCard.artistName"
             :cover-image-url="currentCard.animeCoverImageUrl"
             :hidden="detailsHidden"
-            :hidden-line="typedAnswers ? `Guess the ${mainAnswer}` : 'Click to reveal'"
+            :hidden-line="typedAnswers ? `Guess ${describeCriterion(asked).spoken}` : 'Click to reveal'"
+            :known-anime="knownAnime"
             :revealable="!typedAnswers && !answerControlsDisabled"
             :countdown-seconds="autoRevealCountdownActive ? autoRevealDisplaySeconds : null"
             :on-details="showDetails || japaneseOpen"
@@ -1828,7 +1887,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             @watch-video="showDetails = false; showJapanese = false"
           >
             <div v-if="typedAnswers && !quizResult" ref="answerStackRef" class="answer-stack">
-              <p v-if="criterionCopy" class="criterion-prompt">Graded on: {{ criterionCopy.chip }}</p>
+              <p v-if="askedCopy" class="criterion-prompt">Asked for {{ askedCopy.spoken }}</p>
               <StudyTypedAnswer
                 v-if="mainAnswer === 'anime'"
                 ref="typedAnswerRef"
@@ -1863,7 +1922,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 @give-up="giveUpMainAnswer"
                 @typing-started="mediaPlayerRef?.playIfPaused()"
               />
-              <div v-if="(showSongAnswer && mainAnswer !== 'song') || showThemeSlotAnswer || showArtistAnswer" class="bonus-answers">
+              <StudyThemeSlotAnswer
+                v-if="mainAnswer === 'slot'"
+                :key="`slot-main-${presentationKey}`"
+                primary
+                :disabled="answerControlsDisabled"
+                @update:selection="themeSlotSelection = $event"
+                @answer="submitMainAnswer"
+                @give-up="giveUpMainAnswer"
+                @typing-started="mediaPlayerRef?.playIfPaused()"
+              />
+              <div v-if="(showSongAnswer && mainAnswer !== 'song') || (showThemeSlotAnswer && mainAnswer !== 'slot') || showArtistAnswer" class="bonus-answers">
                 <StudySongAnswer
                   v-if="showSongAnswer && mainAnswer !== 'song'"
                   :key="`song-${presentationKey}`"
@@ -1881,7 +1950,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                   @submit-round="submitRoundFromField"
                 />
                 <StudyThemeSlotAnswer
-                  v-if="showThemeSlotAnswer"
+                  v-if="showThemeSlotAnswer && mainAnswer !== 'slot'"
                   :key="`slot-${presentationKey}`"
                   :required="requiredAnswers.themeSlot"
                   :disabled="answerControlsDisabled"
@@ -1892,7 +1961,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <div v-else-if="typedAnswers && quizResult" class="result-slot">
               <StudyQuizResult
                 bar
-                :main-label="mainAnswer === 'anime' ? 'Anime' : mainAnswer === 'song' ? 'Song' : 'Artist'"
+                :main-label="MAIN_LABELS[mainAnswer]"
+                :main-correct="quizResult.mainCorrect"
                 :result="quizResult.result"
                 :selected-title="quizResult.selectedTitle"
                 :correct-title="quizResult.correctTitle"
@@ -1910,6 +1980,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <div v-else-if="manualResult" class="result-slot">
               <StudyManualResult
                 :result="manualResult.result"
+                :parts="manualResultParts"
                 :busy="submissionBusy || loading"
                 :retry="Boolean(error && awaitingNextCard)"
                 :can-undo="canUndo"
@@ -1918,14 +1989,31 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               />
             </div>
             <div v-else class="grade-slot">
-              <p v-if="criterionCopy" class="criterion-prompt">{{ criterionCopy.prompt }}</p>
+              <p v-if="askedCopy && (criterionCategories(asked).length === 1 || awaitingReveal)" class="criterion-prompt">{{ askedCopy.prompt }}</p>
+              <div v-if="criterionCategories(asked).length > 1 && !awaitingReveal" class="grade-parts">
+                <button
+                  v-for="category in criterionCategories(asked)"
+                  :key="category"
+                  type="button"
+                  class="grade-part"
+                  :class="[manualParts[category], { current: category === nextManualPart }]"
+                  :aria-current="category === nextManualPart ? 'step' : undefined"
+                  :disabled="!manualParts[category] || answerControlsDisabled"
+                  :title="manualParts[category] ? 'Grade this one again' : undefined"
+                  @click="regradeManualPart(category)"
+                >
+                  <span v-if="manualParts[category]" aria-hidden="true">{{ manualParts[category] === "pass" ? "✓" : "✕" }}</span>
+                  {{ describeCriterion(category).track }}
+                </button>
+              </div>
               <div class="grade-actions">
-                <StudyDueCounts v-if="!practice" :counts="dueCounts" :current="cardKind" />
+                <StudyDueCounts v-if="!practice" :counts="dueCounts" :current="askedKinds" />
                 <StudyAnswerControls
                   :disabled="answerControlsDisabled"
-                  :awaiting-reveal="hideInfo && !autoRevealedThisCard"
-                  @pass="submitReview('pass')"
-                  @fail="submitReview('fail')"
+                  :awaiting-reveal="awaitingReveal"
+                  :part="nextManualPart && criterionCategories(asked).length > 1 ? describeCriterion(nextManualPart).spoken : null"
+                  @pass="gradeManualPart('pass')"
+                  @fail="gradeManualPart('fail')"
                   @reveal="revealAndFlip"
                 />
               </div>
@@ -2453,6 +2541,32 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 13px;
 }
 
+/* What the card still needs a grade for, one after the other. */
+.grade-parts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.grade-part {
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: 700 13px var(--font-sans);
+}
+
+.grade-part.current {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.grade-part.pass { border-color: currentColor; color: var(--pass); }
+.grade-part.fail { border-color: currentColor; color: var(--fail); }
+.grade-part:not(:disabled) { cursor: pointer; }
+
 .answer-stack .criterion-prompt {
   justify-self: start;
   padding: 0;
@@ -2535,7 +2649,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     gap: 8px 14px;
   }
 
-  .grade-slot .criterion-prompt {
+  .grade-slot .criterion-prompt,
+  .grade-parts {
     flex-basis: 100%;
   }
 

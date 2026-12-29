@@ -7,6 +7,8 @@ import {
   criterionCategories,
   describeCriterion,
   gradeTypedRound,
+  missedCategories,
+  overallResult,
   requiredCategories,
   visibleAnswerCategories,
 } from "./criterionGrading";
@@ -20,10 +22,10 @@ describe("criterionCategories / buildCriterion", () => {
     expect(buildCriterion(["artist", "slot", "title", "slot"])).toBe("title+slot+artist");
   });
 
-  it("returns null for an empty set or slot without title", () => {
+  it("returns null for an empty set, and takes the OP/ED number without the title", () => {
     expect(buildCriterion([])).toBeNull();
-    expect(buildCriterion(["slot"])).toBeNull();
-    expect(buildCriterion(["song", "slot", "artist"])).toBeNull();
+    expect(buildCriterion(["slot"])).toBe("slot");
+    expect(buildCriterion(["artist", "song", "slot"])).toBe("song+slot+artist");
   });
 });
 
@@ -32,6 +34,7 @@ describe("requiredCategories", () => {
     ["title", { anime: true, songName: false, themeSlot: false, artist: false }],
     ["song", { anime: false, songName: true, themeSlot: false, artist: false }],
     ["artist", { anime: false, songName: false, themeSlot: false, artist: true }],
+    ["slot", { anime: false, songName: false, themeSlot: true, artist: false }],
     ["title+song", { anime: true, songName: true, themeSlot: false, artist: false }],
     ["title+slot", { anime: true, songName: false, themeSlot: true, artist: false }],
     ["title+artist", { anime: true, songName: false, themeSlot: false, artist: true }],
@@ -47,41 +50,31 @@ describe("requiredCategories", () => {
 
 describe("gradeTypedRound", () => {
   const allRight = { anime: "pass", song: true, themeSlot: true, artist: true } as const;
-  type Key = keyof typeof allRight;
-  const wrongValues: Record<Key, readonly ("fail" | false | null)[]> = {
-    anime: ["fail", null],
-    song: [false, null],
-    themeSlot: [false, null],
-    artist: [false, null],
-  };
-  const requiredKey: Record<Key, keyof ReturnType<typeof requiredCategories>> = {
-    anime: "anime",
-    song: "songName",
-    themeSlot: "themeSlot",
-    artist: "artist",
-  };
+  const allBlank = { anime: null, song: null, themeSlot: null, artist: null } as const;
+  const allWrong = { anime: "fail", song: false, themeSlot: false, artist: false } as const;
 
-  it.each(GRADING_CRITERIA)("%s passes when every answer is right", (criterion) => {
-    expect(gradeTypedRound(criterion, allRight)).toBe("pass");
+  it.each(GRADING_CRITERIA)("%s gets one result for each thing asked and none for the rest", (asked) => {
+    const every = (result: "pass" | "fail") => Object.fromEntries(criterionCategories(asked).map((category) => [category, result]));
+    expect(gradeTypedRound(asked, allRight)).toEqual(every("pass"));
+    expect(gradeTypedRound(asked, allBlank)).toEqual(every("fail"));
+    expect(gradeTypedRound(asked, allWrong)).toEqual(every("fail"));
   });
 
-  it.each(GRADING_CRITERIA)("%s fails on a wrong or blank required answer only", (criterion) => {
-    const required = requiredCategories(criterion);
-    for (const key of Object.keys(allRight) as Key[]) {
-      for (const wrong of wrongValues[key]) {
-        const result = gradeTypedRound(criterion, { ...allRight, [key]: wrong });
-        expect(result).toBe(required[requiredKey[key]] ? "fail" : "pass");
-      }
-    }
+  it("marks each part by itself", () => {
+    expect(gradeTypedRound("title+artist", { ...allRight, artist: false })).toEqual({ title: "pass", artist: "fail" });
+    expect(gradeTypedRound("title+song+slot", { ...allBlank, themeSlot: true })).toEqual({ title: "fail", song: "fail", slot: "pass" });
+  });
+});
+
+describe("overallResult / missedCategories", () => {
+  it("is right only when everything was", () => {
+    expect(overallResult({ title: "pass", artist: "pass" })).toBe("pass");
+    expect(overallResult({ title: "pass", artist: "fail" })).toBe("fail");
   });
 
-  it("keeps the 71b title+song cases", () => {
-    const blank = { themeSlot: null, artist: null };
-    expect(gradeTypedRound("title+song", { anime: "pass", song: true, ...blank })).toBe("pass");
-    expect(gradeTypedRound("title+song", { anime: "pass", song: null, ...blank })).toBe("fail");
-    expect(gradeTypedRound("title+song", { anime: null, song: true, ...blank })).toBe("fail");
-    expect(gradeTypedRound("title", { anime: "pass", song: false, ...blank })).toBe("pass");
-    expect(gradeTypedRound("song", { anime: "fail", song: true, ...blank })).toBe("pass");
+  it("lists what was missed in the usual order", () => {
+    expect(missedCategories({ artist: "fail", title: "fail", song: "pass" })).toEqual(["title", "artist"]);
+    expect(missedCategories({ song: "pass" })).toEqual([]);
   });
 });
 
@@ -99,6 +92,10 @@ describe("describeCriterion", () => {
       track: "Anime + song",
       spoken: "the anime and the song name",
     });
+  });
+
+  it("names the OP/ED number by itself", () => {
+    expect(describeCriterion("slot")).toMatchObject({ chip: "OP/ED number", track: "OP/ED", spoken: "the OP/ED number" });
   });
 
   it("names a single new category", () => {
@@ -130,7 +127,7 @@ describe("visibleAnswerCategories", () => {
   ];
 
   it.each(storedCombinations)("title echoes the stored bonuses %j", (stored) => {
-    expect(visibleAnswerCategories("title", stored)).toEqual(stored);
+    expect(visibleAnswerCategories("title", "title", stored)).toEqual(stored);
   });
 
   it.each([
@@ -141,13 +138,19 @@ describe("visibleAnswerCategories", () => {
     ["title+song+slot+artist", { anime: true, themeSlot: true, songName: true, artist: true }],
   ] as const)("%s shows exactly its required categories whatever is stored", (criterion, expected) => {
     for (const stored of storedCombinations) {
-      expect(visibleAnswerCategories(criterion, stored)).toEqual(expected);
+      expect(visibleAnswerCategories(criterion, criterion, stored)).toEqual(expected);
     }
+  });
+
+  it("asks a mixed deck's card only for what is due, with no bonuses", () => {
+    const stored = { anime: true, themeSlot: true, songName: true, artist: true };
+    expect(visibleAnswerCategories("title+artist", "title", stored)).toEqual({ anime: true, themeSlot: false, songName: false, artist: false });
+    expect(visibleAnswerCategories("title+artist", "artist", stored)).toEqual({ anime: false, themeSlot: false, songName: false, artist: true });
   });
 
   it("never hands back the stored object itself", () => {
     const stored = { anime: true, themeSlot: true, songName: true, artist: true };
-    expect(visibleAnswerCategories("title", stored)).not.toBe(stored);
+    expect(visibleAnswerCategories("title", "title", stored)).not.toBe(stored);
   });
 });
 
@@ -155,8 +158,8 @@ describe("toggleGradingCategory", () => {
   it.each([
     [["title"], "song", ["title", "song"]],
     [["artist"], "title", ["title", "artist"]],
-    [["song"], "slot", ["title", "song", "slot"]],
-    [["title", "slot", "artist"], "title", ["artist"]],
+    [["song"], "slot", ["song", "slot"]],
+    [["title", "slot", "artist"], "title", ["slot", "artist"]],
     [["title", "slot"], "slot", ["title"]],
     [["title"], "title", []],
   ] as const)("%j with %s flipped is %j", (checked, category, expected) => {

@@ -3644,6 +3644,13 @@ amount that sets its share of the songs, in and outside the library. No
     the same grading share it. A session shows `new + learning + review` with the current card's kind underlined
     (`StudyDueCounts.vue`; `dueCounts` and `cardKind` from `/api/study/next`). Migration `0064`.
 
+165. **Each skill learned on its own** - done 2026-12-29. Anime title, song name, OP/ED number and artist each have their own
+    track; a combination is only what a deck asks for, not a schedule of its own (replaces 72's combined tracks and 71c/72c's
+    combined stats tracks). A song due for several plays once and marks each part by itself (`asks` on the served card, `results`
+    per category on `/api/study/review`), without Typed Answers one Missed / Got it per part. Counts are things to learn, split per
+    part in My decks (`dueBy`). OP/ED number can be learned alone, with the show's title on screen. Study all asks anime titles, from
+    every deck that includes them. Migration `0065` split the combined tracks. The right arrow now gives up from inside an answer box.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3816,9 +3823,8 @@ feature 71 keeps working untouched.
 
 - `id` (integer, PK)
 - `cardId` (FK -> Card, cascades on delete)
-- `criterion` (text, `"song" | "both"`, widened by feature 72a to any
-  non-title canonical combination) - never `"title"`; that track lives on
-  `Card`
+- `criterion` (text, `"song" | "slot" | "artist"`; combinations were split
+  into these by feature 165) - never `"title"`; that track lives on `Card`
 - `box` (integer, default `1`)
 - `streak` (integer, default `0`)
 - `nextReviewAt` (datetime, default now)

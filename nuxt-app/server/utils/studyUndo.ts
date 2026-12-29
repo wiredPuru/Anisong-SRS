@@ -3,7 +3,7 @@ import { db } from "../db/client.ts";
 import { cardTrack, reviewLog } from "../db/schema.ts";
 import { writeTrackState } from "./cardTrack.ts";
 import { getCardWithDetails, type CardWithDetails } from "./cards.ts";
-import { isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
+import { GRADING_CATEGORIES, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 
 export const UNDO_PRE_FEATURE_MESSAGE = "This review was recorded before undo existed and cannot be undone.";
 export const UNDO_NOT_LATEST_MESSAGE = "A later review of this card has to be undone first.";
@@ -11,12 +11,12 @@ export const UNDO_NOT_LATEST_MESSAGE = "A later review of this card has to be un
 export type UndoReviewResult = { notFound: true } | { conflict: string } | { card: CardWithDetails };
 
 /** Validates a POST /api/study/undo body, returning an error message when it is unusable. */
-export function parseUndoBody(body: unknown): { reviewLogId: number } | { error: string } {
-  const reviewLogId = typeof body === "object" && body !== null ? (body as { reviewLogId?: unknown }).reviewLogId : undefined;
-  if (typeof reviewLogId !== "number" || !Number.isSafeInteger(reviewLogId) || reviewLogId <= 0) {
-    return { error: "reviewLogId is required and must be a positive integer" };
+export function parseUndoBody(body: unknown): { reviewLogIds: number[] } | { error: string } {
+  const ids = typeof body === "object" && body !== null ? (body as { reviewLogIds?: unknown }).reviewLogIds : undefined;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > GRADING_CATEGORIES.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+    return { error: "reviewLogIds is required and must be the ids of one round" };
   }
-  return { reviewLogId };
+  return { reviewLogIds: ids };
 }
 
 function latestLogIdForTrack(cardId: number, criterion: GradingCriterion) {
@@ -58,4 +58,26 @@ export function undoReview(reviewLogId: number): UndoReviewResult {
 
     return { card: getCardWithDetails(row.cardId, row.criterion)! };
   });
+}
+
+class UndoRefused extends Error {
+  constructor(readonly result: Exclude<UndoReviewResult, { card: CardWithDetails }>) {
+    super("Undo refused");
+  }
+}
+
+/** Reverses every review of one round, or none of them when any cannot be. */
+export function undoRound(reviewLogIds: readonly number[]): UndoReviewResult | { undone: number } {
+  try {
+    return db.transaction(() => {
+      for (const id of reviewLogIds) {
+        const result = undoReview(id);
+        if (!("card" in result)) throw new UndoRefused(result);
+      }
+      return { undone: reviewLogIds.length };
+    });
+  } catch (err) {
+    if (err instanceof UndoRefused) return err.result;
+    throw err;
+  }
 }

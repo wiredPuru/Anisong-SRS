@@ -11,6 +11,9 @@ const props = defineProps<{
   // reader or Migaku to read out early.
   hidden: boolean;
   hiddenLine?: string;
+  // Named even while the rest is hidden, when a round asks for an OP/ED number
+  // but not the show, which that number means nothing without.
+  knownAnime?: string | null;
   revealable?: boolean;
   // Seconds until Auto Reveal shows the answer; null when no countdown runs.
   countdownSeconds?: number | null;
@@ -56,7 +59,7 @@ const native = computed(() =>
         </button>
       </template>
       <template v-else-if="hidden">
-        <p class="np-title">Now playing</p>
+        <p class="np-title">{{ knownAnime ?? "Now playing" }}</p>
         <p v-if="countdownSeconds != null" class="np-sub np-countdown">
           Revealing in <strong>{{ countdownSeconds }}</strong>
         </p>

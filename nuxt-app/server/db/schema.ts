@@ -106,7 +106,7 @@ export const reviewLog = sqliteTable("review_log", {
   nextReviewAtBefore: integer("next_review_at_before", { mode: "timestamp" }),
 });
 
-// One Leitner track per (card, criterion), for non-title criteria only: the
+// One Leitner track per (card, category), for anything but the title: the
 // `card` row itself is the title track, which is why feature 71a needed no
 // backfill and why every query written before it stayed correct untouched.
 export const cardTrack = sqliteTable(

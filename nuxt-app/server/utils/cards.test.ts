@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { card } from "../db/schema.ts";
-import { baseDueCondition, LEARNING_BACKLOG_CAP, orderDueQueue, pathsToRemove, pickPracticeId, pickRandomDueOrder } from "./cards.ts";
+import { LEARNING_BACKLOG_CAP, orderDueQueue, pathsToRemove, pickPracticeId, pickRandomDueOrder, rotationCondition } from "./cards.ts";
 
 const themesOnly = vi.hoisted(() => ({ value: false }));
 vi.mock("./mediaLibrary.ts", async (importOriginal) => ({
@@ -18,8 +18,8 @@ vi.mock("../db/client.ts", async () => {
   return { db };
 });
 
-describe("baseDueCondition themes-only filter", () => {
-  const dueSql = () => db.select().from(card).where(baseDueCondition()).toSQL().sql;
+describe("rotationCondition themes-only filter", () => {
+  const dueSql = () => db.select().from(card).where(rotationCondition("title")).toSQL().sql;
 
   it("adds no song filter by default", () => {
     themesOnly.value = false;
@@ -211,17 +211,17 @@ describe("pickRandomDueOrder", () => {
   });
 });
 
-describe("baseDueCondition grading criterion", () => {
-  const dueSql = (criterion: Parameters<typeof baseDueCondition>[1]) =>
-    db.select().from(card).where(baseDueCondition(false, criterion)).toSQL();
+describe("rotationCondition grading criterion", () => {
+  const dueSql = (criterion: Parameters<typeof rotationCondition>[0]) =>
+    db.select().from(card).where(rotationCondition(criterion)).toSQL();
 
-  it("defaults to the title track stored on the card row", () => {
-    const { sql: text } = dueSql(undefined);
+  it("reads the title track from the card row", () => {
+    const { sql: text } = dueSql("title");
     expect(text).toContain(`"card"."next_review_at" <=`);
     expect(text).not.toContain("card_track");
   });
 
-  it.each(["song", "title+song", "title+slot+artist"] as const)("reads the %s track from card_track", (criterion) => {
+  it.each(["song", "slot", "artist"] as const)("reads the %s track from card_track", (criterion) => {
     const { sql: text, params } = dueSql(criterion);
     expect(text).toContain(`"card_track"."next_review_at"`);
     expect(text).toContain(`"card_track"."card_id" = "card"."id"`);

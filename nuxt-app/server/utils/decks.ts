@@ -2,10 +2,10 @@ import { and, asc, count, countDistinct, eq, inArray, like, or, sql, type SQL } 
 import { db } from "../db/client.ts";
 import { anime, artist, card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
-import { getDueCardCount, type Paginated } from "./cards.ts";
+import { getOwnDueCounts, type Paginated } from "./cards.ts";
 import type { DeckRef } from "./newCards.ts";
 import type { DeckSource } from "./deckMembership.ts";
-import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
+import { criterionCategories, DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckImageUrl, deleteDeckImageFile } from "./deckImageStore.ts";
 import { PAGE_SIZE } from "./pagination.ts";
 import { deriveCounts, passCountExpr } from "./stats.ts";
@@ -53,7 +53,9 @@ function passRatesOf(type: DeckRef["type"], rows: readonly GradedReviewCounts[])
   const studiedOn = studiedOnByDeck(type);
   const totals = new Map<number, { totalReviews: number; passCount: number }>();
   for (const row of rows) {
-    if (!(studiedOn.get(row.id) ?? [DEFAULT_GRADING_CRITERION]).includes(row.criterion)) continue;
+    // A combination itself still counts, for reviews logged when it had a schedule of its own.
+    const counted: GradingCriterion[] = (studiedOn.get(row.id) ?? [DEFAULT_GRADING_CRITERION]).flatMap((criterion) => [criterion, ...criterionCategories(criterion)]);
+    if (!counted.includes(row.criterion)) continue;
     const total = totals.get(row.id) ?? { totalReviews: 0, passCount: 0 };
     totals.set(row.id, { totalReviews: total.totalReviews + row.totalReviews, passCount: total.passCount + Number(row.passCount) });
   }
@@ -110,7 +112,8 @@ function studyStateOf(type: DeckRef["type"], items: readonly { id: number }[]): 
   return new Map(
     items.map(({ id }) => {
       const studiedOn = byDeck.get(id) ?? [];
-      return [id, { studiedOn, dueCount: studiedOn.reduce((total, criterion) => total + getDueCardCount({ type, id }, false, criterion), 0) }];
+      const due = studiedOn.length ? getOwnDueCounts({ type, id }) : null;
+      return [id, { studiedOn, dueCount: due ? due.new + due.learning + due.review : 0 }];
     }),
   );
 }

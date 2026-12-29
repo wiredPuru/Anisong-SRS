@@ -1707,6 +1707,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 162. **Party endless spacing** - Endless playlists mix difficulties evenly with no two hard songs in a row, and a series sits out for 100 songs once it has played, remembered from one party to the next. Automatic effects by difficulty gain "Random effect, muted".
 - [x] 163. **My decks** - Study starts empty and only serves the artists, anime and created decks added to My decks, listed with their new, learning and review counts and a new-cards-a-day number each.
 - [x] 164. **Grading per deck in My decks** - What a deck is graded on is chosen in Study instead of on the Decks page, for artists and anime too, and the same deck can be added again with a different grading. A session shows new, learning and review counts like Anki.
+- [x] 165. **Each skill learned on its own** - Anime title, song name, OP/ED number and artist each keep their own progress. A deck asking for several asks a song only for what is still due, and marks each part separately.
 
 ## Plan maintenance
 

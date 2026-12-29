@@ -1016,6 +1016,6 @@ describe("listAvailableTracks", () => {
   });
 
   it("ignores unknown values, non-canonical orders and the retired both", () => {
-    expect(listAvailableTracks(["nope", "song+title", "both", "slot"])).toEqual(["title"]);
+    expect(listAvailableTracks(["nope", "song+title", "both", "slot+title"])).toEqual(["title"]);
   });
 });

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-const props = defineProps<{ disabled: boolean; awaitingReveal: boolean }>();
+const props = defineProps<{
+  disabled: boolean;
+  awaitingReveal: boolean;
+  // Named when the card is graded on several things, one after the other.
+  part?: string | null;
+}>();
 const emit = defineEmits<{ pass: []; fail: []; reveal: [] }>();
 
 const { isTypingTarget } = useHotkeyGuard();
@@ -40,10 +45,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       Reveal <kbd>Enter</kbd>
     </button>
     <template v-else>
-      <button type="button" class="grade-btn fail" :disabled="disabled" @click="emit('fail')">
+      <button type="button" class="grade-btn fail" :disabled="disabled" :aria-label="part ? `Missed ${part}` : undefined" @click="emit('fail')">
         Missed <kbd v-if="hint('fail')">{{ hint("fail") }}</kbd>
       </button>
-      <button type="button" class="grade-btn pass" :disabled="disabled" @click="emit('pass')">
+      <button type="button" class="grade-btn pass" :disabled="disabled" :aria-label="part ? `Got ${part}` : undefined" @click="emit('pass')">
         Got it <kbd v-if="hint('pass')">{{ hint("pass") }}</kbd>
       </button>
     </template>

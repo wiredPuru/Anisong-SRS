@@ -1,4 +1,4 @@
-import { parseUndoBody, undoReview } from "../../utils/studyUndo.ts";
+import { parseUndoBody, undoRound } from "../../utils/studyUndo.ts";
 
 export default defineEventHandler(async (event) => {
   const parsed = parseUndoBody(await readBody(event));
@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: parsed.error });
   }
 
-  const result = undoReview(parsed.reviewLogId);
+  const result = undoRound(parsed.reviewLogIds);
   if ("notFound" in result) {
     throw createError({ statusCode: 404, statusMessage: "That review no longer exists" });
   }

@@ -2,9 +2,9 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, deck, myDeck } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
-import { getDueCounts, type DueCounts, type StudyScope } from "./cards.ts";
+import { getDueCounts, getDueCountsByCategory, getOwnDueCounts, type DueCounts, type StudyScope } from "./cards.ts";
 import { deckImageUrl } from "./deckImageStore.ts";
-import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCriterion } from "./gradingCriterion.ts";
+import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckMembers, type DeckRef } from "./newCards.ts";
 
 export const DEFAULT_NEW_CARDS_PER_DAY = 5;
@@ -21,11 +21,13 @@ export interface MyDeck extends MyDeckRef {
   cardCount: number;
   newCardsPerDay: number;
   due: DueCounts;
+  /** The same counts for each thing it learns. */
+  dueBy: { category: GradingCategory; due: DueCounts }[];
 }
 
 export interface MyDecksOverview {
   decks: MyDeck[];
-  /** What Study all serves: the decks graded on the anime title, a card in two of them counted once. */
+  /** What Study all serves: the anime titles of the decks that learn them, a card in two of them counted once. */
   all: DueCounts;
 }
 
@@ -46,6 +48,12 @@ function describeDeck({ type, id }: DeckRef): (Pick<MyDeck, "label" | "coverImag
   return row && { label: row.label, coverImageUrl: deckImageUrl(id, row.imagePath), startsOn: row.startsOn };
 }
 
+const sumCounts = (counts: readonly DueCounts[]): DueCounts => ({
+  new: counts.reduce((total, entry) => total + entry.new, 0),
+  learning: counts.reduce((total, entry) => total + entry.learning, 0),
+  review: counts.reduce((total, entry) => total + entry.review, 0),
+});
+
 export function listMyDecks(): MyDecksOverview {
   const decks = db
     .select()
@@ -58,21 +66,17 @@ export function listMyDecks(): MyDecksOverview {
       if (!described) return [];
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
       const { label, coverImageUrl } = described;
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, due: getDueCounts(ref, criterion) }];
+      const dueBy = getDueCountsByCategory(ref, criterion);
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }) };
 }
 
-/** Everything due for Home: Study all, plus the decks with a grading of their own. */
+/** Everything due for Home, across every deck and all each one learns. */
 export function myDecksDue(): { decks: number; due: number; new: number } {
-  const { decks, all } = listMyDecks();
-  const counts = [all, ...decks.filter((entry) => entry.criterion !== DEFAULT_GRADING_CRITERION).map((entry) => entry.due)];
-  return {
-    decks: decks.length,
-    due: counts.reduce((total, entry) => total + entry.new + entry.learning + entry.review, 0),
-    new: counts.reduce((total, entry) => total + entry.new, 0),
-  };
+  const due = getOwnDueCounts();
+  return { decks: db.select({ count: count(myDeck.id) }).from(myDeck).get()!.count, due: due.new + due.learning + due.review, new: due.new };
 }
 
 /** Every grading this deck is in My decks with, oldest first. */
@@ -125,7 +129,7 @@ export function removeMyDeck(ref: MyDeckRef): boolean {
   return db.delete(myDeck).where(isEntry(ref)).run().changes > 0;
 }
 
-const CRITERION_ERROR = "criterion must be a valid grading criterion, such as 'title' or 'title+song'";
+const CRITERION_ERROR = "criterion must be a valid grading criterion, such as 'title' or 'title+artist'";
 
 export function parseDeckRef(body: unknown): DeckRef | { error: string } {
   const { type, id } = (typeof body === "object" && body !== null ? body : {}) as { type?: unknown; id?: unknown };

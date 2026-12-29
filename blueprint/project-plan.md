@@ -54,18 +54,19 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   by Created (manual), Artist, or Anime.
 - **My decks** - Study starts empty and serves only the artists, anime and
   decks the user adds to it, listed with new, learning and review counts and a
-  number of new cards a day for each. Each one is graded on any combination of
-  the anime title (the default), the song name, the Opening/Ending number (only
-  with the title), and the artist, and the same deck can be added again with a
-  different grading. Each grading carries its own Leitner state, so drilling
-  one skill never moves another's schedule.
+  number of new cards a day for each. Each one asks for any combination of the
+  anime title (the default), the song name, the Opening/Ending number, and the
+  artist, and the same deck can be added again asking for something else. Each
+  of the four is learned on its own, with its own Leitner state shared by every
+  deck that asks for it. A deck asking for several asks a card only for what is
+  still due, and marks each part separately.
 - **Study session** - Leitner-box spaced repetition, scoped to one deck at a
   time with an "all decks" option to pull from every due card across decks.
   Two outcomes per card: pass/fail, presented as left arrow (fail) / right
   arrow (pass), matching the Anki/Migaku convention. Fail returns a card to a
   shorter review interval; pass advances it to a longer one. Leitner state is
-  kept per grading criterion, so a card studied in a song-graded deck and in a
-  title-graded deck advances independently. Optional typed
+  kept per skill, so a card's song name and its anime title advance
+  independently. Optional typed
   anime answers (feature 65) use a wider online catalogue with filtering
   suggestions, then automatically grade and save Pass/Fail. Submission reveals
   a lively result state with points and combo feedback while the song keeps
@@ -150,18 +151,19 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   info), cached locally from AniList/animethemes.moe lookups, plus season year,
   season, format, AniList score, genres, and tags, used to filter Study.
 - Flashcards: link to a song/theme, local file path and/or animethemes.moe
-  reference, current Leitner box/interval state (one track per grading
-  criterion; the card's own columns are the anime-title track), and whether
+  reference, current Leitner box/interval state (one track for
+  each of anime title, song name, OP/ED number and artist; the card's own
+  columns are the anime-title track), and whether
   the card is suspended, marked known, or marked audio first (and how
   Study hides its picture).
 - Decks: derived groupings by Artist and by Anime Title, plus manually-created
   decks stored as their own entity with a many-to-many link to cards (a card
   can belong to zero or more manual decks). Each My decks entry
-  stores the grading criterion its cards are studied under.
+  stores what its cards are asked for.
 - Song metadata gains a native-Japanese title field, alongside its existing
   title.
 - Review history / stats: per-card pass/fail log, used to compute guess rate by
-  artist and by anime title. Each logged review records which grading criterion
+  artist and by anime title. Each logged review records which skill
   it was for, plus the track's streak and due date from before it, so the
   review can be undone.
 - Kanji stories: a free-text personal mnemonic per character, independent of

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 defineProps<{
   result: "pass" | "fail";
+  // One per thing asked, shown only when there was more than one.
+  parts: { label: string; result: "pass" | "fail" }[];
   busy: boolean;
   retry: boolean;
   canUndo: boolean;
@@ -15,6 +17,12 @@ onMounted(() => continueButton.value?.focus({ preventScroll: true }));
 <template>
   <section class="manual-result" :class="result" role="status" aria-live="polite" aria-atomic="true">
     <h2 class="sr-only">{{ result === "pass" ? "Got it" : "Missed" }}</h2>
+    <template v-if="parts.length > 1">
+      <span v-for="part in parts" :key="part.label" class="part-pill" :class="part.result">
+        <span aria-hidden="true">{{ part.result === "pass" ? "✓" : "✕" }}</span> {{ part.label }}
+        <span class="sr-only">{{ part.result === "pass" ? "got it" : "missed" }}</span>
+      </span>
+    </template>
     <span class="spacer" />
     <button type="button" class="btn ghost" :disabled="busy || !canUndo" @click="emit('undo')">Undo</button>
     <button ref="continueButton" type="button" class="btn primary" :disabled="busy" @click="emit('continue')">
@@ -35,6 +43,18 @@ onMounted(() => continueButton.value?.focus({ preventScroll: true }));
 }
 
 .spacer { flex: 1; }
+
+.part-pill {
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.part-pill.pass { color: var(--pass); }
+.part-pill.fail { color: var(--fail); }
 
 .btn {
   display: inline-flex;

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { describeCriterion, missedCategories, type RoundResults } from "~/utils/criterionGrading";
 import { buildSessionLogCsv, sessionLogFileName, type SessionLogExportEntry } from "~/utils/sessionLogExport";
 
 interface SessionHistoryEntry {
   card: SessionLogExportEntry["card"] & { id: number };
   result: "pass" | "fail";
+  results: RoundResults;
 }
 
 const props = defineProps<{
@@ -15,6 +17,13 @@ const emit = defineEmits<{ close: []; select: [entry: SessionHistoryEntry] }>();
 const reversedEntries = computed(() =>
   props.entries.map((entry, index) => ({ entry, index })).reverse(),
 );
+
+// Says which part went wrong when a card was asked for more than one.
+function missedLine({ results }: SessionHistoryEntry): string | null {
+  const missed = missedCategories(results);
+  if (missed.length === 0 || Object.keys(results).length < 2) return null;
+  return `Missed ${missed.map((category) => describeCriterion(category).spoken).join(" and ")}`;
+}
 
 function downloadLog() {
   const blob = new Blob(["\uFEFF", buildSessionLogCsv(props.entries)], { type: "text/csv;charset=utf-8" });
@@ -55,6 +64,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <span class="log-info">
               <span class="log-song">{{ entry.card.songTitle }}</span>
               <span class="log-meta">{{ entry.card.artistName }} &middot; {{ entry.card.animeTitleEnglish }}</span>
+              <span v-if="missedLine(entry)" class="log-meta">{{ missedLine(entry) }}</span>
             </span>
           </button>
         </li>

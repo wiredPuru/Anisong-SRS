@@ -114,9 +114,9 @@ describe("new cards per deck", () => {
 describe("drawNewCards", () => {
   const candidates = [1, 2, 3].flatMap((cardId) => [{ deckId: 1, cardId }, { deckId: 2, cardId }]);
 
-  it("takes what is left of each deck's number, in rank order, counting a shared card once", () => {
+  it("takes what is left of each deck's number, in rank order", () => {
     const decks = [{ id: 1, newCardsPerDay: 3 }, { id: 2, newCardsPerDay: 1 }];
-    expect(drawNewCards(decks, new Map([[1, 1]]), candidates, (id) => -id)).toEqual([3, 2]);
+    expect(drawNewCards(decks, new Map([[1, 1]]), candidates, (id) => -id).map(({ deckId, cardId }) => [deckId, cardId])).toEqual([[1, 3], [1, 2], [2, 3]]);
   });
 
   it("takes nothing from a deck that is past its number", () => {

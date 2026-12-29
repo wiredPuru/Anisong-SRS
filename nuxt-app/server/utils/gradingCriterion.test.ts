@@ -21,9 +21,6 @@ describe("parseGradingCriterion", () => {
     ["a non-canonical order", "song+title"],
     ["a repeated category", "title+title"],
     ["a trailing separator", "title+"],
-    ["slot alone", "slot"],
-    ["slot without title", "song+slot"],
-    ["slot without title alongside artist", "song+slot+artist"],
     ["the pre-72 both", "both"],
   ])("rejects %s", (_label, value) => {
     expect(parseGradingCriterion(value)).toBeNull();
@@ -40,9 +37,9 @@ describe("parseGradingCriterion", () => {
 });
 
 describe("criterionCategories and buildCriterion", () => {
-  it("lists the 11 valid combinations once each", () => {
-    expect(GRADING_CRITERIA).toHaveLength(11);
-    expect(new Set(GRADING_CRITERIA).size).toBe(11);
+  it("lists all 15 combinations once each", () => {
+    expect(GRADING_CRITERIA).toHaveLength(15);
+    expect(new Set(GRADING_CRITERIA).size).toBe(15);
   });
 
   it.each(GRADING_CRITERIA)("round-trips %s", (criterion) => {
@@ -61,12 +58,8 @@ describe("criterionCategories and buildCriterion", () => {
     expect(buildCriterion(["song", "song", "title"])).toBe("title+song");
   });
 
-  it.each([
-    ["no categories", []],
-    ["slot alone", ["slot"]],
-    ["slot without title", ["song", "slot", "artist"]],
-  ] as const)("returns null for %s", (_label, categories) => {
-    expect(buildCriterion(categories)).toBeNull();
+  it("returns null for no categories", () => {
+    expect(buildCriterion([])).toBeNull();
   });
 });
 

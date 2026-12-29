@@ -13,7 +13,7 @@ describe("parseStatsTrack", () => {
     expect(parseStatsTrack(track)).toBe(track);
   });
 
-  it.each([["nope"], ["both"], ["slot"], ["song+title"], ["Song"], [""], [["song"]], [null]])("rejects %j", (track) => {
+  it.each([["nope"], ["both"], ["slot+title"], ["song+title"], ["Song"], [""], [["song"]], [null]])("rejects %j", (track) => {
     expect(parseStatsTrack(track)).toHaveProperty("error");
   });
 });

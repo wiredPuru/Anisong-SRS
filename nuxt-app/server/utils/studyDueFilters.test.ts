@@ -70,6 +70,7 @@ describe("due queries with study filters", () => {
 
   it("applies on top of a scope", () => {
     const deckScope = { type: "created" as const, id: deckId };
+    db.insert(myDeck).values({ type: "created", refId: deckId, newCardsPerDay: 0 }).run();
     expect(getDueCardCount(deckScope, false, "title", { ...FILTERS, yearMin: 1990 })).toBe(2);
     expect(getDueCardCount(deckScope, false, "title", { ...FILTERS, yearMin: 2010, yearMax: null })).toBe(0);
     expect(getNextDueCard(deckScope, false, "title", { ...FILTERS, yearMin: 2010, yearMax: null })).toBeUndefined();

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, card, cardTrack, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
-import { getDueCardCount, getDueCounts, getDueKind, getNewCardsTodayInfo, getPracticeCard } from "./cards.ts";
+import { getDueCardCount, getDueCounts, getNewCardsTodayInfo, getNextDueCard, getPracticeCard } from "./cards.ts";
 import { deleteManualDeck, listArtistDecks } from "./decks.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import {
@@ -21,7 +21,7 @@ import {
   setMyDeckNewCards,
 } from "./myDecks.ts";
 import { trackPopulationCondition } from "./newCards.ts";
-import { recordReview } from "./study.ts";
+import { recordReview, recordRound } from "./study.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -70,12 +70,10 @@ describe("My decks", () => {
   it("splits new, learning and review, and counts a card in two decks once under Study all", () => {
     const first = addCard("Yui");
     addCard("Yui", { box: 2 });
-    expect(getDueKind(first.id, "title")).toBe("new");
-    recordReview(first.id, "fail");
-    expect(getDueKind(first.id, "title")).toBe("learning");
-    expect(getDueKind(first.id, "song")).toBe("new");
-    expect(getDueCounts(first.artist, "title", false, null, [first.id]).learning).toBe(0);
     addMyDeck(first.artist);
+    recordReview(first.id, "fail");
+    expect(getDueCounts(first.artist).learning).toBe(1);
+    expect(getDueCounts(first.artist, "title", false, null, [first.id]).learning).toBe(0);
     addMyDeck(first.anime);
     const { decks, all } = listMyDecks();
     expect(all).toEqual({ new: 0, learning: 1, review: 1 });
@@ -198,17 +196,74 @@ describe("one deck with several gradings", () => {
   });
 });
 
+describe("a deck that learns several things", () => {
+  it("asks a card only for what is still due of it", () => {
+    const known = addCard("Yui", { box: 4, nextReviewAt: new Date(Date.now() + 86_400_000) });
+    addMyDeck(known.artist, "title+artist");
+    expect(getNextDueCard(known.artist, false, "title+artist")!.asks).toEqual([{ category: "artist", kind: "new", box: 1, streak: 0 }]);
+
+    const fresh = addCard("Yui");
+    recordRound(known.id, { artist: "pass" });
+    const next = getNextDueCard(known.artist, false, "title+artist", null, [], [known.id])!;
+    expect(next.id).toBe(fresh.id);
+    expect(next.asks.map((ask) => ask.category)).toEqual(["title", "artist"]);
+  });
+
+  it("marks each part on its own schedule, shared with the decks that learn only that", () => {
+    const { id, artist } = addCard("Yui");
+    addMyDeck(artist, "title+artist");
+    addMyDeck(artist, "artist");
+    recordRound(id, { title: "pass", artist: "fail" });
+    expect(db.select().from(card).where(eq(card.id, id)).get()!.streak).toBe(1);
+    expect(listMyDecks().decks.map((entry) => [entry.criterion, entry.due, entry.dueBy.length])).toEqual([
+      ["title+artist", { new: 0, learning: 2, review: 0 }, 2],
+      ["artist", { new: 0, learning: 1, review: 0 }, 1],
+    ]);
+    // Three rows between two versions, but only two things to learn.
+    expect(myDecksDue()).toEqual({ decks: 2, due: 2, new: 0 });
+    expect(listArtistDecks(1).items[0]).toMatchObject({ dueCount: 2, passRate: 0.5 });
+  });
+
+  it("spreads one daily number over everything it learns, a card at a time", () => {
+    const { artist } = addCard("Yui");
+    for (let i = 0; i < 4; i += 1) addCard("Yui");
+    addMyDeck(artist, "title+artist");
+    setMyDeckNewCards({ ...artist, criterion: "title+artist" }, 4);
+    expect(getDueCounts(artist, "title+artist")).toEqual({ new: 4, learning: 0, review: 0 });
+    const first = getNextDueCard(artist, false, "title+artist")!;
+    expect(first.asks).toHaveLength(2);
+    recordRound(first.id, { title: "fail", artist: "fail" });
+    expect(getNewCardsTodayInfo(artist, "title+artist")).toEqual({ introduced: 2, limit: 4 });
+    expect(getDueCounts(artist, "title+artist")).toEqual({ new: 2, learning: 2, review: 0 });
+  });
+
+  it("puts only its anime titles in Study all", () => {
+    const { id, artist } = addCard("Yui");
+    addMyDeck(artist, "title+artist");
+    expect(getDueCounts(ALL)).toEqual({ new: 1, learning: 0, review: 0 });
+    expect(getNextDueCard(ALL)!.asks.map((ask) => ask.category)).toEqual(["title"]);
+    recordRound(id, { title: "pass", artist: "pass" });
+    expect(getDueCounts(ALL)).toEqual({ new: 0, learning: 1, review: 0 });
+  });
+
+  it("practices all of it once nothing is due", () => {
+    const { artist } = addCard("Yui", { box: 3, nextReviewAt: new Date(Date.now() + 86_400_000) });
+    addMyDeck(artist, "title+slot");
+    expect(getPracticeCard(artist, "title+slot")!.asks.map((ask) => ask.category)).toEqual(["title", "slot"]);
+  });
+});
+
 describe("request checks", () => {
   it("needs a grading to name an entry", () => {
     expect(parseMyDeckRef({ type: "artist", id: 1, criterion: "title+song" })).toEqual({ type: "artist", id: 1, criterion: "title+song" });
-    for (const criterion of [undefined, "slot", "song+title", null]) expect(parseMyDeckRef({ type: "artist", id: 1, criterion })).toHaveProperty("error");
+    for (const criterion of [undefined, "both", "song+title", null]) expect(parseMyDeckRef({ type: "artist", id: 1, criterion })).toHaveProperty("error");
     expect(parseMyDeckRef(null)).toHaveProperty("error");
   });
 
   it("takes a number or a grading to change", () => {
     expect(parseMyDeckChange({ newCardsPerDay: 3 })).toEqual({ newCardsPerDay: 3 });
     expect(parseMyDeckChange({ newCriterion: "song" })).toEqual({ newCriterion: "song" });
-    expect(parseMyDeckChange({ newCriterion: "slot" })).toHaveProperty("error");
+    expect(parseMyDeckChange({ newCriterion: "both" })).toHaveProperty("error");
     expect(parseMyDeckChange({})).toHaveProperty("error");
   });
 

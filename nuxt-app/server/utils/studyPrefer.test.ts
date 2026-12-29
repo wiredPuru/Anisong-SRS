@@ -56,6 +56,7 @@ describe("preferring a card for Study's next pick", () => {
   it("ignores a preferred card outside the scope", () => {
     const [first, , third] = ids as [number, number, number];
     const firstAnimeId = db.select({ animeId: song.animeId }).from(card).innerJoin(song, eq(song.id, card.songId)).where(eq(card.id, first)).get()!.animeId;
+    db.insert(myDeck).values({ type: "anime", refId: firstAnimeId, newCardsPerDay: 0 }).run();
     expect(getNextDueCard({ type: "anime", id: firstAnimeId }, false, "title", null, [], [], third)!.id).toBe(first);
   });
 

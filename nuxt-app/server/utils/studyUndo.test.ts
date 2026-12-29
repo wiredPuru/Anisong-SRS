@@ -4,8 +4,8 @@ import { db } from "../db/client.ts";
 import { anime, card, cardTrack, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { getNewCardsTodayInfo } from "./cards.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
-import { recordReview } from "./study.ts";
-import { UNDO_NOT_LATEST_MESSAGE, UNDO_PRE_FEATURE_MESSAGE, parseUndoBody, undoReview } from "./studyUndo.ts";
+import { recordReview, recordRound } from "./study.ts";
+import { UNDO_NOT_LATEST_MESSAGE, UNDO_PRE_FEATURE_MESSAGE, parseUndoBody, undoReview, undoRound } from "./studyUndo.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -111,12 +111,32 @@ describe("undoReview", () => {
   });
 });
 
-describe("parseUndoBody", () => {
-  it("accepts a positive integer id", () => {
-    expect(parseUndoBody({ reviewLogId: 7 })).toEqual({ reviewLogId: 7 });
+describe("undoRound", () => {
+  it("takes back everything one round graded", () => {
+    const saved = recordRound(cardId, { title: "pass", artist: "fail" }) as { reviewLogIds: number[] };
+    expect(saved.reviewLogIds).toHaveLength(2);
+    const before = db.select().from(reviewLog).all().length;
+    expect(undoRound(saved.reviewLogIds)).toEqual({ undone: 2 });
+    expect(db.select().from(reviewLog).all()).toHaveLength(before - 2);
+    expect(db.select().from(cardTrack).all()).toHaveLength(0);
+    expect(cardRow()).toMatchObject({ box: 1, streak: 2 });
   });
 
-  it.each([null, undefined, "7", {}, { reviewLogId: "7" }, { reviewLogId: 0 }, { reviewLogId: -1 }, { reviewLogId: 1.5 }])(
+  it("takes back nothing when one part cannot be", () => {
+    const { reviewLogIds } = recordRound(cardId, { title: "pass", artist: "fail" }) as { reviewLogIds: number[] };
+    recordReview(cardId, "pass", "artist");
+    const logged = db.select().from(reviewLog).all().length;
+    expect(undoRound(reviewLogIds)).toEqual({ conflict: UNDO_NOT_LATEST_MESSAGE });
+    expect(db.select().from(reviewLog).all()).toHaveLength(logged);
+  });
+});
+
+describe("parseUndoBody", () => {
+  it("accepts the ids of one round", () => {
+    expect(parseUndoBody({ reviewLogIds: [7, 8] })).toEqual({ reviewLogIds: [7, 8] });
+  });
+
+  it.each([null, undefined, "7", {}, { reviewLogIds: 7 }, { reviewLogIds: [] }, { reviewLogIds: ["7"] }, { reviewLogIds: [0] }, { reviewLogIds: [1.5] }, { reviewLogIds: [1, 2, 3, 4, 5] }])(
     "rejects %j",
     (body) => {
       expect(parseUndoBody(body)).toHaveProperty("error");

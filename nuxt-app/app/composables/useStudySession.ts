@@ -1,5 +1,5 @@
 import type { AudioFirstStyle } from "~/utils/audioFirst";
-import type { GradingCriterion } from "~/utils/criterionGrading";
+import type { GradingCategory, GradingCriterion, RoundResults } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
 import type { DueCounts } from "./useMyDecks";
 
@@ -49,6 +49,18 @@ export interface CardWithDetails {
   animeTags: { name: string; rank: number }[];
 }
 
+/** One thing a served card is due for, with its own progress. */
+export interface StudyAsk {
+  category: GradingCategory;
+  kind: keyof DueCounts;
+  box: number;
+  streak: number;
+}
+
+export interface StudyCard extends CardWithDetails {
+  asks: StudyAsk[];
+}
+
 function scopeQuery(scope: StudyScope): Record<string, string | number> {
   return scope.type === "all" ? { type: "all" } : { type: scope.type, id: scope.id };
 }
@@ -61,7 +73,7 @@ export function useStudySession(
   trackOverride: Readonly<Ref<GradingCriterion | null>> = ref(null),
 ) {
   const { canUseRemote } = useNetworkMode();
-  const currentCard = ref<CardWithDetails | null>(null);
+  const currentCard = ref<StudyCard | null>(null);
   const loading = ref(false);
   const error = ref<string | null>(null);
   const sessionComplete = ref(false);
@@ -75,7 +87,6 @@ export function useStudySession(
   const inMyDecks = ref(true);
   const newCardsToday = ref<NewCardsToday | null>(null);
   const dueCounts = ref<DueCounts>({ new: 0, learning: 0, review: 0 });
-  const cardKind = ref<keyof DueCounts | null>(null);
   const offlineHidden = ref(0);
   // How many never-reviewed cards the daily cap is holding back right now.
   // Drives whether Study offers "Study new cards" at all.
@@ -89,8 +100,8 @@ export function useStudySession(
   // card on screen is one of them, which is never reviewed or scheduled.
   const infinite = ref(false);
   const practice = ref(false);
-  // Echoed back to /api/study/review so a review advances the same track the
-  // card was served from, rather than the server re-resolving the deck.
+  // Everything this session learns. What the card on screen is due for right
+  // now is its own `asks`, which may be less.
   const criterion = ref<GradingCriterion>("title");
   // Cards reviewed most recently this session, oldest first. Sent with every
   // fetch so a box-1 card is not served straight back while others are due.
@@ -98,8 +109,9 @@ export function useStudySession(
   // Cards skipped for the rest of this session (feature 87). Never stored, and
   // never reviewed, so their schedule is untouched.
   const buriedCardIds = ref<number[]>([]);
-  // The log row of the review submit() last saved, for Study's undo (feature 88).
-  const lastReviewLogId = ref<number | null>(null);
+  // The log rows of the round submit() last saved, one per thing asked, for
+  // Study's undo (feature 88). Null when nothing was saved.
+  const lastReviewLogIds = ref<number[] | null>(null);
 
   const nextRequests = createLatestRequest();
 
@@ -113,13 +125,12 @@ export function useStudySession(
     error.value = null;
     try {
       const result = await $fetch<{
-        card: CardWithDetails | null;
+        card: StudyCard | null;
         inMyDecks: boolean;
         criterion: GradingCriterion;
         newCardsToday: NewCardsToday;
         practice?: boolean;
         dueCounts: DueCounts;
-        cardKind: keyof DueCounts | null;
         offlineHidden?: number;
         withheldNewCount: number;
         upcoming: CardWithDetails[];
@@ -144,7 +155,6 @@ export function useStudySession(
       sessionComplete.value = result.card === null;
       newCardsToday.value = result.newCardsToday;
       dueCounts.value = result.dueCounts;
-      cardKind.value = result.cardKind;
       offlineHidden.value = result.offlineHidden ?? 0;
       withheldNewCount.value = result.withheldNewCount;
       if (result.card) presentationKey.value += 1;
@@ -167,11 +177,11 @@ export function useStudySession(
     }
   }
 
-  async function submit(result: "pass" | "fail") {
+  async function submit(results: RoundResults) {
     if (reviewing.value || !currentCard.value) return false;
     const cardId = currentCard.value.id;
     if (practice.value) {
-      lastReviewLogId.value = null;
+      lastReviewLogIds.value = null;
       reviewedCount.value += 1;
       recentCardIds.value = withRecentCard(recentCardIds.value, cardId);
       return true;
@@ -179,11 +189,11 @@ export function useStudySession(
     reviewing.value = true;
     error.value = null;
     try {
-      const saved = await $fetch<{ reviewLogId: number }>("/api/study/review", {
+      const saved = await $fetch<{ reviewLogIds: number[] }>("/api/study/review", {
         method: "POST",
-        body: { cardId, result, criterion: criterion.value },
+        body: { cardId, results },
       });
-      lastReviewLogId.value = saved.reviewLogId;
+      lastReviewLogIds.value = saved.reviewLogIds;
       reviewedCount.value += 1;
       recentCardIds.value = withRecentCard(recentCardIds.value, cardId);
       return true;
@@ -197,13 +207,13 @@ export function useStudySession(
 
   // Reverses a saved review on the server, then serves that card again.
   // A practice answer (null id) was never saved, so there is nothing to reverse.
-  async function undo(reviewLogId: number | null, cardId: number): Promise<boolean> {
+  async function undo(reviewLogIds: number[] | null, cardId: number): Promise<boolean> {
     if (reviewing.value || loading.value) return false;
-    if (reviewLogId !== null) {
+    if (reviewLogIds !== null) {
       reviewing.value = true;
       error.value = null;
       try {
-        await $fetch("/api/study/undo", { method: "POST", body: { reviewLogId } });
+        await $fetch("/api/study/undo", { method: "POST", body: { reviewLogIds } });
       } catch (err) {
         error.value = extractErrorMessage(err, "Failed to undo the review.");
         return false;
@@ -284,13 +294,12 @@ export function useStudySession(
     presentationKey,
     newCardsToday,
     dueCounts,
-    cardKind,
     offlineHidden,
     withheldNewCount,
     criterion,
     infinite,
     practice,
-    lastReviewLogId,
+    lastReviewLogIds,
     submit,
     undo,
     studyNewCards,

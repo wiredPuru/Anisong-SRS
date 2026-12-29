@@ -1,6 +1,5 @@
 import {
   getDueCounts,
-  getDueKind,
   getNewCardsTodayInfo,
   getNextDueCard,
   getPracticeCard,
@@ -62,8 +61,8 @@ export default defineEventHandler((event) => {
   }
 
   // Resolved once per request: every count below has to describe the same
-  // track as the card being served, and re-reading the deck per call would
-  // let a criterion changed mid-request split them.
+  // grading as the card being served, and re-reading the deck per call would
+  // let one changed mid-request split them.
   // For a deck the track says which of its gradings in My decks this is. For
   // Study all, Typed Answers with Anime name switched off asks for another one.
   const track = trackRaw === undefined ? null : parseGradingCriterion(trackRaw);
@@ -79,7 +78,6 @@ export default defineEventHandler((event) => {
       offlineHidden: 0,
       newCardsToday: { introduced: 0, limit: 0 },
       dueCounts: { new: 0, learning: 0, review: 0 },
-      cardKind: null,
       withheldNewCount: 0,
       upcoming: [],
     };
@@ -99,8 +97,6 @@ export default defineEventHandler((event) => {
     offlineHidden: offlineHiddenCount(),
     newCardsToday: getNewCardsTodayInfo(scope, criterion),
     dueCounts: getDueCounts(scope, criterion, includeNewBeyondLimit, filters, buriedIds),
-    // Which of those counts the card on screen is part of; a practice card is in none.
-    cardKind: nextCard ? (getDueKind(nextCard.id, criterion) ?? null) : null,
     withheldNewCount: getWithheldNewCount(scope, criterion, filters),
     upcoming: getUpcomingDueCards(scope, nextCard?.id, 2, includeNewBeyondLimit, criterion, filters, recentIds, buriedIds),
   };

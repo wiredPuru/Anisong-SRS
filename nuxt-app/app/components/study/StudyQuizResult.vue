@@ -16,13 +16,20 @@ const props = defineProps<{
   // One row inside Study's Now playing bar, which already shows the answer.
   bar?: boolean;
   mainLabel?: string;
+  // The main answer's own mark: a round can miss something else and still get
+  // this right.
+  mainCorrect: boolean;
   canUndo: boolean;
 }>();
 const emit = defineEmits<{ continue: []; undo: [] }>();
 const resultPanel = ref<HTMLElement | null>(null);
 const continueButton = ref<HTMLButtonElement | null>(null);
 
-const heading = computed(() => (props.result === "pass" ? "Correct!" : props.selectedTitle ? "Wrong..." : "Answer revealed"));
+const heading = computed(() => {
+  if (props.result === "pass") return "Correct!";
+  if (props.mainCorrect || props.bonusResults.some((bonus) => bonus.required && bonus.correct)) return "Partly right";
+  return props.selectedTitle ? "Wrong..." : "Answer revealed";
+});
 const kaiPose = computed(() => (props.result === "pass" ? "cheer" : props.selectedTitle ? "slump" : "think"));
 const bannerClass = computed(() =>
   props.result === "pass" ? "kai-banner-pass" : props.selectedTitle ? "kai-banner-fail" : "kai-banner-neutral",
@@ -53,7 +60,7 @@ onMounted(() => nextTick(() => {
     <span class="bar-points" :class="{ empty: pointsAwarded === 0 }">
       +{{ pointsAwarded }}<template v-if="combo > 1"> &middot; {{ combo }}x</template>
     </span>
-    <span class="bar-pill" :class="result === 'pass' ? 'ok' : 'no'">{{ result === "pass" ? "✓" : "✕" }} {{ mainLabel ?? "Anime" }}</span>
+    <span class="bar-pill" :class="mainCorrect ? 'ok' : 'no'">{{ mainCorrect ? "✓" : "✕" }} {{ mainLabel ?? "Anime" }}</span>
     <span
       v-for="bonus in bonusResults"
       :key="bonus.category"
@@ -63,7 +70,7 @@ onMounted(() => nextTick(() => {
     >
       {{ bonus.correct ? "✓" : "✕" }} {{ BAR_LABELS[bonus.category] }}
     </span>
-    <span v-if="result === 'fail' && selectedTitle && selectedTitle !== correctTitle" class="bar-said">
+    <span v-if="!mainCorrect && selectedTitle && selectedTitle !== correctTitle" class="bar-said">
       You said {{ selectedTitle }}
     </span>
     <span class="bar-spacer" />
@@ -83,12 +90,12 @@ onMounted(() => nextTick(() => {
       <div class="result-body">
       <p class="eyebrow">Quiz result</p>
       <h2 class="kai-banner" :class="bannerClass">{{ heading }}</h2>
-      <p v-if="result === 'fail' && selectedTitle && selectedTitle !== correctTitle" class="selected-answer">
+      <p v-if="!mainCorrect && selectedTitle && selectedTitle !== correctTitle" class="selected-answer">
         <span>Your answer</span>
         {{ selectedTitle }}
       </p>
       <p class="correct-answer">
-        <span>{{ result === "pass" ? "You named it" : "Correct answer" }}</span>
+        <span>{{ mainCorrect ? "You named it" : "Correct answer" }}</span>
         {{ correctTitle }}
       </p>
       <ul v-if="bonusResults.length" class="bonus-results">

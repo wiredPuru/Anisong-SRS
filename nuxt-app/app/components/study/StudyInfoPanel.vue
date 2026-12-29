@@ -32,13 +32,10 @@ const props = withDefaults(
     // AniList/AnimeThemes links. Left out of the immersive overlay, which is
     // chips over the video; the panel beside it is where they belong.
     sourceLinks?: SourceLink[];
-    box?: number;
-    streak?: number;
+    // What this card is still in its learning steps for, each with its own
+    // streak. The label is left out when only the anime title is learned.
+    learning?: { label?: string; streak: number }[];
     streakRequired?: number;
-    // Names the schedule box/streak belong to when it is not the anime-title
-    // one (feature 71), so a song-graded deck's Learning count is not
-    // mistaken for the card's usual progress. Absent means the title track.
-    trackLabel?: string;
     blurred?: boolean;
     ambient?: boolean;
     immersive?: boolean;
@@ -235,7 +232,7 @@ watch(
           ふりがな
         </button>
       </div>
-      <div v-if="box === 1" ref="streakPopoverRef" class="learning">
+      <div v-if="learning?.length" ref="streakPopoverRef" class="learning">
         <button
           type="button"
           class="learning-trigger"
@@ -245,8 +242,10 @@ watch(
           @focus="streakTooltipActive = true"
           @blur="streakTooltipActive = false"
         >
-          <span class="label">Learning<template v-if="trackLabel"> &middot; {{ trackLabel }}</template></span>
-          <span class="name">{{ streak ?? 0 }}/{{ streakRequired }}</span>
+          <template v-for="entry in learning" :key="entry.label">
+            <span class="label">Learning<template v-if="entry.label"> &middot; {{ entry.label }}</template></span>
+            <span class="name">{{ entry.streak }}/{{ streakRequired }}</span>
+          </template>
           <span class="tooltip"
             >Answer correctly {{ streakRequired }} times in a row to graduate this card out of the learning
             stage.</span
@@ -470,6 +469,7 @@ watch(
    it's conditional on box === 1, unlike the language control, which always
    renders. */
 .panel-top {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -634,6 +634,7 @@ watch(
 }
 
 .learning-trigger .label {
+  white-space: nowrap;
   text-align: right;
 }
 

@@ -7,14 +7,18 @@ export type GradingCategory = (typeof GRADING_CATEGORIES)[number];
 export const GRADING_CRITERIA = [
   "title",
   "song",
+  "slot",
   "artist",
   "title+song",
   "title+slot",
   "title+artist",
+  "song+slot",
   "song+artist",
+  "slot+artist",
   "title+song+slot",
   "title+song+artist",
   "title+slot+artist",
+  "song+slot+artist",
   "title+song+slot+artist",
 ] as const;
 export type GradingCriterion = (typeof GRADING_CRITERIA)[number];
@@ -23,22 +27,17 @@ export function criterionCategories(criterion: GradingCriterion): GradingCategor
   return criterion.split("+") as GradingCategory[];
 }
 
-/** The canonical criterion for a set of categories, or null when it is empty or grades "slot" without "title". */
+/** The canonical criterion for a set of categories, or null when it is empty. */
 export function buildCriterion(categories: Iterable<GradingCategory>): GradingCriterion | null {
   const chosen = new Set(categories);
   const joined = GRADING_CATEGORIES.filter((category) => chosen.has(category)).join("+");
   return (GRADING_CRITERIA as readonly string[]).includes(joined) ? (joined as GradingCriterion) : null;
 }
 
-/** The categories after ticking or unticking one. An OP/ED number means nothing without the show, so it brings the title in and leaves with it. */
+/** The categories after ticking or unticking one. */
 export function toggleGradingCategory(checked: readonly GradingCategory[], category: GradingCategory): GradingCategory[] {
   const next = new Set(checked);
-  if (next.delete(category)) {
-    if (category === "title") next.delete("slot");
-  } else {
-    next.add(category);
-    if (category === "slot") next.add("title");
-  }
+  if (!next.delete(category)) next.add(category);
   return GRADING_CATEGORIES.filter((entry) => next.has(entry));
 }
 
@@ -73,32 +72,45 @@ export function categoryLock(scopeType: "all" | "artist" | "anime" | "created" |
 }
 
 /**
- * Which answer boxes a typed round shows beside the main answer. Only the
- * anime-title track offers the optional Song name, OP/ED and Artist bonuses; a deck graded on
- * anything else asks exactly what it grades, whatever the stored preference.
+ * Which answer boxes a typed round shows. Only a session graded on the anime
+ * title alone offers the optional Song name, OP/ED and Artist bonuses; any
+ * other asks exactly what this card is due for, whatever the stored preference.
  */
-export function visibleAnswerCategories(criterion: GradingCriterion, stored: TypedAnswerCategories): TypedAnswerCategories {
+export function visibleAnswerCategories(criterion: GradingCriterion, asked: GradingCriterion, stored: TypedAnswerCategories): TypedAnswerCategories {
   if (criterion === "title") return { ...stored };
-  const required = requiredCategories(criterion);
+  const required = requiredCategories(asked);
   return { anime: required.anime, themeSlot: required.themeSlot, songName: required.songName, artist: required.artist };
 }
 
+export type RoundResults = Partial<Record<GradingCategory, "pass" | "fail">>;
+
 /**
- * Pass/Fail for a typed round. `anime` is null when the anime was not asked or
- * was given up; the others are null when left blank. A required category must
- * be answered and correct, and one that is not required never affects the
- * result.
+ * How each thing asked was answered in a typed round. `anime` is null when it
+ * was not asked or was given up; the others are null when left blank, which
+ * counts as a miss. Every category is learned on its own, so each gets its own
+ * result and one that was not asked gets none.
  */
 export function gradeTypedRound(
-  criterion: GradingCriterion,
+  asked: GradingCriterion,
   answers: { anime: "pass" | "fail" | null; song: boolean | null; themeSlot: boolean | null; artist: boolean | null },
-): "pass" | "fail" {
-  const required = requiredCategories(criterion);
-  if (required.anime && answers.anime !== "pass") return "fail";
-  if (required.songName && answers.song !== true) return "fail";
-  if (required.themeSlot && answers.themeSlot !== true) return "fail";
-  if (required.artist && answers.artist !== true) return "fail";
-  return "pass";
+): RoundResults {
+  const right: Record<GradingCategory, boolean> = {
+    title: answers.anime === "pass",
+    song: answers.song === true,
+    slot: answers.themeSlot === true,
+    artist: answers.artist === true,
+  };
+  return Object.fromEntries(criterionCategories(asked).map((category) => [category, right[category] ? "pass" : "fail"]));
+}
+
+/** A round counts as right only when everything asked was. */
+export function overallResult(results: RoundResults): "pass" | "fail" {
+  return Object.values(results).includes("fail") ? "fail" : "pass";
+}
+
+/** The parts of a round that were missed, in the usual order. */
+export function missedCategories(results: RoundResults): GradingCategory[] {
+  return GRADING_CATEGORIES.filter((category) => results[category] === "fail");
 }
 
 const CATEGORY_COPY: Record<GradingCategory, { solo: string; short: string; spoken: string }> = {
@@ -118,8 +130,8 @@ function spokenList(items: string[]): string {
 }
 
 /**
- * How a deck's criterion is named: `chip` for Typed Answers ("Graded on: ..."),
- * `prompt` for manual Pass/Fail, `track` beside the info panel's box, and
+ * How a set of categories is named: `chip` for a deck's grading, `prompt` for
+ * manual Pass/Fail, `track` beside the info panel's learning count, and
  * `spoken` as a phrase for running text ("the anime and the song name").
  */
 export function describeCriterion(criterion: GradingCriterion): { chip: string; prompt: string; track: string; spoken: string } {

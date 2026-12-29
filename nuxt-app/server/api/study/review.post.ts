@@ -1,4 +1,4 @@
-import { recordReview } from "../../utils/study.ts";
+import { recordRound } from "../../utils/study.ts";
 import { parseReviewBody } from "../../utils/studyReview.ts";
 
 export default defineEventHandler(async (event) => {
@@ -7,10 +7,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: parsed.error });
   }
 
-  const result = recordReview(parsed.cardId, parsed.result, parsed.criterion);
-  if ("notFound" in result) {
+  const saved = recordRound(parsed.cardId, parsed.results);
+  if ("notFound" in saved) {
     throw createError({ statusCode: 404, statusMessage: "Card not found" });
   }
 
-  return result;
+  return saved;
 });

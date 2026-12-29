@@ -12,7 +12,7 @@ const deckKey = ({ type, id }: Pick<MyDeck, "type" | "id">) => `${type}:${id}`;
 const keyOf = (deck: MyDeck) => `${deckKey(deck)}:${deck.criterion}`;
 const added = computed(() => decks.value.map(deckKey));
 const gradingsOf = (deck: MyDeck) => decks.value.filter((entry) => deckKey(entry) === deckKey(deck)).map((entry) => entry.criterion);
-const hasOwnGrading = computed(() => decks.value.some((deck) => deck.criterion !== "title"));
+const hasOwnGrading = computed(() => decks.value.some((deck) => !criterionCategories(deck.criterion).includes("title")));
 
 const COUNT_COLUMNS = [
   { key: "new", label: "New" },
@@ -117,6 +117,12 @@ onMounted(() => {
               <span class="deck-text">
                 <span class="deck-name">{{ deck.label }}</span>
                 <small>{{ describeDeck(deck) }}</small>
+                <span v-if="deck.dueBy.length > 1" class="due-by">
+                  <span v-for="part in deck.dueBy" :key="part.category" class="due-part">
+                    {{ describeCriterion(part.category).track }}
+                    <StudyDueCounts :counts="part.due" class="due-part-counts" />
+                  </span>
+                </span>
               </span>
               <span
                 v-for="column in COUNT_COLUMNS"
@@ -143,7 +149,7 @@ onMounted(() => {
           </li>
         </ul>
         <p v-if="hasOwnGrading" class="note">
-          Study all covers the decks graded on the anime title. Open a deck with its own grading to study it.
+          Study all asks for anime titles only. Open a deck to study its song names, artists or OP/ED numbers.
         </p>
         <p v-if="activeFilters" class="note">
           {{ activeFilters }} study {{ activeFilters === 1 ? "filter is" : "filters are" }} on, so a session may have fewer cards than this.
@@ -302,6 +308,26 @@ h1 {
 
 .deck-text small {
   color: var(--muted);
+}
+
+.due-by {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.due-part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.due-part-counts {
+  gap: 3px;
+  font-size: 12px;
 }
 
 .deck-count {
