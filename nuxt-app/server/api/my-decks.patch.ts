@@ -1,4 +1,4 @@
-import { parseMyDeckChange, parseMyDeckRef, setMyDeckCriterion, setMyDeckNewCards, setMyDeckPicture } from "../utils/myDecks.ts";
+import { parseMyDeckChange, parseMyDeckRef, setMyDeckCriterion, setMyDeckNewCards, setMyDeckOptions } from "../utils/myDecks.ts";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   const save = () => {
     if ("newCriterion" in change) return setMyDeckCriterion(ref, change.newCriterion);
-    const found = "pictureStyle" in change ? setMyDeckPicture(ref, change.pictureStyle) : setMyDeckNewCards(ref, change.newCardsPerDay);
+    const found = "options" in change ? setMyDeckOptions(ref, change.options) : setMyDeckNewCards(ref, change.newCardsPerDay);
     return found ? "saved" : "missing";
   };
   const result = save();

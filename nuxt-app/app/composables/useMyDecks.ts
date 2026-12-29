@@ -1,4 +1,5 @@
 import type { AudioFirstStyle } from "~/utils/audioFirst";
+import type { AutoRevealSetting } from "~/utils/listenReveal";
 import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
 
@@ -15,7 +16,13 @@ export interface DueCounts {
   review: number;
 }
 
-export interface MyDeck extends MyDeckRef {
+export interface MyDeckPlayback {
+  randomStart: boolean;
+  /** Null until chosen for this deck: Study then uses this browser's own setting. */
+  autoReveal: AutoRevealSetting | null;
+}
+
+export interface MyDeck extends MyDeckRef, MyDeckPlayback {
   label: string;
   coverImageUrl: string | null;
   cardCount: number;
@@ -42,6 +49,11 @@ export function setMyDeckGrading({ type, id, criterion }: MyDeckRef, newCriterio
 
 export function setMyDeckPicture({ type, id, criterion }: MyDeckRef, pictureStyle: AudioFirstStyle | null) {
   return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, pictureStyle } });
+}
+
+/** One setting at a time. */
+export function setMyDeckPlayback({ type, id, criterion }: MyDeckRef, change: Partial<MyDeckPlayback>) {
+  return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, ...change } });
 }
 
 export function removeFromMyDecks({ type, id, criterion }: MyDeckRef) {

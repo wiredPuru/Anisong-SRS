@@ -5,7 +5,11 @@ defineProps<{ deckName: string }>();
 const open = ref(false);
 const rootRef = ref<HTMLElement | null>(null);
 const buttonRef = ref<HTMLButtonElement | null>(null);
+const panelRef = ref<HTMLElement | null>(null);
 const close = () => (open.value = false);
+
+// A deck low on the page would open its panel past the bottom edge.
+watch(open, () => panelRef.value?.scrollIntoView({ block: "nearest" }), { flush: "post" });
 
 function onMouseDown(event: MouseEvent) {
   if (open.value && !rootRef.value?.contains(event.target as Node)) close();
@@ -43,7 +47,7 @@ onBeforeUnmount(() => {
     >
       <span aria-hidden="true">&#9881;&#xFE0E;</span>
     </button>
-    <div v-if="open" class="settings-panel" role="group" :aria-label="`Settings for ${deckName}`">
+    <div v-if="open" ref="panelRef" class="settings-panel" role="group" :aria-label="`Settings for ${deckName}`">
       <slot :close="close" />
     </div>
   </div>
@@ -79,6 +83,7 @@ onBeforeUnmount(() => {
   top: calc(100% + 8px);
   right: 0;
   z-index: var(--z-chrome);
+  scroll-margin: 16px;
   display: grid;
   gap: 16px;
   width: 300px;

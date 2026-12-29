@@ -169,7 +169,7 @@ function advanceOnce(key = presentationKey.value) {
 
 const playLimit = useListenPlayLimit(autoplayNext, presentationKey, advanceOnce);
 
-const { enabled: musicPlayer, toggle: toggleMusicPlayer } = useMusicPlayer("listen");
+const { enabled: musicPlayer, toggle: toggleMusicPlayer } = useMusicPlayer();
 
 const hideVideo = ref(false);
 const hideInfo = ref(false);

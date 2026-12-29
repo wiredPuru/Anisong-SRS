@@ -470,6 +470,13 @@
       "when": 1798569206606,
       "tag": "0066_my_deck_picture",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1798571416388,
+      "tag": "0067_my_deck_playback",
+      "breakpoints": true
     }
   ]
 }

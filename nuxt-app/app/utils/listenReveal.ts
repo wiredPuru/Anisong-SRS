@@ -1,5 +1,10 @@
 export type AutoRevealMode = "off" | "info" | "both";
 
+export interface AutoRevealSetting {
+  mode: AutoRevealMode;
+  seconds: number;
+}
+
 export const AUTO_REVEAL_SECONDS_DEFAULT = 5;
 const AUTO_REVEAL_SECONDS_MIN = 1;
 const AUTO_REVEAL_SECONDS_MAX = 30;

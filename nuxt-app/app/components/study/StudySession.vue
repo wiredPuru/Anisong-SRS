@@ -152,6 +152,7 @@ const {
   withheldNewCount,
   criterion,
   pictureStyle,
+  deckPlayback,
   infinite,
   practice,
   lastReviewLogIds,
@@ -975,9 +976,39 @@ const hideCover = ref(false);
 // mounts (before paint), so this default is only ever visible for the first
 // synchronous render tick.
 const currentMediaKind = ref<"video" | "audio">("video");
-const randomStart = ref(false);
 const ambientMode = ref(false);
-const autoRevealMode = ref<AutoRevealMode>("off");
+// A deck keeps its own Random start and Auto Reveal, changed here or under its
+// gear. Study all has no deck to keep them.
+const sessionRandomStart = ref(false);
+const { setting: browserAutoReveal, save: saveBrowserAutoReveal } = useBrowserAutoReveal();
+const savesToDeck = computed(() => studyDeck.value !== null && inMyDecks.value);
+const randomStart = computed(() => (savesToDeck.value ? deckPlayback.value.randomStart : sessionRandomStart.value));
+const autoReveal = computed(() => (savesToDeck.value ? deckPlayback.value.autoReveal : null) ?? browserAutoReveal.value);
+const autoRevealMode = computed(() => autoReveal.value.mode);
+const autoRevealSeconds = computed(() => autoReveal.value.seconds);
+
+async function saveDeckPlayback(change: Partial<MyDeckPlayback>) {
+  if (!studyDeck.value) return;
+  const before = deckPlayback.value;
+  deckPlayback.value = { ...before, ...change };
+  try {
+    await setMyDeckPlayback(studyDeck.value, change);
+  } catch (err) {
+    deckPlayback.value = before;
+    showAudioFirstNote(extractErrorMessage(err, "Couldn't save that for this deck."), "fail");
+  }
+}
+
+function toggleRandomStart() {
+  if (savesToDeck.value) void saveDeckPlayback({ randomStart: !randomStart.value });
+  else sessionRandomStart.value = !sessionRandomStart.value;
+}
+
+function setAutoReveal(change: Partial<AutoRevealSetting>) {
+  const next = { ...autoReveal.value, ...change };
+  if (savesToDeck.value) void saveDeckPlayback({ autoReveal: next });
+  else saveBrowserAutoReveal(next);
+}
 // "Visual" covers both Hide Video and Hide Cover - feature 44/45 already
 // treats them as the same slot (whichever applies to the current card's
 // type), so "Auto Reveal Video" targets whichever one is actually relevant
@@ -985,27 +1016,7 @@ const autoRevealMode = ref<AutoRevealMode>("off");
 const autoRevealTargetsVisual = computed(() => autoRevealMode.value === "both");
 const autoRevealTargetsInfo = computed(() => autoRevealMode.value === "info" || autoRevealMode.value === "both");
 
-const AUTO_REVEAL_SECONDS_DEFAULT = 5;
-const AUTO_REVEAL_SECONDS_MIN = 1;
-const AUTO_REVEAL_SECONDS_MAX = 30;
-
-function clampAutoRevealSeconds(value: number): number {
-  if (!Number.isFinite(value)) return AUTO_REVEAL_SECONDS_DEFAULT;
-  return Math.min(AUTO_REVEAL_SECONDS_MAX, Math.max(AUTO_REVEAL_SECONDS_MIN, Math.round(value)));
-}
-
-const autoRevealSeconds = ref(AUTO_REVEAL_SECONDS_DEFAULT);
-
-function onUpdateAutoRevealSeconds(value: number) {
-  autoRevealSeconds.value = clampAutoRevealSeconds(value);
-}
-
 const AMBIENT_STORAGE_KEY = "gaqSrs:studyAmbientMode";
-// Replaces the old boolean gaqSrs:autoReveal key - abandoned outright, no
-// migration, matching this app's existing no-migration convention for
-// session/preference keys.
-const AUTO_REVEAL_MODE_STORAGE_KEY = "gaqSrs:autoRevealMode";
-const AUTO_REVEAL_SECONDS_STORAGE_KEY = "gaqSrs:autoRevealSeconds";
 
 onMounted(() => {
   try {
@@ -1013,38 +1024,6 @@ onMounted(() => {
     ambientMode.value = stored !== null ? stored === "1" : window.innerWidth > 820;
   } catch {
     ambientMode.value = window.innerWidth > 820;
-  }
-
-  try {
-    const stored = localStorage.getItem(AUTO_REVEAL_MODE_STORAGE_KEY);
-    autoRevealMode.value = readStoredAutoRevealMode(stored);
-  } catch {
-    autoRevealMode.value = "off";
-  }
-
-  try {
-    const stored = localStorage.getItem(AUTO_REVEAL_SECONDS_STORAGE_KEY);
-    autoRevealSeconds.value = stored !== null ? clampAutoRevealSeconds(Number(stored)) : AUTO_REVEAL_SECONDS_DEFAULT;
-  } catch {
-    autoRevealSeconds.value = AUTO_REVEAL_SECONDS_DEFAULT;
-  }
-});
-
-watch(autoRevealMode, (value) => {
-  try {
-    localStorage.setItem(AUTO_REVEAL_MODE_STORAGE_KEY, value);
-  } catch {
-    // localStorage unavailable (private browsing, locked-down environment) -
-    // the mode still works for this session, it just won't persist.
-  }
-});
-
-watch(autoRevealSeconds, (value) => {
-  try {
-    localStorage.setItem(AUTO_REVEAL_SECONDS_STORAGE_KEY, String(value));
-  } catch {
-    // localStorage unavailable (private browsing, locked-down environment) -
-    // the preference still works for this session, it just won't persist.
   }
 });
 
@@ -1107,39 +1086,24 @@ const audioFirstObscureMode = computed(() => {
   });
 });
 
-// The music player (party mode's bars) stands in for the picture until the
-// answer is out, and after that wherever the picture is still hidden.
-const { enabled: musicPlayer, toggle: toggleMusicPlayer } = useMusicPlayer("study");
-const musicCovers = computed(
-  () =>
-    !quizResult.value &&
-    audioFirstVeiled({
-      audioFirst: musicPlayer.value,
-      answerRevealed: audioFirstAnswerRevealed.value,
-      shownByUser: audioFirstShownByUser.value,
-      revealedByTimer: autoRevealedThisCard.value,
-    }),
-);
 const pictureVeiled = computed(
-  () => sessionVideoHidden.value || musicCovers.value || (audioFirstHidden.value && !audioFirstObscureMode.value),
+  () => sessionVideoHidden.value || (audioFirstHidden.value && !audioFirstObscureMode.value),
 );
 const coverVeiled = computed(
   () =>
-    musicCovers.value ||
     (typedAnswers.value && !quizResult.value) ||
     (audioFirstHidden.value && !currentCard.value?.audioFirst) ||
     ((hideCover.value || autoRevealTargetsVisual.value) && !autoRevealedThisCard.value && !quizResult.value),
 );
-const musicShown = computed(
-  () =>
-    musicPlayer.value &&
-    (currentMediaKind.value === "video" ? pictureVeiled.value : coverVeiled.value || !currentCard.value?.animeCoverImageUrl),
+// Party mode's bars play wherever the picture is hidden, instead of a blank screen.
+const musicShown = computed(() =>
+  currentMediaKind.value === "video" ? pictureVeiled.value : coverVeiled.value || !currentCard.value?.animeCoverImageUrl,
 );
 
-// V and the Video toggle show an audio-first or music player card's picture without touching
+// V and the Video toggle show an audio-first card's picture without touching
 // the session setting, unless that setting is hiding it too.
 function toggleHideVideo() {
-  if (audioFirstHidden.value || musicCovers.value) {
+  if (audioFirstHidden.value) {
     audioFirstShownByUser.value = true;
     if (!hideVideo.value) return;
   }
@@ -1358,11 +1322,8 @@ watch(
       hideVideo.value = false;
       hideCover.value = false;
     }
-    if (targets.info) {
-      hideInfo.value = true;
-    } else if (previousTargets.info) {
-      hideInfo.value = false;
-    }
+    // Details start hidden with or without a timer, so turning it off leaves them.
+    if (targets.info) hideInfo.value = true;
   },
   { immediate: true },
 );
@@ -1631,6 +1592,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <strong v-else class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
           <StudyDeckSettings v-if="studyDeck && inMyDecks" :deck-name="scopeChipLabel" class="header-settings">
             <StudyDeckPicture :deck="studyDeck" :deck-name="scopeChipLabel" :model-value="pictureStyle" @changed="pictureStyle = $event" />
+            <StudyDeckPlayback :deck="studyDeck" :deck-name="scopeChipLabel" :random-start="randomStart" :auto-reveal="autoReveal" @changed="deckPlayback = { ...deckPlayback, ...$event }" />
             <DeckNewCardsControl v-if="newCardsToday" :deck="studyDeck" :deck-name="scopeChipLabel" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />
           </StudyDeckSettings>
           <span class="counts">
@@ -1677,7 +1639,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           />
           <StudyDisplayMenu label="Display">
             <StudyDisplayToggles
-              :hide-video="hideVideo || audioFirstHidden || musicCovers"
+              :hide-video="hideVideo || audioFirstHidden"
               :hide-info="hideInfo"
               :hide-cover="hideCover"
               :media-kind="currentMediaKind"
@@ -1686,28 +1648,19 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               :audio-only="effectiveAudioOnly"
               :autoplay="autoplayNext"
               :typed-answers="typedAnswers"
-              v-model:auto-reveal-mode="autoRevealMode"
+              :auto-reveal-mode="autoRevealMode"
               :auto-reveal-seconds="autoRevealSeconds"
               @toggle-hide-video="toggleHideVideo"
               @toggle-hide-info="!typedAnswers && (hideInfo = !hideInfo)"
               @toggle-hide-cover="!typedAnswers && (hideCover = !hideCover)"
-              @toggle-random-start="randomStart = !randomStart"
+              @toggle-random-start="toggleRandomStart"
               @toggle-ambient-mode="ambientMode = !ambientMode"
               @toggle-audio-only="sessionAudioOnlyOverride = !effectiveAudioOnly"
               @toggle-autoplay="toggleAutoplay"
-              @update:auto-reveal-seconds="onUpdateAutoRevealSeconds"
+              @update:auto-reveal-mode="setAutoReveal({ mode: $event })"
+              @update:auto-reveal-seconds="setAutoReveal({ seconds: clampRevealSeconds($event) })"
             />
             <StudyThemeChips v-model="studyFilters" :disabled="Boolean(quizResult) || submissionBusy" />
-            <button
-              type="button"
-              class="infinite-btn"
-              :class="{ on: musicPlayer }"
-              :aria-pressed="musicPlayer"
-              title="Show bars that move with the song instead of the picture, until the answer is shown"
-              @click="toggleMusicPlayer"
-            >
-              Music player
-            </button>
             <button
               type="button"
               class="infinite-btn"

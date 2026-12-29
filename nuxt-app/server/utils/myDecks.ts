@@ -16,13 +16,27 @@ export interface MyDeckRef extends DeckRef {
   criterion: GradingCriterion;
 }
 
-export interface MyDeck extends MyDeckRef {
+export interface AutoRevealSetting {
+  mode: "off" | "info" | "both";
+  seconds: number;
+}
+
+/** How Study plays one version of a deck. */
+export interface MyDeckOptions {
+  /** How the picture is hidden, or null to show it. */
+  pictureStyle: AudioFirstStyle | null;
+  randomStart: boolean;
+  /** Null until chosen for this deck: Study then uses the browser's own setting. */
+  autoReveal: AutoRevealSetting | null;
+}
+
+export const NO_DECK_OPTIONS: MyDeckOptions = { pictureStyle: null, randomStart: false, autoReveal: null };
+
+export interface MyDeck extends MyDeckRef, MyDeckOptions {
   label: string;
   coverImageUrl: string | null;
   cardCount: number;
   newCardsPerDay: number;
-  /** How Study hides the picture, or null to show it. */
-  pictureStyle: AudioFirstStyle | null;
   due: DueCounts;
   /** The same counts for each thing it learns. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
@@ -63,14 +77,14 @@ export function listMyDecks(): MyDecksOverview {
     .from(myDeck)
     .orderBy(asc(myDeck.id))
     .all()
-    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay, pictureStyle }): MyDeck[] => {
+    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay, pictureStyle, randomStart, autoReveal }): MyDeck[] => {
       const ref = { type, id: refId };
       const described = describeDeck(ref);
       if (!described) return [];
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
       const { label, coverImageUrl } = described;
       const dueBy = getDueCountsByCategory(ref, criterion);
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }) };
@@ -118,12 +132,13 @@ export function setMyDeckNewCards(ref: MyDeckRef, newCardsPerDay: number): boole
   return db.update(myDeck).set({ newCardsPerDay }).where(isEntry(ref)).run().changes > 0;
 }
 
-export function setMyDeckPicture(ref: MyDeckRef, pictureStyle: AudioFirstStyle | null): boolean {
-  return db.update(myDeck).set({ pictureStyle }).where(isEntry(ref)).run().changes > 0;
+export function setMyDeckOptions(ref: MyDeckRef, change: Partial<MyDeckOptions>): boolean {
+  return db.update(myDeck).set(change).where(isEntry(ref)).run().changes > 0;
 }
 
-export function getMyDeckPicture(ref: MyDeckRef): AudioFirstStyle | null {
-  return db.select({ pictureStyle: myDeck.pictureStyle }).from(myDeck).where(isEntry(ref)).get()?.pictureStyle ?? null;
+export function getMyDeckOptions(ref: MyDeckRef): MyDeckOptions {
+  const options = { pictureStyle: myDeck.pictureStyle, randomStart: myDeck.randomStart, autoReveal: myDeck.autoReveal };
+  return db.select(options).from(myDeck).where(isEntry(ref)).get() ?? NO_DECK_OPTIONS;
 }
 
 /** Progress stays with each grading, so changing back later picks up where it was. */
@@ -157,17 +172,30 @@ export function parseMyDeckRef(body: unknown): MyDeckRef | { error: string } {
   return criterion ? { ...ref, criterion } : { error: CRITERION_ERROR };
 }
 
-export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion } | { pictureStyle: AudioFirstStyle | null };
+export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion } | { options: Partial<MyDeckOptions> };
 
-/** PATCH /api/my-decks changes one thing at a time: the daily number, the grading or the picture. */
-export function parseMyDeckChange(body: { newCardsPerDay?: unknown; newCriterion?: unknown; pictureStyle?: unknown }): MyDeckChange | { error: string } {
+function parseAutoReveal(value: unknown): AutoRevealSetting | null {
+  const { mode, seconds } = (value ?? {}) as { mode?: unknown; seconds?: unknown };
+  if (mode !== "off" && mode !== "info" && mode !== "both") return null;
+  return typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 1 && seconds <= 30 ? { mode, seconds } : null;
+}
+
+/** PATCH /api/my-decks changes one thing at a time: the daily number, the grading or how it plays. */
+export function parseMyDeckChange(body: Partial<Record<"newCardsPerDay" | "newCriterion" | keyof MyDeckOptions, unknown>>): MyDeckChange | { error: string } {
   if (body.newCriterion !== undefined) {
     const newCriterion = parseGradingCriterion(body.newCriterion);
     return newCriterion ? { newCriterion } : { error: CRITERION_ERROR };
   }
   if (body.pictureStyle !== undefined) {
-    if (body.pictureStyle === null || isAudioFirstStyle(body.pictureStyle)) return { pictureStyle: body.pictureStyle };
+    if (body.pictureStyle === null || isAudioFirstStyle(body.pictureStyle)) return { options: { pictureStyle: body.pictureStyle } };
     return { error: `pictureStyle must be null or one of ${AUDIO_FIRST_STYLES.join(", ")}` };
+  }
+  if (body.randomStart !== undefined) {
+    return typeof body.randomStart === "boolean" ? { options: { randomStart: body.randomStart } } : { error: "randomStart must be true or false" };
+  }
+  if (body.autoReveal !== undefined) {
+    const autoReveal = parseAutoReveal(body.autoReveal);
+    return autoReveal ? { options: { autoReveal } } : { error: "autoReveal needs a mode ('off', 'info' or 'both') and 1 to 30 seconds" };
   }
   const newCardsPerDay = parseNewCardsPerDay(body.newCardsPerDay);
   return typeof newCardsPerDay === "number" ? { newCardsPerDay } : newCardsPerDay;

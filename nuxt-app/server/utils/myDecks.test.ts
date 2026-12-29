@@ -9,7 +9,7 @@ import {
   addMyDeck,
   DEFAULT_NEW_CARDS_PER_DAY,
   getMyDeckEntries,
-  getMyDeckPicture,
+  getMyDeckOptions,
   listMyDecks,
   myDecksDue,
   parseDeckRef,
@@ -20,7 +20,7 @@ import {
   resolveStudyCriterion,
   setMyDeckCriterion,
   setMyDeckNewCards,
-  setMyDeckPicture,
+  setMyDeckOptions,
 } from "./myDecks.ts";
 import { trackPopulationCondition } from "./newCards.ts";
 import { recordReview, recordRound } from "./study.ts";
@@ -230,12 +230,26 @@ describe("a deck that learns several things", () => {
     const { id, artist: ref } = addCard("Yui");
     addMyDeck(ref, "title");
     addMyDeck(ref, "artist");
-    expect(setMyDeckPicture({ ...ref, criterion: "title" }, "random")).toBe(true);
-    expect(setMyDeckPicture({ ...ref, criterion: "song" }, "blur")).toBe(false);
-    expect(getMyDeckPicture({ ...ref, criterion: "title" })).toBe("random");
-    expect(getMyDeckPicture({ ...ref, criterion: "artist" })).toBeNull();
+    expect(setMyDeckOptions({ ...ref, criterion: "title" }, { pictureStyle: "random" })).toBe(true);
+    expect(setMyDeckOptions({ ...ref, criterion: "song" }, { pictureStyle: "blur" })).toBe(false);
+    expect(getMyDeckOptions({ ...ref, criterion: "title" }).pictureStyle).toBe("random");
+    expect(getMyDeckOptions({ ...ref, criterion: "artist" }).pictureStyle).toBeNull();
     expect(listMyDecks().decks.map((entry) => entry.pictureStyle)).toEqual(["random", null]);
     expect(db.select().from(card).where(eq(card.id, id)).get()!.audioFirst).toBe(false);
+  });
+
+  it("keeps Random start and Auto Reveal for each version of a deck", () => {
+    const { artist } = addCard("Yui");
+    addMyDeck(artist, "title");
+    addMyDeck(artist, "artist");
+    const title = { ...artist, criterion: "title" as const };
+    expect(getMyDeckOptions(title)).toEqual({ pictureStyle: null, randomStart: false, autoReveal: null });
+    setMyDeckOptions(title, { pictureStyle: "blind" });
+    setMyDeckOptions(title, { randomStart: true });
+    setMyDeckOptions(title, { autoReveal: { mode: "both", seconds: 8 } });
+    expect(getMyDeckOptions(title)).toEqual({ pictureStyle: "blind", randomStart: true, autoReveal: { mode: "both", seconds: 8 } });
+    expect(getMyDeckOptions({ ...artist, criterion: "artist" })).toEqual({ pictureStyle: null, randomStart: false, autoReveal: null });
+    expect(listMyDecks().decks.map((entry) => entry.randomStart)).toEqual([true, false]);
   });
 
   it("spreads one daily number over everything it learns, a card at a time", () => {
@@ -278,9 +292,15 @@ describe("request checks", () => {
     expect(parseMyDeckChange({ newCardsPerDay: 3 })).toEqual({ newCardsPerDay: 3 });
     expect(parseMyDeckChange({ newCriterion: "song" })).toEqual({ newCriterion: "song" });
     expect(parseMyDeckChange({ newCriterion: "both" })).toHaveProperty("error");
-    expect(parseMyDeckChange({ pictureStyle: "random" })).toEqual({ pictureStyle: "random" });
-    expect(parseMyDeckChange({ pictureStyle: null })).toEqual({ pictureStyle: null });
+    expect(parseMyDeckChange({ pictureStyle: "random" })).toEqual({ options: { pictureStyle: "random" } });
+    expect(parseMyDeckChange({ pictureStyle: null })).toEqual({ options: { pictureStyle: null } });
     expect(parseMyDeckChange({ pictureStyle: "sepia" })).toHaveProperty("error");
+    expect(parseMyDeckChange({ randomStart: false })).toEqual({ options: { randomStart: false } });
+    expect(parseMyDeckChange({ randomStart: "yes" })).toHaveProperty("error");
+    expect(parseMyDeckChange({ autoReveal: { mode: "info", seconds: 30, extra: 1 } })).toEqual({ options: { autoReveal: { mode: "info", seconds: 30 } } });
+    for (const autoReveal of [null, "info", { mode: "video", seconds: 5 }, { mode: "info", seconds: 0 }, { mode: "info", seconds: 31 }, { mode: "info", seconds: 2.5 }, { mode: "info" }]) {
+      expect(parseMyDeckChange({ autoReveal })).toHaveProperty("error");
+    }
     expect(parseMyDeckChange({})).toHaveProperty("error");
   });
 

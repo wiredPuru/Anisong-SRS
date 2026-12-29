@@ -153,6 +153,9 @@ export const myDeck = sqliteTable(
     newCardsPerDay: integer("new_cards_per_day").notNull(),
     // How Study hides the picture for this version; null shows it.
     pictureStyle: text("picture_style").$type<AudioFirstStyle>(),
+    randomStart: integer("random_start", { mode: "boolean" }).notNull().default(false),
+    // Null until chosen for this deck; Study then uses the browser's own setting.
+    autoReveal: text("auto_reveal", { mode: "json" }).$type<{ mode: "off" | "info" | "both"; seconds: number }>(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),

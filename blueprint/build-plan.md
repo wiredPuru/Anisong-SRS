@@ -1709,7 +1709,8 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 164. **Grading per deck in My decks** - What a deck is graded on is chosen in Study instead of on the Decks page, for artists and anime too, and the same deck can be added again with a different grading. A session shows new, learning and review counts like Anki.
 - [x] 165. **Each skill learned on its own** - Anime title, song name, OP/ED number and artist each keep their own progress. A deck asking for several asks a song only for what is still due, and marks each part separately.
 - [x] 166. **Hidden picture per deck** - Each deck in My decks can hide its picture (hidden, blur, pixelate, peephole or random) until the answer is shown, without marking its cards.
-- [x] 167. **Music player on Listen and Study** - Party mode's music player as a remembered toggle in each Display menu: bars moving with the song cover the picture, in Study until the answer is shown.
+- [x] 167. **Music player on Listen and Study** - Party mode's music player as bars moving with the song: a remembered toggle in Listen's Display menu, and in Study whenever the picture is hidden.
+- [x] 168. **Random start and Auto reveal per deck** - Both are set under a deck's gear and remembered for that version of the deck; the Display menu changes the same setting.
 
 ## Plan maintenance
 

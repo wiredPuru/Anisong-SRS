@@ -1847,6 +1847,14 @@ h2 {
   min-width: 0;
 }
 
+/* The shared field's minimum width is wider than a poster. */
+.deck-tile-new-form .path-input,
+.deck-rename-form .path-input {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+}
+
 .export-block {
   margin-top: 24px;
   padding: 14px 16px;

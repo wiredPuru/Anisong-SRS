@@ -18,9 +18,9 @@ Party mode's music player and its sound-driven bars on the Listen page.
 
 ## Study (same day)
 
-- Study has the same toggle, remembered on its own. The bars replace the picture or the blank hidden screen until the answer is out, Auto Reveal fires, or `V` is pressed, then the video returns, since seeing it is part of learning the answer.
-- The ambient glow is off while the bars cover the picture, because its colors come from the video.
-- If the picture is still hidden after the reveal (Hide Video), the bars stay in its place.
+- Study has no toggle. The bars play wherever the picture is hidden, in place of the blank screen: a deck or card set to Blind, Hide Video, Hide Cover, or Auto Reveal. The picture returns when it would have before.
+- A first version had its own toggle in Study's Display menu. It was replaced the same day: hiding a deck's picture should be enough.
+- Blur, pixelate and peephole are unchanged. The ambient glow stays off while the picture is hidden.
 
 ## Also fixed
 

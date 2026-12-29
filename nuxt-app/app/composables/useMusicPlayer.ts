@@ -1,6 +1,6 @@
-/** The remembered Music player toggle. Study and Listen each keep their own. */
-export function useMusicPlayer(page: "listen" | "study") {
-  const storageKey = `gaqSrs:${page}MusicPlayer`;
+/** Listen's remembered Music player toggle. Study has none: its bars play whenever the picture is hidden. */
+export function useMusicPlayer() {
+  const storageKey = "gaqSrs:listenMusicPlayer";
   const enabled = ref(false);
 
   onMounted(() => {

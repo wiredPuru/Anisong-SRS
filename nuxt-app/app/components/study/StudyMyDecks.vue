@@ -27,9 +27,14 @@ function describeDeck(deck: MyDeck): string {
   return `${TYPE_LABELS[deck.type]} · ${cards}`;
 }
 
+const { setting: browserAutoReveal } = useBrowserAutoReveal();
+const autoRevealOf = (deck: MyDeck) => deck.autoReveal ?? browserAutoReveal.value;
+
 function describeSettings(deck: MyDeck): string {
   const picture = deck.pictureStyle && `picture ${pictureStyleName(deck.pictureStyle)}`;
-  return [`${deck.newCardsPerDay} new a day`, picture].filter(Boolean).join(" · ");
+  const { mode, seconds } = autoRevealOf(deck);
+  const reveal = mode !== "off" && `reveals after ${seconds}s`;
+  return [`${deck.newCardsPerDay} new a day`, picture, deck.randomStart && "random start", reveal].filter(Boolean).join(" · ");
 }
 
 const brokenCovers = ref(new Set<string>());
@@ -147,6 +152,7 @@ onMounted(() => {
                 <div class="setting">
                   <strong>While studying</strong>
                   <StudyDeckPicture :deck="deck" :deck-name="deck.label" :model-value="deck.pictureStyle" @changed="refresh()" />
+                  <StudyDeckPlayback :deck="deck" :deck-name="deck.label" :random-start="deck.randomStart" :auto-reveal="autoRevealOf(deck)" @changed="refresh()" />
                 </div>
                 <div class="setting">
                   <strong>New cards</strong>

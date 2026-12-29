@@ -1,3 +1,4 @@
+import type { MyDeckPlayback } from "~/composables/useMyDecks";
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { GradingCategory, GradingCriterion, RoundResults } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
@@ -105,6 +106,8 @@ export function useStudySession(
   const criterion = ref<GradingCriterion>("title");
   // How this deck hides the picture (null shows it), set in My decks.
   const pictureStyle = ref<AudioFirstStyle | null>(null);
+  // This deck's own Random start and Auto Reveal.
+  const deckPlayback = ref<MyDeckPlayback>({ randomStart: false, autoReveal: null });
   // Cards reviewed most recently this session, oldest first. Sent with every
   // fetch so a box-1 card is not served straight back while others are due.
   const recentCardIds = ref<number[]>([]);
@@ -131,6 +134,8 @@ export function useStudySession(
         inMyDecks: boolean;
         criterion: GradingCriterion;
         pictureStyle: AudioFirstStyle | null;
+        randomStart: boolean;
+        autoReveal: MyDeckPlayback["autoReveal"];
         newCardsToday: NewCardsToday;
         practice?: boolean;
         dueCounts: DueCounts;
@@ -155,6 +160,7 @@ export function useStudySession(
       inMyDecks.value = result.inMyDecks;
       criterion.value = result.criterion;
       pictureStyle.value = result.pictureStyle;
+      deckPlayback.value = { randomStart: result.randomStart, autoReveal: result.autoReveal };
       practice.value = result.practice === true;
       sessionComplete.value = result.card === null;
       newCardsToday.value = result.newCardsToday;
@@ -302,6 +308,7 @@ export function useStudySession(
     withheldNewCount,
     criterion,
     pictureStyle,
+    deckPlayback,
     infinite,
     practice,
     lastReviewLogIds,

@@ -3661,8 +3661,13 @@ amount that sets its share of the songs, in and outside the library. No
     covers the picture with party mode's bars (`PartyMusicVisual.vue`), driven by the clip's own sound, Mix included. It stays
     on through a reveal, and lyrics show over it. The sound is only routed through Web Audio once the context is running
     (`tapForMusicPlayer`). Also: a browser with no saved volume starts at full volume instead of silent.
-    Same day: Study has its own toggle (`gaqSrs:studyMusicPlayer`, `useMusicPlayer`). There the bars stand in for the picture until
-    the answer is out or `V` is pressed, and for any picture still hidden after that; the ambient glow waits as well.
+    Same day: on Study the bars play whenever the picture is hidden (a deck or card set to Blind, Hide Video, Hide Cover, Auto Reveal),
+    with no toggle of their own. Blur, pixelate and peephole keep their own look.
+
+168. **Random start and Auto reveal per deck** - done 2026-12-29. Both sit under each My decks entry's gear (`StudyDeckPlayback.vue`),
+    in My decks and in Study, and Study's Display menu changes the same saved value (`MyDeck.randomStart`, `MyDeck.autoReveal`,
+    migration `0067`). A deck whose Auto reveal was never chosen, and Study all, use the browser's own setting
+    (`useBrowserAutoReveal`); Study all's Random start lasts for the visit. Turning Auto reveal off leaves song details hidden.
 
 ## Data model
 
@@ -3975,6 +3980,7 @@ Feature 163 (migration `0063`). A deck chosen for Study; no row means its cards 
 - `gradingCriterion` (text, default `"title"`) - feature 164 (migration `0064`), unique together with `type` and `refId`
 - `newCardsPerDay` (integer) - replaces `Deck.newCardsPerDay`, which is unused since
 - `pictureStyle` (text, nullable) - feature 166 (migration `0066`). An `audioFirstStyle` value; null shows the picture
+- `randomStart` (boolean, default `false`) and `autoReveal` (JSON `{ mode, seconds }`, nullable) - feature 168 (migration `0067`). Null uses the browser's own setting
 
 ### DeckCard
 
