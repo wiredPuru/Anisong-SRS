@@ -1,5 +1,3 @@
-import { pickWeighted } from "./weightedPick.ts";
-
 export const ENDLESS_TIERS = ["veryEasy", "easy", "medium", "hard"] as const;
 export type EndlessTier = (typeof ENDLESS_TIERS)[number];
 /** Relative weights of the ticked difficulties; one that is not ticked is absent. */
@@ -7,10 +5,6 @@ export type DifficultyWeights = Partial<Record<EndlessTier, number>>;
 
 export function tickedTiers(weights: DifficultyWeights): EndlessTier[] {
   return ENDLESS_TIERS.filter((tier) => (weights[tier] ?? 0) > 0);
-}
-
-export function pickTier(weights: DifficultyWeights, available: ReadonlySet<EndlessTier>, random: () => number = Math.random): EndlessTier | null {
-  return pickWeighted(weights, ENDLESS_TIERS, available, random);
 }
 
 /** Null is Random. A weight of 0 counts as not ticked. */

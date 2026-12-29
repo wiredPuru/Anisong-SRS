@@ -276,3 +276,11 @@ describe("related shows", () => {
     expect(family[1]).toEqual({ aniListId: 2, malId: 20, title: "Show 2", names: ["Show 2"], year: 2014 });
   });
 });
+
+it("lists the seasons and films related to each show, leaving manga and crossovers out", async () => {
+  const cached = vi.spyOn(apiResponseCache, "through").mockImplementation((_provider, _parts, _ttl, run) => run());
+  const edge = (relationType: string, id: number, type = "ANIME") => ({ relationType, node: { id, type } });
+  fetch.mockResolvedValue(Response.json({ data: { Page: { media: [{ id: 1, relations: { edges: [edge("SEQUEL", 2), edge("ADAPTATION", 3, "MANGA"), edge("CHARACTER", 4)] } }] } } }));
+  expect([...(await client.fetchRelatedAnime([1, 9]))]).toEqual([[1, [2]]]);
+  expect(cached).toHaveBeenCalledTimes(1);
+});

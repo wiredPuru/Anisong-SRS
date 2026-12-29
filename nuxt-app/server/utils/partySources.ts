@@ -2,6 +2,7 @@ import { and, asc, count, eq, isNotNull, or } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, song } from "../db/schema.ts";
 import { scopeFilter, type StudyScope } from "./cards.ts";
+import { artistKey } from "./endlessSpacing.ts";
 import type { EndlessCandidate } from "./partyEndless.ts";
 import { offlinePlayableCondition } from "./offlinePlayable.ts";
 import { PARTY_LOAD_MAX } from "./partyGame.ts";
@@ -124,16 +125,21 @@ export function listEndlessCandidates(scope: StudyScope = { type: "all" }, filte
       title: song.title,
       titleNative: song.titleNative,
       animethemesThemeId: song.animethemesThemeId,
+      artistName: artist.name,
+      animeTitle: anime.titleRomaji,
       localVideoPath: card.localVideoPath,
       localAudioPath: card.localAudioPath,
     })
     .from(card)
     .innerJoin(song, eq(card.songId, song.id))
     .innerJoin(anime, eq(song.animeId, anime.id))
+    .innerJoin(artist, eq(song.artistId, artist.id))
     .where(and(scopeFilter(scope), studyFilterCondition(filters)))
     .all()
-    .map(({ localVideoPath, localAudioPath, themeSlot, aniListId, title, titleNative, animethemesThemeId, ...rest }) => ({
+    .map(({ localVideoPath, localAudioPath, themeSlot, aniListId, title, titleNative, animethemesThemeId, artistName, animeTitle, ...rest }) => ({
       ...rest,
+      title: animeTitle,
+      artist: artistKey(artistName),
       song: { aniListId, titles: [title, titleNative], animethemesThemeId },
       downloaded: Boolean(localVideoPath || localAudioPath),
       themeType: typeOfSlot(themeSlot),

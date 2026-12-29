@@ -1,7 +1,8 @@
-import { pickTier, tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
-import { pickMixedType, type ThemeMix } from "./themeMix.ts";
+import { tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
+import { pickSpaced, type HeardSong, type SpacedSong } from "./endlessSpacing.ts";
+import type { ThemeMix } from "./themeMix.ts";
 import type { SongRef } from "./songPopularity.ts";
-import { THEME_TYPES, type ThemeType } from "./studyFilters.ts";
+import type { ThemeType } from "./studyFilters.ts";
 
 export type EndlessDifficulty = EndlessTier | "random";
 
@@ -10,8 +11,6 @@ export const ENDLESS_AHEAD = 4;
 export const ENDLESS_BATCH = 10;
 /** Songs outside the library arrive in smaller chunks (feature 128). */
 export const ENDLESS_CATALOG_BATCH = 5;
-
-const MAX_WINDOW = 60;
 
 /**
  * AnisongDB songDifficulty bands for songs outside the library. The value is
@@ -41,6 +40,10 @@ const WILD_SHARE: Record<EndlessDifficulty, number> = { veryEasy: 0.1, easy: 0.1
 export interface EndlessCandidate {
   cardId: number;
   animeId: number;
+  /** Every season of a show shares one; the show itself when left out. */
+  series?: string | number;
+  title?: string;
+  artist?: string | null;
   /** AniList popularity, null until the Settings AniList backfill has run. */
   popularity: number | null;
   /** Has a local video or audio file. */
@@ -63,70 +66,65 @@ export function inBand(difficulty: EndlessDifficulty, popularity: number | null,
   return popularity === null || popularity < cutoffs.top500;
 }
 
-function shuffled<T>(items: T[], random: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
-  }
-  return copy;
-}
-
 interface BatchOptions {
   candidates: EndlessCandidate[];
   /** Only songs with a local file; otherwise streamed songs count too. */
   downloadedOnly?: boolean;
+  /** Songs not to give again. */
   queue: number[];
+  /** What was played or queued before, oldest first; worked out from the queue when left out. */
+  heard?: readonly HeardSong[];
+  /** The song after the picked one is hard. */
+  hardNext?: boolean;
   count: number;
   cutoffs?: PopularityCutoffs;
   mix?: ThemeMix | null;
   random?: () => number;
 }
 
+type LibrarySong = SpacedSong & { candidate: EndlessCandidate };
+
+function prepare(options: BatchOptions): { songs: LibrarySong[]; heard: readonly HeardSong[] } {
+  const cutoffs = options.cutoffs ?? DEFAULT_CUTOFFS;
+  const all = options.candidates.map((candidate): LibrarySong => ({
+    candidate,
+    show: candidate.animeId,
+    series: candidate.series ?? candidate.animeId,
+    artist: candidate.artist ?? null,
+    tier: libraryTier(candidate.popularity, cutoffs),
+    themeType: candidate.themeType ?? null,
+  }));
+  const byId = new Map(all.map((song) => [song.candidate.cardId, song]));
+  const queued = new Set(options.queue);
+  return {
+    songs: all.filter(({ candidate }) => (!options.downloadedOnly || candidate.downloaded) && !queued.has(candidate.cardId)),
+    heard: options.heard ?? options.queue.flatMap((cardId) => byId.get(cardId) ?? []),
+  };
+}
+
 /**
- * The next songs for an endless queue: from the chosen difficulty (the whole
- * library for Random, or when that band is empty), never a song already queued, and no show
- * that appeared in the last stretch of the queue. The stretch is most of the
- * band's shows, so a show waits a good while before coming back, and a small
- * band simply gets a shorter wait. At most one song per show per batch. With a
- * theme mix, each song's type is rolled first, among the types that still have
- * a song to give.
+ * The next songs of one difficulty (the whole library for Random, or when that
+ * band is empty), never one already queued and at most one per show, with a
+ * few drawn from anywhere. The spacing rules are pickSpaced's.
  */
 export function pickEndlessBatch(options: BatchOptions & { difficulty: EndlessDifficulty }): number[] {
-  const { difficulty, queue, count } = options;
+  const { difficulty, count, mix, hardNext } = options;
   const random = options.random ?? Math.random;
-  const candidates = options.downloadedOnly ? options.candidates.filter((candidate) => candidate.downloaded) : options.candidates;
   const cutoffs = options.cutoffs ?? DEFAULT_CUTOFFS;
-  const band = candidates.filter((candidate) => inBand(difficulty, candidate.popularity, cutoffs));
-  const pool = band.length ? band : candidates;
-
-  const animeOf = new Map(candidates.map((candidate) => [candidate.cardId, candidate.animeId]));
-  const showCount = new Set(pool.map((candidate) => candidate.animeId)).size;
-  const window = Math.max(1, Math.min(MAX_WINDOW, Math.floor(showCount * 0.7)));
-  const recentShows = new Set<number>();
-  for (const cardId of queue.slice(-window)) {
-    const animeId = animeOf.get(cardId);
-    if (animeId !== undefined) recentShows.add(animeId);
-  }
-
-  const queued = new Set(queue);
-  const main = shuffled(pool, random);
-  const wild = shuffled(candidates, random);
+  const { songs, heard: before } = prepare(options);
+  const heard = [...before];
+  let wild = songs;
+  let main = songs.filter(({ candidate }) => inBand(difficulty, candidate.popularity, cutoffs));
   const picked: number[] = [];
-  const usable = (candidate: EndlessCandidate) => !queued.has(candidate.cardId) && !recentShows.has(candidate.animeId) && !picked.includes(candidate.cardId);
   while (picked.length < count) {
+    const spacing = { heard, count: 1, mix, hardNext, hardApart: difficulty !== "random" && difficulty !== "hard", random };
     const lists = random() < WILD_SHARE[difficulty] ? [wild, main] : [main, wild];
-    let wanted = usable;
-    if (options.mix) {
-      const available = new Set(THEME_TYPES.filter((type) => wild.some((candidate) => candidate.themeType === type && usable(candidate))));
-      const type = pickMixedType(options.mix, available, random);
-      if (!type) break;
-      wanted = (candidate) => candidate.themeType === type && usable(candidate);
-    }
-    const next = lists.map((list) => list.find(wanted)).find((candidate) => candidate !== undefined);
+    const next = lists.map((list) => pickSpaced(list, spacing)[0]).find((song) => song !== undefined);
     if (!next) break;
-    picked.push(next.cardId);
-    recentShows.add(next.animeId);
+    picked.push(next.candidate.cardId);
+    heard.push(next);
+    wild = wild.filter((song) => song.show !== next.show);
+    main = main.filter((song) => song.show !== next.show);
   }
   return picked;
 }
@@ -145,53 +143,18 @@ export interface EndlessPick {
 
 /**
  * The next songs for any difficulty choice. One difficulty, or Random (null),
- * is a plain pickEndlessBatch; several roll each song's difficulty by weight.
+ * is a plain pickEndlessBatch; several share the songs out by their amounts.
  */
 export function pickEndlessSongs(options: BatchOptions & { difficulties: DifficultyWeights | null }): EndlessPick {
   const { difficulties, ...batch } = options;
   const ticked = difficulties ? tickedTiers(difficulties) : [];
   if (!difficulties || ticked.length < 2) return { cardIds: pickEndlessBatch({ ...batch, difficulty: ticked[0] ?? "random" }), dryTiers: [] };
-  const mixed = pickAcrossTiers(batch, difficulties, ticked);
+  const { mix, count, random, hardNext } = batch;
+  const { songs, heard } = prepare(batch);
+  const picked = pickSpaced(songs, { heard, count, mix, tiers: difficulties, hardApart: true, hardNext, random });
+  const used = new Set(picked);
+  const left = songs.filter((song) => !used.has(song) && (!mix || (song.themeType !== null && mix[song.themeType] > 0)));
+  const dryTiers = ticked.filter((tier) => !left.some((song) => song.tier === tier));
   // Nothing ticked has a song left: anything beats a stopped playlist, as with a single empty band.
-  return mixed.cardIds.length ? mixed : { ...mixed, cardIds: pickEndlessBatch({ ...batch, difficulty: "random" }) };
-}
-
-function pickAcrossTiers(options: BatchOptions, weights: DifficultyWeights, ticked: EndlessTier[]): EndlessPick {
-  const { count, mix } = options;
-  const random = options.random ?? Math.random;
-  const cutoffs = options.cutoffs ?? DEFAULT_CUTOFFS;
-  const candidates = options.candidates.filter(
-    (candidate) => (!options.downloadedOnly || candidate.downloaded) && (!mix || (candidate.themeType != null && mix[candidate.themeType] > 0)),
-  );
-  const animeOf = new Map(options.candidates.map((candidate) => [candidate.cardId, candidate.animeId]));
-  const queued = new Set(options.queue);
-  const bands = ticked.map((tier) => {
-    const songs = candidates.filter((candidate) => libraryTier(candidate.popularity, cutoffs) === tier);
-    const shows = new Set(songs.map((song) => song.animeId));
-    const heard = options.queue.map((cardId) => animeOf.get(cardId)).filter((id): id is number => id !== undefined && shows.has(id));
-    // Each band holds shows back by its own size: a wait fit for the whole library would empty a small band.
-    return { tier, songs: shuffled(songs.filter((song) => !queued.has(song.cardId)), random), heard, wait: Math.min(MAX_WINDOW, Math.floor(shows.size * 0.7)) };
-  });
-
-  const cardIds: number[] = [];
-  let lastShow = animeOf.get(options.queue.at(-1) ?? 0);
-  while (cardIds.length < count) {
-    const usable = new Map(
-      bands.map((band) => {
-        const waiting = new Set(band.wait ? band.heard.slice(-band.wait) : []);
-        return [band.tier, band.songs.filter((song) => song.animeId !== lastShow && !waiting.has(song.animeId))] as const;
-      }),
-    );
-    const tier = pickTier(weights, new Set(ticked.filter((entry) => usable.get(entry)!.length)), random);
-    if (!tier) break;
-    const songs = usable.get(tier)!;
-    const type = mix ? pickMixedType(mix, new Set(songs.map((song) => song.themeType!)), random) : null;
-    const next = mix ? songs.find((song) => song.themeType === type)! : songs[0]!;
-    const band = bands.find((entry) => entry.tier === tier)!;
-    band.songs = band.songs.filter((song) => song !== next);
-    band.heard.push(next.animeId);
-    lastShow = next.animeId;
-    cardIds.push(next.cardId);
-  }
-  return { cardIds, dryTiers: bands.filter((band) => !band.songs.length).map((band) => band.tier) };
+  return { cardIds: picked.length ? picked.map((song) => song.candidate.cardId) : pickEndlessBatch({ ...batch, difficulty: "random" }), dryTiers };
 }

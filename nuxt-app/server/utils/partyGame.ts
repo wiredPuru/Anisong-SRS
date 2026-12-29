@@ -242,6 +242,8 @@ export interface PartyQueueItem {
   loot?: { playerId: number; bonus: number };
   /** The team event it is played in, by id. */
   teamEvent?: number;
+  /** The difficulty an endless queue picked it for. */
+  endlessTier?: EndlessTier;
 }
 /** How a queued song's clip is doing: ready to play, being fetched, failed to load, or no other source was found. */
 /** "partial" is what could be found when a provider did not answer. */

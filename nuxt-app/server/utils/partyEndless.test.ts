@@ -76,11 +76,12 @@ describe("pickEndlessBatch", () => {
   it("skips songs already queued and shows heard recently", () => {
     const candidates = library(10, 2, () => 500);
     const picked = pickEndlessBatch({ candidates, difficulty: "easy", queue: [101, 201, 301, 401, 501], count: 10, cutoffs: CUTOFFS });
-    const shows = new Set(picked.map(showOf));
-    for (const heard of [1, 2, 3, 4, 5]) expect(shows.has(heard)).toBe(false);
+    expect(picked.slice(0, 5).map(showOf).sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
+    expect(picked.slice(5).map(showOf)).toEqual([1, 2, 3, 4, 5]);
+    expect(picked.some((id) => [101, 201, 301, 401, 501].includes(id))).toBe(false);
   });
 
-  it("lets a show return once it has left the recent window", () => {
+  it("lets the show heard longest ago return first when every show is waiting", () => {
     const candidates = library(4, 3, () => 500);
     const picked = pickEndlessBatch({ candidates, difficulty: "easy", queue: [101, 201, 301, 401], count: 2, cutoffs: CUTOFFS });
     expect(picked.map(showOf).sort()).toEqual([1, 2]);

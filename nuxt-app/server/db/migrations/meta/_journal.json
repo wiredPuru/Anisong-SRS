@@ -435,6 +435,13 @@
       "when": 1798504734636,
       "tag": "0061_party_kept_effects",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "6",
+      "when": 1798525901644,
+      "tag": "0062_party_endless_spacing",
+      "breakpoints": true
     }
   ]
 }

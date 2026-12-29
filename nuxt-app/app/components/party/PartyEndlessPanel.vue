@@ -121,7 +121,8 @@ function setOutside(value: boolean) {
       <span v-if="running" class="running-chip">Running</span>
     </div>
     <p class="endless-note">
-      Keeps adding songs as you play, and holds a show back for a good while once it has played.
+      Keeps adding songs as you play. A series sits out for 100 songs once it has played, counted across parties too,
+      and two hard songs never play in a row when you mix difficulties.
       It draws from the source and filters set above in New game.
     </p>
     <PartyEndlessPresets

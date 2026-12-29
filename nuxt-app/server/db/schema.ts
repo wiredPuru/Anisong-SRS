@@ -250,6 +250,21 @@ export const partyEndlessPreset = sqliteTable("party_endless_preset", {
   settings: text("settings", { mode: "json" }).$type<EndlessPresetSettings>().notNull(),
 });
 
+// The last songs played while endless was on, so a series waits across parties too.
+export const partyEndlessPlay = sqliteTable("party_endless_play", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  aniListId: integer("ani_list_id"),
+  title: text("title").notNull(),
+  artist: text("artist").notNull(),
+  playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+});
+
+// The shows AniList relates to a show, by AniList id, for telling which belong to one series.
+export const animeRelation = sqliteTable("anime_relation", {
+  aniListId: integer("ani_list_id").primaryKey(),
+  related: text("related", { mode: "json" }).$type<number[]>().notNull(),
+});
+
 // A fixed, ordered playlist for party mode (feature 143). Its songs need no
 // library card, and playing one never touches a card's schedule.
 export const partySetList = sqliteTable("party_set_list", {

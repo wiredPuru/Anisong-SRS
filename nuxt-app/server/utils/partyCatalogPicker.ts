@@ -3,8 +3,9 @@ import { fetchShowPage, type ShowIds } from "../lib/anilistShows.ts";
 import { fetchRandomSongs, fetchSongsByMalIds, type AnisongRandomSong } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { matchesSeasons, typeOfSongType, type AnisongSongFilterOptions } from "./partyCatalogFilters.ts";
-import { pickTier, tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
-import { bandMalIds, columnRange, drawMixed, rankBand, rankIndex, TIER_CELLS, type GridCell, type RankedAnime } from "./partyCatalogGrid.ts";
+import { ENDLESS_TIERS, tickedTiers, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
+import { bandMalIds, columnRange, currentSeries, drawMixed, rankBand, rankIndex, TIER_CELLS, type GridCell, type RankedAnime } from "./partyCatalogGrid.ts";
+import { artistKey, pickEven, SERIES_WAIT, type HeardSong } from "./endlessSpacing.ts";
 import { catalogDifficultyRange } from "./partyEndless.ts";
 import { lazyShowIds } from "./partyShowIds.ts";
 import { createShowPool, hasShowFilters, ShowSourceError, type PoolSongEntry, type ShowPool } from "./partyShowPool.ts";
@@ -37,11 +38,19 @@ export interface CatalogPickRequest {
   /** AMQ song ids already in the queue. */
   queued: ReadonlySet<number>;
   count: number;
+  /** What was played or queued before, oldest first; the shows last handed out when left out. */
+  heard?: readonly HeardSong[];
+  /** The song after the picked one is hard. */
+  hardNext?: boolean;
+  seriesOf?: (aniListId: number, title?: string) => string | number;
   random?: () => number;
 }
 
+/** A song with the difficulty it was picked for; none for Random. */
+export type TieredSong = AnisongRandomSong & { tier?: EndlessTier };
+
 export interface CatalogPick {
-  songs: AnisongRandomSong[];
+  songs: TieredSong[];
   /** AnisongDB had no songs at all for any of the ticked difficulties. */
   noMatch: boolean;
   /** The popularity ranking shaped this pick; false for Random and the guess-rate fallback. */
@@ -59,7 +68,7 @@ export interface CatalogPick {
 
 // A whole rank band's songs for one cell and filter set, fetched once and drawn from locally.
 const pools = new Map<string, { songs: AnisongRandomSong[]; fetchedAt: number }>();
-// AniList ids of shows the catalog endless queue added, oldest first.
+// AniList ids of shows handed out to something that keeps no history of its own, oldest first.
 let recentShows: number[] = [];
 let showPool: { key: string; pool: ShowPool } | null = null;
 let aniListRetryAt = 0;
@@ -85,6 +94,9 @@ function shuffled<T>(items: T[], random: () => number): T[] {
   }
   return copy;
 }
+
+const heardBefore = (request: CatalogPickRequest): readonly HeardSong[] =>
+  request.heard ?? recentShows.map((series) => ({ series, artist: null, tier: null, themeType: null }));
 
 async function bandPool(cell: GridCell, ranking: RankedAnime[], options: AnisongSongFilterOptions, now: number): Promise<AnisongRandomSong[]> {
   const key = `${cell.band}/${cell.column}/${JSON.stringify(options)}`;
@@ -153,23 +165,30 @@ function poolFor(request: CatalogPickRequest, filters: StudyFilters): ShowPool {
 }
 
 async function pickFromShowPool(request: CatalogPickRequest, filters: StudyFilters): Promise<CatalogPick> {
-  const { queued, count, random, difficulties } = request;
+  const { queued, count, random, difficulties, hardNext, seriesOf = (id) => id } = request;
+  const heard = heardBefore(request);
   const pool = poolFor(request, filters);
   const ticked = difficulties ? tickedTiers(difficulties) : [];
   const mixed = ticked.length > 1;
   const left = () => pool.songs.filter((song) => !queued.has(song.annSongId));
+  const fresh = () => {
+    const songs = left();
+    for (const { aniListId, animeRomaji } of songs) if (aniListId !== null) seriesOf(aniListId, animeRomaji);
+    const waiting = new Set(heard.slice(-SERIES_WAIT).map((song) => currentSeries(song.series, seriesOf)));
+    return songs.filter((song) => song.aniListId === null || !waiting.has(seriesOf(song.aniListId)));
+  };
   const dry = () => ticked.filter((tier) => !left().some((song) => song.tier === tier));
   // Only a new pool waits for every ticked tier; later a thin one catches up in the background.
   const isNew = !pool.songs.length;
   for (let loads = 0; loads < EMPTY_POOL_LOADS && !pool.complete(); loads++) {
-    const missing = mixed && isNew && loads > 0 ? dry().filter((tier) => !pool.completeFor(tier)) : [];
-    if (left().length && !missing.length) break;
+    const missing = mixed && isNew && loads > 0 ? ticked.filter((tier) => !pool.completeFor(tier) && !fresh().some((song) => song.tier === tier)) : [];
+    if (fresh().length && !missing.length) break;
     await pool.extend(missing.length ? missing : undefined);
   }
 
   const dryTiers = mixed ? dry() : [];
-  const songs = drawMixed(pool.songs, { queued, recentShows, count, mix: filters.themeMix, tiers: mixed ? difficulties : null, random });
-  refill(pool, left().filter((song) => !songs.includes(song)), ticked);
+  const songs = drawMixed(pool.songs, { queued, seriesOf, heard, hardNext, stopAtHard: true, count, mix: filters.themeMix, tiers: mixed ? difficulties : null, random });
+  refill(pool, fresh().filter((song) => !songs.includes(song)), ticked);
   const complete = pool.complete();
   return {
     songs,
@@ -184,9 +203,7 @@ async function pickFromShowPool(request: CatalogPickRequest, filters: StudyFilte
 }
 
 // Best effort: a failed refill is retried by the next pick.
-function refill(pool: ShowPool, left: PoolSongEntry[], ticked: EndlessTier[]): void {
-  const recent = new Set(recentShows);
-  const fresh = left.filter((song) => song.aniListId === null || !recent.has(song.aniListId));
+function refill(pool: ShowPool, fresh: PoolSongEntry[], ticked: EndlessTier[]): void {
   if (ticked.length < 2) {
     if (fresh.length < LOW_POOL && !pool.complete()) pool.extend().catch(() => undefined);
     return;
@@ -219,14 +236,15 @@ type GridPick = Pick<CatalogPick, "songs" | "noMatch" | "usedRanking" | "triedTi
  * guess-rate cells; one is tried at random, then the others. Without the
  * ranking (still loading, or AniList down) a tier uses its guess rate alone.
  */
-async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] | null, request: CatalogPickRequest, now: number): Promise<{ songs: AnisongRandomSong[]; found: boolean }> {
-  const { options, seasons, queued, count, popular } = request;
+async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] | null, request: CatalogPickRequest, now: number): Promise<{ songs: TieredSong[]; found: boolean }> {
+  const { options, seasons, queued, count, popular, seriesOf } = request;
+  const heard = heardBefore(request);
   const random = request.random ?? Math.random;
   const mix = request.filters?.themeMix ?? null;
-  const draw = (songs: AnisongRandomSong[]) =>
+  const draw = (songs: AnisongRandomSong[], freshOnly = false) =>
     drawMixed(
-      songs.filter((song) => matchesSeasons(song.animeVintage, seasons) && (!popular || isPopular(popular, song))).map((song) => ({ ...song, themeType: typeOfSongType(song.songType) })),
-      { queued, recentShows, count, mix, random },
+      songs.filter((song) => matchesSeasons(song.animeVintage, seasons) && (!popular || isPopular(popular, song))).map((song) => ({ ...song, themeType: typeOfSongType(song.songType), tier: tier ?? undefined })),
+      { queued, seriesOf, heard, freshOnly, count, mix, random },
     );
   // A mix needs enough of each type to choose from, however few songs are wanted.
   const ask = Math.max(count * (seasons ? 8 : 4), mix || popular ? 100 : 0);
@@ -238,14 +256,17 @@ async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] 
 
   const ranks = rankIndex(ranking);
   let found = false;
+  let repeats: TieredSong[] = [];
   for (const cell of shuffled(TIER_CELLS[tier], random)) {
     const songs = cell.band === "rest" ? await fetchRandomSongs(ask, columnRange(cell.column), options) : await bandPool(cell, ranking, options, now);
     // A random draw that happened to land only on top-1000 shows still means the cell has songs.
     if (songs.length) found = true;
-    const picked = draw(cell.band === "rest" ? songs.filter((song) => rankBand(song.aniListId, ranks) === "rest") : songs);
+    const usable = cell.band === "rest" ? songs.filter((song) => rankBand(song.aniListId, ranks) === "rest") : songs;
+    const picked = draw(usable, true);
     if (picked.length) return { songs: picked, found: true };
+    if (!repeats.length) repeats = draw(usable);
   }
-  return { songs: [], found };
+  return { songs: repeats, found };
 }
 
 async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<GridPick> {
@@ -258,19 +279,26 @@ async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<G
   }
 
   const random = request.random ?? Math.random;
-  const songs: AnisongRandomSong[] = [];
+  const before = heardBefore(request);
+  const { seriesOf = (id) => id } = request;
+  const songs: TieredSong[] = [];
   const open = new Set(ticked);
   const given = new Map<EndlessTier, number>();
   let anyFound = false;
   while (songs.length < request.count && open.size) {
+    const planned: (EndlessTier | null)[] = [...before.map((song) => song.tier), ...songs.map((song) => song.tier ?? null)];
     const wanted = new Map<EndlessTier, number>();
     for (let i = songs.length; i < request.count; i++) {
-      const tier = pickTier(difficulties, open, random)!;
+      const notHard = new Set([...open].filter((tier) => tier !== "hard"));
+      const hardBeside = planned.at(-1) === "hard" || request.hardNext;
+      const tier = pickEven(difficulties, ENDLESS_TIERS, hardBeside && notHard.size ? notHard : open, planned, random)!;
+      planned.push(tier);
       wanted.set(tier, (wanted.get(tier) ?? 0) + 1);
     }
     for (const [tier, count] of wanted) {
       const queued = new Set([...request.queued, ...songs.map((song) => song.annSongId)]);
-      const pick = await pickOneFromGrid(tier, ranking, { ...request, count, queued }, now);
+      const heard = [...before, ...songs.map((song) => ({ series: song.aniListId === null ? `song:${song.annSongId}` : seriesOf(song.aniListId, song.animeRomaji), artist: artistKey(song.artistName), tier, themeType: typeOfSongType(song.songType) }))];
+      const pick = await pickOneFromGrid(tier, ranking, { ...request, count, queued, heard }, now);
       const shows = new Set(songs.map((song) => song.aniListId));
       const fresh = pick.songs.filter((song) => song.aniListId === null || !shows.has(song.aniListId));
       anyFound ||= pick.found;
@@ -280,7 +308,10 @@ async function pickFromGrid(request: CatalogPickRequest, now: number): Promise<G
     }
   }
   return {
-    songs: shuffled(songs, random),
+    // The songs came in difficulty by difficulty; this puts them in playing order.
+    songs: drawMixed(songs.map((song) => ({ ...song, themeType: null })), {
+      queued: request.queued, seriesOf, heard: before, hardNext: request.hardNext, stopAtHard: true, count: request.count, mix: null, tiers: difficulties, random,
+    }),
     noMatch: !anyFound,
     usedRanking: ranking !== null,
     triedTiers: [...given.keys()],

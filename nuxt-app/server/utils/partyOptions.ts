@@ -1,7 +1,7 @@
 /** How well known a show is, by AniList popularity: top 100, top 500, top 1000, the rest. */
 export const AUTO_LEVELS = ["veryEasy", "easy", "medium", "hard"] as const;
 export type AutoLevel = (typeof AUTO_LEVELS)[number];
-export const AUTO_EFFECTS = ["none", "random", "blur", "pixelate", "bubbles", "mute"] as const;
+export const AUTO_EFFECTS = ["none", "random", "randomMute", "blur", "pixelate", "bubbles", "mute"] as const;
 export type AutoEffect = (typeof AUTO_EFFECTS)[number];
 
 /** Each is a percentage of the standard look; pulse 0 keeps the circles one size. */

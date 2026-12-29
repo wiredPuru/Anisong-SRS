@@ -24,19 +24,23 @@ const EFFECTS_OF: Record<AutoEffect, PartyEffects | null> = {
   none: null,
   // Rolled as the song starts, like the host's own Random.
   random: { ...NO_EFFECTS, random: true },
+  randomMute: { ...NO_EFFECTS, random: true, muted: true },
   blur: { ...NO_EFFECTS, blur: BLUR_MAX },
   pixelate: { ...NO_EFFECTS, pixelate: PIXELATE_MAX },
   bubbles: { ...NO_EFFECTS, picture: "bubbles" },
   mute: { ...NO_EFFECTS, muted: true },
 };
 
+const WITH_SOUND: Partial<Record<AutoEffect, AutoEffect>> = { mute: "none", randomMute: "random" };
+
 /** The song with the effect its show's level asks for; a video, or a song the host has set, is left alone. */
 export function markItem(item: PartyQueueItem, auto: AutoEffects, levelOf: LevelOf): PartyQueueItem {
   if (item.video || item.effectsFrom === "host") return item;
   const level = auto.enabled ? levelOf(item) : null;
-  const wanted = level && auto.levels[level];
+  const chosen = level && auto.levels[level];
   // A song with no picture is nothing but its sound.
-  const effects = wanted && !(wanted === "mute" && item.clip.kind === "audio") ? EFFECTS_OF[wanted] : null;
+  const wanted = chosen && item.clip.kind === "audio" ? WITH_SOUND[chosen] ?? chosen : chosen;
+  const effects = wanted ? EFFECTS_OF[wanted] : null;
   if ((item.effects ?? null) === effects) return item;
   const { effects: _old, effectsFrom: _from, ...plain } = item;
   return effects ? { ...plain, effects, effectsFrom: "auto" } : plain;

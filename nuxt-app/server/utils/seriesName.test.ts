@@ -4,6 +4,7 @@ import { extendsName, parentNames, seriesKey } from "./seriesName.ts";
 describe("parentNames", () => {
   it.each([
     ["Mob Psycho 100 III", ["Mob Psycho 100", "Mob Psycho"]],
+    ["Shingeki no Kyojin Season 3 Part 2", ["Shingeki no Kyojin Season 3", "Shingeki no Kyojin"]],
     ["Black Clover 2nd Season", ["Black Clover"]],
     ["Attack on Titan Final Season Part 2", ["Attack on Titan Final Season", "Attack on Titan"]],
     ["Demon Slayer: Kimetsu no Yaiba Entertainment District Arc", ["Demon Slayer"]],

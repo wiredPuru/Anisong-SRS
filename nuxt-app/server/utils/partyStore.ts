@@ -8,7 +8,7 @@ import { animeCoverUrl } from "./animeCoverSql.ts";
 import { fetchAnimeDetailsByIds } from "../lib/anilist.ts";
 import { AnisongUnknownLabelsError, toThemeSlot, type AnisongRandomSong, type AnisongSongResult } from "../lib/anisongdb.ts";
 import { catalogSongFilters, withoutLabels } from "./partyCatalogFilters.ts";
-import { noteCatalogShows, pickCatalogSongs, resetCatalogPicker } from "./partyCatalogPicker.ts";
+import { noteCatalogShows, pickCatalogSongs, resetCatalogPicker, type TieredSong } from "./partyCatalogPicker.ts";
 import { currentRanking, loadPopularityRanking } from "./popularityRanking.ts";
 import { markItem, rankedLevels, withAutoEffects, type LevelOf } from "./partyAutoEffects.ts";
 import { getClipSource, getDefaultDownloadFolder, getIncludeInsertSongs, getPartyAutoDownload, getPlaybackMode } from "./mediaLibrary.ts";
@@ -39,6 +39,9 @@ import { createPopularSongsLoader } from "./popularSongsLoader.ts";
 import type { PopularSongs } from "./songPopularity.ts";
 import { nextDisplayLead, type DisplayLead, type DisplayReporter } from "./partyDisplayLead.ts";
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, libraryTier, pickEndlessSongs } from "./partyEndless.ts";
+import { artistKey, SERIES_WAIT, type HeardSong } from "./endlessSpacing.ts";
+import { loadLibrarySeries, loadSeries, seriesOfShow } from "./animeSeries.ts";
+import { loadEndlessPlays, storeEndlessPlay, type EndlessPlay } from "./partyEndlessHistory.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import type { EndlessPresetSettings } from "./partyEndlessPresets.ts";
@@ -56,7 +59,7 @@ import { getOfflineMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
 import { localMediaAvailable } from "./localMedia.ts";
 import { parseStudyFilters, THEME_TYPES, type StudyFilters, type ThemeType } from "./studyFilters.ts";
-import { effectiveThemeTypes } from "./themeMix.ts";
+import { effectiveThemeTypes, typeOfSlot } from "./themeMix.ts";
 import { EMPTY_DETAILS, type PartyAnimeDetails } from "./partyLightning.ts";
 import { createPlayerRegistry } from "./partyPlayers.ts";
 import {
@@ -553,6 +556,48 @@ function queuedAnnSongIds(): Set<number> {
   return new Set(state.queue.filter((item) => item.cardId < 0).map((item) => -item.cardId));
 }
 
+// Played while endless was on, this party's songs after those of earlier ones.
+type HeardPlay = EndlessPlay & Pick<HeardSong, "tier" | "themeType">;
+let endlessPlays: HeardPlay[] | null = null;
+const countedPlays = new Set<string>();
+
+function playsBefore(): HeardPlay[] {
+  endlessPlays ??= loadEndlessPlays().map((play) => ({ ...play, tier: null, themeType: null }));
+  return endlessPlays;
+}
+
+const playOf = ({ aniListId, answer, endlessTier }: PartyQueueItem): HeardPlay => ({
+  aniListId: aniListId ?? null,
+  title: answer.animeTitleRomaji,
+  artist: answer.artistName,
+  tier: endlessTier ?? null,
+  themeType: typeOfSlot(answer.themeSlot),
+});
+
+const heardOf = ({ aniListId, title, artist, tier, themeType }: HeardPlay): HeardSong => ({
+  series: aniListId === null ? title : seriesOfShow(aniListId, title),
+  artist: artistKey(artist),
+  tier,
+  themeType,
+});
+
+function countEndlessPlay(): void {
+  const item = currentPartyItem(state);
+  if (!state.endless || !state.playing || !item || item.video || countedPlays.has(item.token)) return;
+  countedPlays.add(item.token);
+  const play = playOf(item);
+  playsBefore().push(play);
+  storeEndlessPlay(play);
+}
+
+/** Every song an endless pick keeps its distance from, oldest first. Swapping one song puts those after it first, so the last entry is always the song before it. */
+function heardSongs(swapping?: number): HeardSong[] {
+  const queued = (items: PartyQueueItem[]) => items.filter((item) => !item.video && !countedPlays.has(item.token)).map(playOf);
+  const before = [...playsBefore(), ...queued(state.queue.slice(0, swapping))];
+  const after = swapping === undefined ? [] : queued(state.queue.slice(swapping + 1));
+  return [...after, ...before].map(heardOf);
+}
+
 /** What online songs are drawn by: the endless settings, or a looting box's own. */
 export interface CatalogSource {
   difficulties: PartyEndless["difficulties"];
@@ -562,14 +607,20 @@ export interface CatalogSource {
   queued: () => ReadonlySet<number>;
   /** Genres and tags AnisongDB turned out not to know. */
   unknownLabels: Set<string>;
+  /** What to keep a distance from; a looting box or team event keeps none. */
+  spacing?: { heard: HeardSong[]; hardNext: boolean };
 }
 
-const endlessSource = (): CatalogSource => ({
+const endlessSource = (swapping?: number, taken: PartyQueueItem[] = []): CatalogSource => ({
   difficulties: state.endless?.difficulties ?? null,
   filters: endlessFilters,
   popular: endlessPopular() ?? null,
-  queued: queuedAnnSongIds,
+  queued: () => new Set([...queuedAnnSongIds(), ...taken.map((item) => -item.cardId)]),
   unknownLabels: unknownCatalogLabels,
+  spacing: {
+    heard: [...heardSongs(swapping), ...taken.map((item) => heardOf(playOf(item)))],
+    hardNext: swapping !== undefined && state.queue[swapping + 1]?.endlessTier === "hard",
+  },
 });
 
 interface CatalogBatch {
@@ -616,11 +667,44 @@ async function lookUpPopular(): Promise<void> {
 function endlessCandidates(config: PartyEndless | null) {
   const popular = config ? endlessPopular() : null;
   const candidates = listEndlessCandidates(config?.scope, config ? endlessFilters : null);
-  return popular ? candidates.filter(({ song: ref }) => ref && popular.has(ref)) : candidates;
+  return (popular ? candidates.filter(({ song: ref }) => ref && popular.has(ref)) : candidates).map((candidate) => ({
+    ...candidate,
+    ...(candidate.song?.aniListId != null ? { series: seriesOfShow(candidate.song.aniListId, candidate.title) } : {}),
+  }));
+}
+
+/** Rounds of songs without a clip before settling for what there is. */
+const CLIP_TRIES = 20;
+
+/** Library songs for the endless settings, ready for the queue. Only ones with a clip count, so a gap cannot undo the spacing. */
+function pickLibraryItems(config: PartyEndless | null, count: number, swapping?: number): { items: PartyQueueItem[]; dryTiers: EndlessTier[] } {
+  const downloadedOnly = config?.downloadedOnly ?? false;
+  const candidates = endlessCandidates(config);
+  void loadLibrarySeries(candidates.flatMap(({ song: ref }) => ref?.aniListId ?? []));
+  const popularity = new Map(candidates.map((candidate) => [candidate.cardId, candidate.popularity]));
+  const cutoffs = popularityCutoffs();
+  const queue = state.queue.map((item) => item.cardId);
+  for (let attempt = 1; ; attempt++) {
+    const { cardIds, dryTiers } = pickEndlessSongs({
+      candidates,
+      cutoffs,
+      difficulties: config?.difficulties ?? null,
+      downloadedOnly,
+      queue,
+      heard: heardSongs(swapping),
+      hardNext: swapping !== undefined && state.queue[swapping + 1]?.endlessTier === "hard",
+      count,
+      mix: config ? (endlessFilters?.themeMix ?? null) : null,
+    });
+    const { items, skipped } = resolveQueue(cardIds, downloadedOnly);
+    if (!skipped || attempt === CLIP_TRIES) return { items: items.map((item) => ({ ...item, endlessTier: libraryTier(popularity.get(item.cardId) ?? null, cutoffs) })), dryTiers };
+    const playable = new Set(items.map((item) => item.cardId));
+    queue.push(...cardIds.filter((id) => !playable.has(id)));
+  }
 }
 
 export async function fetchCatalogBatch(count: number, source: CatalogSource = endlessSource()): Promise<CatalogBatch> {
-  const { difficulties, filters, popular, unknownLabels } = source;
+  const { difficulties, filters, popular, unknownLabels, spacing } = source;
   const { options, seasons, notAppliedWithoutAniList } = catalogSongFilters(filters, getIncludeInsertSongs());
   let note: Partial<PartyCatalogNote> = {};
   let tiers: Pick<CatalogBatch, "triedTiers" | "dryTiers"> = { triedTiers: [], dryTiers: [] };
@@ -628,7 +712,7 @@ export async function fetchCatalogBatch(count: number, source: CatalogSource = e
     const queued = source.queued();
     let pick;
     try {
-      pick = await pickCatalogSongs({ difficulties, filters, popular, options: withoutLabels(options, unknownLabels), seasons, queued, count });
+      pick = await pickCatalogSongs({ difficulties, filters, popular, options: withoutLabels(options, unknownLabels), seasons, queued, count, ...(spacing && { ...spacing, seriesOf: seriesOfShow }) });
     } catch (error) {
       if (!(error instanceof AnisongUnknownLabelsError)) throw error;
       for (const label of error.labels) unknownLabels.add(label);
@@ -642,9 +726,9 @@ export async function fetchCatalogBatch(count: number, source: CatalogSource = e
     };
     tiers = { triedTiers: pick.triedTiers, dryTiers: pick.dryTiers };
     if (pick.noMatch) return { result: "noMatch", note, ...tiers };
-    const items = pick.songs.map(fromRandom).filter((item): item is PartyQueueItem => item !== null && !queued.has(-item.cardId));
+    const items = pick.songs.map(withTier).filter((item): item is PartyQueueItem => item !== null && !queued.has(-item.cardId));
     if (items.length) {
-      noteCatalogShows(pick.songs);
+      if (!spacing) noteCatalogShows(pick.songs);
       return { result: items, note, ...tiers };
     }
     // A pool already looked further by itself; asking again would only spend AniList's rate limit.
@@ -653,12 +737,50 @@ export async function fetchCatalogBatch(count: number, source: CatalogSource = e
   return { result: [], note, ...tiers };
 }
 
+function withTier(song: TieredSong): PartyQueueItem | null {
+  const item = fromRandom(song);
+  return item && song.tier ? { ...item, endlessTier: song.tier } : item;
+}
+
+const SPACING_TRIES = 3;
+
+/**
+ * Online songs for the endless queue. Which series a show belongs to is only
+ * looked up once it is picked, so a pick that turns out to be another season
+ * of something waiting is given back, along with those after it, and the rest
+ * are picked again. After a few tries a repeat beats no song.
+ */
+async function fetchSpacedBatch(count: number, swapping?: number): Promise<CatalogBatch> {
+  const taken: PartyQueueItem[] = [];
+  let batch: CatalogBatch | null = null;
+  let repeat: PartyQueueItem | null = null;
+  for (let attempt = 0; attempt < SPACING_TRIES && taken.length < count; attempt++) {
+    const found = await fetchCatalogBatch(count - taken.length, endlessSource(swapping, taken));
+    batch ??= found;
+    if (found.result === "noMatch" || !found.result.length) break;
+    const heardSeries = () => new Set([...heardSongs(swapping).slice(-SERIES_WAIT), ...taken.map((item) => heardOf(playOf(item)))].map((song) => song.series));
+    // The picker knew about these and had nothing better.
+    const known = heardSeries();
+    const allowed = new Set(found.result.filter((item) => known.has(heardOf(playOf(item)).series)));
+    await loadSeries(found.result.flatMap((item) => item.aniListId ?? []));
+    for (const item of found.result) {
+      if (!allowed.has(item) && heardSeries().has(heardOf(playOf(item)).series)) {
+        repeat ??= item;
+        break;
+      }
+      taken.push(item);
+    }
+  }
+  if (!taken.length && repeat) taken.push(repeat);
+  return taken.length ? { ...batch!, result: taken } : batch!;
+}
+
 async function topUpCatalog(hasGame: boolean): Promise<void> {
   if (getOfflineMode()) return;
   fetchingCatalog = true;
   const generation = catalogGeneration;
   try {
-    const { result, note, triedTiers, dryTiers } = await fetchCatalogBatch(ENDLESS_CATALOG_BATCH);
+    const { result, note, triedTiers, dryTiers } = await fetchSpacedBatch(ENDLESS_CATALOG_BATCH);
     // The host may have stopped endless, switched source or changed the filters while this was out.
     if (!state.endless?.outsideLibrary) return;
     if (catalogGeneration !== generation) {
@@ -727,20 +849,11 @@ function topUpEndless(): void {
   }
   toppingUp = true;
   try {
-    // A few spare picks cover songs the clip settings drop.
-    const { cardIds, dryTiers } = pickEndlessSongs({
-      candidates: endlessCandidates(config),
-      cutoffs: popularityCutoffs(),
-      difficulties: config.difficulties,
-      downloadedOnly: config.downloadedOnly,
-      queue: state.queue.map((item) => item.cardId),
-      count: ENDLESS_BATCH + 4,
-      mix: endlessFilters?.themeMix ?? null,
-    });
+    const { items, dryTiers } = pickLibraryItems(config, ENDLESS_BATCH);
     setDryTiers([...ENDLESS_TIERS], dryTiers);
-    if (config.popularity !== "any" && endlessPopular()) setPopularityNote(cardIds.length ? null : "none");
-    if (!cardIds.length) return;
-    runPartyCommand({ type: "load", cardIds, append: hasGame, downloadedOnly: config.downloadedOnly }, "endless");
+    if (config.popularity !== "any" && endlessPopular()) setPopularityNote(items.length ? null : "none");
+    if (!items.length) return;
+    commit(applyPartyCommand(state, { type: "load", cardIds: items.map((item) => item.cardId), shuffle: false, downloadedOnly: config.downloadedOnly, append: hasGame }, { loaded: items }));
   } finally {
     toppingUp = false;
   }
@@ -767,6 +880,7 @@ function commit(changed: PartyGameState): void {
   if (marksChanged) scheduleVideoMarks();
   if (cooldownsChanged) scheduleCooldown();
   if (skippingChanged) scheduleSkip();
+  countEndlessPlay();
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();
@@ -1045,7 +1159,7 @@ async function writeChoices(item: PartyQueueItem, category: NameCategory, reques
   commit(applyPartyCommand(state, { type: "choicesReady", choices }));
 }
 
-export function runPartyCommand(command: PartyCommand, origin: "host" | "endless" = "host"): { loaded?: number; moved?: number; skipped?: number; changed?: boolean } {
+export function runPartyCommand(command: PartyCommand): { loaded?: number; moved?: number; skipped?: number; changed?: boolean } {
   ensureRulesLoaded();
   if (command.type === "rules") storeSavedRules(command.text);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
@@ -1072,7 +1186,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
   if (command.type === "choices") choiceRequest++;
   if (command.type === "endlessDownloaded") {
     if (!state.endless) return {};
-    return runPartyCommand({ type: "endless", config: { ...state.endless, downloadedOnly: command.enabled }, filters: endlessQuery }, origin);
+    return runPartyCommand({ type: "endless", config: { ...state.endless, downloadedOnly: command.enabled }, filters: endlessQuery });
   }
   if (command.type === "endless") {
     if (command.config?.outsideLibrary) assertOnline();
@@ -1114,7 +1228,7 @@ export function runPartyCommand(command: PartyCommand, origin: "host" | "endless
     return {};
   }
   const hasGame = state.index >= 0 && state.index < state.queue.length;
-  if (command.append && hasGame) return placeCards(command, origin);
+  if (command.append && hasGame) return placeCards(command);
   const { items, skipped } = resolveQueue(command.cardIds, command.downloadedOnly === true);
   commit(applyPartyCommand(state, command, { loaded: items }));
   return { loaded: items.length, skipped };
@@ -1136,7 +1250,7 @@ export function playDownloadedCard(cardId: number): void {
 
 // Songs already waiting are moved rather than re-resolved, and the song on
 // screen is left alone, so the counts describe what actually happened.
-function placeCards(command: Extract<PartyCommand, { type: "load" }>, origin: "host" | "endless"): { loaded: number; moved: number; skipped: number } {
+function placeCards(command: Extract<PartyCommand, { type: "load" }>): { loaded: number; moved: number; skipped: number } {
   const upcoming = upcomingCardIds(state);
   const currentId = state.queue[state.index]?.cardId;
   const wanted = command.cardIds.filter((id) => id !== currentId);
@@ -1144,8 +1258,7 @@ function placeCards(command: Extract<PartyCommand, { type: "load" }>, origin: "h
   const moved = wanted.filter((id) => upcoming.has(id)).length;
   if (!fresh.length && !moved) return { loaded: 0, moved: 0, skipped: 0 };
   const { items, skipped } = fresh.length ? resolveQueue(fresh, command.downloadedOnly === true) : { items: [], skipped: 0 };
-  const manual = origin === "host";
-  commit(applyPartyCommand(state, command, { loaded: manual ? items.map((item) => ({ ...item, manual })) : items }));
+  commit(applyPartyCommand(state, command, { loaded: items.map((item) => ({ ...item, manual: true })) }));
   return { loaded: items.length, moved, skipped };
 }
 
@@ -1173,27 +1286,18 @@ function rerollQueueItem(index: number): { loaded: number } {
     void rerollCatalogItem(index);
     return { loaded: 0 };
   }
-  const downloadedOnly = config?.downloadedOnly ?? false;
-  const { cardIds } = pickEndlessSongs({
-    candidates: endlessCandidates(config),
-    cutoffs: popularityCutoffs(),
-    difficulties: config?.difficulties ?? null,
-    downloadedOnly,
-    queue: state.queue.map((item) => item.cardId),
-    count: 6,
-    mix: config ? (endlessFilters?.themeMix ?? null) : null,
-  });
-  const { items } = resolveQueue(cardIds, downloadedOnly);
+  const { items } = pickLibraryItems(config, 1, index);
   if (!items.length) return { loaded: 0 };
-  commit(applyPartyCommand(state, { type: "queueReroll", index }, { loaded: items.slice(0, 1) }));
+  commit(applyPartyCommand(state, { type: "queueReroll", index }, { loaded: items }));
   return { loaded: 1 };
 }
 
 async function rerollCatalogItem(index: number): Promise<void> {
   try {
     const generation = catalogGeneration;
-    const { result } = await fetchCatalogBatch(1);
-    if (catalogGeneration !== generation || result === "noMatch" || !result.length) return;
+    const token = state.queue[index]?.token;
+    const { result } = await fetchSpacedBatch(1, index);
+    if (catalogGeneration !== generation || state.queue[index]?.token !== token || result === "noMatch" || !result.length) return;
     commit(applyPartyCommand(state, { type: "queueReroll", index }, { loaded: result.slice(0, 1) }));
   } catch {
     // The song stays when AnisongDB cannot answer.

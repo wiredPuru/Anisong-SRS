@@ -1704,6 +1704,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 159. **Party random effects** - A Random button in the host's Effects panel that, with Keep for every song, gives each song its own effect, a random bubble look, and Clear over working for every effect.
 - [x] 160. **Party end of the game** - Show results and End game become one step: the song plays out and pauses under the results, which stay until a new game. The host can save a screenshot of the display, and phones get a thank-you with the song list to save.
 - [x] 161. **Party team event** - A short event in the middle of a normal night: everyone is put on a random team and plays a set number of songs from one category (such as isekai), each right answer counting once for the team and in full for each member. The TV shows the draw, the team scores, the winners, and everyone's own score going up; then Endless carries on where it was.
+- [x] 162. **Party endless spacing** - Endless playlists mix difficulties evenly with no two hard songs in a row, and a series sits out for 100 songs once it has played, remembered from one party to the next. Automatic effects by difficulty gain "Random effect, muted".
 
 ## Plan maintenance
 

@@ -132,6 +132,34 @@ describe("pickCatalogSongs", () => {
   });
 });
 
+describe("spacing online songs", () => {
+  const heard = (series: number, tier: "hard" | null = null) => ({ series, artist: null, tier, themeType: null });
+
+  it("looks in another cell before bringing back a series that is still waiting", async () => {
+    // Easy is top500/mid and top1000/high: the first holds only a waiting show.
+    fetchSongsByMalIds.mockImplementation(async (ids: number[]) => (ids[0] === 5001 ? [song(1, 10)] : [song(2, 600)]));
+    for (let i = 0; i < 10; i++) {
+      const pick = await pickCatalogSongs(request({ difficulties: { easy: 50 }, heard: [heard(10)], count: 1 }));
+      expect(pick.songs.map((s) => s.annSongId)).toEqual([2]);
+    }
+    fetchSongsByMalIds.mockResolvedValue([song(1, 10)]);
+    resetCatalogPicker();
+    expect((await pickCatalogSongs(request({ difficulties: { easy: 50 }, heard: [heard(10)], count: 1 }))).songs).toHaveLength(1);
+  });
+
+  it("mixes difficulties in an order with no two hard songs together", async () => {
+    let id = 10_000;
+    fetchSongsByMalIds.mockImplementation(async (ids: number[]) => ids.slice(0, 200).map((malId) => song(++id, malId - 5000)));
+    fetchRandomSongs.mockImplementation(async () => Array.from({ length: 20 }, () => song(++id, ++id)));
+    for (let i = 0; i < 20; i++) {
+      const { songs } = await pickCatalogSongs(request({ difficulties: { medium: 30, hard: 70 }, heard: [heard(1, "hard")] }));
+      expect(songs.length).toBeGreaterThan(0);
+      expect(songs[0]!.tier).toBe("medium");
+      expect(songs.some((s, at) => s.tier === "hard" && songs[at - 1]?.tier === "hard")).toBe(false);
+    }
+  });
+});
+
 const EMPTY: StudyFilters = {
   yearMin: null, yearMax: null, seasons: [], scoreMin: null, scoreMax: null, formats: [], studios: [], themeTypes: [], themeMix: null,
   genresInclude: [], genresExclude: [], tagsInclude: [], tagsExclude: [], tagMinRank: 60,

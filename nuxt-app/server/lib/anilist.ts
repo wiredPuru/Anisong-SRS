@@ -406,3 +406,21 @@ export async function fetchAnimeFamily(aniListId: number): Promise<AniListFamily
     return [...family.values()];
   }, true);
 }
+
+export const ANILIST_RELATIONS_BATCH = 50;
+const RELATIONS_QUERY = `
+  query ($ids: [Int], $perPage: Int) {
+    Page(perPage: $perPage) {
+      media(id_in: $ids, type: ANIME) { id relations { edges { relationType node { id type } } } }
+    }
+  }
+`;
+
+/** The seasons, films and spin-offs directly related to each show, by AniList id; at most ANILIST_RELATIONS_BATCH shows. */
+export async function fetchRelatedAnime(aniListIds: number[]): Promise<Map<number, number[]>> {
+  return requestAniList(RELATIONS_QUERY, { ids: aniListIds, perPage: ANILIST_RELATIONS_BATCH }, (data) => {
+    if (!isRecord(data?.Page) || !Array.isArray(data.Page.media)) throw new ProviderUnavailableError("AniList");
+    const media = data.Page.media.filter(isRecord).filter((entry) => typeof entry.id === "number");
+    return new Map(media.map((entry) => [entry.id as number, relatedNodes(entry).flatMap((node) => (typeof node.id === "number" ? [node.id] : []))]));
+  });
+}

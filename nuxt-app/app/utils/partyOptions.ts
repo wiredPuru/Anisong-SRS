@@ -1,6 +1,6 @@
 // Hand-kept copies of server/utils/partyOptions.ts and partyThemeNote.ts.
 export type AutoLevel = "veryEasy" | "easy" | "medium" | "hard";
-export type AutoEffect = "none" | "random" | "blur" | "pixelate" | "bubbles" | "mute";
+export type AutoEffect = "none" | "random" | "randomMute" | "blur" | "pixelate" | "bubbles" | "mute";
 export interface PartyBubbles {
   speed: number;
   size: number;
@@ -43,6 +43,7 @@ export const AUTO_LEVEL_ROWS: readonly { id: AutoLevel; label: string; hint: str
 export const AUTO_EFFECT_CHOICES: readonly { id: AutoEffect; label: string }[] = [
   { id: "none", label: "Nothing" },
   { id: "random", label: "Blur, pixelate or bubbles (random)" },
+  { id: "randomMute", label: "Random effect, muted" },
   { id: "blur", label: "Blur" },
   { id: "pixelate", label: "Pixelate" },
   { id: "bubbles", label: "Bubbles" },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bandMalIds, columnRange, drawFromPool, drawMixed, rankBand, rankIndex, TIER_CELLS, type RankedAnime } from "./partyCatalogGrid.ts";
+import { bandMalIds, columnRange, drawMixed, rankBand, rankIndex, TIER_CELLS, type RankedAnime } from "./partyCatalogGrid.ts";
+import { createSeriesIndex } from "./seriesIndex.ts";
 
 const cells = (tier: keyof typeof TIER_CELLS) => TIER_CELLS[tier].map((cell) => `${cell.band}/${cell.column}`).sort();
 
@@ -61,36 +62,6 @@ describe("bandMalIds", () => {
   });
 });
 
-describe("drawFromPool", () => {
-  const song = (annSongId: number, aniListId: number | null) => ({ annSongId, aniListId });
-  const noShuffle = () => 0.999;
-
-  it("takes one song per show and skips queued songs", () => {
-    const pool = [song(1, 100), song(2, 100), song(3, 200), song(4, 300)];
-    const picked = drawFromPool(pool, { queued: new Set([3]), recentShows: [], count: 5, random: noShuffle });
-    expect(picked.map((s) => s.annSongId).sort()).toEqual([1, 4]);
-  });
-
-  it("treats songs with no AniList id as their own shows", () => {
-    const picked = drawFromPool([song(1, null), song(2, null)], { queued: new Set(), recentShows: [], count: 5 });
-    expect(picked).toHaveLength(2);
-  });
-
-  it("skips recent shows, then lets them back oldest first", () => {
-    const pool = [song(1, 100), song(2, 200), song(3, 300), song(4, 400)];
-    const fresh = drawFromPool(pool, { queued: new Set(), recentShows: [300, 100], count: 2, random: noShuffle });
-    expect(fresh.map((s) => s.aniListId).sort()).toEqual([200, 400]);
-    const more = drawFromPool(pool, { queued: new Set(), recentShows: [300, 100], count: 3, random: noShuffle });
-    expect(more.map((s) => s.aniListId)).toContain(300);
-    expect(more.map((s) => s.aniListId)).not.toContain(100);
-  });
-
-  it("returns what it can from a small pool", () => {
-    expect(drawFromPool([song(1, 100)], { queued: new Set(), recentShows: [], count: 5 })).toHaveLength(1);
-    expect(drawFromPool([], { queued: new Set(), recentShows: [], count: 5 })).toEqual([]);
-  });
-});
-
 describe("drawMixed", () => {
   const seeded = () => {
     let seed = 7;
@@ -99,7 +70,7 @@ describe("drawMixed", () => {
   const make = (count: number, themeType: "OP" | "ED" | "IN", from: number, group?: string) =>
     Array.from({ length: count }, (_, i) => ({ annSongId: from + i, aniListId: from + i, themeType, group }));
   const draw = (pool: ReturnType<typeof make>, over = {}) =>
-    drawMixed(pool, { queued: new Set<number>(), recentShows: [], count: 5, mix: { OP: 70, ED: 30, IN: 0 }, random: seeded(), ...over });
+    drawMixed(pool, { queued: new Set<number>(), heard: [], count: 5, mix: { OP: 70, ED: 30, IN: 0 }, random: seeded(), ...over });
 
   it("follows the mix even when the pool is mostly the other type", () => {
     const picked = draw([...make(300, "OP", 0), ...make(900, "ED", 1000), ...make(50, "IN", 5000)], { count: 300 });
@@ -107,6 +78,15 @@ describe("drawMixed", () => {
     expect(openings).toBeGreaterThan(185);
     expect(openings).toBeLessThan(235);
     expect(picked.some((song) => song.themeType === "IN")).toBe(false);
+  });
+
+  it("keeps a season away from one heard before the two were known to belong together", () => {
+    const index = createSeriesIndex();
+    index.addTitle(50, "Yuru Yuri♪♪");
+    const heard = [{ series: index.keyOf(50), artist: null, tier: null, themeType: null }];
+    const seriesOf = (id: number, title?: string) => (title && index.addTitle(id, title), index.keyOf(id));
+    const pool = [{ ...make(1, "OP", 5)[0]!, animeRomaji: "Yuru Yuri" }, { ...make(1, "OP", 60)[0]!, animeRomaji: "Naruto" }];
+    expect(drawMixed(pool, { queued: new Set(), heard, seriesOf, count: 1, mix: null, random: () => 0 }).map((song) => song.aniListId)).toEqual([60]);
   });
 
   it("uses the other type once one runs out", () => {
@@ -122,10 +102,25 @@ describe("drawMixed", () => {
     expect(small).toBeLessThan(65);
   });
 
+  const heard = (...series: number[]) => series.map((id) => ({ series: id, artist: null, tier: null, themeType: null }));
+
+  it("takes one song per show, and treats songs with no AniList id as their own", () => {
+    const [first, ...rest] = make(4, "OP", 1);
+    const pool = [first!, { ...rest[0]!, aniListId: 1 }, { ...rest[1]!, aniListId: null }, { ...rest[2]!, aniListId: null }];
+    expect(draw(pool)).toHaveLength(3);
+  });
+
+  it("counts seasons as one series", () => {
+    const pool = make(3, "OP", 1);
+    const seriesOf = (id: number) => (id === 2 ? 1 : id);
+    expect(draw(pool, { heard: heard(1), seriesOf, count: 1 }).map((song) => song.annSongId)).toEqual([3]);
+    expect(draw(pool, { heard: heard(1, 3), seriesOf, freshOnly: true })).toEqual([]);
+  });
+
   it("skips queued songs, and recent shows while a fresh one remains", () => {
     const pool = make(4, "OP", 1);
-    expect(draw(pool, { queued: new Set([1]), recentShows: [2, 3], count: 1 }).map((song) => song.annSongId)).toEqual([4]);
-    expect(draw(pool, { queued: new Set([1, 4]), recentShows: [2, 3], count: 1 }).map((song) => song.annSongId)).toEqual([2]);
+    expect(draw(pool, { queued: new Set([1]), heard: heard(2, 3), count: 1 }).map((song) => song.annSongId)).toEqual([4]);
+    expect(draw(pool, { queued: new Set([1, 4]), heard: heard(2, 3), count: 1 }).map((song) => song.annSongId)).toEqual([2]);
     expect(draw(pool, { queued: new Set([1, 2, 3, 4]) })).toEqual([]);
   });
 });

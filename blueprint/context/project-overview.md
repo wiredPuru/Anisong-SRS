@@ -3624,6 +3624,14 @@ amount that sets its share of the songs, in and outside the library. No
     Same day: the host queue, Now playing and Up next tag each song from a loot round (with its owner) or a team round (`specialRound`).
     The winners and final scores wait for the host: a box in the playback controls, Next, Play, N or Space moves on (`teamEventStep`).
 
+162. **Party endless spacing** - done 2026-12-28. Endless picks by even shares instead of a dice roll: difficulties follow
+    their amounts and never put two hard songs side by side while another is ticked, and theme types follow their mix
+    (`endlessSpacing.ts`). A series, all seasons and movies together, sits out for 100 songs and an artist for 10; when a
+    small pool runs out, the one that waited longest comes back. A show is picked before its song, so long shows do not
+    come up more often. The last 100 endless songs outlive a restart (`party_endless_play`, migration `0062`). Series come
+    from AniList relations kept in `anime_relation` (`animeSeries.ts`), and from titles until those are known
+    (`seriesIndex.ts`). Loot and team event picks are unchanged. Auto effects (154) also offer "Random effect, muted".
+
 ## Data model
 
 ### Listen request queue (session-only)

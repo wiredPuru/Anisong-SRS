@@ -1,5 +1,5 @@
-import { pickTier, type DifficultyWeights, type EndlessTier } from "./difficultyMix.ts";
-import { pickMixedType, type ThemeMix } from "./themeMix.ts";
+import type { EndlessTier } from "./difficultyMix.ts";
+import { artistKey, pickSpaced, type SpacingOptions } from "./endlessSpacing.ts";
 import type { ThemeType } from "./studyFilters.ts";
 
 /** AniList global popularity: the top 500, 501-1000, or everything else. */
@@ -67,95 +67,42 @@ export function bandMalIds(ranking: RankedAnime[], band: Exclude<RankBand, "rest
 export interface PoolSong {
   annSongId: number;
   aniListId: number | null;
-}
-
-function shuffled<T>(items: T[], random: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
-  }
-  return copy;
-}
-
-/**
- * Up to `count` songs from a pool, one per show, never one already queued and
- * no recently used show. When that leaves too few, recent shows come back
- * oldest first. A song with no AniList id is a show of its own.
- */
-export function drawFromPool<T extends PoolSong>(
-  pool: T[],
-  options: { queued: ReadonlySet<number>; recentShows: readonly number[]; count: number; random?: () => number },
-): T[] {
-  const random = options.random ?? Math.random;
-  const candidates = shuffled(pool.filter((song) => !options.queued.has(song.annSongId)), random);
-  const recent = new Set(options.recentShows);
-  const usedShows = new Set<number>();
-  const picked: T[] = [];
-  const take = (song: T) => {
-    picked.push(song);
-    if (song.aniListId !== null) usedShows.add(song.aniListId);
-  };
-
-  for (const song of candidates) {
-    if (picked.length >= options.count) return picked;
-    if (song.aniListId === null) take(song);
-    else if (!recent.has(song.aniListId) && !usedShows.has(song.aniListId)) take(song);
-  }
-  for (const show of options.recentShows) {
-    if (picked.length >= options.count) break;
-    if (usedShows.has(show)) continue;
-    const song = candidates.find((candidate) => candidate.aniListId === show);
-    if (song) take(song);
-  }
-  return picked;
+  artistName?: string;
+  animeRomaji?: string;
 }
 
 export interface GroupedSong extends PoolSong {
   themeType: ThemeType | null;
-  /** Only read when difficulties are mixed. */
+  /** Left out for Random. */
   tier?: EndlessTier;
   /** Songs of one group are drawn as often as another's, whatever their sizes. */
   group?: string;
 }
 
-/**
- * Up to `count` songs, one per show, rolling each one's difficulty by weight,
- * its theme type by the mix, then its group evenly. Tiers, types and groups with no unqueued song left are passed over, and a
- * group holding only recently used shows waits while another has a fresh one.
- */
-export function drawMixed<T extends GroupedSong>(
-  pool: T[],
-  options: { queued: ReadonlySet<number>; recentShows: readonly number[]; count: number; mix: ThemeMix | null; tiers?: DifficultyWeights | null; random?: () => number },
-): T[] {
-  const random = options.random ?? Math.random;
-  const queued = new Set(options.queued);
-  const { recentShows } = options;
-  const recent = new Set(recentShows);
-  const usedShows = new Set<number | null>();
-  const picked: T[] = [];
-  while (picked.length < options.count) {
-    let candidates = pool.filter((song) => !queued.has(song.annSongId) && !usedShows.has(song.aniListId));
-    const { mix, tiers } = options;
-    if (mix) candidates = candidates.filter((song) => song.themeType !== null && mix[song.themeType] > 0);
-    if (tiers) {
-      const tier = pickTier(tiers, new Set(candidates.flatMap((song) => song.tier ?? [])), random);
-      candidates = candidates.filter((song) => song.tier === tier && tier !== null);
-    }
-    if (mix) {
-      const available = new Set(candidates.map((song) => song.themeType).filter((type): type is ThemeType => type !== null));
-      const type = pickMixedType(mix, available, random);
-      candidates = candidates.filter((song) => song.themeType === type && type !== null);
-    }
-    const fresh = candidates.filter((song) => song.aniListId === null || !recent.has(song.aniListId));
-    if (fresh.length) candidates = fresh;
-    const groups = [...new Set(candidates.map((song) => song.group))];
-    const group = groups[Math.floor(random() * groups.length)];
-    const [song] = drawFromPool(candidates.filter((candidate) => candidate.group === group), { queued, recentShows, count: 1, random });
-    if (!song) break;
-    picked.push(song);
-    queued.add(song.annSongId);
-    if (song.aniListId !== null) usedShows.add(song.aniListId);
-  }
-  return picked;
+export interface DrawOptions extends Omit<SpacingOptions, "onePerShow"> {
+  /** AMQ song ids not to give again. */
+  queued: ReadonlySet<number>;
+  /** Which series a show belongs to; each show is its own when left out. */
+  seriesOf?: (aniListId: number, title?: string) => string | number;
+}
+
+/** A series' number can change once another of its shows turns up, so what was heard earlier is looked up again. */
+export const currentSeries = (series: string | number, seriesOf: NonNullable<DrawOptions["seriesOf"]>) =>
+  typeof series === "number" ? seriesOf(series) : series;
+
+/** Up to `count` songs of a catalog pool, one per show, spaced out by what was heard. A song with no AniList id is a show of its own. */
+export function drawMixed<T extends GroupedSong>(pool: readonly T[], { queued, seriesOf = (id) => id, heard, ...options }: DrawOptions): T[] {
+  const open = pool.filter((song) => !queued.has(song.annSongId));
+  for (const { aniListId, animeRomaji } of open) if (aniListId !== null) seriesOf(aniListId, animeRomaji);
+  const songs = open.map((song) => ({
+    song,
+    show: song.aniListId ?? `song:${song.annSongId}`,
+    series: song.aniListId === null ? `song:${song.annSongId}` : seriesOf(song.aniListId, song.animeRomaji),
+    artist: artistKey(song.artistName ?? ""),
+    tier: song.tier ?? null,
+    themeType: song.themeType,
+    group: song.group,
+  }));
+  const before = heard.map((song) => ({ ...song, series: currentSeries(song.series, seriesOf) }));
+  return pickSpaced(songs, { hardApart: Boolean(options.tiers), ...options, heard: before, onePerShow: true }).map(({ song }) => song);
 }

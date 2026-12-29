@@ -27,6 +27,7 @@ function withoutSeason(title: string): string[] {
       at = shorter;
       forms.push(at);
       changed = true;
+      break;
     }
   }
   return forms;

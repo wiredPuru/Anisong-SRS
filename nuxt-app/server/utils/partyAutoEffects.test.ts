@@ -49,6 +49,16 @@ describe("automatic effects", () => {
     expect(markItem(waiting, auto, () => null)).toBe(waiting);
   });
 
+  it("can mute a song on top of its random effect, unless sound is all it has", () => {
+    const auto = { enabled: true, levels: { ...levels, veryEasy: "randomMute" } } as const;
+    expect(markItem(song("t1", 1), auto, levelOf).effects).toEqual({ ...NO_EFFECTS, random: true, muted: true });
+    const audio = song("t2", 1, { clip: { kind: "audio", source: { type: "local", path: "/a.ogg" } } });
+    expect(markItem(audio, auto, levelOf).effects).toEqual({ ...NO_EFFECTS, random: true });
+    const started = applyPartyCommand(withAutoEffects(game([song("t3"), song("t4", 1)], { ...options, autoEffects: auto }), levelOf), { type: "next" });
+    expect(started.effects).toMatchObject({ random: true, muted: true });
+    expect(started.effects.blur > 0 || started.effects.pixelate > 0 || started.effects.picture === "bubbles").toBe(true);
+  });
+
   it("gives way to what the host armed for the next song, but not to effects kept for every song", () => {
     const marked = withAutoEffects(game([song("t1"), song("t2", 1), song("t3", 1)]), levelOf);
     const blur = { ...NO_EFFECTS, blur: 40 };
