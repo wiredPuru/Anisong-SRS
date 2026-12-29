@@ -98,7 +98,7 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   Lyrics come from kara.moe first, timed per syllable (romaji only), with
   LRCLIB as the fallback for songs kara.moe lacks.
   An optional music player covers the picture with bars that move with the
-  song.
+  song, on Study too, where it lasts until the answer is shown.
 - **Language display** - English, Romaji, and Japanese are each independently
   toggleable and can all be shown at once if desired; Furigana is a separate
   sub-toggle under Japanese (only relevant when Japanese is on). Furigana is

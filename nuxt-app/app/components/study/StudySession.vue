@@ -1107,10 +1107,39 @@ const audioFirstObscureMode = computed(() => {
   });
 });
 
-// V and the Video toggle show an audio-first card's picture without touching
+// The music player (party mode's bars) stands in for the picture until the
+// answer is out, and after that wherever the picture is still hidden.
+const { enabled: musicPlayer, toggle: toggleMusicPlayer } = useMusicPlayer("study");
+const musicCovers = computed(
+  () =>
+    !quizResult.value &&
+    audioFirstVeiled({
+      audioFirst: musicPlayer.value,
+      answerRevealed: audioFirstAnswerRevealed.value,
+      shownByUser: audioFirstShownByUser.value,
+      revealedByTimer: autoRevealedThisCard.value,
+    }),
+);
+const pictureVeiled = computed(
+  () => sessionVideoHidden.value || musicCovers.value || (audioFirstHidden.value && !audioFirstObscureMode.value),
+);
+const coverVeiled = computed(
+  () =>
+    musicCovers.value ||
+    (typedAnswers.value && !quizResult.value) ||
+    (audioFirstHidden.value && !currentCard.value?.audioFirst) ||
+    ((hideCover.value || autoRevealTargetsVisual.value) && !autoRevealedThisCard.value && !quizResult.value),
+);
+const musicShown = computed(
+  () =>
+    musicPlayer.value &&
+    (currentMediaKind.value === "video" ? pictureVeiled.value : coverVeiled.value || !currentCard.value?.animeCoverImageUrl),
+);
+
+// V and the Video toggle show an audio-first or music player card's picture without touching
 // the session setting, unless that setting is hiding it too.
 function toggleHideVideo() {
-  if (audioFirstHidden.value) {
+  if (audioFirstHidden.value || musicCovers.value) {
     audioFirstShownByUser.value = true;
     if (!hideVideo.value) return;
   }
@@ -1648,7 +1677,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           />
           <StudyDisplayMenu label="Display">
             <StudyDisplayToggles
-              :hide-video="hideVideo || audioFirstHidden"
+              :hide-video="hideVideo || audioFirstHidden || musicCovers"
               :hide-info="hideInfo"
               :hide-cover="hideCover"
               :media-kind="currentMediaKind"
@@ -1669,6 +1698,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               @update:auto-reveal-seconds="onUpdateAutoRevealSeconds"
             />
             <StudyThemeChips v-model="studyFilters" :disabled="Boolean(quizResult) || submissionBusy" />
+            <button
+              type="button"
+              class="infinite-btn"
+              :class="{ on: musicPlayer }"
+              :aria-pressed="musicPlayer"
+              title="Show bars that move with the song instead of the picture, until the answer is shown"
+              @click="toggleMusicPlayer"
+            >
+              Music player
+            </button>
             <button
               type="button"
               class="infinite-btn"
@@ -1745,7 +1784,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             hotkey-scope="study"
             :key="presentationKey"
             :card="currentCard"
-            :hide-video="sessionVideoHidden || (audioFirstHidden && !audioFirstObscureMode)"
+            :hide-video="pictureVeiled"
+            :music-player="musicShown"
             :obscure="audioFirstObscureMode"
             :random-start="randomStart"
             :ambient="ambientMode"
@@ -1757,7 +1797,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :auto-download="autoDownload"
             :autoplay="autoplayNext"
             :clip-source="clipSource"
-            :hide-cover="(typedAnswers && !quizResult) || (audioFirstHidden && !currentCard.audioFirst) || ((hideCover || autoRevealTargetsVisual) && !autoRevealedThisCard && !quizResult)"
+            :hide-cover="coverVeiled"
             :guessing="typedAnswers && !quizResult"
             :hide-listening-label="gradeFlash !== null || Boolean(typedAnswers && quizResult)"
             @playback-started="onPlaybackStarted"

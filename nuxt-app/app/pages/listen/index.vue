@@ -169,23 +169,7 @@ function advanceOnce(key = presentationKey.value) {
 
 const playLimit = useListenPlayLimit(autoplayNext, presentationKey, advanceOnce);
 
-const MUSIC_PLAYER_STORAGE_KEY = "gaqSrs:listenMusicPlayer";
-const musicPlayer = ref(false);
-onMounted(() => {
-  try {
-    musicPlayer.value = localStorage.getItem(MUSIC_PLAYER_STORAGE_KEY) === "1";
-  } catch {
-    // Storage can be unavailable; the picture shows for this visit.
-  }
-});
-function toggleMusicPlayer() {
-  musicPlayer.value = !musicPlayer.value;
-  try {
-    localStorage.setItem(MUSIC_PLAYER_STORAGE_KEY, musicPlayer.value ? "1" : "0");
-  } catch {
-    // The choice still applies for this visit.
-  }
-}
+const { enabled: musicPlayer, toggle: toggleMusicPlayer } = useMusicPlayer("listen");
 
 const hideVideo = ref(false);
 const hideInfo = ref(false);

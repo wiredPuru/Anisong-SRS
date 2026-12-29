@@ -3661,6 +3661,8 @@ amount that sets its share of the songs, in and outside the library. No
     covers the picture with party mode's bars (`PartyMusicVisual.vue`), driven by the clip's own sound, Mix included. It stays
     on through a reveal, and lyrics show over it. The sound is only routed through Web Audio once the context is running
     (`tapForMusicPlayer`). Also: a browser with no saved volume starts at full volume instead of silent.
+    Same day: Study has its own toggle (`gaqSrs:studyMusicPlayer`, `useMusicPlayer`). There the bars stand in for the picture until
+    the answer is out or `V` is pressed, and for any picture still hidden after that; the ambient glow waits as well.
 
 ## Data model
 
