@@ -3,6 +3,7 @@ import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { GradingCategory, GradingCriterion, RoundResults } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
 import type { DueCounts } from "./useMyDecks";
+import type { StudyDay } from "~/utils/studyDay";
 
 export type StudyScope =
   | { type: "all" }
@@ -92,6 +93,8 @@ export function useStudySession(
   // How many never-reviewed cards the daily cap is holding back right now.
   // Drives whether Study offers "Study new cards" at all.
   const withheldNewCount = ref(0);
+  // Set once nothing at all is due, whatever the filters or buried cards.
+  const day = ref<StudyDay | null>(null);
   // Session-only, like every other study toggle: released by studyNewCards()
   // and reset on scope change below, never persisted. The daily limit setting
   // itself is never written to - this only widens what this session asks for.
@@ -141,6 +144,7 @@ export function useStudySession(
         dueCounts: DueCounts;
         offlineHidden?: number;
         withheldNewCount: number;
+        day: StudyDay | null;
         upcoming: CardWithDetails[];
       }>("/api/study/next", {
         query: {
@@ -167,6 +171,7 @@ export function useStudySession(
       dueCounts.value = result.dueCounts;
       offlineHidden.value = result.offlineHidden ?? 0;
       withheldNewCount.value = result.withheldNewCount;
+      day.value = result.day;
       if (result.card) presentationKey.value += 1;
 
       // Best-effort: warm the cache for the next couple of due cards before
@@ -306,6 +311,7 @@ export function useStudySession(
     dueCounts,
     offlineHidden,
     withheldNewCount,
+    day,
     criterion,
     pictureStyle,
     deckPlayback,

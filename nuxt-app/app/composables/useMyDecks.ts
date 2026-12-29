@@ -2,6 +2,7 @@ import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { AutoRevealSetting } from "~/utils/listenReveal";
 import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
+import type { StudyDay } from "~/utils/studyDay";
 
 /** One entry of My decks. The same deck can be there once for each grading. */
 export interface MyDeckRef {
@@ -32,10 +33,12 @@ export interface MyDeck extends MyDeckRef, MyDeckPlayback {
   due: DueCounts;
   /** The same counts split by what is being learned, in the usual order. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
+  /** Null while anything is due. */
+  day: StudyDay | null;
 }
 
 export function useMyDecks() {
-  return useFetch<{ decks: MyDeck[]; all: DueCounts }>("/api/my-decks", { key: "my-decks" });
+  return useFetch<{ decks: MyDeck[]; all: DueCounts; allDay: StudyDay | null }>("/api/my-decks", { key: "my-decks" });
 }
 
 /** Without a criterion the deck joins with the grading it starts on, normally the anime title. */

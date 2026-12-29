@@ -299,14 +299,19 @@ export function getNewCardsTodayInfo(
   };
 }
 
-// In rotation and due on this track, new cards included and uncapped.
-export function rotationCondition(criterion: GradingCriterion) {
-  const isDue = and(trackDueCondition(criterion), eq(card.suspended, false), eq(card.known, false));
+/** Cards Study may ever serve, due or not. */
+export function inRotation() {
+  const active = and(eq(card.suspended, false), eq(card.known, false));
   // A subquery, not a join, so the callers sharing this condition keep their
   // own join lists (deck tile counts group by artist/anime id).
   return getThemesOnly()
-    ? and(isDue, inArray(card.songId, db.select({ id: song.id }).from(song).where(isNotNull(song.animethemesThemeId))))
-    : isDue;
+    ? and(active, inArray(card.songId, db.select({ id: song.id }).from(song).where(isNotNull(song.animethemesThemeId))))
+    : active;
+}
+
+// In rotation and due on this track, new cards included and uncapped.
+export function rotationCondition(criterion: GradingCriterion) {
+  return and(trackDueCondition(criterion), inRotation());
 }
 
 const itemKey = (category: GradingCategory, cardId: number) => `${category}:${cardId}`;

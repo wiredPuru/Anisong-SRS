@@ -1,0 +1,48 @@
+import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
+import { db } from "../db/client.ts";
+import { card, reviewLog } from "../db/schema.ts";
+import { getDueCardCount, getWithheldNewCount, inRotation, type StudyScope } from "./cards.ts";
+import { trackNextReviewAtExpr } from "./cardTrack.ts";
+import { criterionCategories, type GradingCriterion } from "./gradingCriterion.ts";
+import { anyDeckMembers, isNewCondition, listFeeds } from "./newCards.ts";
+
+/** Where a deck stands once nothing in it is due. */
+export interface StudyDay {
+  /** Cards of it reviewed today. */
+  studied: number;
+  /** When it next has something to study; null when nothing is coming. */
+  nextAt: Date | null;
+}
+
+/** Null while anything is still due, so a filtered or buried session never reads as a finished day. */
+export function getStudyDay(scope: StudyScope, criterion: GradingCriterion, now: Date = new Date()): StudyDay | null {
+  if (getDueCardCount(scope, false, criterion) > 0) return null;
+  const feeds = listFeeds(criterion, scope.type === "all" ? null : scope);
+  const categories = criterionCategories(criterion);
+  const midnight = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+
+  const { studied } = db
+    .select({ studied: sql<number>`count(distinct ${reviewLog.cardId})`.mapWith(Number) })
+    .from(reviewLog)
+    .innerJoin(card, eq(reviewLog.cardId, card.id))
+    .where(and(gte(reviewLog.reviewedAt, midnight(0)), inArray(reviewLog.criterion, categories), anyDeckMembers(feeds)))
+    .get()!;
+
+  const upcoming = categories.flatMap((category) => {
+    const decks = feeds.filter((feed) => feed.serves.includes(category));
+    const nextAt = trackNextReviewAtExpr(category);
+    const isLater = gt(sql`${nextAt}`, Math.floor(now.getTime() / 1000));
+    const row = db
+      .select({ nextAt })
+      .from(card)
+      .where(and(anyDeckMembers(decks), inRotation(), sql`not (${isNewCondition(category)})`, isLater))
+      .orderBy(asc(nextAt))
+      .limit(1)
+      .get();
+    return row ? [row.nextAt as Date] : [];
+  });
+  // The daily number starts over at midnight, so new cards it held back come then.
+  if (feeds.some((feed) => feed.newCardsPerDay > 0) && getWithheldNewCount(scope, criterion) > 0) upcoming.push(midnight(1));
+
+  return { studied, nextAt: upcoming.length ? new Date(Math.min(...upcoming.map(Number))) : null };
+}

@@ -7,6 +7,7 @@ import { getDueCounts, getDueCountsByCategory, getOwnDueCounts, type DueCounts, 
 import { deckImageUrl } from "./deckImageStore.ts";
 import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckMembers, type DeckRef } from "./newCards.ts";
+import { getStudyDay, type StudyDay } from "./studyDay.ts";
 
 export const DEFAULT_NEW_CARDS_PER_DAY = 5;
 export const MAX_NEW_CARDS_PER_DAY = 999;
@@ -40,12 +41,15 @@ export interface MyDeck extends MyDeckRef, MyDeckOptions {
   due: DueCounts;
   /** The same counts for each thing it learns. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
+  /** Null while anything is due. */
+  day: StudyDay | null;
 }
 
 export interface MyDecksOverview {
   decks: MyDeck[];
   /** What Study all serves: the anime titles of the decks that learn them, a card in two of them counted once. */
   all: DueCounts;
+  allDay: StudyDay | null;
 }
 
 const isDeck = ({ type, id }: DeckRef) => and(eq(myDeck.type, type), eq(myDeck.refId, id));
@@ -84,10 +88,10 @@ export function listMyDecks(): MyDecksOverview {
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
       const { label, coverImageUrl } = described;
       const dueBy = getDueCountsByCategory(ref, criterion);
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy, day: getStudyDay(ref, criterion) }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
-  return { decks, all: getDueCounts({ type: "all" }) };
+  return { decks, all: getDueCounts({ type: "all" }), allDay: getStudyDay({ type: "all" }, DEFAULT_GRADING_CRITERION) };
 }
 
 /** Everything due for Home, across every deck and all each one learns. */

@@ -22,6 +22,7 @@ import {
   setMyDeckNewCards,
   setMyDeckOptions,
 } from "./myDecks.ts";
+import { getStudyDay } from "./studyDay.ts";
 import { trackPopulationCondition } from "./newCards.ts";
 import { recordReview, recordRound } from "./study.ts";
 
@@ -278,6 +279,45 @@ describe("a deck that learns several things", () => {
     const { artist } = addCard("Yui", { box: 3, nextReviewAt: new Date(Date.now() + 86_400_000) });
     addMyDeck(artist, "title+slot");
     expect(getPracticeCard(artist, "title+slot")!.asks.map((ask) => ask.category)).toEqual(["title", "slot"]);
+  });
+});
+
+describe("a finished day", () => {
+  const passes = (id: number, category: "title" | "artist" = "title") => {
+    for (let i = 0; i < 3; i++) recordReview(id, "pass", category);
+  };
+  const tomorrow = () => new Date(new Date().setHours(24, 0, 0, 0));
+
+  it("is null while anything is due, then counts today's cards and says when more comes", () => {
+    const first = addCard("Yui");
+    addMyDeck(first.artist);
+    expect(getStudyDay(first.artist, "title")).toBeNull();
+    passes(first.id);
+    const day = getStudyDay(first.artist, "title")!;
+    expect(day.studied).toBe(1);
+    expect(day.nextAt!.getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    expect(listMyDecks()).toMatchObject({ decks: [{ day: { studied: 1 } }], allDay: { studied: 1 } });
+  });
+
+  it("brings held back new cards at midnight, unless the deck adds none", () => {
+    const first = addCard("Yui");
+    addCard("Yui");
+    addMyDeck(first.artist);
+    setMyDeckNewCards({ ...first.artist, criterion: "title" }, 1);
+    passes(getNextDueCard(first.artist)!.id);
+    expect(getStudyDay(first.artist, "title")).toEqual({ studied: 1, nextAt: tomorrow() });
+    setMyDeckNewCards({ ...first.artist, criterion: "title" }, 0);
+    expect(getStudyDay(first.artist, "title")!.nextAt).not.toEqual(tomorrow());
+  });
+
+  it("reads each grading's own schedule, and skips known cards", () => {
+    const { id, artist } = addCard("Yui");
+    addMyDeck(artist, "artist");
+    passes(id, "artist");
+    const { nextReviewAt } = db.select().from(cardTrack).get()!;
+    expect(getStudyDay(artist, "artist")).toEqual({ studied: 1, nextAt: nextReviewAt });
+    db.update(card).set({ known: true }).run();
+    expect(getStudyDay(artist, "artist")).toEqual({ studied: 1, nextAt: null });
   });
 });
 

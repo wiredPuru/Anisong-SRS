@@ -128,6 +128,7 @@ watch(() => route.query.themes, () => {
   studyFilters.value = withThemesParam(studyFilters.value);
 });
 const activeFilterCount = computed(() => countActiveFilters(studyFilters.value));
+const dayStatus = computed(() => day.value && describeStudyDay(day.value));
 
 watch(studyFilters, (value) => {
   try {
@@ -150,6 +151,7 @@ const {
   dueCounts,
   offlineHidden,
   withheldNewCount,
+  day,
   criterion,
   pictureStyle,
   deckPlayback,
@@ -1514,9 +1516,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <p class="offline-hidden-line"><NuxtLink to="/study">Back to My decks</NuxtLink></p>
     </div>
     <div v-else-if="sessionComplete" class="state">
-      <MascotKai pose="sleepy" class="state-mascot" />
-      <strong class="completion-title">All caught up!</strong>
-      <span v-if="activeFilterCount">Nothing due matches your study filters.</span>
+      <MascotKai :pose="dayStatus?.done ? 'cheer' : 'sleepy'" class="state-mascot" />
+      <strong class="completion-title">{{ dayStatus ? `${dayStatus.title}${dayStatus.done ? "!" : ""}` : "All caught up!" }}</strong>
+      <span v-if="dayStatus">{{ dayStatus.detail }}</span>
+      <span v-else-if="activeFilterCount">Nothing due matches your study filters.</span>
       <span v-else>Nothing due right now.</span>
       <p v-if="newCardsToday?.limit === 0" class="offline-hidden-line">
         <template v-if="studyDeck">

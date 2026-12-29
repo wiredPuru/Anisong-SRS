@@ -8,6 +8,7 @@ const { data, error, refresh } = await useMyDecks();
 const decks = computed(() => data.value?.decks ?? []);
 const all = computed(() => data.value?.all ?? { new: 0, learning: 0, review: 0 });
 const allDue = computed(() => all.value.new + all.value.learning + all.value.review);
+const allDone = computed(() => Boolean(data.value?.allDay && describeStudyDay(data.value.allDay).done));
 const deckKey = ({ type, id }: Pick<MyDeck, "type" | "id">) => `${type}:${id}`;
 const keyOf = (deck: MyDeck) => `${deckKey(deck)}:${deck.criterion}`;
 const added = computed(() => decks.value.map(deckKey));
@@ -88,7 +89,7 @@ onMounted(() => {
     <header class="my-decks-header">
       <h1>My decks</h1>
       <StudyScopePicker label="+ Add a deck" :scope="null" adding :added="added" @select="add" />
-      <NuxtLink v-if="decks.length" to="/study?type=all" class="study-all">Study all ({{ allDue }})</NuxtLink>
+      <NuxtLink v-if="decks.length" to="/study?type=all" :class="['study-all', { done: allDone }]">{{ allDone ? "✓ Study all: done for today" : `Study all (${allDue})` }}</NuxtLink>
     </header>
 
     <div class="my-decks-body">
@@ -127,20 +128,23 @@ onMounted(() => {
               <span class="deck-text">
                 <span class="deck-name">{{ deck.label }}</span>
                 <small>{{ describeDeck(deck) }}</small>
-                <span v-if="deck.dueBy.length > 1" class="due-by">
+                <span v-if="deck.dueBy.length > 1 && !deck.day" class="due-by">
                   <span v-for="part in deck.dueBy" :key="part.category" class="due-part">
                     {{ describeCriterion(part.category).track }}
                     <StudyDueCounts :counts="part.due" class="due-part-counts" />
                   </span>
                 </span>
               </span>
-              <span
-                v-for="column in COUNT_COLUMNS"
-                :key="column.key"
-                class="deck-count"
-                :class="[`count-${column.key}`, { none: deck.due[column.key] === 0 }]"
-                :aria-label="`${deck.due[column.key]} ${column.label.toLowerCase()}`"
-              >{{ deck.due[column.key] }}</span>
+              <StudyDayStatus v-if="deck.day" :day="deck.day" class="deck-day" />
+              <template v-else>
+                <span
+                  v-for="column in COUNT_COLUMNS"
+                  :key="column.key"
+                  class="deck-count"
+                  :class="[`count-${column.key}`, { none: deck.due[column.key] === 0 }]"
+                  :aria-label="`${deck.due[column.key]} ${column.label.toLowerCase()}`"
+                >{{ deck.due[column.key] }}</span>
+              </template>
             </NuxtLink>
             <div class="deck-side">
               <span class="deck-summary">
@@ -219,6 +223,12 @@ h1 {
   color: var(--accent-ink);
   font-weight: 700;
   text-decoration: none;
+}
+
+.study-all.done {
+  border: 1px solid var(--pass);
+  background: transparent;
+  color: var(--pass);
 }
 
 .my-decks-body {
@@ -352,6 +362,10 @@ h1 {
 .due-part-counts {
   gap: 3px;
   font-size: 12px;
+}
+
+.deck-day {
+  grid-column: span 3;
 }
 
 .deck-count {

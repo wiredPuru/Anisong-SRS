@@ -12,6 +12,7 @@ import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
 import { parseGradingCriterion } from "../../utils/gradingCriterion.ts";
 import { parseStudyFilters } from "../../utils/studyFilters.ts";
 import { parseBuriedCardIds, parsePreferredCardId, parseRecentCardIds } from "../../utils/studyRecent.ts";
+import { getStudyDay } from "../../utils/studyDay.ts";
 import { parseStudyScope } from "../../utils/studyScope.ts";
 
 const NOT_FOUND = { artist: "Artist not found", anime: "Anime not found", created: "Deck not found" } as const;
@@ -80,6 +81,7 @@ export default defineEventHandler((event) => {
       newCardsToday: { introduced: 0, limit: 0 },
       dueCounts: { new: 0, learning: 0, review: 0 },
       withheldNewCount: 0,
+      day: null,
       upcoming: [],
     };
   }
@@ -100,6 +102,7 @@ export default defineEventHandler((event) => {
     newCardsToday: getNewCardsTodayInfo(scope, criterion),
     dueCounts: getDueCounts(scope, criterion, includeNewBeyondLimit, filters, buriedIds),
     withheldNewCount: getWithheldNewCount(scope, criterion, filters),
+    day: nextCard ? null : getStudyDay(scope, criterion),
     upcoming: getUpcomingDueCards(scope, nextCard?.id, 2, includeNewBeyondLimit, criterion, filters, recentIds, buriedIds),
   };
 });
