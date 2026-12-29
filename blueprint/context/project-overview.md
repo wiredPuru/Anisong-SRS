@@ -3651,6 +3651,12 @@ amount that sets its share of the songs, in and outside the library. No
     part in My decks (`dueBy`). OP/ED number can be learned alone, with the show's title on screen. Study all asks anime titles, from
     every deck that includes them. Migration `0065` split the combined tracks. The right arrow now gives up from inside an answer box.
 
+166. **Hidden picture per deck** - done 2026-12-29. Each My decks entry can hide its picture while studying (hidden, blur,
+    pixelate, peephole, random: 125's styles) without marking a card; set in My decks or Study's Display menu
+    (`StudyDeckPicture.vue`). A deck that learns the anime title hides it only on songs asking for that; any other hides it on
+    every song (`pictureStyleFor`). Cover art hides too. A card's own Audio first mark wins, 124's reveal rules apply, and
+    Study all is unaffected. Migration `0066`. Also: the deck's name in Study's header opens its deck page in a new tab.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3961,6 +3967,7 @@ Feature 163 (migration `0063`). A deck chosen for Study; no row means its cards 
 - `type` (`"artist" | "anime" | "created"`) and `refId` (that artist, anime or deck)
 - `gradingCriterion` (text, default `"title"`) - feature 164 (migration `0064`), unique together with `type` and `refId`
 - `newCardsPerDay` (integer) - replaces `Deck.newCardsPerDay`, which is unused since
+- `pictureStyle` (text, nullable) - feature 166 (migration `0066`). An `audioFirstStyle` value; null shows the picture
 
 ### DeckCard
 

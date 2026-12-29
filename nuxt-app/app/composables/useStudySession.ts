@@ -103,6 +103,8 @@ export function useStudySession(
   // Everything this session learns. What the card on screen is due for right
   // now is its own `asks`, which may be less.
   const criterion = ref<GradingCriterion>("title");
+  // How this deck hides the picture (null shows it), set in My decks.
+  const pictureStyle = ref<AudioFirstStyle | null>(null);
   // Cards reviewed most recently this session, oldest first. Sent with every
   // fetch so a box-1 card is not served straight back while others are due.
   const recentCardIds = ref<number[]>([]);
@@ -128,6 +130,7 @@ export function useStudySession(
         card: StudyCard | null;
         inMyDecks: boolean;
         criterion: GradingCriterion;
+        pictureStyle: AudioFirstStyle | null;
         newCardsToday: NewCardsToday;
         practice?: boolean;
         dueCounts: DueCounts;
@@ -151,6 +154,7 @@ export function useStudySession(
       currentCard.value = result.card;
       inMyDecks.value = result.inMyDecks;
       criterion.value = result.criterion;
+      pictureStyle.value = result.pictureStyle;
       practice.value = result.practice === true;
       sessionComplete.value = result.card === null;
       newCardsToday.value = result.newCardsToday;
@@ -297,6 +301,7 @@ export function useStudySession(
     offlineHidden,
     withheldNewCount,
     criterion,
+    pictureStyle,
     infinite,
     practice,
     lastReviewLogIds,

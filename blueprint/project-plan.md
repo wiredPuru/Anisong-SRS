@@ -59,7 +59,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   artist, and the same deck can be added again asking for something else. Each
   of the four is learned on its own, with its own Leitner state shared by every
   deck that asks for it. A deck asking for several asks a card only for what is
-  still due, and marks each part separately.
+  still due, and marks each part separately. A deck can hide or obscure the
+  picture until the answer is shown, without marking its cards.
 - **Study session** - Leitner-box spaced repetition, scoped to one deck at a
   time with an "all decks" option to pull from every due card across decks.
   Two outcomes per card: pass/fail, presented as left arrow (fail) / right
@@ -159,7 +160,7 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
 - Decks: derived groupings by Artist and by Anime Title, plus manually-created
   decks stored as their own entity with a many-to-many link to cards (a card
   can belong to zero or more manual decks). Each My decks entry
-  stores what its cards are asked for.
+  stores what its cards are asked for and how Study hides their picture.
 - Song metadata gains a native-Japanese title field, alongside its existing
   title.
 - Review history / stats: per-card pass/fail log, used to compute guess rate by

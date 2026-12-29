@@ -151,6 +151,7 @@ const {
   offlineHidden,
   withheldNewCount,
   criterion,
+  pictureStyle,
   infinite,
   practice,
   lastReviewLogIds,
@@ -1050,7 +1051,7 @@ watch(autoRevealSeconds, (value) => {
 const autoRevealedThisCard = ref(false);
 const hasStartedPlaybackThisCard = ref(false);
 
-// An audio-first card (feature 124) hides its picture until the answer is
+// An audio-first card (feature 124), or a deck set to hide its picture, hides its picture until the answer is
 // revealed or the user asks for it. Derived per showing, never written into the
 // session hideVideo toggle, so it cannot leak to the next card.
 const audioFirstAnswerRevealed = ref(false);
@@ -1063,9 +1064,18 @@ watch(detailsHidden, (hidden, wasHidden) => {
   if (isAnswerReveal(hidden, wasHidden)) audioFirstAnswerRevealed.value = true;
 });
 const awaitingReveal = computed(() => hideInfo.value && !autoRevealedThisCard.value);
+const cardPictureStyle = computed(() =>
+  currentCard.value
+    ? pictureStyleFor(currentCard.value, {
+        style: pictureStyle.value,
+        learnsTitle: sessionCategories.value.anime,
+        asksTitle: requiredAnswers.value.anime,
+      })
+    : null,
+);
 const audioFirstHidden = computed(() =>
   audioFirstVeiled({
-    audioFirst: Boolean(currentCard.value?.audioFirst),
+    audioFirst: cardPictureStyle.value !== null,
     answerRevealed: audioFirstAnswerRevealed.value,
     shownByUser: audioFirstShownByUser.value,
     revealedByTimer: autoRevealedThisCard.value,
@@ -1089,11 +1099,11 @@ onMounted(() => {
 });
 const audioFirstObscureMode = computed(() => {
   const cardNow = currentCard.value;
-  if (!cardNow) return null;
+  if (!cardNow || !cardPictureStyle.value) return null;
   return audioFirstObscure({
     hidden: audioFirstHidden.value,
     forcedBlind: sessionVideoHidden.value,
-    treatment: resolveAudioFirstStyle(cardNow.audioFirstStyle, audioFirstSeedSalt.value + presentationKey.value * 100_003 + cardNow.id),
+    treatment: resolveAudioFirstStyle(cardPictureStyle.value, audioFirstSeedSalt.value + presentationKey.value * 100_003 + cardNow.id),
   });
 });
 
@@ -1580,7 +1590,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <header class="study-header on-picture">
         <div class="header-left">
           <NuxtLink to="/study" class="my-decks-link">&larr; My decks</NuxtLink>
-          <strong class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
+          <!-- A new tab, like the artist and anime links, so the session stays put. -->
+          <NuxtLink
+            v-if="studyDeck"
+            :to="{ path: '/decks', query: { type: studyDeck.type, id: studyDeck.id } }"
+            target="_blank"
+            rel="noopener"
+            class="scope-name scope-link"
+            :title="`Open the ${scopeChipLabel} deck page in a new tab`"
+          >{{ scopeChipLabel }}</NuxtLink>
+          <strong v-else class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
           <span class="counts">
             <template v-if="practice">Infinite practice</template>
             <StudyDueCounts v-else-if="typedAnswers" :counts="dueCounts" :current="askedKinds" />
@@ -1645,6 +1664,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               @toggle-autoplay="toggleAutoplay"
               @update:auto-reveal-seconds="onUpdateAutoRevealSeconds"
             />
+            <StudyDeckPicture v-if="studyDeck" :deck="studyDeck" :deck-name="scopeChipLabel" :model-value="pictureStyle" @changed="pictureStyle = $event" />
             <StudyThemeChips v-model="studyFilters" :disabled="Boolean(quizResult) || submissionBusy" />
             <button
               type="button"
@@ -1734,7 +1754,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :auto-download="autoDownload"
             :autoplay="autoplayNext"
             :clip-source="clipSource"
-            :hide-cover="(typedAnswers && !quizResult) || ((hideCover || autoRevealTargetsVisual) && !autoRevealedThisCard && !quizResult)"
+            :hide-cover="(typedAnswers && !quizResult) || (audioFirstHidden && !currentCard.audioFirst) || ((hideCover || autoRevealTargetsVisual) && !autoRevealedThisCard && !quizResult)"
             :guessing="typedAnswers && !quizResult"
             :hide-listening-label="gradeFlash !== null || Boolean(typedAnswers && quizResult)"
             @playback-started="onPlaybackStarted"
@@ -2075,6 +2095,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.scope-link {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.scope-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* Fills the content column rather than sitting in a centred 1200px measure:

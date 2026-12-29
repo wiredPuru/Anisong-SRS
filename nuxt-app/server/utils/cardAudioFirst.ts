@@ -17,7 +17,7 @@ export interface AudioFirstResult {
   notFound: number[];
 }
 
-function isAudioFirstStyle(value: unknown): value is AudioFirstStyle {
+export function isAudioFirstStyle(value: unknown): value is AudioFirstStyle {
   return typeof value === "string" && (AUDIO_FIRST_STYLES as readonly string[]).includes(value);
 }
 

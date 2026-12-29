@@ -7,7 +7,7 @@ import {
   getWithheldNewCount,
 } from "../../utils/cards.ts";
 import { getAnimeLabel, getArtistLabel, getManualDeckLabel } from "../../utils/decks.ts";
-import { isInMyDecks, resolveStudyCriterion } from "../../utils/myDecks.ts";
+import { getMyDeckPicture, isInMyDecks, resolveStudyCriterion } from "../../utils/myDecks.ts";
 import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
 import { parseGradingCriterion } from "../../utils/gradingCriterion.ts";
 import { parseStudyFilters } from "../../utils/studyFilters.ts";
@@ -75,6 +75,7 @@ export default defineEventHandler((event) => {
       inMyDecks: false,
       practice: false,
       criterion,
+      pictureStyle: null,
       offlineHidden: 0,
       newCardsToday: { introduced: 0, limit: 0 },
       dueCounts: { new: 0, learning: 0, review: 0 },
@@ -94,6 +95,7 @@ export default defineEventHandler((event) => {
     inMyDecks: true,
     practice: practiceCard !== undefined,
     criterion,
+    pictureStyle: scope.type === "all" ? null : getMyDeckPicture({ ...scope, criterion }),
     offlineHidden: offlineHiddenCount(),
     newCardsToday: getNewCardsTodayInfo(scope, criterion),
     dueCounts: getDueCounts(scope, criterion, includeNewBeyondLimit, filters, buriedIds),

@@ -1,0 +1,1 @@
+ALTER TABLE `my_deck` ADD `picture_style` text;

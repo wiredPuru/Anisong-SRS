@@ -1,3 +1,4 @@
+import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
 
@@ -19,6 +20,8 @@ export interface MyDeck extends MyDeckRef {
   coverImageUrl: string | null;
   cardCount: number;
   newCardsPerDay: number;
+  /** How Study hides the picture, or null to show it. */
+  pictureStyle: AudioFirstStyle | null;
   due: DueCounts;
   /** The same counts split by what is being learned, in the usual order. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
@@ -35,6 +38,10 @@ export function addToMyDecks({ type, id, criterion }: Omit<MyDeckRef, "criterion
 
 export function setMyDeckGrading({ type, id, criterion }: MyDeckRef, newCriterion: GradingCriterion) {
   return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, newCriterion } });
+}
+
+export function setMyDeckPicture({ type, id, criterion }: MyDeckRef, pictureStyle: AudioFirstStyle | null) {
+  return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, pictureStyle } });
 }
 
 export function removeFromMyDecks({ type, id, criterion }: MyDeckRef) {

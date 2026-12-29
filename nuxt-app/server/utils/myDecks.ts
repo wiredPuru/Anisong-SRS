@@ -2,6 +2,7 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, deck, myDeck } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
+import { AUDIO_FIRST_STYLES, isAudioFirstStyle, type AudioFirstStyle } from "./cardAudioFirst.ts";
 import { getDueCounts, getDueCountsByCategory, getOwnDueCounts, type DueCounts, type StudyScope } from "./cards.ts";
 import { deckImageUrl } from "./deckImageStore.ts";
 import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
@@ -20,6 +21,8 @@ export interface MyDeck extends MyDeckRef {
   coverImageUrl: string | null;
   cardCount: number;
   newCardsPerDay: number;
+  /** How Study hides the picture, or null to show it. */
+  pictureStyle: AudioFirstStyle | null;
   due: DueCounts;
   /** The same counts for each thing it learns. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
@@ -60,14 +63,14 @@ export function listMyDecks(): MyDecksOverview {
     .from(myDeck)
     .orderBy(asc(myDeck.id))
     .all()
-    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay }): MyDeck[] => {
+    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay, pictureStyle }): MyDeck[] => {
       const ref = { type, id: refId };
       const described = describeDeck(ref);
       if (!described) return [];
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
       const { label, coverImageUrl } = described;
       const dueBy = getDueCountsByCategory(ref, criterion);
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }) };
@@ -115,6 +118,14 @@ export function setMyDeckNewCards(ref: MyDeckRef, newCardsPerDay: number): boole
   return db.update(myDeck).set({ newCardsPerDay }).where(isEntry(ref)).run().changes > 0;
 }
 
+export function setMyDeckPicture(ref: MyDeckRef, pictureStyle: AudioFirstStyle | null): boolean {
+  return db.update(myDeck).set({ pictureStyle }).where(isEntry(ref)).run().changes > 0;
+}
+
+export function getMyDeckPicture(ref: MyDeckRef): AudioFirstStyle | null {
+  return db.select({ pictureStyle: myDeck.pictureStyle }).from(myDeck).where(isEntry(ref)).get()?.pictureStyle ?? null;
+}
+
 /** Progress stays with each grading, so changing back later picks up where it was. */
 export function setMyDeckCriterion(ref: MyDeckRef, next: GradingCriterion): "saved" | "missing" | "taken" {
   if (!isInMyDecks(ref)) return "missing";
@@ -146,13 +157,17 @@ export function parseMyDeckRef(body: unknown): MyDeckRef | { error: string } {
   return criterion ? { ...ref, criterion } : { error: CRITERION_ERROR };
 }
 
-export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion };
+export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion } | { pictureStyle: AudioFirstStyle | null };
 
-/** PATCH /api/my-decks changes one thing at a time: the daily number or the grading. */
-export function parseMyDeckChange(body: { newCardsPerDay?: unknown; newCriterion?: unknown }): MyDeckChange | { error: string } {
+/** PATCH /api/my-decks changes one thing at a time: the daily number, the grading or the picture. */
+export function parseMyDeckChange(body: { newCardsPerDay?: unknown; newCriterion?: unknown; pictureStyle?: unknown }): MyDeckChange | { error: string } {
   if (body.newCriterion !== undefined) {
     const newCriterion = parseGradingCriterion(body.newCriterion);
     return newCriterion ? { newCriterion } : { error: CRITERION_ERROR };
+  }
+  if (body.pictureStyle !== undefined) {
+    if (body.pictureStyle === null || isAudioFirstStyle(body.pictureStyle)) return { pictureStyle: body.pictureStyle };
+    return { error: `pictureStyle must be null or one of ${AUDIO_FIRST_STYLES.join(", ")}` };
   }
   const newCardsPerDay = parseNewCardsPerDay(body.newCardsPerDay);
   return typeof newCardsPerDay === "number" ? { newCardsPerDay } : newCardsPerDay;

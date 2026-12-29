@@ -1,4 +1,4 @@
-import { parseMyDeckChange, parseMyDeckRef, setMyDeckCriterion, setMyDeckNewCards } from "../utils/myDecks.ts";
+import { parseMyDeckChange, parseMyDeckRef, setMyDeckCriterion, setMyDeckNewCards, setMyDeckPicture } from "../utils/myDecks.ts";
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -7,10 +7,12 @@ export default defineEventHandler(async (event) => {
   const change = parseMyDeckChange(body);
   if ("error" in change) throw createError({ statusCode: 400, statusMessage: change.error });
 
-  const result =
-    "newCriterion" in change
-      ? setMyDeckCriterion(ref, change.newCriterion)
-      : setMyDeckNewCards(ref, change.newCardsPerDay) ? "saved" : "missing";
+  const save = () => {
+    if ("newCriterion" in change) return setMyDeckCriterion(ref, change.newCriterion);
+    const found = "pictureStyle" in change ? setMyDeckPicture(ref, change.pictureStyle) : setMyDeckNewCards(ref, change.newCardsPerDay);
+    return found ? "saved" : "missing";
+  };
+  const result = save();
   if (result === "missing") throw createError({ statusCode: 404, statusMessage: "This deck is not in My decks" });
   if (result === "taken") throw createError({ statusCode: 409, statusMessage: "This deck is already in My decks with that grading" });
   return { success: true };

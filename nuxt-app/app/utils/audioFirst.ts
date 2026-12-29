@@ -17,6 +17,19 @@ export function audioFirstVeiled(state: AudioFirstVeilState): boolean {
   return state.audioFirst && !state.answerRevealed && !state.shownByUser && !state.revealedByTimer;
 }
 
+/**
+ * How this showing hides its picture, or null to show it. A card's own mark
+ * wins over the deck's setting. A deck that learns the anime title hides it only
+ * on a card asking for that; any other hides it on every card.
+ */
+export function pictureStyleFor(
+  card: { audioFirst: boolean; audioFirstStyle: AudioFirstStyle },
+  deck: { style: AudioFirstStyle | null; learnsTitle: boolean; asksTitle: boolean },
+): AudioFirstStyle | null {
+  if (card.audioFirst) return card.audioFirstStyle;
+  return deck.asksTitle || !deck.learnsTitle ? deck.style : null;
+}
+
 /** True for the hidden-to-shown transition of a watched "answer hidden" flag. */
 export function isAnswerReveal(hidden: boolean, wasHidden: boolean | undefined): boolean {
   return wasHidden === true && !hidden;

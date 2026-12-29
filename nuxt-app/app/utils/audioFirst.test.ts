@@ -6,6 +6,7 @@ import {
   isAnswerReveal,
   nextRandomAudioFirst,
   peepholeCenter,
+  pictureStyleFor,
   resolveAudioFirstStyle,
   type AudioFirstVeilState,
 } from "./audioFirst";
@@ -31,6 +32,27 @@ describe("audioFirstVeiled", () => {
 
   it("lifts when Auto Reveal fires", () => {
     expect(audioFirstVeiled({ ...base, revealedByTimer: true })).toBe(false);
+  });
+});
+
+describe("pictureStyleFor", () => {
+  const plain = { audioFirst: false, audioFirstStyle: "blind" as const };
+
+  it("hides the picture only on cards asking for the anime when the deck learns it", () => {
+    const deck = { style: "random" as const, learnsTitle: true };
+    expect(pictureStyleFor(plain, { ...deck, asksTitle: true })).toBe("random");
+    expect(pictureStyleFor(plain, { ...deck, asksTitle: false })).toBeNull();
+  });
+
+  it("hides it on every card when the deck does not learn the anime", () => {
+    expect(pictureStyleFor(plain, { style: "blur", learnsTitle: false, asksTitle: false })).toBe("blur");
+  });
+
+  it("shows it with no setting, and keeps a card's own mark either way", () => {
+    expect(pictureStyleFor(plain, { style: null, learnsTitle: true, asksTitle: true })).toBeNull();
+    const marked = { audioFirst: true, audioFirstStyle: "peephole" as const };
+    expect(pictureStyleFor(marked, { style: "blur", learnsTitle: true, asksTitle: true })).toBe("peephole");
+    expect(pictureStyleFor(marked, { style: null, learnsTitle: true, asksTitle: false })).toBe("peephole");
   });
 });
 

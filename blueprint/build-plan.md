@@ -1708,6 +1708,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 163. **My decks** - Study starts empty and only serves the artists, anime and created decks added to My decks, listed with their new, learning and review counts and a new-cards-a-day number each.
 - [x] 164. **Grading per deck in My decks** - What a deck is graded on is chosen in Study instead of on the Decks page, for artists and anime too, and the same deck can be added again with a different grading. A session shows new, learning and review counts like Anki.
 - [x] 165. **Each skill learned on its own** - Anime title, song name, OP/ED number and artist each keep their own progress. A deck asking for several asks a song only for what is still due, and marks each part separately.
+- [x] 166. **Hidden picture per deck** - Each deck in My decks can hide its picture (hidden, blur, pixelate, peephole or random) until the answer is shown, without marking its cards.
 
 ## Plan maintenance
 

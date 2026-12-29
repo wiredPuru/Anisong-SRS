@@ -9,6 +9,7 @@ import {
   addMyDeck,
   DEFAULT_NEW_CARDS_PER_DAY,
   getMyDeckEntries,
+  getMyDeckPicture,
   listMyDecks,
   myDecksDue,
   parseDeckRef,
@@ -19,6 +20,7 @@ import {
   resolveStudyCriterion,
   setMyDeckCriterion,
   setMyDeckNewCards,
+  setMyDeckPicture,
 } from "./myDecks.ts";
 import { trackPopulationCondition } from "./newCards.ts";
 import { recordReview, recordRound } from "./study.ts";
@@ -224,6 +226,18 @@ describe("a deck that learns several things", () => {
     expect(listArtistDecks(1).items[0]).toMatchObject({ dueCount: 2, passRate: 0.5 });
   });
 
+  it("hides the picture for one version of a deck only, and marks no card", () => {
+    const { id, artist: ref } = addCard("Yui");
+    addMyDeck(ref, "title");
+    addMyDeck(ref, "artist");
+    expect(setMyDeckPicture({ ...ref, criterion: "title" }, "random")).toBe(true);
+    expect(setMyDeckPicture({ ...ref, criterion: "song" }, "blur")).toBe(false);
+    expect(getMyDeckPicture({ ...ref, criterion: "title" })).toBe("random");
+    expect(getMyDeckPicture({ ...ref, criterion: "artist" })).toBeNull();
+    expect(listMyDecks().decks.map((entry) => entry.pictureStyle)).toEqual(["random", null]);
+    expect(db.select().from(card).where(eq(card.id, id)).get()!.audioFirst).toBe(false);
+  });
+
   it("spreads one daily number over everything it learns, a card at a time", () => {
     const { artist } = addCard("Yui");
     for (let i = 0; i < 4; i += 1) addCard("Yui");
@@ -264,6 +278,9 @@ describe("request checks", () => {
     expect(parseMyDeckChange({ newCardsPerDay: 3 })).toEqual({ newCardsPerDay: 3 });
     expect(parseMyDeckChange({ newCriterion: "song" })).toEqual({ newCriterion: "song" });
     expect(parseMyDeckChange({ newCriterion: "both" })).toHaveProperty("error");
+    expect(parseMyDeckChange({ pictureStyle: "random" })).toEqual({ pictureStyle: "random" });
+    expect(parseMyDeckChange({ pictureStyle: null })).toEqual({ pictureStyle: null });
+    expect(parseMyDeckChange({ pictureStyle: "sepia" })).toHaveProperty("error");
     expect(parseMyDeckChange({})).toHaveProperty("error");
   });
 

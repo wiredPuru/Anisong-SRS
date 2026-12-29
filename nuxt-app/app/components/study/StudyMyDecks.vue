@@ -134,6 +134,7 @@ onMounted(() => {
             </NuxtLink>
             <div class="deck-side">
               <StudyDeckGrading :deck="deck" :in-use="gradingsOf(deck)" @changed="refresh()" />
+              <StudyDeckPicture :deck="deck" :deck-name="deck.label" :model-value="deck.pictureStyle" @changed="refresh()" />
               <DeckNewCardsControl :deck="deck" :deck-name="deck.label" :per-day="deck.newCardsPerDay" @saved="refresh()" />
               <button
                 type="button"
@@ -240,7 +241,7 @@ h1 {
 
 .deck-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 480px;
+  grid-template-columns: minmax(0, 1fr) 600px;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -356,7 +357,7 @@ h1 {
 
 .deck-side {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) 152px auto auto;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
@@ -384,7 +385,7 @@ h1 {
   font-size: 14px;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1240px) {
   .deck-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -430,10 +431,6 @@ h1 {
 
   .deck-side {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .deck-side > :first-child {
-    grid-column: 1 / -1;
   }
 }
 </style>

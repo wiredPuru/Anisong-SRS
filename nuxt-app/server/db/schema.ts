@@ -3,6 +3,7 @@ import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-cor
 import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts";
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
+import type { AudioFirstStyle } from "../utils/cardAudioFirst.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
 import type { PartyOptions } from "../utils/partyOptions.ts";
 import type { PartyEffects } from "../utils/partyGame.ts";
@@ -150,6 +151,8 @@ export const myDeck = sqliteTable(
     refId: integer("ref_id").notNull(),
     gradingCriterion: text("grading_criterion").$type<GradingCriterion>().notNull().default("title"),
     newCardsPerDay: integer("new_cards_per_day").notNull(),
+    // How Study hides the picture for this version; null shows it.
+    pictureStyle: text("picture_style").$type<AudioFirstStyle>(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
