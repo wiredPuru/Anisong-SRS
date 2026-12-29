@@ -15,12 +15,18 @@ vi.mock("./partyLootSongs.ts", () => ({
   findLootSongs: (_setup: LootSetup, found: (total: number) => boolean) => new Promise((give, fail) => finds.push({ found, give, fail })),
 }));
 
+// An open field, so players can be walked straight to a card.
+vi.mock("../../shared/lootTerrain.ts", async (load) => {
+  const real = await load<typeof import("../../shared/lootTerrain.ts")>();
+  return { ...real, makeTerrain: (size: number) => ({ ...real.openLand(size), id: size }) };
+});
+
 const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
 
 const songs = (...titles: string[]) => titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: title, animeTitleRomaji: title } }) as PartyQueueItem);
 const status = () => game.loot as PartyLootStatus | null;
 const step = (id: number, more: { take?: number; drop?: number } = {}, target: { x: number; y: number } | null = null) =>
-  walkLoot(id, { target, take: more.take ?? null, drop: more.drop ?? null })!;
+  walkLoot(id, { target, take: more.take ?? null, drop: more.drop ?? null, map: null })!;
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 /** Opens a box holding these songs, with both players in it. */
@@ -71,6 +77,16 @@ describe("a looting round", () => {
     expect(step(1).msLeft).toBe(90_000);
   });
 
+  it("sends the map once, and again when it changed", async () => {
+    openLoot();
+    const { id } = step(1).terrain!;
+    const again = (map: number) => walkLoot(1, { target: null, take: null, drop: null, map })!.terrain;
+    expect(again(id)).toBeNull();
+    finds.at(-1)!.give(songs("A", "B"));
+    await settle();
+    expect(again(id)!.id).not.toBe(id);
+  });
+
   it("keeps each bag secret from the other player", async () => {
     await filled("Alpha", "Beta");
     startLoot();
@@ -82,7 +98,7 @@ describe("a looting round", () => {
     expect(JSON.stringify(other)).not.toContain("Alpha");
   });
 
-  it("tells the host who holds what, and the big screen only where everyone is", async () => {
+  it("tells the host who holds what, and the big screen only the map", async () => {
     await filled("Alpha", "Beta");
     expect(lootStage()).toMatchObject({ phase: "ready", cards: [], msLeft: null });
     startLoot();
@@ -91,7 +107,8 @@ describe("a looting round", () => {
     expect(lootBags()).toMatchObject({ left: 1, players: [{ name: "Mika", bag: ["Alpha"] }, { name: "Ren", bag: [] }] });
     const stage = lootStage()!;
     expect(stage.cards.map(Object.keys)).toEqual([["id", "x", "y", "tower"]]);
-    expect(Object.keys(stage.players[0]!).sort()).toEqual(["away", "id", "name", "x", "y"]);
+    expect(Object.keys(stage).sort()).toEqual(["cards", "msLeft", "phase", "size", "terrain"]);
+    expect(JSON.stringify(stage)).not.toContain("Mika");
     closeLoot();
     expect([lootBags(), lootStage()]).toEqual([null, null]);
   });
@@ -151,7 +168,7 @@ describe("a looting round", () => {
     finds.at(-1)!.give(songs("New"));
     await settle();
     expect(status()).toBeNull();
-    expect(walkLoot(1, { target: null, take: null, drop: null })).toBeNull();
+    expect(walkLoot(1, { target: null, take: null, drop: null, map: null })).toBeNull();
   });
 
   it("stays open with the reason when no songs come", async () => {

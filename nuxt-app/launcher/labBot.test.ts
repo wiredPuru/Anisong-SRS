@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mapLand, openLand, type LootTerrain } from "../shared/lootTerrain.ts";
 import { botAnswer, botPick, botTask, botTurn, botWalk, type BotView } from "./labBot.ts";
 
 const view = (over: Partial<BotView> = {}): BotView => ({
@@ -74,22 +75,40 @@ describe("botAnswer", () => {
 });
 
 describe("botWalk", () => {
-  const box = { size: 1000, speed: 200, me: { x: 100, y: 100 }, cards: [], bag: [], carry: 1 };
+  const box = { size: 1000, terrain: openLand(1000), speed: 200, me: { x: 100, y: 100 }, cards: [], bag: [], carry: 1 };
+  const field = mapLand(box.terrain);
+  const to = (x: number, y: number, card = false) => ({ route: [{ x, y }], card });
 
-  it("heads for its goal no faster than a phone can", () => {
-    expect(botWalk(box, { x: 500, y: 100 }, 0.5)).toEqual({ goal: { x: 500, y: 100 }, take: null, to: { x: 200, y: 100 } });
-    expect(botWalk(box, { x: 150, y: 100 }, 5).to).toEqual({ x: 150, y: 100 });
+  it("follows its route no faster than a phone can", () => {
+    expect(botWalk(box, field, to(500, 100), 0.5)).toEqual({ trip: to(500, 100), take: null, to: { x: 200, y: 100 } });
+    expect(botWalk(box, field, to(150, 100), 5).to).toEqual({ x: 150, y: 100 });
   });
 
   it("goes for the nearest card and grabs it in reach, until the bag is full", () => {
     const cards = [{ id: 4, x: 900, y: 100 }, { id: 7, x: 100, y: 180 }];
-    expect(botWalk({ ...box, cards }, { x: 500, y: 100 }, 0.1)).toMatchObject({ goal: { x: 100, y: 180 }, take: 7 });
-    expect(botWalk({ ...box, cards: [cards[0]!] }, null, 0.1)).toMatchObject({ goal: { x: 900, y: 100 }, take: null });
-    expect(botWalk({ ...box, cards, bag: [{}] }, { x: 500, y: 100 }, 0.1)).toMatchObject({ goal: { x: 500, y: 100 }, take: null });
+    expect(botWalk({ ...box, cards }, field, to(500, 100), 0.1)).toMatchObject({ trip: to(100, 180, true), take: 7 });
+    expect(botWalk({ ...box, cards: [cards[0]!] }, field, null, 0.1)).toMatchObject({ trip: to(900, 100, true), take: null });
+    expect(botWalk({ ...box, cards, bag: [{}] }, field, to(500, 100), 0.1)).toMatchObject({ trip: to(500, 100), take: null });
+  });
+
+  it("does not turn back for a nearer card on the way to one", () => {
+    const cards = [{ id: 4, x: 900, y: 100 }, { id: 7, x: 100, y: 400 }];
+    expect(botWalk({ ...box, cards }, field, to(900, 100, true), 0.1).trip).toEqual(to(900, 100, true));
+  });
+
+  it("takes the bridge to a card on the other bank", () => {
+    const terrain: LootTerrain = {
+      ...box.terrain, id: 2,
+      rivers: [{ width: 120, points: [[500, -100], [500, 1100]] }],
+      bridges: [{ x: 500, y: 700, angle: 0, length: 230, width: 130 }],
+    };
+    const { trip } = botWalk({ ...box, terrain, cards: [{ id: 1, x: 800, y: 100 }] }, mapLand(terrain), null, 0.1);
+    expect(trip.route.some(({ x, y }) => Math.abs(x - 500) < 120 && Math.abs(y - 700) < 60)).toBe(true);
+    expect(trip.route.at(-1)).toEqual({ x: 800, y: 100 });
   });
 
   it("picks somewhere new on arriving, and does nothing else while the box is open", () => {
-    expect(botWalk(box, { x: 105, y: 100 }, 0.1, () => 0.9).goal).toEqual({ x: 900, y: 900 });
+    expect(botWalk(box, field, to(105, 100), 0.1, () => 0.9).trip).toEqual(to(900, 900));
     expect(botTask(view({ loot: "looting", buzzer: { canBuzz: true } }), true)).toBeNull();
   });
 });

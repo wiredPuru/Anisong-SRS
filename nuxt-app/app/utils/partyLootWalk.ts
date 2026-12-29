@@ -1,10 +1,10 @@
+import { LOOT_WALL, walkOver, type LootTerrain } from "#shared/lootTerrain";
+
 export interface LootPoint {
   x: number;
   y: number;
 }
 
-/** Keep in step with LOOT_WALL in server/utils/partyLootWorld.ts, or a phone walks where the server will not. */
-export const LOOT_WALL = 30;
 /** How close a card must be to pick it up. Keep in step with LOOT_REACH in server/utils/partyLootWorld.ts. */
 export const LOOT_REACH = 120;
 /** A thumb resting near the middle of the stick stands still. */
@@ -47,9 +47,9 @@ export function stickDirection(dx: number, dy: number, radius: number): LootPoin
   return reach < DEAD_ZONE ? STILL : { x: (dx / distance) * reach, y: (dy / distance) * reach };
 }
 
-export function walk(from: LootPoint, direction: LootPoint, speed: number, seconds: number, size: number): LootPoint {
-  const inside = (value: number) => Math.min(size - LOOT_WALL, Math.max(LOOT_WALL, value));
-  return { x: inside(from.x + direction.x * speed * seconds), y: inside(from.y + direction.y * speed * seconds) };
+export function walk(from: LootPoint, direction: LootPoint, speed: number, seconds: number, terrain: LootTerrain): LootPoint {
+  const inside = (value: number) => Math.min(terrain.size - LOOT_WALL, Math.max(LOOT_WALL, value));
+  return walkOver(terrain, from, { x: inside(from.x + direction.x * speed * seconds), y: inside(from.y + direction.y * speed * seconds) });
 }
 
 /** Moves the player by however far the server put them from where they said they were, keeping the steps taken since. */

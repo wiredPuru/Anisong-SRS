@@ -1,3 +1,5 @@
+import { findRoute, nearestLand, type LandPoint, type LootGround, type LootTerrain } from "../shared/lootTerrain.ts";
+
 type TypedField = "anime" | "slot" | "song" | "artist";
 export type TypedAnswer = Record<TypedField, string>;
 
@@ -38,8 +40,9 @@ export interface BotMemory {
 /** The parts of the looting box (LootPhoneView) a bot walks by. */
 export interface BotBox {
   size: number;
+  terrain: LootTerrain;
   speed: number;
-  me: { x: number; y: number };
+  me: LandPoint;
   /** On the ground and in sight; none before the round starts. */
   cards: { id: number; x: number; y: number }[];
   bag: unknown[];
@@ -91,14 +94,31 @@ export function botAnswer(fields: readonly { id: TypedField }[], truth: BotTruth
   return answer;
 }
 
+/** Where a bot is going, by way of any bridges. */
+export interface BotTrip {
+  /** The rest of the way, ending where it wants to be. */
+  route: LandPoint[];
+  /** Whether a card is waiting there, rather than somewhere to wander to. */
+  card: boolean;
+}
+
 /** Heads for the nearest card while there is room in the bag, and otherwise wanders from spot to spot. */
-export function botWalk({ size, speed, me, cards, bag, carry }: BotBox, goal: BotBox["me"] | null, seconds: number, random = Math.random): { goal: BotBox["me"]; to: BotBox["me"]; take: number | null } {
-  const away = (spot: BotBox["me"]) => Math.hypot(spot.x - me.x, spot.y - me.y);
+export function botWalk({ size, speed, me, cards, bag, carry }: BotBox, ground: LootGround, trip: BotTrip | null, seconds: number, random = Math.random): { trip: BotTrip; to: LandPoint; take: number | null } {
+  const away = (spot: LandPoint) => Math.hypot(spot.x - me.x, spot.y - me.y);
   const card = bag.length < carry ? cards.reduce<BotBox["cards"][number] | null>((best, next) => (best && away(best) <= away(next) ? best : next), null) : null;
   const take = card && away(card) <= GRAB_DISTANCE ? card.id : null;
-  const arrived = !goal || Math.hypot(goal.x - me.x, goal.y - me.y) < NEAR_GOAL;
-  const next = card ? { x: card.x, y: card.y } : arrived ? { x: random() * size, y: random() * size } : goal;
-  const distance = Math.hypot(next.x - me.x, next.y - me.y);
-  const share = distance ? Math.min(1, (speed * seconds) / distance) : 0;
-  return { goal: next, take, to: { x: me.x + (next.x - me.x) * share, y: me.y + (next.y - me.y) * share } };
+  let route = trip?.route ?? [];
+  while (route[0] && away(route[0]) < NEAR_GOAL) route = route.slice(1);
+  let forCard = trip?.card ?? false;
+  // On the way to a card it does not turn for a nearer one, or it could walk back and forth between two banks.
+  if (card && (!forCard || !route.length)) {
+    route = findRoute(ground, me, card);
+    forCard = true;
+  } else if (!route.length || (forCard && bag.length >= carry)) {
+    route = findRoute(ground, me, nearestLand(ground, { x: random() * size, y: random() * size }));
+    forCard = false;
+  }
+  const next = route[0] ?? me;
+  const share = away(next) ? Math.min(1, (speed * seconds) / away(next)) : 0;
+  return { trip: { route, card: forCard }, take, to: { x: me.x + (next.x - me.x) * share, y: me.y + (next.y - me.y) * share } };
 }

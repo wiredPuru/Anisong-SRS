@@ -3,12 +3,12 @@ import { groupTowers } from "~/utils/partyLootWalk";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import type { PartyJoinInfo } from "~/composables/usePartyDisplay";
 
-/** The whole looting box on the big screen, over the paused game. */
+/** The looting map on the big screen, over the paused game. It never shows where anyone is. */
 defineProps<{ join: PartyJoinInfo | null }>();
 
 const stage = usePartyLootStage();
 const ground = computed(() => groupTowers(stage.value?.cards ?? []));
-/** Characters are drawn for a box this wide, so they stay readable however big the real one is. */
+/** Cards are drawn for a box this wide, so they stay readable however big the real one is. */
 const DRAWN_FOR = 820;
 const box = useTemplateRef<HTMLElement>("box");
 const width = ref(0);
@@ -26,7 +26,7 @@ const headline = computed(() => {
 });
 const hint = computed(() => {
   if (stage.value?.phase === "looting") return "Walk up to a card to see its anime. First to grab it owns it! A tower lets you choose from five.";
-  return stage.value?.phase === "over" ? "The quiz is made of the songs you collected." : "Your phone is your character. Have a look around!";
+  return stage.value?.phase === "over" ? "The quiz is made of the songs you collected." : "Your phone is your character. Rivers can only be crossed on a bridge!";
 });
 </script>
 
@@ -42,17 +42,9 @@ const hint = computed(() => {
     </div>
     <div ref="box" class="box">
       <div v-if="stage" class="world" :style="{ '--size': stage.size, '--zoom': width / stage.size, '--grow': stage.size / DRAWN_FOR }">
+        <PartyLootTerrain :terrain="stage.terrain" />
         <PartyLootTower v-for="tower in ground.towers" :key="`tower-${tower.id}`" class="tower" :left="tower.left" :style="{ '--x': tower.x, '--y': tower.y }" />
         <span v-for="card in ground.loose" :key="card.id" class="card" :style="{ '--x': card.x, '--y': card.y }" aria-hidden="true">?</span>
-        <PartyLootWalker
-          v-for="player in stage.players"
-          :id="player.id"
-          :key="player.id"
-          class="player"
-          :name="player.name"
-          :away="player.away"
-          :style="{ '--x': player.x, '--y': player.y }"
-        />
       </div>
     </div>
   </section>
@@ -145,7 +137,6 @@ const hint = computed(() => {
   transform: scale(var(--zoom));
 }
 
-
 .card {
   position: absolute;
   left: -30px;
@@ -159,17 +150,11 @@ const hint = computed(() => {
   color: var(--bg);
   font-size: 38px;
   font-weight: 700;
-  /* Smaller than the players, or a full box has no floor left. */
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.6));
+  /* Small, or a full box has no floor left. */
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.45));
 }
 
 .tower {
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.6));
-}
-
-/* Positions arrive five times a second; this fills in between them. */
-.player {
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(var(--grow));
-  transition: transform 0.25s linear;
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc(var(--grow) * 0.45));
 }
 </style>

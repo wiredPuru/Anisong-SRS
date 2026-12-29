@@ -9,7 +9,7 @@ const field = useTemplateRef<HTMLElement>("field");
 const zoom = ref(1);
 
 // Written straight to the element: sixty times a second is too often for a re-render.
-const { box, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
+const { box, terrain, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
   field.value?.style.setProperty("--me-x", String(x));
   field.value?.style.setProperty("--me-y", String(y));
 });
@@ -64,6 +64,7 @@ onBeforeUnmount(() => watcher?.disconnect());
     @contextmenu.prevent
   >
     <div v-if="box" class="world">
+      <PartyLootTerrain v-if="terrain" :terrain="terrain" />
       <PartyLootTower
         v-for="tower in ground.towers"
         :key="`tower-${tower.id}`"
@@ -93,6 +94,11 @@ onBeforeUnmount(() => watcher?.disconnect());
         :style="{ '--x': player.x, '--y': player.y }"
       />
       <PartyLootWalker v-if="me" :id="me.id" class="mine" :name="me.name" me />
+    </div>
+
+    <div v-if="terrain" class="map" role="img" aria-label="Map of the box with where you are">
+      <PartyLootTerrain :terrain="terrain" class="ground" />
+      <span class="here" />
     </div>
 
     <p class="message" :class="{ clock: looting && !failing, urgent: secondsLeft !== null && secondsLeft <= 10 }">{{ box || failing ? message : "Dropping you in..." }}</p>
@@ -229,6 +235,46 @@ onBeforeUnmount(() => watcher?.disconnect());
 
 .card.near {
   z-index: 1;
+}
+
+/* Below the clock, which can be as wide as the screen. */
+.map {
+  position: absolute;
+  top: calc(66px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 116px;
+  height: 116px;
+  overflow: hidden;
+  border: 2px solid var(--tone-answer);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-sunken) 88%, transparent);
+  pointer-events: none;
+}
+
+.map .ground {
+  border-radius: 0;
+}
+
+/* A bridge drawn to scale would be a speck. */
+.map :deep(.deck) {
+  stroke: var(--wood);
+  stroke-width: calc(var(--size) * 0.02);
+}
+
+.map :deep(:is(.plank, .rail, .ripple, .shine)) {
+  display: none;
+}
+
+.here {
+  position: absolute;
+  left: calc(var(--me-x) / var(--size) * 100%);
+  top: calc(var(--me-y) / var(--size) * 100%);
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+  translate: -50% -50%;
 }
 
 .message,

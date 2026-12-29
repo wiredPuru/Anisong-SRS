@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, LOOT_REACH, LOOT_WALL, scatterCards, takeCard, TOWER_SONGS, walkTo, type LootWorld } from "./partyLootWorld.ts";
+import { LOOT_WALL } from "../../shared/lootTerrain.ts";
+import { bagOf, cardsAround, createLootWorld, dropCard, keepWalkers, LOOT_REACH, scatterCards, takeCard, TOWER_SONGS, walkTo, type LootWorld } from "./partyLootWorld.ts";
 
 const middle = () => 0.5;
 

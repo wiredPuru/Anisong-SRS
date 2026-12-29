@@ -1,4 +1,5 @@
 import type { PartyLootPhase } from "./usePartyPlayer";
+import { canStand, type LootTerrain } from "#shared/lootTerrain";
 import { cardInReach, corrected, isWalkKey, keyDirection, stickDirection, walk, type LootPoint } from "~/utils/partyLootWalk";
 
 // Hand-kept copy of the server's LootPhoneView (server/utils/partyLoot.ts).
@@ -23,6 +24,8 @@ export interface LootChoice {
 export interface LootBox {
   phase: PartyLootPhase;
   size: number;
+  /** Null when this phone already has the map. */
+  terrain: LootTerrain | null;
   speed: number;
   me: LootPoint;
   players: LootWalker[];
@@ -39,8 +42,8 @@ export interface LootWish {
   drop: number | null;
 }
 
-/** Tells the server where this player has walked to and what they pick up; null while there is no box. */
-export type LootSync = (target: LootPoint | null, wish: LootWish | null) => Promise<LootBox | null>;
+/** Tells the server where this player has walked to, what they pick up and which map they have; null while there is no box. */
+export type LootSync = (target: LootPoint | null, wish: LootWish | null, map: number | null) => Promise<LootBox | null>;
 
 const SYNC_MS = 125;
 const RETRY_MS = 700;
@@ -54,6 +57,7 @@ export const STICK_RADIUS = 56;
 /** Walks this player around the box: moves at once here, and lets the server correct it. */
 export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void) {
   const box = shallowRef<LootBox | null>(null);
+  const terrain = shallowRef<LootTerrain | null>(null);
   const stick = ref<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const failing = ref(false);
   /** The card in reach, by id. */
@@ -92,9 +96,8 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
   function step(time: number) {
     const seconds = Math.min(MAX_STEP_SECONDS, (time - lastFrame) / 1000);
     lastFrame = time;
-    if (at && box.value && box.value.phase !== "over") {
-      const { speed, size } = box.value;
-      at = walk(at, stick.value ? stickDirection(stick.value.dx, stick.value.dy, STICK_RADIUS) : keyDirection(held), speed, seconds, size);
+    if (at && box.value && terrain.value && box.value.phase !== "over") {
+      at = walk(at, stick.value ? stickDirection(stick.value.dx, stick.value.dy, STICK_RADIUS) : keyDirection(held), box.value.speed, seconds, terrain.value);
     }
     if (at) {
       onMove(at);
@@ -148,13 +151,13 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     const asked = wish;
     let wait = SYNC_MS;
     try {
-      const reply = await sync(sent, asked);
+      const reply = await sync(sent, asked, terrain.value?.id ?? null);
       if (!alive) return;
       failing.value = false;
       if (wish === asked) wish = null;
       box.value = reply;
       hear(reply, asked);
-      at = reply && (sent && at ? corrected(at, sent, reply.me) : reply.me);
+      at = reply && settled(sent, reply);
     } catch {
       if (!alive) return;
       failing.value = true;
@@ -164,6 +167,14 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     }
     if (wish && !failing.value) wait = 0;
     timer = setTimeout(() => void exchange(), Math.max(0, wait - (performance.now() - started)));
+  }
+
+  /** Where to go on from: the steps taken since `sent` are kept, unless the map changed or they now lead into water. */
+  function settled(sent: LootPoint | null, reply: LootBox): LootPoint {
+    if (reply.terrain) terrain.value = reply.terrain;
+    if (reply.terrain || !sent || !at) return reply.me;
+    const next = corrected(at, sent, reply.me);
+    return terrain.value && !canStand(terrain.value, next) ? reply.me : next;
   }
 
   function press(event: PointerEvent) {
@@ -223,5 +234,5 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     if (noticeTimer) clearTimeout(noticeTimer);
   });
 
-  return { box, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release };
+  return { box, terrain, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release };
 }

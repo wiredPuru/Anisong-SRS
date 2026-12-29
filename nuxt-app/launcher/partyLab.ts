@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { mapLand, type LootGround } from "../shared/lootTerrain.ts";
 import { type CookieJar, createCookieJar } from "./cookieJar.ts";
-import { type BotBox, type BotMemory, type BotSettings, type BotTask, type BotTruth, type BotView, botAnswer, botPick, botTurn, botWalk } from "./labBot.ts";
+import { type BotBox, type BotMemory, type BotSettings, type BotTask, type BotTrip, type BotTruth, type BotView, botAnswer, botPick, botTurn, botWalk } from "./labBot.ts";
 import { copyLabData, randomCardIds } from "./labData.ts";
 import { DOOR_HOME, type Door } from "./partyDoors.ts";
 import { pickPartyDataDir } from "./partyDataDir.ts";
@@ -89,7 +90,7 @@ interface Dummy {
   playerId: number | null;
   memory: BotMemory | null;
   /** Set while the looting box is open: where the bot is, and where it is heading. */
-  walk: { box: BotBox | null; goal: BotBox["me"] | null } | null;
+  walk: { box: BotBox | null; trip: BotTrip | null } | null;
 }
 
 const settings: BotSettings = { accuracy: 60, delay: 4, skips: false };
@@ -144,7 +145,7 @@ async function playBot(dummy: Dummy) {
   const view = await callPhone<BotView>(dummy, "state");
   const { memory, act } = botTurn(view, dummy.memory, settings, Date.now());
   dummy.memory = memory;
-  dummy.walk = view.loot ? (dummy.walk ?? { box: null, goal: null }) : null;
+  dummy.walk = view.loot ? (dummy.walk ?? { box: null, trip: null }) : null;
   if (act) await perform(dummy, view, act, () => Math.random() * 100 < settings.accuracy);
 }
 
@@ -154,11 +155,19 @@ async function runBots() {
   setTimeout(() => void runBots(), BOT_TICK_MS);
 }
 
+let ground: LootGround | null = null;
+/** Worked out once for all bots, which share one map. */
+function groundOf({ terrain }: BotBox): LootGround {
+  if (ground?.terrain.id !== terrain.id) ground = mapLand(terrain);
+  return ground;
+}
+
 async function walkBot(dummy: Dummy, seconds: number) {
   const { walk } = dummy;
   if (!walk) return;
-  const step = walk.box && botWalk(walk.box, walk.goal, seconds);
-  walk.goal = step?.goal ?? null;
+  if (walk.box && ground && walk.box.terrain.id !== ground.terrain.id) walk.trip = null;
+  const step = walk.box && botWalk(walk.box, groundOf(walk.box), walk.trip, seconds);
+  walk.trip = step?.trip ?? null;
   walk.box = (await callPhone<{ box: BotBox | null }>(dummy, "loot", step ? { ...step.to, take: step.take } : {})).box;
 }
 

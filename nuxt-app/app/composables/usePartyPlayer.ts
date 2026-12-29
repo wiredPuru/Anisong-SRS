@@ -387,8 +387,8 @@ export function usePartyPlayer() {
   }
 
   /** One step around the looting box. Not retried: the next step says the same and more. */
-  const lootSync: LootSync = async (target, wish) =>
-    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: { ...target, ...wish }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
+  const lootSync: LootSync = async (target, wish, map) =>
+    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: { ...target, ...wish, map }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
 
   onMounted(() => {
     savedName.value = readStoredName();

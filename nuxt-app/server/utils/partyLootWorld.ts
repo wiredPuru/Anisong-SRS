@@ -1,11 +1,11 @@
+import { canReach, LOOT_WALL, makeTerrain, mapLand, nearestLand, openLand, trustStep, type LootGround } from "../../shared/lootTerrain.ts";
+
 /** World units a second; the phone walks at the same speed (app/utils/partyLootWalk.ts). */
 export const LOOT_SPEED = 260;
 /** Saved-up walking time, so a phone on a slow connection is not held back. */
 const MAX_SAVED_SECONDS = 1.5;
 /** Room for uneven request timing. */
 const SPEED_SLACK = 1.15;
-/** Keeps a whole character inside the walls. */
-export const LOOT_WALL = 30;
 /** About two and a half seconds of walking between neighbouring cards. */
 const UNITS_PER_TITLE = 650;
 const SIZE_MIN = 1800;
@@ -23,6 +23,9 @@ const SEE_DISTANCE = 900;
 export const TOWER_SONGS = 5;
 const CARD_MARGIN = 90;
 const DROP_DISTANCE = 70;
+/** Dry ground around a card, so it can be walked up to and does not hang over a bank. */
+const CARD_ROOM = 45;
+const PLACE_TRIES = 30;
 
 export interface LootPoint {
   x: number;
@@ -46,6 +49,9 @@ export interface LootCard extends LootPoint {
 
 export interface LootWorld {
   size: number;
+  ground: LootGround;
+  /** Draws the rivers; null for an open field. */
+  seed: number | null;
   walkers: Map<number, LootWalker>;
   cards: Map<number, LootCard>;
 }
@@ -66,8 +72,11 @@ export interface LootWalkerView extends LootPoint {
 
 const boxSize = (titles: number) => Math.max(SIZE_MIN, Math.round(Math.sqrt(titles) * UNITS_PER_TITLE));
 
-export function createLootWorld(titles: number): LootWorld {
-  return { size: boxSize(titles), walkers: new Map(), cards: new Map() };
+const drawGround = (size: number, seed: number | null) => mapLand(seed === null ? openLand(size) : makeTerrain(size, seed));
+
+export function createLootWorld(titles: number, seed: number | null = null): LootWorld {
+  const size = boxSize(titles);
+  return { size, seed, ground: drawGround(size, seed), walkers: new Map(), cards: new Map() };
 }
 
 function insideWalls(world: LootWorld, value: number): number {
@@ -82,7 +91,7 @@ export function walkTo(world: LootWorld, playerId: number, target: LootPoint | n
   const walker = world.walkers.get(playerId);
   if (!walker) {
     const spot = () => insideWalls(world, random() * world.size);
-    const landed = { x: spot(), y: spot(), movedAt: now, budget: 0 };
+    const landed = { ...nearestLand(world.ground, { x: spot(), y: spot() }), movedAt: now, budget: 0 };
     world.walkers.set(playerId, landed);
     return { x: landed.x, y: landed.y };
   }
@@ -93,8 +102,8 @@ export function walkTo(world: LootWorld, playerId: number, target: LootPoint | n
     const wanted = { x: insideWalls(world, target.x), y: insideWalls(world, target.y) };
     const wantedDistance = distance(wanted, walker);
     const share = wantedDistance <= walker.budget ? 1 : walker.budget / wantedDistance;
-    walker.x += (wanted.x - walker.x) * share;
-    walker.y += (wanted.y - walker.y) * share;
+    const step = { x: walker.x + (wanted.x - walker.x) * share, y: walker.y + (wanted.y - walker.y) * share };
+    Object.assign(walker, trustStep(world.ground.terrain, { x: walker.x, y: walker.y }, step));
     walker.budget -= wantedDistance * share;
   }
   return { x: walker.x, y: walker.y };
@@ -109,6 +118,17 @@ function shuffled(count: number, random: () => number): number[] {
   return order;
 }
 
+/** Room for a card at a spot the caller picks at random; the closest land when every pick is wet. */
+function dryPlace(ground: LootGround, pick: () => LootPoint): LootPoint {
+  let place = pick();
+  for (let attempt = 0; attempt < PLACE_TRIES; attempt += 1) {
+    const { x, y } = place;
+    if ([[0, 0], [CARD_ROOM, 0], [-CARD_ROOM, 0], [0, CARD_ROOM], [0, -CARD_ROOM]].every(([dx, dy]) => canReach(ground, { x: x + dx!, y: y + dy! }))) return place;
+    place = pick();
+  }
+  return nearestLand(ground, place);
+}
+
 /**
  * Spreads the cards evenly but not in rows, and fits the box to how many there are.
  * Each tower gathers five of them in one place; there are only as many as the cards can fill.
@@ -116,10 +136,11 @@ function shuffled(count: number, random: () => number): number[] {
 export function scatterCards(world: LootWorld, titles: string[], towers = 0, random: () => number = Math.random): void {
   const before = world.size;
   world.size = boxSize(titles.length);
+  if (world.size !== before) world.ground = drawGround(world.size, world.seed);
   // A smaller box brings everyone in together, rather than piling them up along a wall.
   for (const walker of world.walkers.values()) {
-    walker.x = insideWalls(world, (walker.x / before) * world.size);
-    walker.y = insideWalls(world, (walker.y / before) * world.size);
+    const moved = (value: number) => insideWalls(world, (value / before) * world.size);
+    Object.assign(walker, nearestLand(world.ground, { x: moved(walker.x), y: moved(walker.y) }));
   }
   const built = Math.min(towers, Math.floor(titles.length / TOWER_SONGS));
   const inTowers = built * TOWER_SONGS;
@@ -129,7 +150,7 @@ export function scatterCards(world: LootWorld, titles: string[], towers = 0, ran
   const jitter = () => (0.5 + (random() - 0.5) * 0.6) * cell;
   const places = shuffled(side * side, random)
     .slice(0, spots)
-    .map((at) => ({ x: CARD_MARGIN + (at % side) * cell + jitter(), y: CARD_MARGIN + Math.floor(at / side) * cell + jitter() }));
+    .map((at) => dryPlace(world.ground, () => ({ x: CARD_MARGIN + (at % side) * cell + jitter(), y: CARD_MARGIN + Math.floor(at / side) * cell + jitter() })));
   // The first places are the towers.
   const order = shuffled(titles.length, random);
   world.cards = new Map(
@@ -171,11 +192,16 @@ export function dropCard(world: LootWorld, playerId: number, cardId: number, ran
   const card = world.cards.get(cardId);
   const walker = world.walkers.get(playerId);
   if (!card || !walker || card.holder !== playerId) return false;
-  const angle = random() * Math.PI * 2;
+  const first = random() * Math.PI * 2;
+  // Beside them on dry land, or at their feet when there is none.
+  const spots = [0, 1, 2, 3, 4, 5, 6, 7].map((turn) => {
+    const angle = first + (turn * Math.PI) / 4;
+    return { x: insideWalls(world, walker.x + Math.cos(angle) * DROP_DISTANCE), y: insideWalls(world, walker.y + Math.sin(angle) * DROP_DISTANCE) };
+  });
+  const { x, y } = spots.find((spot) => canReach(world.ground, spot)) ?? walker;
   card.holder = null;
   card.tower = null;
-  card.x = insideWalls(world, walker.x + Math.cos(angle) * DROP_DISTANCE);
-  card.y = insideWalls(world, walker.y + Math.sin(angle) * DROP_DISTANCE);
+  Object.assign(card, { x, y });
   return true;
 }
 

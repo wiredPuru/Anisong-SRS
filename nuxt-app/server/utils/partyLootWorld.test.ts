@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createLootWorld, keepWalkers, listWalkers, LOOT_SPEED, LOOT_WALL, scatterCards, walkTo } from "./partyLootWorld.ts";
+import { canReach, LOOT_WALL, nearestLand } from "../../shared/lootTerrain.ts";
+import { createLootWorld, dropCard, keepWalkers, listWalkers, LOOT_SPEED, scatterCards, walkTo } from "./partyLootWorld.ts";
 
 const middle = () => 0.5;
 
@@ -64,6 +65,46 @@ describe("walkTo", () => {
     const world = worldWith();
     const start = world.size / 2;
     expect(walkTo(world, 1, { x: start + 50, y: start }, -1000)).toEqual({ x: start, y: start });
+  });
+});
+
+describe("a box with rivers", () => {
+  const worlds = Array.from({ length: 10 }, (_, n) => {
+    const world = createLootWorld(200, n * 97);
+    for (let id = 1; id <= 5; id += 1) walkTo(world, id, null, 0);
+    scatterCards(world, Array.from({ length: 60 }, (_, title) => `Show ${title}`), 5);
+    return world;
+  });
+
+  it("puts every player and card where they can be walked to, even after the box shrinks", () => {
+    for (const { ground, walkers, cards, size } of worlds) {
+      expect(ground.terrain).toMatchObject({ size });
+      expect(ground.terrain.rivers.length).toBeGreaterThan(0);
+      for (const spot of [...walkers.values(), ...cards.values()]) expect(canReach(ground, spot)).toBe(true);
+    }
+  });
+
+  it("does not let a phone claim the other bank", () => {
+    const world = createLootWorld(5, 3);
+    const { rivers: [river], bridges: [bridge] } = world.ground.terrain;
+    walkTo(world, 1, null, 0);
+    const [x, y] = river!.points.find((point) => Math.hypot(point[0] - bridge!.x, point[1] - bridge!.y) > 300 && Math.min(...point) > 300 && Math.max(...point) < world.size - 300)!;
+    const across = { x: Math.cos((bridge!.angle * Math.PI) / 180) * 150, y: Math.sin((bridge!.angle * Math.PI) / 180) * 150 };
+    const start = nearestLand(world.ground, { x: x - across.x, y: y - across.y });
+    Object.assign(world.walkers.get(1)!, start);
+    const claimed = nearestLand(world.ground, { x: x + across.x, y: y + across.y });
+    const end = walkTo(world, 1, claimed, 5000);
+    expect(Math.hypot(end.x - claimed.x, end.y - claimed.y)).toBeGreaterThan(100);
+  });
+
+  it("lays a dropped card on dry land", () => {
+    for (const world of worlds) {
+      const card = [...world.cards.values()][0]!;
+      Object.assign(world.walkers.get(1)!, { x: world.ground.terrain.bridges[0]!.x, y: world.ground.terrain.bridges[0]!.y });
+      card.holder = 1;
+      dropCard(world, 1, card.id);
+      expect(canReach(world.ground, card)).toBe(true);
+    }
   });
 });
 

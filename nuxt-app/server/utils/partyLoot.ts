@@ -1,3 +1,4 @@
+import type { LootTerrain } from "../../shared/lootTerrain.ts";
 import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
 import type { LootSetup } from "./partyLootSetup.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
@@ -12,6 +13,8 @@ import { getPartyState, playLootedSongs, setPartyLoot } from "./partyStore.ts";
 export interface LootPhoneView {
   phase: PartyLootPhase;
   size: number;
+  /** Rivers, bridges and the rest; null when the phone already has this map. */
+  terrain: LootTerrain | null;
   /** World units a second, so the phone walks as fast as the server allows. */
   speed: number;
   me: LootPoint;
@@ -29,16 +32,18 @@ export interface LootStep {
   target: LootPoint | null;
   take: number | null;
   drop: number | null;
+  /** The id of the map the phone has. */
+  map: number | null;
 }
 
 type NamedWalker = LootWalkerView & { name: string };
 
-/** The whole box for the big screen, which everyone in the room can see: no titles, and nothing about bags. */
+/** The map for the big screen, which everyone in the room can see: no players, no titles, and nothing about bags. */
 export interface LootStage {
   phase: PartyLootPhase;
   size: number;
   msLeft: number | null;
-  players: NamedWalker[];
+  terrain: LootTerrain;
   cards: (LootPoint & { id: number; tower: number | null })[];
 }
 
@@ -84,7 +89,7 @@ export function openLoot(given?: LootSetup): void {
   if (given) storeLootSetup(given);
   const setup = given ?? loadLootSetup();
   stopTimer();
-  const opened: OpenBox = { world: createLootWorld(setup.titles), setup, songs: [], endsAt: null };
+  const opened: OpenBox = { world: createLootWorld(setup.titles, Math.floor(Math.random() * 2 ** 32)), setup, songs: [], endsAt: null };
   box = opened;
   setPartyLoot({ phase: "preparing", wanted: setup.titles, found: 0, carry: setup.carry, seconds: setup.seconds, endsAt: null, error: null });
   void fillBox(opened);
@@ -155,11 +160,12 @@ function namedWalkers({ box: { world } }: Opened, now: number): NamedWalker[] {
   return listWalkers(world, now).map((walker) => ({ ...walker, name: names.get(walker.id) ?? "" }));
 }
 
-function phoneView(open: Opened, playerId: number, me: LootPoint, took: LootTake | null, now: number): LootPhoneView {
+function phoneView(open: Opened, playerId: number, me: LootPoint, took: LootTake | null, now: number, map: number | null): LootPhoneView {
   const { box: { world, setup }, status: { phase } } = open;
   return {
     phase,
     size: world.size,
+    terrain: world.ground.terrain.id === map ? null : world.ground.terrain,
     speed: LOOT_SPEED,
     me,
     players: namedWalkers(open, now).filter(({ id }) => id !== playerId),
@@ -172,7 +178,7 @@ function phoneView(open: Opened, playerId: number, me: LootPoint, took: LootTake
 }
 
 /** Moves a player, picks up or drops what they asked to, and tells them what is around; null while there is no box. */
-export function walkLoot(playerId: number, { target, take, drop }: LootStep, now = Date.now()): LootPhoneView | null {
+export function walkLoot(playerId: number, { target, take, drop, map }: LootStep, now = Date.now()): LootPhoneView | null {
   const open = openBox();
   if (!open) return null;
   const { world, setup } = open.box;
@@ -183,7 +189,7 @@ export function walkLoot(playerId: number, { target, take, drop }: LootStep, now
     if (take !== null) took = takeCard(world, playerId, take, setup.carry, drop);
     else if (drop !== null) dropCard(world, playerId, drop);
   }
-  return phoneView(open, playerId, me, took, now);
+  return phoneView(open, playerId, me, took, now, map);
 }
 
 /** What a player's phone shows, for the host to look at; the middle of the box for someone not in it. */
@@ -192,9 +198,8 @@ export function lookLoot(playerId: number, now = Date.now()): LootPhoneView | nu
   if (!open) return null;
   const { size, walkers } = open.box.world;
   const { x, y } = walkers.get(playerId) ?? { x: size / 2, y: size / 2 };
-  return phoneView(open, playerId, { x, y }, null, now);
+  return phoneView(open, playerId, { x, y }, null, now, null);
 }
-
 
 export function lootStage(now = Date.now()): LootStage | null {
   const open = openBox();
@@ -204,7 +209,7 @@ export function lootStage(now = Date.now()): LootStage | null {
     phase,
     size: world.size,
     msLeft: msLeft(open, now),
-    players: namedWalkers(open, now),
+    terrain: world.ground.terrain,
     cards: phase === "looting" ? cardsLeft(world).map(({ id, x, y, tower }) => ({ id, x: Math.round(x), y: Math.round(y), tower })) : [],
   };
 }

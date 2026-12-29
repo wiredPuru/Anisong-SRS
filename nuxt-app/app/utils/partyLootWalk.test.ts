@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, LOOT_WALL, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
-import { LOOT_REACH as SERVER_REACH, LOOT_WALL as SERVER_WALL } from "../../server/utils/partyLootWorld";
+import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
+import { LOOT_REACH as SERVER_REACH } from "../../server/utils/partyLootWorld";
+import { LOOT_WALL, openLand } from "#shared/lootTerrain";
 
 const length = ({ x, y }: { x: number; y: number }) => Math.hypot(x, y);
 
@@ -26,10 +27,9 @@ describe("steering", () => {
 });
 
 describe("walking", () => {
-  it("covers speed times time and stops at the same walls as the server", () => {
-    expect(walk({ x: 100, y: 100 }, { x: 1, y: 0 }, 200, 0.5, 1000)).toEqual({ x: 200, y: 100 });
-    expect(walk({ x: 990, y: 5 }, { x: 1, y: -1 }, 200, 1, 1000)).toEqual({ x: 1000 - LOOT_WALL, y: LOOT_WALL });
-    expect(LOOT_WALL).toBe(SERVER_WALL);
+  it("covers speed times time and stops at the walls", () => {
+    expect(walk({ x: 100, y: 100 }, { x: 1, y: 0 }, 200, 0.5, openLand(1000))).toEqual({ x: 200, y: 100 });
+    expect(walk({ x: 990, y: 5 }, { x: 1, y: -1 }, 200, 1, openLand(1000))).toEqual({ x: 1000 - LOOT_WALL, y: LOOT_WALL });
   });
 
   it("keeps the steps taken while the server answered", () => {
