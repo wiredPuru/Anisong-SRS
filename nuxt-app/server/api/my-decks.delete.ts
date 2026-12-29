@@ -1,0 +1,9 @@
+import { parseDeckRef, removeMyDeck } from "../utils/myDecks.ts";
+
+export default defineEventHandler(async (event) => {
+  const body = await readBody(event);
+  const ref = parseDeckRef(body);
+  if ("error" in ref) throw createError({ statusCode: 400, statusMessage: ref.error });
+  removeMyDeck(ref);
+  return { success: true };
+});

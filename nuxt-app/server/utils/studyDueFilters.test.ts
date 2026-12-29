@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
-import { anime, card, deck, deckCard, song } from "../db/schema.ts";
+import { anime, card, deck, deckCard, myDeck, song } from "../db/schema.ts";
 import { getDueCardCount, getNextDueCard, getUpcomingDueCards, getWithheldNewCount } from "./cards.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import type { AnimeSeason } from "../lib/anilist.ts";
@@ -29,6 +29,7 @@ function addCard(title: string, aniListId: number, year: number, season: AnimeSe
     details: { year, season, format: "TV", averageScore: 70, genres: [], tags: [] },
   });
   const songRow = upsertSong({ animeId: animeRow.id, artistId: getOrCreateArtist("Artist").id, title, themeSlot: "OP1", animethemesThemeId: null });
+  db.insert(myDeck).values({ type: "artist", refId: songRow.artistId, newCardsPerDay: 0 }).onConflictDoNothing().run();
   cardIds[title] = db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: "https://a.animethemes.moe/x.ogg", streak: 1, nextReviewAt: new Date(0) }).returning().get().id;
 }
 

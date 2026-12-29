@@ -1,0 +1,396 @@
+<script setup lang="ts">
+import type { MyDeck, MyDeckRef } from "~/composables/useMyDecks";
+import { coverInitial, coverTint } from "~/utils/coverFallback";
+import type { ScopePick } from "~/utils/scopePick";
+import { countActiveFilters, readStoredFilters, STUDY_FILTERS_STORAGE_KEY } from "~/utils/studyFilters";
+
+const { data, error, refresh } = await useMyDecks();
+const decks = computed(() => data.value?.decks ?? []);
+const all = computed(() => data.value?.all ?? { new: 0, learning: 0, review: 0 });
+const allDue = computed(() => all.value.new + all.value.learning + all.value.review);
+const keyOf = (deck: MyDeckRef) => `${deck.type}:${deck.id}`;
+const added = computed(() => decks.value.map(keyOf));
+const hasOwnGrading = computed(() => decks.value.some((deck) => deck.criterion !== "title"));
+
+const COUNT_COLUMNS = [
+  { key: "new", label: "New" },
+  { key: "learning", label: "Learning" },
+  { key: "review", label: "Review" },
+] as const;
+
+const TYPE_LABELS = { artist: "Artist", anime: "Anime", created: "Created deck" } as const;
+
+function describeDeck(deck: MyDeck): string {
+  const cards = `${deck.cardCount} ${deck.cardCount === 1 ? "card" : "cards"}`;
+  const grading = deck.criterion === "title" ? "" : ` · Graded on ${describeCriterion(deck.criterion).chip}`;
+  return `${TYPE_LABELS[deck.type]} · ${cards}${grading}`;
+}
+
+const brokenCovers = ref(new Set<string>());
+const listRef = ref<HTMLElement | null>(null);
+// A picture that failed before the page took over never reports its error.
+onMounted(() => {
+  for (const img of listRef.value?.querySelectorAll("img") ?? []) {
+    if (img.complete && img.naturalWidth === 0) brokenCovers.value.add(img.getAttribute("src") ?? "");
+  }
+});
+const actionError = ref<string | null>(null);
+const removing = ref<string | null>(null);
+
+async function add(pick: ScopePick) {
+  if (pick.type === "all") return;
+  actionError.value = null;
+  try {
+    await addToMyDecks(pick);
+    await refresh();
+  } catch (err) {
+    actionError.value = extractErrorMessage(err, "Failed to add that deck.");
+  }
+}
+
+async function remove(deck: MyDeck) {
+  actionError.value = null;
+  removing.value = keyOf(deck);
+  try {
+    await removeFromMyDecks(deck);
+    await refresh();
+  } catch (err) {
+    actionError.value = extractErrorMessage(err, "Failed to remove that deck.");
+  } finally {
+    removing.value = null;
+  }
+}
+
+// These counts ignore Study's saved filters, so say when a session will be shorter.
+const activeFilters = ref(0);
+onMounted(() => {
+  try {
+    activeFilters.value = countActiveFilters(readStoredFilters(localStorage.getItem(STUDY_FILTERS_STORAGE_KEY)));
+  } catch {
+    // Without storage nothing is saved, so no filter is on.
+  }
+});
+</script>
+
+<template>
+  <main class="my-decks">
+    <header class="my-decks-header">
+      <h1>My decks</h1>
+      <StudyScopePicker label="+ Add a deck" :scope="null" adding :added="added" @select="add" />
+      <NuxtLink v-if="decks.length" to="/study?type=all" class="study-all">Study all ({{ allDue }})</NuxtLink>
+    </header>
+
+    <div class="my-decks-body">
+      <p v-if="actionError" class="action-error" role="alert">{{ actionError }}</p>
+      <div v-if="error" class="state state-error">
+        <MascotState pose="slump">Couldn't load your decks. Try refreshing.</MascotState>
+      </div>
+      <div v-else-if="!decks.length" class="state">
+        <MascotState pose="point">
+          <strong>Nothing to study yet</strong>
+          <p>
+            Add an artist, an anime or a deck of your own and its cards start coming up here, a few new ones a day.
+            Everything else stays in your library.
+          </p>
+        </MascotState>
+      </div>
+      <template v-else>
+        <div class="deck-row deck-head" aria-hidden="true">
+          <div class="deck-main">
+            <span class="deck-head-name">Deck</span>
+            <span v-for="column in COUNT_COLUMNS" :key="column.key" class="deck-count">{{ column.label }}</span>
+          </div>
+        </div>
+        <ul ref="listRef" class="deck-list">
+          <li v-for="deck in decks" :key="keyOf(deck)" class="deck-row">
+            <NuxtLink :to="{ path: '/study', query: { type: deck.type, id: deck.id } }" class="deck-main">
+              <NetworkImage
+                v-if="deck.coverImageUrl && !brokenCovers.has(deck.coverImageUrl)"
+                :src="deck.coverImageUrl"
+                alt=""
+                class="deck-cover"
+                @error="brokenCovers.add(deck.coverImageUrl)"
+              />
+              <span v-else class="deck-cover deck-monogram" :style="{ '--tint': `var(${coverTint(deck.id)})` }" aria-hidden="true">{{ coverInitial(deck.label) }}</span>
+              <span class="deck-text">
+                <span class="deck-name">{{ deck.label }}</span>
+                <small>{{ describeDeck(deck) }}</small>
+              </span>
+              <span
+                v-for="column in COUNT_COLUMNS"
+                :key="column.key"
+                class="deck-count"
+                :class="[`count-${column.key}`, { none: deck.due[column.key] === 0 }]"
+                :aria-label="`${deck.due[column.key]} ${column.label.toLowerCase()}`"
+              >{{ deck.due[column.key] }}</span>
+            </NuxtLink>
+            <div class="deck-side">
+              <DeckNewCardsControl :deck="deck" :deck-name="deck.label" :per-day="deck.newCardsPerDay" @saved="refresh()" />
+              <button
+                type="button"
+                class="remove-btn"
+                :disabled="removing === keyOf(deck)"
+                :aria-label="`Remove ${deck.label} from My decks`"
+                title="Remove from My decks. Its cards and their progress stay."
+                @click="remove(deck)"
+              >
+                Remove
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-if="hasOwnGrading" class="note">
+          Study all covers the decks graded on the anime title. Open a deck with its own grading to study it.
+        </p>
+        <p v-if="activeFilters" class="note">
+          {{ activeFilters }} study {{ activeFilters === 1 ? "filter is" : "filters are" }} on, so a session may have fewer cards than this.
+          Change that under Filters while studying.
+        </p>
+      </template>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.my-decks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.my-decks-header {
+  position: relative;
+  z-index: var(--z-chrome);
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  min-height: var(--header-height);
+  padding: 14px 28px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border);
+}
+
+h1 {
+  margin: 0;
+  font: 400 19px/1 var(--font-display);
+}
+
+.study-all {
+  margin-left: auto;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.my-decks-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.my-decks-body > * {
+  max-width: 1000px;
+  margin-inline: auto;
+}
+
+.state {
+  padding: 48px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.state strong {
+  color: var(--text);
+  font: 400 22px var(--font-display);
+}
+
+.state p {
+  max-width: 440px;
+  margin: 8px auto 0;
+}
+
+.state-error,
+.action-error {
+  color: var(--fail);
+}
+
+.deck-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.deck-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.deck-row:not(.deck-head):hover {
+  border-color: var(--accent);
+}
+
+.deck-head {
+  margin-bottom: 6px;
+  border-color: transparent;
+  background: none;
+}
+
+.deck-main {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) repeat(3, 72px);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.deck-head .deck-main {
+  padding-block: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.deck-head-name {
+  grid-column: span 2;
+}
+
+.deck-head .deck-count {
+  font: inherit;
+}
+
+.deck-cover {
+  width: 44px;
+  height: 60px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+
+.deck-monogram {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tint) 22%, var(--surface-raised));
+  color: var(--tint);
+  font: 400 20px var(--font-display);
+}
+
+.deck-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.deck-name {
+  display: block;
+  font-weight: 700;
+}
+
+.deck-text small {
+  color: var(--muted);
+}
+
+.deck-count {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-new {
+  color: var(--accent);
+}
+
+.count-learning {
+  color: var(--warning);
+}
+
+.count-review {
+  color: var(--pass);
+}
+
+.deck-count.none {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.deck-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+}
+
+.remove-btn {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.remove-btn:hover {
+  border-color: var(--fail);
+  color: var(--fail);
+}
+
+.note {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 820px) {
+  .my-decks-header {
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .study-all {
+    padding: 8px 14px;
+  }
+
+  .my-decks-body {
+    flex: none;
+    overflow: visible;
+    padding: 16px;
+  }
+
+  .deck-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .deck-main {
+    grid-template-columns: 40px minmax(0, 1fr) repeat(3, 46px);
+    gap: 8px;
+  }
+
+  .deck-head .deck-main {
+    font-size: 11px;
+  }
+
+  .deck-cover {
+    width: 40px;
+    height: 54px;
+  }
+
+  .deck-side {
+    padding-top: 0;
+  }
+}
+</style>

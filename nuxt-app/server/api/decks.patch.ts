@@ -1,5 +1,5 @@
 import { parseDeckPatchBody } from "../utils/deckPatch.ts";
-import { renameManualDeck, setManualDeckCriterion, setManualDeckNewCardsPerDay, type ManualDeckResult } from "../utils/decks.ts";
+import { renameManualDeck, setManualDeckCriterion, type ManualDeckResult } from "../utils/decks.ts";
 
 export default defineEventHandler(async (event) => {
   const parsed = parseDeckPatchBody(await readBody(event));
@@ -14,9 +14,6 @@ export default defineEventHandler(async (event) => {
     parsed.name !== undefined ? renameManualDeck(parsed.id, parsed.name) : undefined;
   if (parsed.gradingCriterion !== undefined && (!result || "deck" in result)) {
     result = setManualDeckCriterion(parsed.id, parsed.gradingCriterion);
-  }
-  if (parsed.newCardsPerDay !== undefined && (!result || "deck" in result)) {
-    result = setManualDeckNewCardsPerDay(parsed.id, parsed.newCardsPerDay);
   }
 
   if (!result || "notFound" in result) {

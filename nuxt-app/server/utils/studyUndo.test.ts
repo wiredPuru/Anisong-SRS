@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, card, cardTrack, deck, deckCard, reviewLog, song } from "../db/schema.ts";
+import { anime, card, cardTrack, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { getNewCardsTodayInfo } from "./cards.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { recordReview } from "./study.ts";
@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.delete(deck).run(); db.delete(reviewLog).run(); db.delete(cardTrack).run(); db.delete(card).run(); db.delete(song).run(); db.delete(anime).run();
+  db.delete(myDeck).run(); db.delete(deck).run(); db.delete(reviewLog).run(); db.delete(cardTrack).run(); db.delete(card).run(); db.delete(song).run(); db.delete(anime).run();
 });
 
 describe("undoReview", () => {
@@ -99,7 +99,8 @@ describe("undoReview", () => {
   it("gives back a new card's slot in today's new-card count", () => {
     db.update(card).set({ box: 1, streak: 0 }).where(eq(card.id, cardId)).run();
     db.update(card).set({ streak: 0 }).where(eq(card.id, cardId)).run();
-    const deckId = db.insert(deck).values({ name: "Paced", newCardsPerDay: 5 }).returning().get().id;
+    const deckId = db.insert(deck).values({ name: "Paced" }).returning().get().id;
+    db.insert(myDeck).values({ type: "created", refId: deckId, newCardsPerDay: 5 }).run();
     db.insert(deckCard).values({ deckId, cardId }).run();
     const before = getNewCardsTodayInfo().introduced;
     const logId = reviewed(recordReview(cardId, "pass"));

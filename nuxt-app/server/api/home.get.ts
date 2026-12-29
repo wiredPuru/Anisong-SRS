@@ -1,4 +1,5 @@
-import { getCardMaturityBreakdown, getDueCardBreakdown, listRecentCards } from "../utils/cards.ts";
+import { getCardMaturityBreakdown, listRecentCards } from "../utils/cards.ts";
+import { myDecksDue } from "../utils/myDecks.ts";
 import {
   getReviewHeatmap,
   getReviewTimeline,
@@ -11,7 +12,7 @@ export default defineEventHandler(() => {
   const timeline = getReviewTimeline("30");
 
   return {
-    due: getDueCardBreakdown({ type: "all" }),
+    due: myDecksDue(),
     cardMaturity: getCardMaturityBreakdown(),
     streakDays: getStudyStreak(),
     recentReviews: summarizeTimeline(timeline),

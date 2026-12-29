@@ -70,6 +70,8 @@ export function useStudySession(
   // card coming right back up) - lets the player key off "this presentation"
   // rather than "this card id" so it always gets a fresh mount.
   const presentationKey = ref(0);
+  // False for a deck outside My decks, which Study serves nothing from.
+  const inMyDecks = ref(true);
   const newCardsToday = ref<NewCardsToday | null>(null);
   const dueCount = ref(0);
   const offlineHidden = ref(0);
@@ -110,6 +112,7 @@ export function useStudySession(
     try {
       const result = await $fetch<{
         card: CardWithDetails | null;
+        inMyDecks: boolean;
         criterion: GradingCriterion;
         newCardsToday: NewCardsToday;
         practice?: boolean;
@@ -132,6 +135,7 @@ export function useStudySession(
       // A deck or filter switched while this was in flight: its card is stale.
       if (!isCurrent()) return false;
       currentCard.value = result.card;
+      inMyDecks.value = result.inMyDecks;
       criterion.value = result.criterion;
       practice.value = result.practice === true;
       sessionComplete.value = result.card === null;
@@ -270,6 +274,7 @@ export function useStudySession(
     loading,
     error,
     sessionComplete,
+    inMyDecks,
     reviewing,
     reviewedCount,
     presentationKey,

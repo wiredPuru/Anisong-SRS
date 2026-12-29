@@ -1,11 +1,18 @@
-import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { deck, deckCard, reviewLog } from "../db/schema.ts";
+import { card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { trackBoxExpr, trackStreakExpr } from "./cardTrack.ts";
 import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 
+export interface DeckRef {
+  type: "artist" | "anime" | "created";
+  id: number;
+}
+
+/** A deck in My decks; `id` is its my_deck row. */
 export interface PacedDeck {
   id: number;
+  deck: DeckRef;
   newCardsPerDay: number;
 }
 
@@ -21,27 +28,40 @@ export function isNewCondition(criterion: GradingCriterion) {
   )!;
 }
 
-/**
- * Decks that add new cards on this track, or just the one asked for. A deck
- * graded on something else only feeds its own sessions, while a plain
- * anime-title deck feeds whatever a library-wide session is asking.
- */
-export function listPacedDecks(criterion: GradingCriterion, deckId: number | null = null): PacedDeck[] {
-  const scope =
-    deckId === null
-      ? or(eq(deck.gradingCriterion, criterion), eq(deck.gradingCriterion, DEFAULT_GRADING_CRITERION))
-      : eq(deck.id, deckId);
-  return db
-    .select({ id: deck.id, newCardsPerDay: deck.newCardsPerDay })
-    .from(deck)
-    .where(and(gt(deck.newCardsPerDay, 0), scope))
-    .orderBy(asc(deck.id))
-    .all();
+/** The cards of one deck, as a condition on the card row alone. */
+export function deckMembers({ type, id }: DeckRef) {
+  if (type === "created") return inArray(card.id, db.select({ id: deckCard.cardId }).from(deckCard).where(eq(deckCard.deckId, id)));
+  const owner = type === "artist" ? song.artistId : song.animeId;
+  return inArray(card.songId, db.select({ id: song.id }).from(song).where(eq(owner, id)));
 }
 
-/** How many of each deck's cards had their first review on this track today. */
-export function introducedTodayByDeck(deckIds: readonly number[], criterion: GradingCriterion): Map<number, number> {
-  if (deckIds.length === 0) return new Map();
+/**
+ * The decks in My decks that feed this track, or just the one asked for. A deck
+ * graded on something else only feeds its own sessions, while a plain
+ * anime-title deck feeds whatever a Study all session is asking.
+ */
+export function listPacedDecks(criterion: GradingCriterion, only: DeckRef | null = null): PacedDeck[] {
+  const gradedOn = sql<GradingCriterion>`coalesce(${deck.gradingCriterion}, ${DEFAULT_GRADING_CRITERION})`;
+  const scope = only
+    ? and(eq(myDeck.type, only.type), eq(myDeck.refId, only.id))
+    : or(eq(gradedOn, criterion), eq(gradedOn, DEFAULT_GRADING_CRITERION));
+  return db
+    .select({ id: myDeck.id, type: myDeck.type, refId: myDeck.refId, newCardsPerDay: myDeck.newCardsPerDay })
+    .from(myDeck)
+    .leftJoin(deck, and(eq(myDeck.type, "created"), eq(deck.id, myDeck.refId)))
+    .where(scope)
+    .orderBy(asc(myDeck.id))
+    .all()
+    .map(({ id, type, refId, newCardsPerDay }) => ({ id, deck: { type, id: refId }, newCardsPerDay }));
+}
+
+/** Any card of these decks; nothing at all when there are none. */
+export function anyDeckMembers(decks: readonly PacedDeck[]) {
+  return decks.length ? or(...decks.map((entry) => deckMembers(entry.deck))) : sql`0`;
+}
+
+/** How many of each deck's cards had their first review on this track today, by my_deck row. */
+export function introducedTodayByDeck(decks: readonly PacedDeck[], criterion: GradingCriterion): Map<number, number> {
   const startOfToday = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
   // A first logged review that started from box 2+ or mid-streak is a card
   // carried over from before the history was cleared, not a new one.
@@ -53,13 +73,12 @@ export function introducedTodayByDeck(deckIds: readonly number[], criterion: Gra
     .having(
       sql`min(${reviewLog.reviewedAt}) >= ${startOfToday} and max(case when ${reviewLog.boxBefore} = 1 and coalesce(${reviewLog.streakBefore}, 0) = 0 then 1 else 0 end) = 1`,
     );
-  const rows = db
-    .select({ deckId: deckCard.deckId, introduced: sql<number>`count(*)`.mapWith(Number) })
-    .from(deckCard)
-    .where(and(inArray(deckCard.deckId, [...deckIds]), inArray(deckCard.cardId, firstToday)))
-    .groupBy(deckCard.deckId)
-    .all();
-  return new Map(rows.map((row) => [row.deckId, row.introduced]));
+  return new Map(
+    decks.map((entry) => [
+      entry.id,
+      db.select({ introduced: sql<number>`count(*)`.mapWith(Number) }).from(card).where(and(deckMembers(entry.deck), inArray(card.id, firstToday))).get()!.introduced,
+    ]),
+  );
 }
 
 /**
@@ -67,7 +86,7 @@ export function introducedTodayByDeck(deckIds: readonly number[], criterion: Gra
  * holds still all day, so the same cards stay picked as the session goes on.
  */
 export function drawNewCards(
-  decks: readonly PacedDeck[],
+  decks: readonly Pick<PacedDeck, "id" | "newCardsPerDay">[],
   introduced: ReadonlyMap<number, number>,
   candidates: readonly { deckId: number; cardId: number }[],
   rank: (cardId: number) => number,

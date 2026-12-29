@@ -9,6 +9,15 @@ vi.mock("./mediaLibrary.ts", async (importOriginal) => ({
   getThemesOnly: () => themesOnly.value,
 }));
 
+vi.mock("../db/client.ts", async () => {
+  const { default: Database } = await import("better-sqlite3");
+  const { drizzle } = await import("drizzle-orm/better-sqlite3");
+  const { migrate } = await import("drizzle-orm/better-sqlite3/migrator");
+  const db = drizzle(new Database(":memory:"));
+  migrate(db, { migrationsFolder: "server/db/migrations" });
+  return { db };
+});
+
 describe("baseDueCondition themes-only filter", () => {
   const dueSql = () => db.select().from(card).where(baseDueCondition()).toSQL().sql;
 

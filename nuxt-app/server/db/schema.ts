@@ -131,11 +131,28 @@ export const deck = sqliteTable("deck", {
   name: text("name").notNull().unique(),
   gradingCriterion: text("grading_criterion").$type<GradingCriterion>().notNull().default("title"),
   imagePath: text("image_path"),
+  // Unused since My decks holds the number (myDeck.newCardsPerDay).
   newCardsPerDay: integer("new_cards_per_day").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
 });
+
+// What the user has chosen to study: only these decks count as due. An artist or
+// anime is a grouping with no row of its own, so refId has no foreign key.
+export const myDeck = sqliteTable(
+  "my_deck",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    type: text("type").$type<"artist" | "anime" | "created">().notNull(),
+    refId: integer("ref_id").notNull(),
+    newCardsPerDay: integer("new_cards_per_day").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [unique("my_deck_unique").on(table.type, table.refId)],
+);
 
 export const deckCard = sqliteTable(
   "deck_card",
@@ -158,7 +175,7 @@ export const mediaLibrarySettings = sqliteTable("media_library_settings", {
     .notNull()
     .default(sql`'[]'`),
   defaultDownloadFolder: text("default_download_folder"),
-  // Unused since new cards are paced per deck (deck.newCardsPerDay).
+  // Unused since new cards are paced per deck (myDeck.newCardsPerDay).
   dailyNewCardLimit: integer("daily_new_card_limit"),
   boxOneStreakRequired: integer("box_one_streak_required").notNull().default(2),
   streamCacheMaxBytes: integer("stream_cache_max_bytes").notNull().default(1_073_741_824),

@@ -3632,6 +3632,12 @@ amount that sets its share of the songs, in and outside the library. No
     from AniList relations kept in `anime_relation` (`animeSeries.ts`), and from titles until those are known
     (`seriesIndex.ts`). Loot and team event picks are unchanged. Auto effects (154) also offer "Random effect, muted".
 
+163. **My decks** - done 2026-12-28. `/study` is now an overview of the decks the user added (artist, anime or created), each
+    with New, Learning and Review counts, a new-cards-a-day number (5 when added) and Remove; `/study?type=` opens a session.
+    Only these decks count as due anywhere (Study, Home, tiles, the `/stats` forecast). Study all covers the ones graded on the
+    anime title. An artist or anime always covers all its cards. Replaces 137's per-deck number and its settings. `myDecks.ts`,
+    `/api/my-decks`, migration `0063`. Listen and Party still use the whole library.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3934,6 +3940,13 @@ Feature 13a. A user-created, flat (no parent/child) named deck.
   deck's custom picture inside `deck-images/` beside the database; null means
   the existing tinted placeholder. Manual decks only.
 - `createdAt` (datetime)
+
+### MyDeck
+
+Feature 163 (migration `0063`). A deck chosen for Study; no row means its cards are never due.
+
+- `type` (`"artist" | "anime" | "created"`) and `refId` (that artist, anime or deck), unique together
+- `newCardsPerDay` (integer) - replaces `Deck.newCardsPerDay`, which is unused since
 
 ### DeckCard
 

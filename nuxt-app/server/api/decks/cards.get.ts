@@ -1,5 +1,6 @@
 import { listCardsByAnime, listCardsByArtist, listCardsByManualDeck } from "../../utils/cards.ts";
-import { getAnimeLabel, getArtistLabel, getManualDeckLabel, getManualDeckSettings } from "../../utils/decks.ts";
+import { getAnimeLabel, getArtistLabel, getManualDeckLabel, resolveScopeCriterion } from "../../utils/decks.ts";
+import { getMyDeck } from "../../utils/myDecks.ts";
 import { PAGE_SIZE, parsePage } from "../../utils/pagination.ts";
 
 export default defineEventHandler((event) => {
@@ -17,6 +18,8 @@ export default defineEventHandler((event) => {
   const requestedPage = parsePage(pageRaw);
   const query = typeof q === "string" ? q.trim() : undefined;
 
+  const myDeck = getMyDeck({ type, id }) ?? null;
+
   if (type === "created") {
     const deckLabel = getManualDeckLabel(id);
     if (deckLabel === undefined) {
@@ -26,7 +29,7 @@ export default defineEventHandler((event) => {
     const totalPages = Math.max(Math.ceil(first.total / PAGE_SIZE), 1);
     const page = Math.min(requestedPage, totalPages);
     const result = page === requestedPage ? first : listCardsByManualDeck(id, page, query);
-    return { deckLabel, ...getManualDeckSettings(id)!, cards: result.items, page, totalPages };
+    return { deckLabel, gradingCriterion: resolveScopeCriterion({ type, id }), myDeck, cards: result.items, page, totalPages };
   }
 
   const deckLabel = type === "artist" ? getArtistLabel(id) : getAnimeLabel(id);
@@ -43,5 +46,5 @@ export default defineEventHandler((event) => {
   const page = Math.min(requestedPage, totalPages);
   const result = page === requestedPage ? first : list(id, page, query);
 
-  return { deckLabel, cards: result.items, page, totalPages };
+  return { deckLabel, myDeck, cards: result.items, page, totalPages };
 });

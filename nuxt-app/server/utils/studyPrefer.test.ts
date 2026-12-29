@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { eq } from "drizzle-orm";
-import { anime, card, song } from "../db/schema.ts";
+import { anime, card, myDeck, song } from "../db/schema.ts";
 import { getNextDueCard } from "./cards.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { parsePreferredCardId } from "./studyRecent.ts";
@@ -24,6 +24,7 @@ function addCard(title: string, aniListId: number) {
     details: { year: 2005, season: null, format: "TV", averageScore: 70, genres: [], tags: [] },
   });
   const songRow = upsertSong({ animeId: animeRow.id, artistId: getOrCreateArtist("Artist").id, title, themeSlot: "OP1", animethemesThemeId: null });
+  db.insert(myDeck).values({ type: "artist", refId: songRow.artistId, newCardsPerDay: 0 }).onConflictDoNothing().run();
   return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: "https://a.animethemes.moe/x.ogg", streak: 1, nextReviewAt: new Date(0) }).returning().get().id;
 }
 

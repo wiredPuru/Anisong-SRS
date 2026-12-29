@@ -25,7 +25,7 @@ interface WeakestDeckEntry {
 }
 
 interface HomeDashboard {
-  due: { due: number; new: number };
+  due: { decks: number; due: number; new: number };
   cardMaturity: { learning: number; mature: number };
   streakDays: number;
   recentReviews: { totalReviews: number; passRate: number | null };
@@ -42,6 +42,7 @@ const { lastPlayed } = useLastPlayed();
 
 const heroHeadline = computed(() => {
   const due = data.value?.due;
+  if (due?.decks === 0) return "Pick the decks you want to study.";
   if (!due || due.due === 0) return "All caught up! Nothing due right now.";
   const cardWord = due.due === 1 ? "card" : "cards";
   return `${due.due} ${cardWord} due, ${due.new} new`;
@@ -116,8 +117,8 @@ function formatRelativeTime(iso: string): string {
             <span class="hero-headline">{{ heroHeadline }}</span>
           </div>
           <div class="hero-actions">
-            <NuxtLink to="/study" class="hero-cta-primary">Start session</NuxtLink>
-            <NuxtLink to="/decks" class="hero-cta-outline">Pick a deck</NuxtLink>
+            <NuxtLink to="/study" class="hero-cta-primary">{{ data.due.decks ? "My decks" : "Choose decks" }}</NuxtLink>
+            <NuxtLink to="/decks" class="hero-cta-outline">Browse all decks</NuxtLink>
           </div>
           <ClientOnly>
             <NuxtLink

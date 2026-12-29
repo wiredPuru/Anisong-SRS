@@ -12,6 +12,7 @@ interface ArtistDeck {
   cardCount: number;
   passRate: number | null;
   dueCount: number;
+  inMyDecks: boolean;
 }
 
 interface AnimeDeck {
@@ -22,6 +23,7 @@ interface AnimeDeck {
   cardCount: number;
   passRate: number | null;
   dueCount: number;
+  inMyDecks: boolean;
 }
 
 interface ManualDeck {
@@ -32,6 +34,8 @@ interface ManualDeck {
   cardCount: number;
   passRate: number | null;
   imageUrl: string | null;
+  dueCount: number;
+  inMyDecks: boolean;
 }
 
 type DeckType = "artist" | "anime" | "created";
@@ -43,7 +47,8 @@ interface DeckItem {
   coverImageUrl: string | null;
   cardCount: number;
   passRate: number | null;
-  dueCount: number | null;
+  dueCount: number;
+  inMyDecks: boolean;
   // Only created decks store one; null for artist and anime decks.
   criterion: GradingCriterion | null;
 }
@@ -259,6 +264,7 @@ const deckItems = computed<DeckItem[]>(() => {
       cardCount: d.cardCount,
       passRate: d.passRate,
       dueCount: d.dueCount,
+      inMyDecks: d.inMyDecks,
       criterion: null,
     }));
   }
@@ -270,7 +276,8 @@ const deckItems = computed<DeckItem[]>(() => {
       coverImageUrl: usableCover(d.imageUrl),
       cardCount: d.cardCount,
       passRate: d.passRate,
-      dueCount: null,
+      dueCount: d.dueCount,
+      inMyDecks: d.inMyDecks,
       criterion: d.gradingCriterion,
     }));
   }
@@ -282,6 +289,7 @@ const deckItems = computed<DeckItem[]>(() => {
     cardCount: d.cardCount,
     passRate: d.passRate,
     dueCount: d.dueCount,
+    inMyDecks: d.inMyDecks,
     criterion: null,
   }));
 });
@@ -334,7 +342,11 @@ function onCardSearchInput() {
 const deckLabel = ref("");
 // Only a created deck stores one; null for artist and anime decks.
 const deckCriterion = ref<GradingCriterion | null>(null);
-const deckNewCardsPerDay = ref(0);
+// Null while the deck is not in My decks.
+const myDeck = ref<{ newCardsPerDay: number } | null>(null);
+const selectedDeck = computed(() => ({ type: activeType.value, id: selectedId.value! }));
+const savingMyDeck = ref(false);
+const myDeckError = ref<string | null>(null);
 const savingCriterion = ref(false);
 const criterionError = ref<string | null>(null);
 
@@ -352,10 +364,25 @@ const criterionHint = computed(() => {
 });
 
 const newCardsHint = computed(() => {
-  if (deckNewCardsPerDay.value === 0) return "This deck adds no new cards to Study. Cards you have already started still come back.";
-  if (deckCriterion.value !== "title") return "New cards from this deck come up when you study this deck, since it grades more than the anime title.";
+  if (myDeck.value?.newCardsPerDay === 0) return "This deck adds no new cards to Study. Cards you have already started still come back.";
+  if (deckCriterion.value && deckCriterion.value !== "title") return "New cards from this deck come up when you study this deck, since it grades more than the anime title.";
   return "Study brings in this many never-studied cards from this deck each day.";
 });
+
+async function setInMyDecks(add: boolean) {
+  const deck = selectedDeck.value;
+  savingMyDeck.value = true;
+  myDeckError.value = null;
+  try {
+    await (add ? addToMyDecks(deck) : removeFromMyDecks(deck));
+    await loadFirstDeckCardsPage({ quiet: true });
+    await loadFirstPage();
+  } catch (err) {
+    myDeckError.value = extractErrorMessage(err, "Failed to update My decks.");
+  } finally {
+    savingMyDeck.value = false;
+  }
+}
 
 // Why a box can't be flipped from where it is now. Anime title is locked
 // rather than taking OP/ED down with it, since that would quietly move the
@@ -426,7 +453,7 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
     const res = await $fetch<{
       deckLabel: string;
       gradingCriterion?: GradingCriterion;
-      newCardsPerDay?: number;
+      myDeck: { newCardsPerDay: number } | null;
       cards: DeckCard[];
       page: number;
       totalPages: number;
@@ -444,7 +471,8 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
     if (!isCurrent()) return;
     deckLabel.value = res.deckLabel;
     deckCriterion.value = res.gradingCriterion ?? null;
-    deckNewCardsPerDay.value = res.newCardsPerDay ?? 0;
+    myDeck.value = res.myDeck;
+    myDeckError.value = null;
     criterionError.value = null;
     deckCards.value = res.cards;
     cardsNextPage.value = 2;
@@ -899,7 +927,7 @@ function backToDecks() {
                 Created
               </button>
             </div>
-            <NuxtLink to="/study?type=all" class="study-all-btn">Study all</NuxtLink>
+            <NuxtLink to="/study" class="study-all-btn">My decks</NuxtLink>
             <NuxtLink to="/listen?type=all" class="study-theme-btn">Listen all</NuxtLink>
           </div>
         </div>
@@ -934,7 +962,7 @@ function backToDecks() {
                 <span class="deck-tile-monogram-letter">{{ deckInitial(item.label) }}</span>
                 <span v-if="activeType === 'created'" class="deck-tile-monogram-badge" aria-hidden="true">✦</span>
               </div>
-              <span v-if="item.dueCount" class="deck-tile-due">{{ item.dueCount }} due</span>
+              <span v-if="item.inMyDecks" class="deck-tile-due">{{ item.dueCount ? `${item.dueCount} due` : "In My decks" }}</span>
             </div>
             <template v-if="activeType === 'created' && editingDeckId === item.id">
               <div class="deck-rename-form" @click.stop>
@@ -1058,16 +1086,19 @@ function backToDecks() {
             @input="onCardSearchInput"
           />
           <div class="header-controls">
-            <NuxtLink
-              :to="`/study?type=${activeType}&id=${selectedId}`"
+            <NuxtLink v-if="deckLabel && myDeck" :to="`/study?type=${activeType}&id=${selectedId}`" class="study-all-btn">Study this deck</NuxtLink>
+            <button
+              v-else
+              type="button"
               class="study-all-btn"
               :class="{ 'is-pending': !deckLabel }"
-              :aria-hidden="!deckLabel"
+              :disabled="savingMyDeck || !deckLabel"
+              @click="setInMyDecks(true)"
             >
-              Study this deck
-            </NuxtLink>
+              Add to My decks
+            </button>
             <NuxtLink :to="`/listen?type=${activeType}&id=${selectedId}`" class="study-theme-btn">Listen</NuxtLink>
-            <template v-if="deckLabel">
+            <template v-if="deckLabel && myDeck">
               <NuxtLink :to="`/study?type=${activeType}&id=${selectedId}&themes=OP`" class="study-theme-btn">Openings only</NuxtLink>
               <NuxtLink :to="`/study?type=${activeType}&id=${selectedId}&themes=ED`" class="study-theme-btn">Endings only</NuxtLink>
             </template>
@@ -1133,14 +1164,16 @@ function backToDecks() {
               <p v-if="criterionError" class="export-error criterion-error">{{ criterionError }}</p>
             </div>
 
-            <div v-if="activeType === 'created' && selectedId !== null" class="criterion-block">
-              <span class="criterion-label">New cards</span>
+            <p v-if="myDeckError" class="export-error" role="alert">{{ myDeckError }}</p>
+            <div v-if="myDeck" class="criterion-block">
+              <span class="criterion-label">My decks</span>
               <DeckNewCardsControl
-                :deck-id="selectedId"
+                :deck="selectedDeck"
                 :deck-name="deckLabel"
-                :per-day="deckNewCardsPerDay"
-                @saved="deckNewCardsPerDay = $event"
+                :per-day="myDeck.newCardsPerDay"
+                @saved="myDeck = { newCardsPerDay: $event }"
               />
+              <button type="button" class="rename-btn" :disabled="savingMyDeck" @click="setInMyDecks(false)">Remove from My decks</button>
               <p class="criterion-hint">{{ newCardsHint }}</p>
             </div>
 
@@ -1401,6 +1434,8 @@ function backToDecks() {
 
 /* Keeps its width while the deck label loads, so the centred group does not
    shift sideways when the button appears. Hidden elements take no clicks or focus. */
+/* Keeps its width while the deck label loads, so the centred group does not
+   shift sideways when the button appears. Hidden elements take no clicks or focus. */
 .study-all-btn.is-pending {
   visibility: hidden;
 }
@@ -1455,6 +1490,8 @@ function backToDecks() {
 .study-all-btn {
   flex: none;
   display: inline-block;
+  border: none;
+  cursor: pointer;
   padding: 8px 18px;
   border-radius: var(--radius-pill);
   background: var(--accent);

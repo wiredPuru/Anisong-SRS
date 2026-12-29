@@ -12,7 +12,9 @@ interface PickerRow {
   cardCount: number;
 }
 
-const props = defineProps<{ scope: ScopePick | null; label: string; disabled?: boolean }>();
+// `adding` collects decks one after another: no "All decks" row, the list stays
+// open, and the ones in `added` ("artist:12") are marked instead of offered.
+const props = defineProps<{ scope: ScopePick | null; label: string; disabled?: boolean; adding?: boolean; added?: string[] }>();
 const emit = defineEmits<{ select: [ScopePick] }>();
 
 const TABS: { type: DeckScopeType; label: string }[] = [
@@ -86,8 +88,12 @@ function toggle() {
   load();
 }
 
+function isAdded(pick: ScopePick): boolean {
+  return pick.type !== "all" && (props.added?.includes(`${pick.type}:${pick.id}`) ?? false);
+}
+
 function choose(pick: ScopePick) {
-  close();
+  if (!props.adding) close();
   if (!isSameScope(props.scope, pick)) emit("select", pick);
 }
 
@@ -138,6 +144,7 @@ onBeforeUnmount(() => {
 
     <div v-if="open" class="popover">
       <button
+        v-if="!adding"
         type="button"
         class="all-row"
         :class="{ current: isSameScope(scope, { type: 'all' }) }"
@@ -178,10 +185,11 @@ onBeforeUnmount(() => {
             type="button"
             class="result-row"
             :class="{ current: isSameScope(scope, r.pick) }"
+            :disabled="isAdded(r.pick)"
             @click="choose(r.pick)"
           >
             <span class="result-name">{{ r.label }}</span>
-            <span class="result-count">{{ r.cardCount }}</span>
+            <span class="result-count">{{ isAdded(r.pick) ? "Added" : r.cardCount }}</span>
           </button>
         </li>
       </ul>
@@ -277,8 +285,13 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.result-row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .all-row:hover,
-.result-row:hover {
+.result-row:not(:disabled):hover {
   border-color: var(--accent);
 }
 

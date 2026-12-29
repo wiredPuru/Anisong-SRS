@@ -1,15 +1,8 @@
 <script setup lang="ts">
-interface DeckPace {
-  id: number;
-  name: string;
-  cardCount: number;
-  newCardsPerDay: number;
-}
-
 const emit = defineEmits<{ saved: [] }>();
 
-const { data, error, refresh } = useFetch<DeckPace[]>("/api/decks/new-cards", { key: "deck-new-cards" });
-const total = computed(() => (data.value ?? []).reduce((sum, entry) => sum + entry.newCardsPerDay, 0));
+const { data, error, refresh } = useMyDecks();
+const total = computed(() => (data.value?.decks ?? []).reduce((sum, entry) => sum + entry.newCardsPerDay, 0));
 
 async function onSaved() {
   await refresh();
@@ -24,20 +17,20 @@ async function onSaved() {
       <span v-if="data" class="deck-pace-total">{{ total }} in total</span>
     </div>
     <p class="deck-pace-hint">
-      Only decks with a number add new cards to Study. Everything else stays in your library until you want it.
+      Only the decks in My decks come up in Study. Each adds this many never-studied cards a day.
       Cards you have already started keep coming back as usual.
     </p>
     <p v-if="error" class="deck-pace-error" role="alert">Could not load your decks.</p>
-    <p v-else-if="data && data.length === 0" class="deck-pace-hint">
-      You have no created decks yet. <NuxtLink to="/decks?type=created">Make one</NuxtLink> to start adding new cards.
+    <p v-else-if="data && data.decks.length === 0" class="deck-pace-hint">
+      My decks is empty. <NuxtLink to="/study">Add a deck</NuxtLink> to start studying.
     </p>
     <ul v-else-if="data" class="deck-pace-list">
-      <li v-for="entry in data" :key="entry.id" class="deck-pace-row">
+      <li v-for="entry in data.decks" :key="`${entry.type}:${entry.id}`" class="deck-pace-row">
         <span class="deck-pace-name">
-          {{ entry.name }}
+          {{ entry.label }}
           <small>{{ entry.cardCount }} {{ entry.cardCount === 1 ? "card" : "cards" }}</small>
         </span>
-        <DeckNewCardsControl :deck-id="entry.id" :deck-name="entry.name" :per-day="entry.newCardsPerDay" @saved="onSaved" />
+        <DeckNewCardsControl :deck="entry" :deck-name="entry.label" :per-day="entry.newCardsPerDay" @saved="onSaved" />
       </li>
     </ul>
   </div>

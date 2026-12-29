@@ -7,6 +7,7 @@ import {
   getWithheldNewCount,
 } from "../../utils/cards.ts";
 import { getAnimeLabel, getArtistLabel, getManualDeckLabel, resolveScopeCriterion } from "../../utils/decks.ts";
+import { getMyDeck } from "../../utils/myDecks.ts";
 import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
 import { parseGradingCriterion } from "../../utils/gradingCriterion.ts";
 import { parseStudyFilters } from "../../utils/studyFilters.ts";
@@ -70,6 +71,21 @@ export default defineEventHandler((event) => {
     if (track === null) throw createError({ statusCode: 400, statusMessage: "Invalid track" });
     criterion = track;
   }
+
+  if (scope.type !== "all" && !getMyDeck(scope)) {
+    return {
+      card: null,
+      inMyDecks: false,
+      practice: false,
+      criterion,
+      offlineHidden: 0,
+      newCardsToday: { introduced: 0, limit: 0 },
+      dueCount: 0,
+      withheldNewCount: 0,
+      upcoming: [],
+    };
+  }
+
   const nextCard = getNextDueCard(scope, includeNewBeyondLimit, criterion, filters, recentIds, buriedIds, parsedPrefer.preferId);
 
   const practiceCard = nextCard || !practiceWhenCaughtUp
@@ -78,6 +94,7 @@ export default defineEventHandler((event) => {
 
   return {
     card: nextCard ?? practiceCard ?? null,
+    inMyDecks: true,
     practice: practiceCard !== undefined,
     criterion,
     offlineHidden: offlineHiddenCount(),

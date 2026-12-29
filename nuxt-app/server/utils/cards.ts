@@ -12,7 +12,7 @@ import { getThemesOnly, isPathWithinLibrary } from "./mediaLibrary.ts";
 import { trackBoxExpr, trackDueCondition, trackNextReviewAtExpr, trackStreakExpr } from "./cardTrack.ts";
 import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 import { getOrCreateArtist } from "./lookup.ts";
-import { drawNewCards, introducedTodayByDeck, isNewCondition, listPacedDecks, type PacedDeck } from "./newCards.ts";
+import { anyDeckMembers, deckMembers, drawNewCards, introducedTodayByDeck, isNewCondition, listPacedDecks, type PacedDeck } from "./newCards.ts";
 import { PAGE_SIZE } from "./pagination.ts";
 import { removeCachedStream } from "./streamCache.ts";
 import { studyFilterCondition, type StudyFilters, type ThemeMixWeights, type ThemeType } from "./studyFilters.ts";
@@ -280,10 +280,10 @@ export type StudyScope =
   | { type: "anime"; id: number }
   | { type: "created"; id: number };
 
-// The decks whose daily number lets new cards into this scope: a created deck
-// answers for itself, everything else draws on every paced deck.
+// The decks in My decks behind this scope: one deck answers for itself (or not
+// at all when it is not in My decks), Study all draws on every one.
 function pacedDecksFor(scope: StudyScope, criterion: GradingCriterion): PacedDeck[] {
-  return listPacedDecks(criterion, scope.type === "created" ? scope.id : null);
+  return listPacedDecks(criterion, scope.type === "all" ? null : scope);
 }
 
 /** Today's new cards against the daily numbers of the decks feeding this scope. */
@@ -292,7 +292,7 @@ export function getNewCardsTodayInfo(
   criterion: GradingCriterion = DEFAULT_GRADING_CRITERION,
 ): { introduced: number; limit: number } {
   const decks = pacedDecksFor(scope, criterion);
-  const introduced = introducedTodayByDeck(decks.map((entry) => entry.id), criterion);
+  const introduced = introducedTodayByDeck(decks, criterion);
   return {
     introduced: decks.reduce((total, entry) => total + (introduced.get(entry.id) ?? 0), 0),
     limit: decks.reduce((total, entry) => total + entry.newCardsPerDay, 0),
@@ -314,54 +314,44 @@ function rotationCondition(criterion: GradingCriterion) {
 function allowedNewCardIds(scope: StudyScope, criterion: GradingCriterion, filters: StudyFilters | null): number[] {
   const decks = pacedDecksFor(scope, criterion);
   if (decks.length === 0) return [];
-  const candidates = db
-    .select({ deckId: deckCard.deckId, cardId: card.id })
-    .from(deckCard)
-    .innerJoin(card, eq(deckCard.cardId, card.id))
-    .innerJoin(song, eq(card.songId, song.id))
-    .innerJoin(artist, eq(song.artistId, artist.id))
-    .innerJoin(anime, eq(song.animeId, anime.id))
-    .where(
-      and(
-        inArray(deckCard.deckId, decks.map((entry) => entry.id)),
-        isNewCondition(criterion),
-        rotationCondition(criterion),
-        studyFilterCondition(filters),
-        offlinePlayableCondition(),
-      ),
-    )
-    .all();
+  const isCandidate = and(isNewCondition(criterion), rotationCondition(criterion), studyFilterCondition(filters), offlinePlayableCondition());
+  const candidates = decks
+    .filter((entry) => entry.newCardsPerDay > 0)
+    .flatMap((entry) =>
+      db
+        .select({ cardId: card.id })
+        .from(card)
+        .innerJoin(song, eq(card.songId, song.id))
+        .innerJoin(artist, eq(song.artistId, artist.id))
+        .innerJoin(anime, eq(song.animeId, anime.id))
+        .where(and(deckMembers(entry.deck), isCandidate))
+        .all()
+        .map(({ cardId }) => ({ deckId: entry.id, cardId })),
+    );
   const dayKey = Math.floor(Date.now() / DAY_MS);
   return drawNewCards(
     decks,
-    introducedTodayByDeck(decks.map((entry) => entry.id), criterion),
+    introducedTodayByDeck(decks, criterion),
     candidates,
     (id) => dailyTieBreakRank(id, dayKey),
   );
 }
 
-// "Study new cards" goes past the daily numbers. Across the whole library it
-// still only draws from decks that have one, so a card nobody chose to study
-// never turns up; a deck, artist, or show opened by name offers all of its own.
-function releasedNewCondition(scope: StudyScope, criterion: GradingCriterion) {
-  if (scope.type !== "all") return undefined;
-  const ids = pacedDecksFor(scope, criterion).map((entry) => entry.id);
-  return inArray(card.id, db.select({ id: deckCard.cardId }).from(deckCard).where(inArray(deckCard.deckId, ids)));
-}
-
-// The due condition shared by every due query, with no scope or filter on the
-// cards already being learned - grouped due-count queries (one deck per grid
-// tile) apply it once and group by artist/anime id.
+// Due on this track, with no scope or filter on the cards already being learned.
+// Going past the daily numbers lets every new card in.
 export function baseDueCondition(
   includeNewBeyondLimit = false,
   criterion: GradingCriterion = DEFAULT_GRADING_CRITERION,
   scope: StudyScope = { type: "all" },
   filters: StudyFilters | null = null,
 ) {
-  const newCards = includeNewBeyondLimit
-    ? releasedNewCondition(scope, criterion)
-    : inArray(card.id, allowedNewCardIds(scope, criterion, filters));
+  const newCards = includeNewBeyondLimit ? undefined : inArray(card.id, allowedNewCardIds(scope, criterion, filters));
   return and(rotationCondition(criterion), newCards ? or(not(isNewCondition(criterion)), newCards) : undefined);
+}
+
+/** The cards Study may serve: scopeFilter, with "all" meaning everything in My decks rather than the whole library. */
+export function studyMembers(scope: StudyScope, criterion: GradingCriterion) {
+  return scope.type === "all" ? anyDeckMembers(listPacedDecks(criterion)) : scopeFilter(scope);
 }
 
 export function scopeFilter(scope: StudyScope) {
@@ -383,7 +373,7 @@ function dueCardCondition(
 ) {
   return and(
     baseDueCondition(includeNewBeyondLimit, criterion, scope, filters),
-    scopeFilter(scope),
+    studyMembers(scope, criterion),
     studyFilterCondition(filters),
     offlinePlayableCondition(),
   );
@@ -605,7 +595,7 @@ export function getPracticeCard(
     .innerJoin(song, eq(card.songId, song.id))
     .innerJoin(artist, eq(song.artistId, artist.id))
     .innerJoin(anime, eq(song.animeId, anime.id))
-    .where(and(playable, scopeFilter(scope), studyFilterCondition(filters), notBuried(excludedIds)))
+    .where(and(playable, studyMembers(scope, criterion), studyFilterCondition(filters), notBuried(excludedIds)))
     .all();
   const id = pickPracticeId(pool, recentIds, preferId);
   return id === undefined ? undefined : cardQuery(criterion).where(eq(card.id, id)).get();
@@ -661,17 +651,26 @@ export function getWithheldNewCount(
   return getDueCardCount(scope, true, criterion, filters) - getDueCardCount(scope, false, criterion, filters);
 }
 
-export function getDueCardBreakdown(scope: StudyScope): { due: number; new: number } {
-  const newCount = db
-    .select({ count: count(card.id) })
+export interface DueCounts {
+  new: number;
+  /** Seen, and still in the first box. */
+  learning: number;
+  review: number;
+}
+
+/** What a session would serve right now, split the way Anki splits a deck. */
+export function getDueCounts(scope: StudyScope, criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): DueCounts {
+  const kind = sql<keyof DueCounts>`case when ${isNewCondition(criterion)} then 'new' when ${trackBoxExpr(criterion)} = 1 then 'learning' else 'review' end`;
+  const rows = db
+    .select({ kind, count: count(card.id) })
     .from(card)
     .innerJoin(song, eq(card.songId, song.id))
     .innerJoin(artist, eq(song.artistId, artist.id))
     .innerJoin(anime, eq(song.animeId, anime.id))
-    .where(and(dueCardCondition(scope), isNewCondition(DEFAULT_GRADING_CRITERION)))
-    .get()!.count;
-
-  return { due: getDueCardCount(scope), new: newCount };
+    .where(dueCardCondition(scope, false, criterion))
+    .groupBy(kind)
+    .all();
+  return { new: 0, learning: 0, review: 0, ...Object.fromEntries(rows.map((row) => [row.kind, row.count])) };
 }
 
 // Learning/mature is a new, documented split (no existing tier concept to

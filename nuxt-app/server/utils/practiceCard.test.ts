@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
-import { anime, card, reviewLog, song } from "../db/schema.ts";
+import { anime, card, reviewLog, myDeck, song } from "../db/schema.ts";
 import { getPracticeCard } from "./cards.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 
@@ -20,6 +20,7 @@ afterEach(() => {
 function addCard(aniListId: number, slot: string, extra: { suspended?: boolean; known?: boolean } = {}): number {
   const animeRow = upsertAnime({ aniListId, animethemesId: null, titleRomaji: `A${aniListId}`, titleEnglish: null, titleNative: null });
   const songRow = upsertSong({ animeId: animeRow.id, artistId: getOrCreateArtist("Artist").id, title: slot, themeSlot: slot, animethemesThemeId: null });
+  db.insert(myDeck).values({ type: "artist", refId: songRow.artistId, newCardsPerDay: 0 }).onConflictDoNothing().run();
   return db.insert(card).values({ songId: songRow.id, animethemesAudioUrl: "https://a/x.ogg", suspended: extra.suspended ?? false, known: extra.known ?? false }).returning().get().id;
 }
 

@@ -56,6 +56,9 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   default), the song name, the Opening/Ending number (only with the title),
   and the artist - and each criterion carries its own Leitner state, so
   drilling one skill never moves another's schedule.
+- **My decks** - Study starts empty and serves only the artists, anime and
+  decks the user adds to it, listed with new, learning and review counts and a
+  number of new cards a day for each.
 - **Study session** - Leitner-box spaced repetition, scoped to one deck at a
   time with an "all decks" option to pull from every due card across decks.
   Two outcomes per card: pass/fail, presented as left arrow (fail) / right

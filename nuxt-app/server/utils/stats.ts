@@ -10,10 +10,10 @@ import {
   trackPopulationCondition,
   trackStreakExpr,
 } from "./cardTrack.ts";
-import { getCardsByIds, getDueCardCount } from "./cards.ts";
+import { getCardsByIds, getDueCardCount, studyMembers } from "./cards.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 import type { CardWithDetails } from "./cards.ts";
-import { DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, type GradingCriterion } from "./gradingCriterion.ts";
+import { DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 import { getBoxOneStreakRequired } from "./mediaLibrary.ts";
 
 export interface OverallStats {
@@ -525,7 +525,8 @@ export function getReviewForecast(criterion: GradingCriterion = DEFAULT_GRADING_
   const endExclusive = new Date();
   endExclusive.setHours(0, 0, 0, 0);
   endExclusive.setDate(endExclusive.getDate() + FORECAST_DAYS);
-  const population = trackPopulationCondition(criterion);
+  // Study only serves the title track from My decks, so the forecast stays inside them.
+  const population = isTitleCriterion(criterion) ? studyMembers({ type: "all" }, criterion) : trackPopulationCondition(criterion);
   // Suspended and known cards are never served, so the forecast leaves them out
   // the same way baseDueCondition does for dueNow.
   const inRotation = and(eq(card.suspended, false), eq(card.known, false));

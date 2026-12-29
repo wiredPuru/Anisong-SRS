@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, card, cardTrack, deck, deckCard, reviewLog, song } from "../db/schema.ts";
-import { getDueCardBreakdown, getDueCardCount, getNewCardsTodayInfo, getNextDueCard, getWithheldNewCount } from "./cards.ts";
+import { anime, card, cardTrack, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
+import { getDueCardCount, getDueCounts, getNewCardsTodayInfo, getNextDueCard, getWithheldNewCount } from "./cards.ts";
 import type { GradingCriterion } from "./gradingCriterion.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { drawNewCards } from "./newCards.ts";
@@ -31,22 +31,23 @@ function addCards(total: number, values: Partial<typeof card.$inferInsert> = {})
 }
 
 function addDeck(name: string, newCardsPerDay: number, cardIds: number[], gradingCriterion: GradingCriterion = "title") {
-  const id = db.insert(deck).values({ name, newCardsPerDay, gradingCriterion }).returning().get().id;
+  const id = db.insert(deck).values({ name, gradingCriterion }).returning().get().id;
+  db.insert(myDeck).values({ type: "created", refId: id, newCardsPerDay }).run();
   if (cardIds.length > 0) db.insert(deckCard).values(cardIds.map((cardId) => ({ deckId: id, cardId }))).run();
   return { type: "created" as const, id };
 }
 
 afterEach(() => {
-  for (const table of [reviewLog, cardTrack, deckCard, deck, card, song, anime]) db.delete(table).run();
+  for (const table of [myDeck, reviewLog, cardTrack, deckCard, deck, card, song, anime]) db.delete(table).run();
 });
 
 describe("new cards per deck", () => {
   it("keeps cards out of Study until a deck adds them", () => {
-    const loose = addCards(3);
-    addDeck("No number", 0, loose);
+    addCards(2);
+    addDeck("No number", 0, addCards(3));
     expect(getDueCardCount(ALL)).toBe(0);
     expect(getNextDueCard(ALL)).toBeUndefined();
-    expect(getWithheldNewCount(ALL)).toBe(0);
+    expect(getWithheldNewCount(ALL)).toBe(3);
   });
 
   it("adds each deck's own number to a library-wide session", () => {
@@ -55,7 +56,7 @@ describe("new cards per deck", () => {
     addCards(4);
     addDeck("A", 2, a);
     addDeck("B", 3, b);
-    expect(getDueCardBreakdown(ALL)).toEqual({ due: 5, new: 5 });
+    expect(getDueCounts(ALL)).toEqual({ new: 5, learning: 0, review: 0 });
     expect(getNewCardsTodayInfo(ALL)).toEqual({ introduced: 0, limit: 5 });
     expect(getWithheldNewCount(ALL)).toBe(5);
   });
@@ -76,16 +77,16 @@ describe("new cards per deck", () => {
     recordReview(first, "pass");
     expect(getNewCardsTodayInfo(scope)).toEqual({ introduced: 1, limit: 2 });
     // The card just started is still being learned, beside the one new card left.
-    expect(getDueCardBreakdown(scope)).toEqual({ due: 2, new: 1 });
+    expect(getDueCounts(scope)).toEqual({ new: 1, learning: 1, review: 0 });
 
     db.update(reviewLog).set({ reviewedAt: new Date(Date.now() - 2 * DAY_MS) }).run();
-    expect(getDueCardBreakdown(scope).new).toBe(2);
+    expect(getDueCounts(scope).new).toBe(2);
   });
 
   it("always brings back cards in progress, even with the stats history cleared", () => {
     const started = [...addCards(2, { box: 3 }), ...addCards(1, { streak: 1 })];
     const scope = addDeck("A", 1, [...started, ...addCards(4)]);
-    expect(getDueCardBreakdown(scope)).toEqual({ due: 4, new: 1 });
+    expect(getDueCounts(scope)).toEqual({ new: 1, learning: 1, review: 2 });
     recordReview(started[0]!, "pass");
     expect(getNewCardsTodayInfo(scope).introduced).toBe(0);
   });

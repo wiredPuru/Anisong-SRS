@@ -1,30 +1,34 @@
 import { and, count, countDistinct, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, artist, card, deck, deckCard, reviewLog, song } from "../db/schema.ts";
+import { anime, artist, card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
-import { baseDueCondition, type Paginated, type StudyScope } from "./cards.ts";
+import { getDueCardCount, type Paginated, type StudyScope } from "./cards.ts";
+import type { DeckRef } from "./newCards.ts";
 import type { DeckSource } from "./deckMembership.ts";
 import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckImageUrl, deleteDeckImageFile } from "./deckImageStore.ts";
 import { PAGE_SIZE } from "./pagination.ts";
 import { deriveCounts, passCountExpr, reviewsOfCardFor } from "./stats.ts";
 
-export interface ArtistDeck {
+interface StudyState {
+  inMyDecks: boolean;
+  dueCount: number;
+}
+
+export interface ArtistDeck extends StudyState {
   id: number;
   name: string;
   cardCount: number;
   passRate: number | null;
-  dueCount: number;
 }
 
-export interface AnimeDeck {
+export interface AnimeDeck extends StudyState {
   id: number;
   titleEnglish: string;
   titleRomaji: string;
   coverImageUrl: string | null;
   cardCount: number;
   passRate: number | null;
-  dueCount: number;
 }
 
 // Scoped to just the ids on the current page rather than every artist/anime
@@ -77,33 +81,15 @@ function passRatesByManualDeck(ids: number[]): Map<number, number | null> {
   return new Map(rows.map((r) => [r.id, deriveCounts(r.totalReviews, r.passCount).passRate]));
 }
 
-// Reuses cards.ts's shared due/new-card-limit condition (feature 40), grouped
-// by artist/anime id in one query rather than called once per deck - the
-// daily-new-card-limit lookup inside it should only run once per request.
-function dueCountsByArtist(ids: number[]): Map<number, number> {
-  if (ids.length === 0) return new Map();
-  const rows = db
-    .select({ id: artist.id, dueCount: count(card.id) })
-    .from(card)
-    .innerJoin(song, eq(card.songId, song.id))
-    .innerJoin(artist, eq(song.artistId, artist.id))
-    .where(and(baseDueCondition(), inArray(artist.id, ids)))
-    .groupBy(artist.id)
-    .all();
-  return new Map(rows.map((r) => [r.id, r.dueCount]));
-}
-
-function dueCountsByAnime(ids: number[]): Map<number, number> {
-  if (ids.length === 0) return new Map();
-  const rows = db
-    .select({ id: anime.id, dueCount: count(card.id) })
-    .from(card)
-    .innerJoin(song, eq(card.songId, song.id))
-    .innerJoin(anime, eq(song.animeId, anime.id))
-    .where(and(baseDueCondition(), inArray(anime.id, ids)))
-    .groupBy(anime.id)
-    .all();
-  return new Map(rows.map((r) => [r.id, r.dueCount]));
+/** What each of these decks adds to a listing: whether it is in My decks, and what is due if so. */
+function studyStateOf(type: DeckRef["type"], items: readonly { id: number; gradingCriterion?: GradingCriterion }[]): Map<number, StudyState> {
+  const mine = new Set(db.select({ refId: myDeck.refId }).from(myDeck).where(eq(myDeck.type, type)).all().map((row) => row.refId));
+  return new Map(
+    items.map(({ id, gradingCriterion }) => [
+      id,
+      mine.has(id) ? { inMyDecks: true, dueCount: getDueCardCount({ type, id }, false, gradingCriterion) } : { inMyDecks: false, dueCount: 0 },
+    ]),
+  );
 }
 
 function artistSearchCondition(query?: string) {
@@ -136,12 +122,12 @@ export function listArtistDecks(page: number, query?: string): Paginated<ArtistD
 
   const ids = items.map((item) => item.id);
   const passRates = passRatesByArtist(ids);
-  const dueCounts = dueCountsByArtist(ids);
+  const studyState = studyStateOf("artist", items);
   return {
     items: items.map((item) => ({
       ...item,
       passRate: passRates.get(item.id) ?? null,
-      dueCount: dueCounts.get(item.id) ?? 0,
+      ...studyState.get(item.id)!,
     })),
     total,
   };
@@ -184,12 +170,12 @@ export function listAnimeDecks(page: number, query?: string): Paginated<AnimeDec
 
   const ids = items.map((item) => item.id);
   const passRates = passRatesByAnime(ids);
-  const dueCounts = dueCountsByAnime(ids);
+  const studyState = studyStateOf("anime", items);
   return {
     items: items.map((item) => ({
       ...item,
       passRate: passRates.get(item.id) ?? null,
-      dueCount: dueCounts.get(item.id) ?? 0,
+      ...studyState.get(item.id)!,
     })),
     total,
   };
@@ -211,7 +197,6 @@ export interface ManualDeck {
   cardCount: number;
   passRate: number | null;
   imageUrl: string | null;
-  newCardsPerDay: number;
 }
 
 function manualDeckSearchCondition(query?: string) {
@@ -220,7 +205,7 @@ function manualDeckSearchCondition(query?: string) {
   return like(deck.name, `%${trimmed}%`);
 }
 
-export function listManualDecks(page: number, query?: string): Paginated<ManualDeck> {
+export function listManualDecks(page: number, query?: string): Paginated<ManualDeck & StudyState> {
   const condition = manualDeckSearchCondition(query);
 
   const totalBase = db.select({ count: count(deck.id) }).from(deck);
@@ -233,7 +218,6 @@ export function listManualDecks(page: number, query?: string): Paginated<ManualD
       createdAt: deck.createdAt,
       gradingCriterion: deck.gradingCriterion,
       imagePath: deck.imagePath,
-      newCardsPerDay: deck.newCardsPerDay,
       cardCount: count(deckCard.id),
     })
     .from(deck)
@@ -246,11 +230,13 @@ export function listManualDecks(page: number, query?: string): Paginated<ManualD
     .all();
 
   const passRates = passRatesByManualDeck(items.map((item) => item.id));
+  const studyState = studyStateOf("created", items);
   return {
     items: items.map(({ imagePath, ...item }) => ({
       ...item,
       passRate: passRates.get(item.id) ?? null,
       imageUrl: deckImageUrl(item.id, imagePath),
+      ...studyState.get(item.id)!,
     })),
     total,
   };
@@ -326,43 +312,10 @@ export function setManualDeckCriterion(id: number, criterion: GradingCriterion):
   return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
 }
 
-export function setManualDeckNewCardsPerDay(id: number, newCardsPerDay: number): ManualDeckResult {
-  const updated = db.update(deck).set({ newCardsPerDay }).where(eq(deck.id, id)).returning().get();
-  if (!updated) {
-    return { notFound: true };
-  }
-  return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
-}
-
-export interface DeckPace {
-  id: number;
-  name: string;
-  cardCount: number;
-  newCardsPerDay: number;
-}
-
-/** Every created deck and its daily number, unpaged, for the pacing list. */
-export function listDeckPaces(): DeckPace[] {
-  return db
-    .select({ id: deck.id, name: deck.name, cardCount: count(deckCard.id), newCardsPerDay: deck.newCardsPerDay })
-    .from(deck)
-    .leftJoin(deckCard, eq(deck.id, deckCard.deckId))
-    .groupBy(deck.id)
-    .orderBy(deck.name)
-    .all();
-}
-
-export function getManualDeckSettings(id: number): { gradingCriterion: GradingCriterion; newCardsPerDay: number } | undefined {
-  return db
-    .select({ gradingCriterion: deck.gradingCriterion, newCardsPerDay: deck.newCardsPerDay })
-    .from(deck)
-    .where(eq(deck.id, id))
-    .get();
-}
-
 export function deleteManualDeck(id: number): boolean {
   const imagePath = db.select({ imagePath: deck.imagePath }).from(deck).where(eq(deck.id, id)).get()?.imagePath ?? null;
   const result = db.delete(deck).where(eq(deck.id, id)).run();
+  db.delete(myDeck).where(and(eq(myDeck.type, "created"), eq(myDeck.refId, id))).run();
   if (result.changes > 0) deleteDeckImageFile(imagePath);
   return result.changes > 0;
 }

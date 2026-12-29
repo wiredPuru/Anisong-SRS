@@ -10,13 +10,14 @@ const route = useRoute();
 const { lastPlayed } = useLastPlayed();
 const { enabled: ambientOn, refresh: readAmbientPreference } = useAmbientPreference();
 
-const onPlayerPage = computed(() => PLAYER_ROUTES.some((path) => route.path === path || route.path.startsWith(`${path}/`)));
+// A bare /study is the My decks list, which has no player.
+const onPlayerPage = computed(() => !(route.path === "/study" && route.query.type === undefined) && PLAYER_ROUTES.some((path) => route.path === path || route.path.startsWith(`${path}/`)));
 const active = computed(() => ambientOn.value && !onPlayerPage.value && lastPlayed.value !== null);
 
 const emit = defineEmits<{ "update:tint": [Record<string, string> | null] }>();
 
 watch(
-  () => route.path,
+  () => route.fullPath,
   () => {
     readAmbientPreference();
   },
