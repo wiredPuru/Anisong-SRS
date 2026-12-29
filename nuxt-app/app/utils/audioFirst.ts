@@ -47,6 +47,11 @@ export const AUDIO_FIRST_STYLE_OPTIONS: readonly { value: AudioFirstStyle; label
   { value: "random", label: "Random" },
 ];
 
+/** How a deck's picture setting reads in a sentence: "hidden", "blur". */
+export function pictureStyleName(style: AudioFirstStyle): string {
+  return style === "blind" ? "hidden" : style;
+}
+
 const RANDOM_POOL: readonly AudioFirstObscure[] = ["blur", "pixelate", "peephole"];
 
 /** Mixes an integer seed so neighbouring seeds (one showing to the next) land far apart. */

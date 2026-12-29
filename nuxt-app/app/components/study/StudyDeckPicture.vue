@@ -43,7 +43,7 @@ async function choose(select: HTMLSelectElement) {
     >
       <option value="">Picture: shown</option>
       <option v-for="option in AUDIO_FIRST_STYLE_OPTIONS" :key="option.value" :value="option.value">
-        Picture: {{ option.value === "blind" ? "hidden" : option.label.toLowerCase() }}
+        Picture: {{ pictureStyleName(option.value) }}
       </option>
     </select>
     <span v-if="error" class="deck-picture-error" role="alert">{{ error }}</span>

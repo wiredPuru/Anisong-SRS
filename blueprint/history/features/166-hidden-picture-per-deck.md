@@ -15,6 +15,7 @@ Guess the anime with the picture blurred or otherwise hidden, while the same dec
 - A card's own Audio first mark and style win over the deck's.
 - Same reveal rules as Audio first: the answer, Auto Reveal, or `V` shows the picture. Cover art is hidden as well, since it names the show.
 - Study all does not use it. "Add as another version" starts with the picture shown.
+- It sits under a gear on each deck, in My decks (with grading, new cards a day and Remove) and beside the deck's name in Study. As first shipped, a dropdown on the row and in the Display menu, it was hard to find.
 - Changing it mid-session applies to the song on screen.
 
 ## Data / contracts
@@ -28,4 +29,4 @@ Guess the anime with the picture blurred or otherwise hidden, while the same dec
 
 ## Verification
 
-- Unit tests, a production build, and a headless browser on a copy of the real library: random on a song asking for the anime, the picture shown on an artist-only song, `V`, the reveal, changing it from the Display menu, desktop and phone width.
+- Unit tests, a production build, and a headless browser on a copy of the real library: random on a song asking for the anime, the picture shown on an artist-only song, `V`, the reveal, changing it mid-session, desktop and phone width.

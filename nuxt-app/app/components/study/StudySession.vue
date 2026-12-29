@@ -1600,6 +1600,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :title="`Open the ${scopeChipLabel} deck page in a new tab`"
           >{{ scopeChipLabel }}</NuxtLink>
           <strong v-else class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
+          <StudyDeckSettings v-if="studyDeck && inMyDecks" :deck-name="scopeChipLabel" class="header-settings">
+            <StudyDeckPicture :deck="studyDeck" :deck-name="scopeChipLabel" :model-value="pictureStyle" @changed="pictureStyle = $event" />
+            <DeckNewCardsControl v-if="newCardsToday" :deck="studyDeck" :deck-name="scopeChipLabel" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />
+          </StudyDeckSettings>
           <span class="counts">
             <template v-if="practice">Infinite practice</template>
             <StudyDueCounts v-else-if="typedAnswers" :counts="dueCounts" :current="askedKinds" />
@@ -1664,7 +1668,6 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               @toggle-autoplay="toggleAutoplay"
               @update:auto-reveal-seconds="onUpdateAutoRevealSeconds"
             />
-            <StudyDeckPicture v-if="studyDeck" :deck="studyDeck" :deck-name="scopeChipLabel" :model-value="pictureStyle" @changed="pictureStyle = $event" />
             <StudyThemeChips v-model="studyFilters" :disabled="Boolean(quizResult) || submissionBusy" />
             <button
               type="button"
@@ -2095,6 +2098,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (min-width: 821px) {
+  .header-settings :deep(.settings-panel) {
+    right: auto;
+    left: 0;
+  }
 }
 
 .scope-link {

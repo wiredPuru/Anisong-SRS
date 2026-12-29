@@ -27,6 +27,11 @@ function describeDeck(deck: MyDeck): string {
   return `${TYPE_LABELS[deck.type]} · ${cards}`;
 }
 
+function describeSettings(deck: MyDeck): string {
+  const picture = deck.pictureStyle && `picture ${pictureStyleName(deck.pictureStyle)}`;
+  return [`${deck.newCardsPerDay} new a day`, picture].filter(Boolean).join(" · ");
+}
+
 const brokenCovers = ref(new Set<string>());
 const listRef = ref<HTMLElement | null>(null);
 // A picture that failed before the page took over never reports its error.
@@ -133,19 +138,31 @@ onMounted(() => {
               >{{ deck.due[column.key] }}</span>
             </NuxtLink>
             <div class="deck-side">
-              <StudyDeckGrading :deck="deck" :in-use="gradingsOf(deck)" @changed="refresh()" />
-              <StudyDeckPicture :deck="deck" :deck-name="deck.label" :model-value="deck.pictureStyle" @changed="refresh()" />
-              <DeckNewCardsControl :deck="deck" :deck-name="deck.label" :per-day="deck.newCardsPerDay" @saved="refresh()" />
-              <button
-                type="button"
-                class="remove-btn"
-                :disabled="removing === keyOf(deck)"
-                :aria-label="`Remove ${deck.label} from My decks`"
-                title="Remove from My decks. Its cards and their progress stay."
-                @click="remove(deck)"
-              >
-                Remove
-              </button>
+              <span class="deck-summary">
+                {{ describeCriterion(deck.criterion).chip }}
+                <small>{{ describeSettings(deck) }}</small>
+              </span>
+              <StudyDeckSettings v-slot="{ close }" :deck-name="deck.label">
+                <StudyDeckGrading :deck="deck" :in-use="gradingsOf(deck)" @changed="close(); refresh()" />
+                <div class="setting">
+                  <strong>While studying</strong>
+                  <StudyDeckPicture :deck="deck" :deck-name="deck.label" :model-value="deck.pictureStyle" @changed="refresh()" />
+                </div>
+                <div class="setting">
+                  <strong>New cards</strong>
+                  <DeckNewCardsControl :deck="deck" :deck-name="deck.label" :per-day="deck.newCardsPerDay" @saved="refresh()" />
+                </div>
+                <button
+                  type="button"
+                  class="remove-btn"
+                  :disabled="removing === keyOf(deck)"
+                  :aria-label="`Remove ${deck.label} from My decks`"
+                  title="Its cards and their progress stay."
+                  @click="remove(deck)"
+                >
+                  Remove from My decks
+                </button>
+              </StudyDeckSettings>
             </div>
           </li>
         </ul>
@@ -241,7 +258,7 @@ h1 {
 
 .deck-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 600px;
+  grid-template-columns: minmax(0, 1fr) 280px;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -357,14 +374,30 @@ h1 {
 
 .deck-side {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
 }
 
+.deck-summary {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.deck-summary small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.setting {
+  display: grid;
+  gap: 8px;
+}
+
 .remove-btn {
-  flex: none;
+  justify-self: start;
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -385,21 +418,15 @@ h1 {
   font-size: 14px;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 820px) {
   .deck-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .deck-side {
-    padding-top: 0;
   }
 
   .deck-head .deck-side {
     display: none;
   }
-}
 
-@media (max-width: 820px) {
   .my-decks-header {
     gap: 10px;
     padding: 12px 16px;
@@ -430,7 +457,7 @@ h1 {
   }
 
   .deck-side {
-    grid-template-columns: minmax(0, 1fr) auto;
+    padding-top: 0;
   }
 }
 </style>
