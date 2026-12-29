@@ -131,5 +131,6 @@ describe("lastTunnelError", () => {
   it("takes the last error line without its timestamp", () => {
     expect(lastTunnelError("a INF hello\nb ERR one\nc ERR two\nd INF bye")).toBe("two");
     expect(lastTunnelError("a INF hello")).toBeNull();
+    expect(lastTunnelError("a INF hello\ntunnel credentials file not found\n")).toBe("tunnel credentials file not found");
   });
 });

@@ -19,6 +19,7 @@ import { writeChoiceDecoys } from "../lib/choiceWriter.ts";
 import { createCensorRunner } from "./partyCensorRunner.ts";
 import { clipKeyOf, forgetSavedCensor, loadSavedCensor, storeSavedCensor } from "./partyCensorStore.ts";
 import { findQuickTunnel, launchQuickTunnel, stopQuickTunnel } from "../lib/quickTunnel.ts";
+import { loadPartyDomain } from "./partyDomain.ts";
 import { createPartyTunnel } from "./partyTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
 import { isClipUrlAllowed } from "./clipSource.ts";
@@ -129,9 +130,10 @@ export function onPartyChange(listener: (state: PartyGameState) => void): () => 
 }
 
 const playerPort = Number(process.env.GAQ_PARTY_PLAYER_PORT || 4003);
+const domain = loadPartyDomain();
 const tunnel = createPartyTunnel({
-  find: () => findQuickTunnel(playerPort),
-  launch: () => launchQuickTunnel(playerPort),
+  find: () => findQuickTunnel(playerPort, domain),
+  launch: () => launchQuickTunnel(playerPort, domain),
   stopOutside: stopQuickTunnel,
   watching: () => listeners.size > 0,
   onChange: () => listeners.forEach((listener) => listener(state)),
@@ -150,7 +152,7 @@ export function stopPartyTunnel(): Promise<void> {
 
 /** What the host panel shows: the game, plus the online join address while a tunnel is running. */
 export function partyHostView(current: PartyGameState) {
-  return { ...toHostState(current), onlineUrl: tunnel.url(), tunnel: tunnel.status() };
+  return { ...toHostState(current), onlineUrl: tunnel.url(), tunnel: { ...tunnel.status(), domain: domain?.hostname ?? null } };
 }
 
 // A remote clip plays only once the stream cache holds all of it, so the

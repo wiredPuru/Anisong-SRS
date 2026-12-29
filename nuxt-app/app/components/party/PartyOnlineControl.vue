@@ -16,7 +16,7 @@ watch(status, (now) => {
   <div class="online" :class="{ on: status === 'on' }">
     <span class="dot" :class="status" aria-hidden="true" />
     <template v-if="status === 'on' && confirming">
-      <span>Stop the link? Online players are cut off, and the next link will be different.</span>
+      <span>Stop the link? Online players are cut off{{ state.tunnel.domain ? "." : ", and the next link will be different." }}</span>
       <button type="button" class="online-btn stop" @click="stop()">Stop it</button>
       <button type="button" class="online-btn" @click="confirming = false">Keep it</button>
     </template>

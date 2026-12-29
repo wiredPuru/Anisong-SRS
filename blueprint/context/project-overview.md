@@ -3407,7 +3407,8 @@ amount that sets its share of the songs, in and outside the library. No
     Shift+P). `createPartyTunnel` (`server/utils/partyTunnel.ts`) runs `cloudflared` as a
     Cloudflare quick tunnel to the player port only, gives the link out once Cloudflare is
     connected, and reports a missing `cloudflared`, a failed start or a link that dropped.
-    `POST`/`DELETE /api/party/host/tunnel`; start is refused in Offline mode. Stop asks first,
+    `POST`/`DELETE /api/party/host/tunnel`; start is refused in Offline mode. With a
+    `party-domain.json` beside the database the link is always the host's own domain, through a named tunnel (`partyDomain.ts`). Stop asks first,
     since every start gives a new link, and closes at once. A link started here ends with the
     party server; one already running is found, shown, and can be stopped too, but is not
     closed on the way out. Never started on its own.

@@ -30,7 +30,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     songVolume: 1,
     joinInfoVisible: false,
     onlineUrl: null,
-    tunnel: { status: "off", own: false, error: null },
+    tunnel: { status: "off", own: false, error: null, domain: null },
     rules: "",
     buzzerEnabled: false,
     typingEnabled: false,

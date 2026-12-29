@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import type { PartyDomain } from "../utils/partyDomain.ts";
 import { runTool, toolEnv } from "./localTools.ts";
 
 // cloudflared's local status server takes the first free port of these.
@@ -33,7 +34,7 @@ export interface QuickTunnel {
   statusPort: number;
 }
 
-async function tunnelAt(statusPort: number, targetPort: number): Promise<QuickTunnel | null> {
+async function tunnelAt(statusPort: number, targetPort: number, domain: PartyDomain | null): Promise<QuickTunnel | null> {
   try {
     const [tunnel, config, ready] = await Promise.all([
       readStatus(statusPort, "quicktunnel"),
@@ -41,22 +42,30 @@ async function tunnelAt(statusPort: number, targetPort: number): Promise<QuickTu
       // Answers 503 until a connection is up.
       readStatus(statusPort, "ready").then(() => true, () => false),
     ]);
-    const hostname = (tunnel as { hostname?: unknown } | null)?.hostname;
-    if (typeof hostname !== "string" || !/^[a-z0-9-]+\.trycloudflare\.com$/.test(hostname)) return null;
+    const quick = (tunnel as { hostname?: unknown } | null)?.hostname;
+    // Only a quick tunnel says its address. With a domain set up, any other one here is the domain's.
+    const hostname = quick === "" && domain ? domain.hostname : quick;
+    if (typeof hostname !== "string" || (hostname !== domain?.hostname && !/^[a-z0-9-]+\.trycloudflare\.com$/.test(hostname))) return null;
     return servesPort(config, targetPort) ? { url: `https://${hostname}`, ready, statusPort } : null;
   } catch {
     return null;
   }
 }
 
-/** The Cloudflare quick tunnel on this computer that leads to `targetPort`, or null. */
-export async function findQuickTunnel(targetPort: number): Promise<QuickTunnel | null> {
-  const found = await Promise.all(STATUS_PORTS.map((port) => tunnelAt(port, targetPort)));
+/** The Cloudflare tunnel on this computer that leads to `targetPort`, or null. */
+export async function findQuickTunnel(targetPort: number, domain: PartyDomain | null = null): Promise<QuickTunnel | null> {
+  const found = await Promise.all(STATUS_PORTS.map((port) => tunnelAt(port, targetPort, domain)));
   return found.find((tunnel) => tunnel !== null) ?? null;
 }
 
-export function launchQuickTunnel(targetPort: number): ChildProcess {
-  return spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${targetPort}`], {
+/** The host's own domain when one is set up, else a new trycloudflare.com address. */
+export function tunnelArgs(targetPort: number, domain: PartyDomain | null): string[] {
+  const url = ["--url", `http://127.0.0.1:${targetPort}`];
+  return domain ? ["tunnel", "--no-autoupdate", "run", ...url, domain.tunnel] : ["tunnel", "--no-autoupdate", ...url];
+}
+
+export function launchQuickTunnel(targetPort: number, domain: PartyDomain | null = null): ChildProcess {
+  return spawn("cloudflared", tunnelArgs(targetPort, domain), {
     env: toolEnv(),
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,

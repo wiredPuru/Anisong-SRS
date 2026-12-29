@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cloudflaredPid, findQuickTunnel } from "./quickTunnel.ts";
+import { cloudflaredPid, findQuickTunnel, tunnelArgs } from "./quickTunnel.ts";
 
 type Tunnel = { hostname: string; service: string };
 
@@ -30,6 +30,27 @@ describe("findQuickTunnel", () => {
     expect(await findQuickTunnel(4003)).toBeNull();
     stubTunnels({ 20241: { hostname: "", service: "http://127.0.0.1:4003" } });
     expect(await findQuickTunnel(4003)).toBeNull();
+  });
+});
+
+describe("the host's own domain", () => {
+  const domain = { hostname: "example.online", tunnel: "gaq-party" };
+
+  it("is the address of a tunnel that gives none itself", async () => {
+    stubTunnels({ 20241: { hostname: "", service: "http://127.0.0.1:4003" } });
+    expect(await findQuickTunnel(4003, domain)).toEqual({ url: "https://example.online", ready: true, statusPort: 20241 });
+    stubTunnels({ 20241: { hostname: "", service: "http://127.0.0.1:3000" } });
+    expect(await findQuickTunnel(4003, domain)).toBeNull();
+  });
+
+  it("does not hide a temporary link that is already running", async () => {
+    stubTunnels({ 20241: { hostname: "party-time.trycloudflare.com", service: "http://127.0.0.1:4003" } });
+    expect((await findQuickTunnel(4003, domain))?.url).toBe("https://party-time.trycloudflare.com");
+  });
+
+  it("starts its own tunnel, always to the player port", () => {
+    expect(tunnelArgs(4003, domain)).toEqual(["tunnel", "--no-autoupdate", "run", "--url", "http://127.0.0.1:4003", "gaq-party"]);
+    expect(tunnelArgs(4003, null)).toEqual(["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:4003"]);
   });
 });
 

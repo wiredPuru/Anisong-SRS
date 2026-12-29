@@ -24,7 +24,7 @@ onMounted(async () => {
     <p class="hint">
       {{ state.tunnel.status === "on" && !state.tunnel.own
         ? "This link was started outside the host panel, so it stays open until you stop it."
-        : "The online link works from anywhere. It closes when you stop it or when the party server stops, and each start gives a new link." }}
+        : "The online link works from anywhere. It closes when you stop it or when the party server stops" + (state.tunnel.domain ? "." : ", and each start gives a new link.") }}
     </p>
     <template v-if="info">
       <ul v-if="info.urls.length" class="urls">

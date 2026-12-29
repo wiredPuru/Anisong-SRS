@@ -18,7 +18,7 @@ export function usePartyTunnel() {
   const start = () => send("POST");
   const stop = () => send("DELETE");
 
-  /** Stopping a link in use asks first, since the same link never comes back. */
+  /** Stopping a link in use asks first, since it cuts off everyone playing online. */
   function toggle(host: PartyHostState) {
     if (host.tunnel.status === "off") void start();
     else if (host.tunnel.status === "starting") void stop();

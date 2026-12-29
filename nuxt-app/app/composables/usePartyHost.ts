@@ -190,7 +190,7 @@ export interface PartyHostState {
   sessionSongs: number;
   currentToken: string | null;
   onlineUrl: string | null;
-  tunnel: { status: "off" | "starting" | "on"; own: boolean; error: string | null };
+  tunnel: { status: "off" | "starting" | "on"; own: boolean; error: string | null; domain: string | null };
 }
 
 export type PartyHostCommand =

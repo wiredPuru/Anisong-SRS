@@ -28,9 +28,11 @@ interface PartyTunnelOptions {
   onChange(): void;
 }
 
-/** The last problem cloudflared logged, without its timestamp. */
+/** The last problem cloudflared reported, without its timestamp. */
 export function lastTunnelError(log: string): string | null {
-  const line = log.split("\n").filter((entry) => / ERR /.test(entry)).pop();
+  const lines = log.split("\n").filter((entry) => entry.trim());
+  // A setup problem is printed bare, without a level.
+  const line = lines.filter((entry) => / ERR /.test(entry)).pop() ?? lines.filter((entry) => !/ (INF|WRN|DBG) /.test(entry)).pop();
   return line ? line.replace(/^.* ERR /, "").trim().slice(0, 200) : null;
 }
 
@@ -103,9 +105,9 @@ export function createPartyTunnel(options: PartyTunnelOptions) {
       if (child !== process) return;
       fail(cause.code === "ENOENT" ? "cloudflared is not installed on this computer. In Terminal, run: brew install cloudflared" : "cloudflared could not start.");
     });
-    process.on("exit", () => {
+    process.on("exit", (code, signal) => {
       if (child !== process) return;
-      const reason = lastTunnelError(log);
+      const reason = lastTunnelError(log) ?? (signal ? `cloudflared was stopped (${signal})` : code ? `cloudflared exited with code ${code}` : null);
       fail(`${starting ? "Could not get a link" : "The online link stopped on its own"}${reason ? `: ${reason}` : "."}`);
     });
   }
