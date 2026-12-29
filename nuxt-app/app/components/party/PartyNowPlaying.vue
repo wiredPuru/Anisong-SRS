@@ -3,6 +3,7 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { downloadBlob, downloadSession, shotFileName } from "~/utils/partySongExport";
 import { SONG_PART_RANGE } from "~/utils/partyOptions";
 import { parsePartSeconds } from "~/utils/partySongPart";
+import { teamEventStep } from "~/utils/partyTeamEvent";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -70,6 +71,9 @@ const atStart = computed(() => props.state.index <= 0);
 const atEnd = computed(() => !props.state.teamEvent && props.state.index >= props.state.queue.length - 1);
 /** The draw, the winners and the final scores have no song to control. */
 const held = computed(() => props.state.teamEvent !== null && props.state.teamEvent.phase !== "playing");
+/** The winners and the final scores wait for the host; Next and Play move on from them. */
+const eventStep = computed(() => teamEventStep(props.state.teamEvent));
+const goOn = (command: PartyHostCommand) => emit("command", eventStep.value ? { type: "teamEvent", op: "continue" } : command);
 const confirmingEnd = ref(false);
 
 function seekFromBar(event: MouseEvent) {
@@ -149,6 +153,11 @@ function setSongVolume(volume: number) {
       </div>
       <p v-if="shotNote" class="np-over-text" role="alert">{{ shotNote }}</p>
     </section>
+    <section v-if="eventStep" class="np-over" aria-labelledby="np-event-title">
+      <h3 id="np-event-title" class="np-over-title">Team event over</h3>
+      <p class="np-over-text">{{ eventStep.text }}</p>
+      <button type="button" class="tbtn np-event-next" @click="emit('command', { type: 'teamEvent', op: 'continue' })">{{ eventStep.label }}</button>
+    </section>
     <div class="np-progress">
       <button
         type="button"
@@ -171,24 +180,24 @@ function setSongVolume(volume: number) {
       <button
         type="button"
         class="tbtn tbtn-icon tbtn-main"
-        :aria-label="state.playing ? 'Pause' : 'Play'"
-        :disabled="held"
-        @click="emit('command', { type: state.playing ? 'pause' : 'play' })"
+        :aria-label="eventStep?.label ?? (state.playing ? 'Pause' : 'Play')"
+        :disabled="held && !eventStep"
+        @click="goOn({ type: state.playing ? 'pause' : 'play' })"
       >
         <svg v-if="state.playing" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z" /></svg>
-        <span class="tooltip">{{ state.playing ? "Pause" : "Play" }} &middot; Space</span>
+        <span class="tooltip">{{ eventStep?.label ?? (state.playing ? "Pause" : "Play") }} &middot; Space</span>
       </button>
       <button
         type="button"
         class="tbtn tbtn-icon"
-        :aria-label="atEnd ? 'End game' : 'Next song'"
-        :disabled="held || (atEnd && state.summaryVisible)"
-        @click="emit('command', { type: 'next' })"
+        :aria-label="eventStep?.label ?? (atEnd ? 'End game' : 'Next song')"
+        :disabled="(held && !eventStep) || (atEnd && state.summaryVisible)"
+        @click="goOn({ type: 'next' })"
       >
         <svg v-if="atEnd" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10" /><path d="M12 20V4" /><path d="M19 20v-7" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 10 7-10 7z" /><path d="M19 5v14" /></svg>
-        <span class="tooltip">{{ atEnd ? "End game and show results" : "Next song \u00B7 N" }}</span>
+        <span class="tooltip">{{ eventStep ? `${eventStep.label} \u00B7 N` : atEnd ? "End game and show results" : "Next song \u00B7 N" }}</span>
       </button>
       <button
         type="button"
@@ -630,6 +639,14 @@ function setSongVolume(volume: number) {
   min-height: 44px;
   padding: 6px 10px;
   font-size: 14px;
+}
+
+.np-event-next {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .np-confirm {

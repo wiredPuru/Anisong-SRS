@@ -48,6 +48,16 @@ describe("HOST_ACTIONS", () => {
 });
 
 describe("buildHostAction", () => {
+  it("moves on from a team event's winners and scores with Next and Play", () => {
+    const during = (phase: string) => sampleState({ teamEvent: { phase } as PartyHostState["teamEvent"] });
+    for (const id of ["next", "playPause"] as const) {
+      expect(run(id, during("winner"))).toEqual({ type: "teamEvent", op: "continue" });
+      expect(run(id, during("scores"))).toEqual({ type: "teamEvent", op: "continue" });
+      expect(run(id, during("playing"))).toEqual({ type: id === "next" ? "next" : "pause" });
+    }
+    expect(run("reveal", during("winner"))).toEqual({ type: "reveal" });
+  });
+
   it("returns null without a state", () => {
     expect(run("scoreboard", null)).toBeNull();
   });

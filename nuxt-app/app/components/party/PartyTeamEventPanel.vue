@@ -2,7 +2,7 @@
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { buzzerHeld, buzzersUsed, buzzLine } from "~/utils/partyBuzzOrder";
 import { markToggles } from "~/utils/partyMarks";
-import { eventTitle, progressLabel, teamColor, winnerHeading, type TeamEventTeam } from "~/utils/partyTeamEvent";
+import { eventTitle, progressLabel, teamColor, teamEventStep, winnerHeading, type TeamEventTeam } from "~/utils/partyTeamEvent";
 
 /** The scoreboard's place while a team event is open: from the draw to everyone's points going up. */
 const props = defineProps<{ state: PartyHostState; event: NonNullable<PartyHostState["teamEvent"]> }>();
@@ -104,7 +104,7 @@ const status = computed(() => {
         <button v-else type="button" class="btn" @click="confirmingEnd = true">End early</button>
         <button type="button" class="btn" :disabled="!buzzersUsed(state)" @click="emit('command', { type: 'buzzReset' })">Reset buzzers</button>
       </template>
-      <button v-else type="button" class="btn main" @click="emit('command', { type: 'teamEvent', op: 'continue' })">{{ event.phase === "winner" ? "Add points to everyone" : "Back to the game" }}</button>
+      <button v-else type="button" class="btn main" @click="emit('command', { type: 'teamEvent', op: 'continue' })">{{ teamEventStep(event)?.label }}</button>
     </div>
 
     <ol v-if="event.phase === 'scores'" class="results">

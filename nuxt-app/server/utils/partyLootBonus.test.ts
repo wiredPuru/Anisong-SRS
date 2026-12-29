@@ -116,6 +116,7 @@ describe("whose card it is", () => {
   it("is the host's to see at once and everyone else's at the reveal", () => {
     const hidden = quiz();
     expect(toHostState(hidden).queue.map(({ lootOwner }) => lootOwner)).toEqual(["Mika", null]);
+    expect(toHostState(hidden).queue.map(({ specialRound }) => specialRound)).toEqual(["loot", null]);
     expect([toDisplayState(hidden).lootOwner, toPlayerState(hidden, REN).lootOwner]).toEqual([null, null]);
     const shown = run(hidden, REVEAL);
     expect([toDisplayState(shown).lootOwner, toPlayerState(shown, REN).lootOwner]).toEqual(["Mika", "Mika"]);

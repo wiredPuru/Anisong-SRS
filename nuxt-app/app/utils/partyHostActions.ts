@@ -3,6 +3,7 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { FULL_BLUR, FULL_PIXELATE, stepEffects, type SteppedEffect } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
+import { teamEventStep } from "./partyTeamEvent";
 
 export type HostActionId =
   | "playPause"
@@ -143,6 +144,8 @@ export function hostActionForKey(key: string): HostAction | null {
 export function buildHostAction(action: HostAction, state: PartyHostState | null, ctx: HostActionContext): PartyHostCommand | null {
   if (!state) return null;
   if (action.needsGame && !hostHasGame(state)) return null;
+  // With no song on, moving on from a team event is what both of these are pressed for.
+  if ((action.id === "next" || action.id === "playPause") && teamEventStep(state.teamEvent)) return { type: "teamEvent", op: "continue" };
   return action.build(state, ctx);
 }
 

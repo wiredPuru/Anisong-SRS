@@ -532,6 +532,7 @@ describe("effects", () => {
 
   it("parses the effects command", () => {
     expect(parsePartyCommand({ type: "effects", target: "next", effects: blur })).toEqual({ type: "effects", target: "next", effects: blur });
+    expect(parsePartyCommand({ type: "effects", target: "next", effects: blur, once: true })).toMatchObject({ once: true });
     expect(parsePartyCommand({ type: "effects", target: "current", effects: null })).toEqual({ type: "effects", target: "current", effects: null });
     expect(parsePartyCommand({ type: "effects", target: "later", effects: blur })).toHaveProperty("error");
     expect(parsePartyCommand({ type: "effects", target: "current", effects: { blur: 1 } })).toHaveProperty("error");
@@ -554,12 +555,53 @@ describe("effects", () => {
     expect(applyPartyCommand(stopped, { type: "next" }).effects).toEqual(NO_EFFECTS);
   });
 
-  it("lets a next-song preset stand in for kept effects once", () => {
+  it("lets a one-song change stand in for kept effects once", () => {
     const kept = applyPartyCommand(loaded(), { type: "effectsKeep", effects: blur });
-    const armed = applyPartyCommand(kept, { type: "effects", target: "next", effects: NO_EFFECTS });
+    const armed = applyPartyCommand(kept, { type: "effects", target: "next", effects: NO_EFFECTS, once: true });
     const second = applyPartyCommand(armed, { type: "next" });
     expect(second.effects).toEqual(NO_EFFECTS);
     expect(applyPartyCommand(second, { type: "next" }).effects).toEqual(blur);
+  });
+
+  it("keeps random set for the next song on every song after, when effects are kept", () => {
+    const random = { ...NO_EFFECTS, random: true };
+    const rolls = (value: number) => ({ random: () => value });
+    const set = (keep: boolean) => {
+      const start = keep ? applyPartyCommand(loaded(4), { type: "effectsKeep", effects: blur }) : loaded(4);
+      return applyPartyCommand(start, { type: "effects", target: "next", effects: random });
+    };
+    expect(set(true).effects).toEqual(NO_EFFECTS);
+    const second = applyPartyCommand(set(true), { type: "next" }, rolls(0.5));
+    expect(second.effects).toMatchObject({ pixelate: PIXELATE_MAX, random: true });
+    const third = applyPartyCommand(second, { type: "next" }, rolls(0.9));
+    expect(third.effects).toMatchObject({ picture: "bubbles", random: true });
+    const off = applyPartyCommand(third, { type: "effects", target: "next", effects: { ...NO_EFFECTS, muted: true } });
+    expect(off.keptEffects).toEqual({ ...NO_EFFECTS, muted: true });
+
+    const once = applyPartyCommand(set(false), { type: "next" }, rolls(0.5));
+    expect(applyPartyCommand(once, { type: "next" }).effects).toEqual(NO_EFFECTS);
+  });
+
+  it("carries a change to this song into the next one while effects are kept", () => {
+    const kept = applyPartyCommand(loaded(3), { type: "effectsKeep", effects: NO_EFFECTS });
+    const armed = applyPartyCommand(kept, { type: "effects", target: "next", effects: blur });
+    const muted = applyPartyCommand(armed, { type: "effects", target: "current", effects: { ...NO_EFFECTS, muted: true } });
+    const second = applyPartyCommand(muted, { type: "next" });
+    expect(second.effects).toEqual({ ...blur, muted: true });
+    expect(applyPartyCommand(second, { type: "next" }).effects).toEqual({ ...blur, muted: true });
+  });
+
+  it("keeps only the host's change when the next song has an effect of its own", () => {
+    const kept = applyPartyCommand(loaded(3), { type: "effectsKeep", effects: NO_EFFECTS });
+    const queue = kept.queue.map((item, at) => (at === 1 ? { ...item, effects: blur, effectsFrom: "auto" as const } : item));
+    const armed = applyPartyCommand({ ...kept, queue }, { type: "effects", target: "next", effects: { ...blur, muted: true } });
+    expect(armed.keptEffects).toEqual({ ...NO_EFFECTS, muted: true });
+    expect(applyPartyCommand(armed, { type: "next" }).effects).toEqual({ ...blur, muted: true });
+  });
+
+  it("resets the next song and stops keeping effects", () => {
+    const kept = applyPartyCommand(loaded(), { type: "effectsKeep", effects: blur });
+    expect(applyPartyCommand(kept, { type: "effects", target: "next", effects: null })).toMatchObject({ nextEffects: null, keptEffects: null });
   });
 
   it("applies an armed preset on every kind of move, once", () => {

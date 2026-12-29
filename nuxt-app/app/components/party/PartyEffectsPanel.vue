@@ -33,7 +33,7 @@ const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
 const randomNote = computed(() => {
   if (!draft.value.random) return null;
-  if (target.value === "next") return "The next song gets blur, pixelate or bubbles, picked as it starts.";
+  if (target.value === "next") return `${kept.value ? "Every song from the next one" : "The next song"} gets blur, pixelate or bubbles, picked as it starts.`;
   const now = effectsInUse(props.state.effects);
   const got = now ? `This song got ${now}. ` : "";
   return got + (kept.value ? "Every song gets its own." : "Tick Keep for every song to pick again on each one.");
@@ -88,7 +88,7 @@ function reset() {
   const to = target.value;
   if (timers[to]) clearTimeout(timers[to]);
   timers[to] = null;
-  drafts[to] = { ...((to === "next" && unset.value) || NO_EFFECTS) };
+  drafts[to] = { ...((to === "next" && nextItem.value?.effects) || NO_EFFECTS) };
   emit("command", { type: "effects", target: to, effects: null });
 }
 
@@ -187,7 +187,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="fx-row fx-foot">
-      <label class="fx-check" data-palette-target="effects-keep" title="Every song starts with these effects until you untick this. Set Next song to change just one.">
+      <label class="fx-check" data-palette-target="effects-keep" title="Every song starts with these effects until you untick this. A change made under Next song lasts too. For one song only, use its own effects in the queue or Shift with a letter.">
         <input
           type="checkbox"
           :checked="kept"
@@ -195,7 +195,7 @@ onBeforeUnmount(() => {
         />
         Keep for every song
       </label>
-      <button type="button" class="fx-pill" @click="reset">Reset</button>
+      <button type="button" class="fx-pill" title="Clear these effects. This also turns off Keep for every song." @click="reset">Reset</button>
     </div>
   </section>
 </template>

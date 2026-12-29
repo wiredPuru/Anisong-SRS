@@ -34,7 +34,7 @@ describe("nextEffectCommand", () => {
   });
 
   it("can clear one song while effects are kept for every song", () => {
-    expect(nextEffectCommand(withNext(null, { keptEffects: blurred }), "B")).toEqual({ type: "effects", target: "next", effects: NO_EFFECTS });
+    expect(nextEffectCommand(withNext(null, { keptEffects: blurred }), "B")).toEqual({ type: "effects", target: "next", effects: NO_EFFECTS, once: true });
   });
 
   it("changes the next song's own queue effects, since those win", () => {

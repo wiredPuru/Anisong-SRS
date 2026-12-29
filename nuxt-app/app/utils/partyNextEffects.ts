@@ -25,7 +25,7 @@ function ownEffects(host: NextHost): PartyEffects | null {
   return next?.effectsFrom === "auto" ? null : (next?.effects ?? null);
 }
 
-/** The command for Shift plus a letter, or null when that letter has no effect. */
+/** The command for Shift plus a letter, for that one song even with effects kept for every song, or null when that letter has no effect. */
 export function nextEffectCommand(host: NextHost, key: string): PartyHostCommand | null {
   const option = EFFECT_OPTIONS.find((candidate) => candidate.id === NEXT_EFFECT_KEYS[key.toLowerCase()]);
   if (!option) return null;
@@ -37,7 +37,8 @@ export function nextEffectCommand(host: NextHost, key: string): PartyHostCommand
   }
   // With effects kept for every song, or given by difficulty, a clear next song has to say so.
   const plainAnyway = host.keptEffects === null && !host.queue[nextIndex]?.effects;
-  return { type: "effects", target: "next", effects: isPlain(toggled) && plainAnyway ? null : toggled };
+  const command = { type: "effects", target: "next", effects: isPlain(toggled) && plainAnyway ? null : toggled } as const;
+  return host.keptEffects ? { ...command, once: true } : command;
 }
 
 /** Names what was set for the next song alone; null when nothing was. */

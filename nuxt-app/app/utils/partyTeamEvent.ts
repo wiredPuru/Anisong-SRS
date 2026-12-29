@@ -101,3 +101,10 @@ export function shuffledSeats(teams: readonly TeamEventTeam[], random: () => num
   let next = 0;
   return teams.map((team) => ({ ...team, members: everyone.slice(next, (next += team.members.length)) }));
 }
+
+/** What comes after the winners and after the final scores, which both wait for the host; null at any other time. */
+export function teamEventStep(event: Pick<TeamEventView, "phase"> | null): { label: string; text: string } | null {
+  if (event?.phase === "winner") return { label: "Add points to everyone", text: "The winners are on the display. Next, everyone's own score goes up." };
+  if (event?.phase === "scores") return { label: "Back to the game", text: "The new scores are on the display. The queue carries on from here." };
+  return null;
+}

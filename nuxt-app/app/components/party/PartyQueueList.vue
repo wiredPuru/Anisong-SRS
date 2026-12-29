@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { PartyEffects } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { effectNames } from "~/utils/partyNextEffects";
+import { NO_EFFECTS } from "~/utils/partyEffectOptions";
+import { effectNames, withKeptClear } from "~/utils/partyNextEffects";
 import { downloadSession } from "~/utils/partySongExport";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -11,6 +12,12 @@ const statusOf = (item: QueueItem) => queueClipStatus(item);
 const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? queueCensorStatus(item) : null);
 const songLine = (item: QueueItem) =>
   item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
+/** Names the special round a song belongs to, and who looted it. */
+function roundTag(item: QueueItem): string | null {
+  if (item.specialRound === "team") return "Team round";
+  if (item.specialRound === "loot") return item.lootOwner ? `Loot round · ${item.lootOwner}'s card` : "Loot round";
+  return null;
+}
 const emit = defineEmits<{ jump: [index: number]; command: [command: PartyHostCommand] }>();
 
 // Only songs still to come can move or go; the current one moves on with Next.
@@ -19,7 +26,7 @@ const isUpcoming = (index: number) => index > props.state.index;
 // One scroll box holds the whole queue. Rows render in chunks around the
 // current song and grow as the host scrolls, so a 2000-song queue stays fast.
 // An endless queue shows only the one before, the current one and the next few,
-// plus any song the host added by hand.
+// plus any song the host added by hand or that belongs to a loot or team round.
 const CHUNK = 20;
 const ENDLESS_UPCOMING = 3;
 const endless = computed(() => props.state.endless !== null);
@@ -39,7 +46,7 @@ const rows = computed(() => {
     const start = Math.max(0, props.state.index - 1);
     const end = Math.min(queue.length, props.state.index + 1 + ENDLESS_UPCOMING);
     const shown = queue.slice(start, end).map((item, offset) => ({ item, index: start + offset }));
-    const added = queue.map((item, index) => ({ item, index })).filter(({ item, index }) => index >= end && item.manual);
+    const added = queue.map((item, index) => ({ item, index })).filter(({ item, index }) => index >= end && (item.manual || item.specialRound));
     return [...shown, ...added];
   }
   const end = Math.max(to.value, Math.min(queue.length, from.value));
@@ -111,12 +118,13 @@ const playingLabel = computed(() => (props.state.playing ? "Playing now" : "Paus
 const upNextTitles = computed(() => (upNext.value ? titlesOf(upNext.value.item) : null));
 
 const armed = computed(() => props.state.nextEffects);
+/** What the chips show: with effects kept for every song, those carry over unless the song has its own. */
+const upNextChips = computed(() => armed.value ?? (upNext.value?.item.effects ? null : props.state.keptEffects));
 
 function armNext(effects: PartyEffects | null) {
   const kept = props.state.keptEffects;
-  // These chips have no "Clear over" of their own, so they start from the one kept for every song.
-  const clears = effects && !armed.value && kept?.decay ? { decay: true, decaySeconds: kept.decaySeconds } : {};
-  emit("command", { type: "effects", target: "next", effects: effects && { ...effects, ...clears } });
+  // These chips have no "Clear over" of their own, so they follow the one kept for every song.
+  emit("command", { type: "effects", target: "next", effects: withKeptClear(effects ?? (kept && NO_EFFECTS), kept) });
 }
 
 function setSongEffects(index: number, effects: PartyEffects | null) {
@@ -185,6 +193,7 @@ function endDrag() {
         <span class="up-next-label">{{ playingLabel }}</span>
         <span class="up-next-title">{{ nowPlaying.answer.animeTitleEnglish }}</span>
         <span class="up-next-song">{{ songLine(nowPlaying) }}</span>
+        <span v-if="roundTag(nowPlaying)" class="round-chip" :class="`round-${nowPlaying.specialRound}`">{{ roundTag(nowPlaying) }}</span>
       </span>
       <span class="now-count">{{ state.index + 1 }} / {{ state.queue.length }}</span>
       <PartyClipFix v-if="!nowPlaying.video && clipProblem(nowPlaying)" class="up-next-fix" :item="nowPlaying" :index="state.index" @command="emit('command', $event)" />
@@ -203,6 +212,7 @@ function endDrag() {
           {{ songLine(upNext.item) }}
           <span class="clip-status" :class="`clip-status-${statusOf(upNext.item).key}`" role="img" :aria-label="statusOf(upNext.item).label" :title="statusOf(upNext.item).label">{{ statusOf(upNext.item).mark }}</span>
         </span>
+        <span v-if="roundTag(upNext.item)" class="round-chip" :class="`round-${upNext.item.specialRound}`">{{ roundTag(upNext.item) }}</span>
       </span>
       <button v-if="!upNext.item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
         &#8635; Reroll
@@ -215,7 +225,7 @@ function endDrag() {
         </button>
       </div>
       <p v-if="upNext.item.effects && !armed" class="up-next-fx">{{ upNext.item.effectsFrom === "auto" ? "Auto effect" : "Its own effect" }}: {{ effectNames(upNext.item.effects) }}</p>
-      <PartyEffectToggles :effects="armed" label="Effects for the next song" @change="armNext" />
+      <PartyEffectToggles :effects="upNextChips" label="Effects for the next song" @change="armNext" />
     </div>
     <ol ref="listEl" class="queue-list" @scroll.passive="onScroll">
       <li
@@ -246,8 +256,8 @@ function endDrag() {
           <span class="queue-text">
             <span class="queue-anime">{{ item.answer.animeTitleEnglish }}</span>
             <span v-if="index === state.index" class="now-chip">{{ playingLabel }}</span>
+            <span v-if="roundTag(item)" class="round-chip" :class="`round-${item.specialRound}`">{{ roundTag(item) }}</span>
             <span class="queue-song">
-              <span v-if="item.lootOwner" class="owner-chip">{{ item.lootOwner }}'s card</span>
               {{ songLine(item) }}
               <span class="clip-status" :class="`clip-status-${statusOf(item).key}`" role="img" :aria-label="statusOf(item).label" :title="statusOf(item).label">{{ statusOf(item).mark }}</span>
               <span v-if="titlesOf(item)" class="titles-status" :class="`titles-${titlesOf(item)!.key}`" :title="titlesOf(item)!.label">Titles <span aria-hidden="true">{{ titlesOf(item)!.mark }}</span><span class="sr-only">: {{ titlesOf(item)!.label }}</span></span>
@@ -575,7 +585,6 @@ function endDrag() {
   color: var(--fail);
 }
 
-.owner-chip,
 .fx-chip {
   display: inline-block;
   margin-left: 6px;
@@ -587,10 +596,21 @@ function endDrag() {
   font-weight: 700;
 }
 
-.owner-chip {
-  margin: 0 6px 0 0;
+.round-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: 2px 0;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--star) 30%, transparent);
   color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.round-team {
+  background: color-mix(in srgb, var(--accent-secondary) 35%, transparent);
 }
 
 .up-next-fx {

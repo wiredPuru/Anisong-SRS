@@ -3603,6 +3603,8 @@ amount that sets its share of the songs, in and outside the library. No
     effect was turned on (`clearFrom`), and applies to a song's own queue effects when kept for every song.
     Same day: Keep for every song outlives a restart (`party_settings.kept_effects`, migration `0061`), and the host's number
     boxes keep what is being typed while the page updates (`PartyNumberInput.vue`).
+    Same day: with Keep for every song on, a change made for the next song (the panel or the Up next chips) lasts for the
+    songs after too; the Shift letter keys still change one song only (`once`), and Reset for the next song turns Keep off.
 
 160. **Party end of the game** - done 2026-12-28. "End game" replaces Show results: it reveals the song, shows the
     results, and lets the song play to its end, where it pauses (a YouTube video pauses at once). Nothing moves on
@@ -3619,6 +3621,8 @@ amount that sets its share of the songs, in and outside the library. No
     member, held back until the end; a wrong buzz only locks that player out of the song. The host scores by team
     (`PartyTeamEventPanel.vue`), the display shows the draw, team scores, winners and "12 + 8 = 20", and then the queue
     carries on. In memory only. Route `POST /api/party/host/team-event` (`open`, `reshuffle`, `start`).
+    Same day: the host queue, Now playing and Up next tag each song from a loot round (with its owner) or a team round (`specialRound`).
+    The winners and final scores wait for the host: a box in the playback controls, Next, Play, N or Space moves on (`teamEventStep`).
 
 ## Data model
 

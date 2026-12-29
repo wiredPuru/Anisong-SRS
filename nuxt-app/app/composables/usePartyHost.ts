@@ -137,6 +137,8 @@ export interface PartyHostState {
     video: boolean;
     /** Who looted this song, for the host only until the reveal. */
     lootOwner: string | null;
+    /** The special round it is played in, if any. */
+    specialRound: "loot" | "team" | null;
     answer: PartyAnswer;
   }[];
   position: PartyPositionReport | null;
@@ -203,7 +205,7 @@ export type PartyHostCommand =
   | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
-  | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null }
+  | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null; once?: boolean }
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }

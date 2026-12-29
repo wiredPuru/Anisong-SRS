@@ -43,6 +43,12 @@ const begin = (state: PartyGameState) => applyPartyCommand(state, { type: "teamE
 const started = () => begin(opened());
 
 describe("team event scoring", () => {
+  it("marks its songs in the host queue, played or not", () => {
+    const rounds = toHostState(started()).queue.map(({ cardId, specialRound }) => [cardId, specialRound]);
+    expect(rounds.filter(([, round]) => round === "team")).toEqual([[11, "team"], [12, "team"]]);
+    expect(rounds.length).toBeGreaterThan(2);
+  });
+
   it("counts a right answer once for the team, and in full for each member at the end", () => {
     const right = run(started(), mark(MIKA));
     expect(teams(right)).toEqual([2, 0]);

@@ -432,7 +432,8 @@ export type PartyCommand =
   | { type: "newRound" }
   | { type: "clear" }
   | { type: "jump"; index: number }
-  | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null }
+  // With effects kept for every song, a change for the next one lasts too, unless `once`.
+  | { type: "effects"; target: "current" | "next"; effects: PartyEffects | null; once?: boolean }
   | { type: "effectsKeep"; effects: PartyEffects | null }
   | { type: "lightning"; config: PartyLightning | null }
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }
@@ -647,6 +648,8 @@ export interface PartyHostState {
     aniListId: number | null;
     video: boolean;
     lootOwner: string | null;
+    /** The special round it is played in, if any. */
+    specialRound: "loot" | "team" | null;
     answer: PartyAnswer;
   }[];
   position: PartyPosition | null;
@@ -1073,11 +1076,11 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
       return { type, enabled, volume: clamp(volume, 0, 1) };
     }
     case "effects": {
-      const { target, effects } = body as { target?: unknown; effects?: unknown };
+      const { target, effects, once } = body as { target?: unknown; effects?: unknown; once?: unknown };
       if (target !== "current" && target !== "next") return { error: "target must be 'current' or 'next'" };
       if (effects === null) return { type, target, effects: null };
       const parsed = parsePartyEffects(effects);
-      return "error" in parsed ? parsed : { type, target, effects: parsed };
+      return "error" in parsed ? parsed : { type, target, effects: parsed, ...(once === true ? { once } : {}) };
     }
     case "effectsKeep": {
       const { effects } = body as { effects?: unknown };
@@ -1835,6 +1838,17 @@ function bubbleLook({ effects, options, bubbleLook: rolled }: PartyGameState): P
   return ((effects.random || options.randomBubbles) && rolled) || options.bubbles;
 }
 
+// Only the Effects panel can set "Clear over", so a song's own effects follow the kept one.
+function withKeptClear(effects: PartyEffects | undefined, kept: PartyEffects | null): PartyEffects | undefined {
+  return effects && kept?.decay ? { ...effects, decay: true, decaySeconds: kept.decaySeconds } : effects;
+}
+
+/** The kept effects after a change for the next song: only what the host changed, not what that song gets by itself. */
+function keptWithNext(state: PartyGameState, effects: PartyEffects): PartyEffects | null {
+  const { keptEffects: kept, nextEffects } = state;
+  return kept && changeKept(kept, nextEffects ?? withKeptClear(state.queue[state.index + 1]?.effects, kept) ?? kept, effects);
+}
+
 // A move keeps a playing game playing, so Next is one tap rather than Next
 // then Play; a paused game stays paused.
 function atItem(state: PartyGameState, index: number, random: () => number): PartyGameState {
@@ -1842,8 +1856,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
   // A video is made to be watched as it is, from its start.
   const kept = item?.video ? null : state.keptEffects;
   const partSeconds = !item?.video && !state.lightning && state.options.songPart.enabled ? state.options.songPart.seconds : null;
-  // Only the Effects panel can set "Clear over", so a song's own effects follow the kept one.
-  const own = item?.effects && kept?.decay ? { ...item.effects, decay: true, decaySeconds: kept.decaySeconds } : item?.effects;
+  const own = withKeptClear(item?.effects, kept);
   const byHost = item?.effectsFrom === "auto" ? undefined : own;
   return {
     ...state,
@@ -2179,7 +2192,11 @@ export function applyPartyCommand(
       break;
     case "effects":
       if (command.target === "next") {
-        next = { ...state, nextEffects: command.effects && unrolled(command.effects) };
+        next = {
+          ...state,
+          nextEffects: command.effects && unrolled(command.effects),
+          keptEffects: command.once ? state.keptEffects : command.effects && keptWithNext(state, command.effects),
+        };
       } else if (!command.effects) {
         next = { ...state, effects: NO_EFFECTS, keptEffects: null, clearFrom: 0 };
       } else {
@@ -2189,6 +2206,7 @@ export function applyPartyCommand(
           ...state,
           ...changeEffects(state.effects, state.clearFrom, wanted, state.position?.elapsed ?? 0),
           keptEffects: state.keptEffects && changeKept(state.keptEffects, state.effects, command.effects),
+          nextEffects: state.keptEffects && state.nextEffects ? changeKept(state.nextEffects, state.effects, command.effects) : state.nextEffects,
           ...(rolls ? { bubbleLook: rollBubbles(random) } : {}),
         };
       }
@@ -2794,6 +2812,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
       aniListId: item.aniListId ?? null,
       video: item.video !== undefined,
       lootOwner: lootOwner(state, item),
+      specialRound: item.teamEvent !== undefined ? "team" : item.loot ? "loot" : null,
       answer: { ...item.answer, coverImageUrl: partyCoverPath("host", item.token, item.answer.coverImageUrl) },
     })),
     position: state.position,
