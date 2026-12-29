@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ANSWER_PROMPT, joinAnswers, parseAnswerReply, timeAnswers, type TimedVideoAnswer } from "../utils/partyVideoAnswers.ts";
 import { askClaudeCode, LocalToolError, runTool } from "./localTools.ts";
+import { missingTool } from "../utils/installHint.ts";
 
 const PIECE_SECONDS = 120;
 const SECONDS_PER_FRAME = 2;
@@ -16,7 +17,7 @@ async function readPiece(videoPath: string, start: number): Promise<TimedVideoAn
   try {
     // Two threads, so a game playing on this computer meanwhile stays smooth.
     const args = ["-nostdin", "-v", "error", "-threads", "2", "-ss", String(start), "-t", String(PIECE_SECONDS), "-i", videoPath, "-an", "-vf", `fps=1/${SECONDS_PER_FRAME},scale=${FRAME_WIDTH}:-2`, "-q:v", "4", join(folder, "%03d.jpg")];
-    const result = await runTool("ffmpeg", args, { timeoutMs: FFMPEG_TIMEOUT_MS, missing: "ffmpeg is not installed. In Terminal, run: brew install ffmpeg" });
+    const result = await runTool("ffmpeg", args, { timeoutMs: FFMPEG_TIMEOUT_MS, missing: missingTool("ffmpeg") });
     if (result.code !== 0) throw new LocalToolError("ffmpeg could not read this video.");
     const names = (await readdir(folder)).sort();
     // The last piece can be shorter than one frame.

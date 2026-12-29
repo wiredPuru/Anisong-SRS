@@ -60,6 +60,8 @@ A guess-the-anime game for a room or a stream, run with the separate `gaq-party`
 program. One screen shows the video, players buzz in or type answers on their
 phones, and the host runs it from a password-protected panel.
 
+**[How to host a party](docs/party.md)**, on your own Wi-Fi or with friends online.
+
 ![The party screen after a reveal, with the answer and the scoreboard](docs/screenshots/party-display.webp)
 
 | Host panel | Phone |

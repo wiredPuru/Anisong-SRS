@@ -1,5 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import type { QuickTunnel } from "../lib/quickTunnel.ts";
+import { missingTool } from "./installHint.ts";
 
 export const TUNNEL_CHECK_MS = 5000;
 export const TUNNEL_STARTING_CHECK_MS = 1000;
@@ -103,7 +104,7 @@ export function createPartyTunnel(options: PartyTunnelOptions) {
     process.stderr?.on("data", (chunk: Buffer) => (log = (log + chunk.toString()).slice(-4000)));
     process.on("error", (cause: NodeJS.ErrnoException) => {
       if (child !== process) return;
-      fail(cause.code === "ENOENT" ? "cloudflared is not installed on this computer. In Terminal, run: brew install cloudflared" : "cloudflared could not start.");
+      fail(cause.code === "ENOENT" ? missingTool("cloudflared") : "cloudflared could not start.");
     });
     process.on("exit", (code, signal) => {
       if (child !== process) return;

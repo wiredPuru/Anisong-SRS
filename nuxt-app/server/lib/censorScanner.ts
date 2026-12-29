@@ -19,12 +19,13 @@ import {
   type PartyCensorBox,
 } from "../utils/partyCensorScan.ts";
 import { askClaudeCode, LocalToolError, runTool } from "./localTools.ts";
+import { missingTool } from "../utils/installHint.ts";
 
 const FFMPEG_TIMEOUT_MS = 120_000;
 const CLAUDE_TIMEOUT_MS = 240_000;
 const CHUNKS_AT_ONCE = 2;
 
-const FFMPEG_MISSING = "ffmpeg is not installed. In Terminal, run: brew install ffmpeg";
+const FFMPEG_MISSING = missingTool("ffmpeg");
 
 async function extractFrames(videoPath: string, folder: string): Promise<Buffer[]> {
   const filter = `fps=${CENSOR_FRAMES_PER_SECOND},scale=${CENSOR_FRAME_WIDTH}:-2`;

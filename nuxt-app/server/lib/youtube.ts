@@ -1,6 +1,7 @@
 import { LocalToolError, runTool } from "./localTools.ts";
+import { missingTool } from "../utils/installHint.ts";
 
-const YTDLP_MISSING = "yt-dlp is not installed. In Terminal, run: brew install yt-dlp";
+const YTDLP_MISSING = missingTool("yt-dlp");
 const LOOKUP_TIMEOUT_MS = 60_000;
 const DOWNLOAD_TIMEOUT_MS = 60 * 60_000;
 export const MAX_VIDEO_SECONDS = 6 * 60 * 60;
