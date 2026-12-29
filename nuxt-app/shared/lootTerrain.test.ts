@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canReach, canStand, clearWay, findRoute, makeTerrain, mapLand, nearestLand, openLand, trustStep, walkOver, type LootTerrain } from "./lootTerrain";
+import { canReach, canStand, clearWay, findRoute, LOOT_LAYOUTS, LOOT_THEMES, makeTerrain, mapLand, nearestLand, openLand, terrainLook, trustStep, walkOver, type LootTerrain } from "./lootTerrain";
 
 /** A river straight down the middle, with one bridge across at y 500. */
 const land: LootTerrain = {
   id: 1,
   size: 1000,
+  theme: "night",
   rivers: [{ width: 120, points: [[500, -100], [500, 1100]] }],
   bridges: [{ x: 500, y: 500, angle: 0, length: 230, width: 130 }],
   obstacles: [{ kind: "rocks", x: 200, y: 200, r: 50 }],
@@ -14,11 +15,21 @@ describe("makeTerrain", () => {
   const sizes = [1800, 3600, 5035, 9192];
   const maps = sizes.flatMap((size) => Array.from({ length: 12 }, (_, seed) => makeTerrain(size, seed * 1000 + 1)));
 
-  it("always has rivers with bridges, and more of them in a bigger box", () => {
-    expect(maps.every(({ rivers, bridges }) => rivers.length > 0 && bridges.length >= rivers.length)).toBe(true);
-    expect(makeTerrain(1800, 5).rivers).toHaveLength(1);
-    expect(makeTerrain(5035, 5).rivers).toHaveLength(2);
-    expect(makeTerrain(9192, 5).rivers).toHaveLength(3);
+  it("always has rivers, with bridges over them", () => {
+    expect(maps.every(({ rivers, bridges }) => rivers.length > 0 && bridges.length > 0)).toBe(true);
+  });
+
+  it("draws every layout and colour, and rivers that do not all cross", () => {
+    const looks = Array.from({ length: 200 }, (_, seed) => terrainLook(seed));
+    expect(new Set(looks.map(({ layout }) => layout)).size).toBe(LOOT_LAYOUTS.length);
+    expect(new Set(looks.map(({ theme }) => theme)).size).toBe(LOOT_THEMES.length);
+    const seedOf = (wanted: string) => looks.findIndex(({ layout }) => layout === wanted);
+    const [first, second] = makeTerrain(5035, seedOf("parallel")).rivers;
+    const gaps = first!.points.flatMap(([ax, ay]) => second!.points.map(([bx, by]) => Math.hypot(ax - bx, ay - by)));
+    expect(Math.min(...gaps)).toBeGreaterThan(300);
+    expect(makeTerrain(5035, seedOf("lake")).obstacles[0]!.r).toBeGreaterThan(350);
+    const moat = makeTerrain(5035, seedOf("island")).rivers[0]!.points;
+    expect(moat.at(-1)).toEqual(moat[0]);
   });
 
   it("lets both banks of every bridge be walked to", () => {

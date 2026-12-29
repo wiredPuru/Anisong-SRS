@@ -7,10 +7,16 @@ export const NEXT_EFFECT_KEYS: Readonly<Record<string, string>> = { b: "blur", x
 
 type NextHost = Pick<PartyHostState, "queue" | "index" | "nextEffects" | "keptEffects">;
 
+/** A queue song's own effects have no "Clear over", so they follow the one kept for every song, as the server does. */
+export function withKeptClear(effects: PartyEffects | null | undefined, kept: PartyEffects | null): PartyEffects | null {
+  if (!effects) return null;
+  return kept?.decay ? { ...effects, decay: true, decaySeconds: kept.decaySeconds } : effects;
+}
+
 /** What the next song will start with: its own queue effects, then the ones set for "next song", then the auto ones. */
 function effectsForNext(host: NextHost): PartyEffects {
   const next = host.queue[host.index + 1];
-  return ownEffects(host) ?? host.nextEffects ?? next?.effects ?? host.keptEffects ?? NO_EFFECTS;
+  return ownEffects(host) ?? host.nextEffects ?? withKeptClear(next?.effects, host.keptEffects) ?? host.keptEffects ?? NO_EFFECTS;
 }
 
 /** What the host set on the next song itself, not what auto effects gave it. */

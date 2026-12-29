@@ -252,9 +252,8 @@ function setSongVolume(volume: number) {
           />
           Random part
         </label>
-        <input
+        <PartyNumberInput
           class="np-part-seconds"
-          type="number"
           inputmode="numeric"
           aria-label="Seconds of each song to play"
           :min="SONG_PART_RANGE.min"

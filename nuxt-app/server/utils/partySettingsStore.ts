@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySettings } from "../db/schema.ts";
 import { DEFAULT_LOOT_SETUP, parseLootSetup, type LootSetup } from "./partyLootSetup.ts";
-import { isDisplayTheme, parseCensorSettings, type PartyCensorSettings, type PartyDisplayTheme } from "./partyGame.ts";
+import { isDisplayTheme, parseCensorSettings, parsePartyEffects, type PartyCensorSettings, type PartyDisplayTheme, type PartyEffects } from "./partyGame.ts";
 import { parsePartyOptions, upgradeSavedOptions, type PartyOptions } from "./partyOptions.ts";
 import { parsePartyPoints, upgradeSavedPoints, type PartyPoints } from "./partyPoints.ts";
 
@@ -115,6 +115,28 @@ export function storeScoresOnReveal(enabled: boolean): void {
       .run();
   } catch {
     // A failed save only means the choice is not remembered next time.
+  }
+}
+
+/** The effects kept for every song, or null when none are. */
+export function loadKeptEffects(): PartyEffects | null {
+  try {
+    const saved = db.select({ kept: partySettings.keptEffects }).from(partySettings).where(eq(partySettings.id, ROW_ID)).get()?.kept;
+    const parsed = parsePartyEffects(saved);
+    return "error" in parsed ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function storeKeptEffects(effects: PartyEffects | null): void {
+  try {
+    db.insert(partySettings)
+      .values({ id: ROW_ID, keptEffects: effects })
+      .onConflictDoUpdate({ target: partySettings.id, set: { keptEffects: effects } })
+      .run();
+  } catch {
+    // A failed save only means the effects are not remembered next time.
   }
 }
 

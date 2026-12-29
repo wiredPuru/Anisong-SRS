@@ -5,6 +5,7 @@ import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
 import type { PartyOptions } from "../utils/partyOptions.ts";
+import type { PartyEffects } from "../utils/partyGame.ts";
 import type { LootSetup } from "../utils/partyLootSetup.ts";
 import type { PartyPoints } from "../utils/partyPoints.ts";
 import type { ScanLevel } from "../utils/scanLevels.ts";
@@ -238,6 +239,8 @@ export const partySettings = sqliteTable("party_settings", {
   points: text("points", { mode: "json" }).$type<PartyPoints>(),
   options: text("options", { mode: "json" }).$type<PartyOptions>(),
   loot: text("loot", { mode: "json" }).$type<LootSetup>(),
+  // Null while "Keep for every song" is off.
+  keptEffects: text("kept_effects", { mode: "json" }).$type<PartyEffects>(),
 });
 
 // Named endless playlist setups the host can switch between.

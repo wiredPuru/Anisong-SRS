@@ -7,7 +7,7 @@ export interface LandPoint {
 
 export interface LootRiver {
   width: number;
-  /** From wall to wall, `[x, y]` each. */
+  /** `[x, y]` each. */
   points: [number, number][];
 }
 
@@ -23,10 +23,17 @@ export interface LootObstacle extends LandPoint {
   r: number;
 }
 
+export const LOOT_THEMES = ["night", "meadow", "desert", "snow", "volcano"] as const;
+export type LootTheme = (typeof LOOT_THEMES)[number];
+/** How the water lies. */
+export const LOOT_LAYOUTS = ["winding", "parallel", "cross", "corners", "fork", "lake", "island", "ponds"] as const;
+export type LootLayout = (typeof LOOT_LAYOUTS)[number];
+
 export interface LootTerrain {
   /** Tells a phone whether it already has this map. */
   id: number;
   size: number;
+  theme: LootTheme;
   rivers: LootRiver[];
   bridges: LootBridge[];
   obstacles: LootObstacle[];
@@ -57,9 +64,10 @@ const SLIDES = [15, -15, 30, -30, 45, -45, 60, -60, 75, -75].map((degrees) => (d
 const GUIDE = 45;
 /** A bend's corner may be cut by this much between two reports from a phone. */
 const CORNER = 45;
-const ATTEMPTS = 40;
+/** Tries at a layout before another one is drawn instead. */
+const ATTEMPTS = 25;
 
-export const openLand = (size: number): LootTerrain => ({ id: 0, size, rivers: [], bridges: [], obstacles: [] });
+export const openLand = (size: number): LootTerrain => ({ id: 0, size, theme: "night", rivers: [], bridges: [], obstacles: [] });
 
 function toSegment(x: number, y: number, [ax, ay]: [number, number], [bx, by]: [number, number]): number {
   const dx = bx - ax;
@@ -271,24 +279,119 @@ function dice(seed: number): () => number {
   };
 }
 
-function drawRiver(size: number, place: number, upright: boolean, random: () => number): LootRiver {
-  const middle = size * (place + (random() - 0.5) * 0.08);
-  const bends = [
-    { reach: size * (0.03 + random() * 0.03), length: size * (0.7 + random() * 0.5), from: random() * Math.PI * 2 },
-    { reach: 50 + random() * 40, length: 900 + random() * 500, from: random() * Math.PI * 2 },
+type Dice = () => number;
+const between = (random: Dice, low: number, high: number) => low + random() * (high - low);
+const pick = <T>(random: Dice, from: readonly T[]): T => from[Math.floor(random() * from.length)]!;
+
+/** A river from one spot to another, bending up to about `bend` of the way across the box. */
+function drawRiver(size: number, from: LandPoint, to: LandPoint, bend: number, random: Dice): LootRiver {
+  const long = Math.hypot(to.x - from.x, to.y - from.y);
+  const steps = Math.max(2, Math.round(long / RIVER_STEP));
+  const side = { x: -(to.y - from.y) / long, y: (to.x - from.x) / long };
+  const waves = [
+    { reach: size * bend, length: size * between(random, 0.7, 1.2), start: random() * Math.PI * 2 },
+    { reach: between(random, 40, 90), length: between(random, 900, 1400), start: random() * Math.PI * 2 },
   ];
-  const points: [number, number][] = [];
-  for (let along = -RIVER_STEP; along <= size + RIVER_STEP * 2; along += RIVER_STEP) {
-    const across = Math.round(bends.reduce((sum, { reach, length, from }) => sum + reach * Math.sin((along / length) * Math.PI * 2 + from), middle));
-    points.push(upright ? [across, along] : [along, across]);
-  }
-  return { width: Math.round(120 + random() * 50), points };
+  const points = Array.from({ length: steps + 1 }, (_, n): [number, number] => {
+    const share = n / steps;
+    // Both ends stay where they were put, so a branch starts in the water it leaves.
+    const loose = Math.min(1, share * 5, (1 - share) * 5);
+    const aside = loose * waves.reduce((sum, { reach, length, start }) => sum + reach * Math.sin(((share * long) / length) * Math.PI * 2 + start), 0);
+    return [Math.round(from.x + (to.x - from.x) * share + side.x * aside), Math.round(from.y + (to.y - from.y) * share + side.y * aside)];
+  });
+  return { width: Math.round(between(random, 110, 175)), points };
 }
 
-function buildBridges(size: number, rivers: LootRiver[], random: () => number): LootBridge[] {
+/** A river running round a piece of land. */
+function drawMoat(size: number, random: Dice): LootRiver {
+  const middle = { x: size * between(random, 0.4, 0.6), y: size * between(random, 0.4, 0.6) };
+  const radius = size * between(random, 0.2, 0.27);
+  const waves = [2, 3, 5].map((bumps) => ({ bumps, reach: between(random, 0.03, 0.22 / bumps), start: random() * Math.PI * 2 }));
+  const steps = Math.round((radius * Math.PI * 2) / RIVER_STEP);
+  const points = Array.from({ length: steps + 1 }, (_, n): [number, number] => {
+    const angle = ((n % steps) / steps) * Math.PI * 2;
+    const reach = radius * waves.reduce((sum, wave) => sum + wave.reach * Math.sin(angle * wave.bumps + wave.start), 1);
+    return [Math.round(middle.x + Math.cos(angle) * reach), Math.round(middle.y + Math.sin(angle) * reach)];
+  });
+  return { width: Math.round(between(random, 110, 160)), points };
+}
+
+/** A spot just outside a wall, `along` it from 0 to 1. Walls count clockwise from the top. */
+function outside(size: number, wall: number, along: number): LandPoint {
+  const far = size + RIVER_STEP;
+  return [{ x: along * size, y: -RIVER_STEP }, { x: far, y: along * size }, { x: along * size, y: far }, { x: -RIVER_STEP, y: along * size }][wall % 4]!;
+}
+
+/** Where a line from inside the box leaves it. */
+function wayOut(size: number, from: LandPoint, angle: number): LandPoint {
+  const way = { x: Math.cos(angle), y: Math.sin(angle) };
+  const until = (at: number, step: number) => (step > 0 ? (size - at) / step : step < 0 ? -at / step : Infinity);
+  const long = Math.min(until(from.x, way.x), until(from.y, way.y)) + RIVER_STEP;
+  return { x: from.x + way.x * long, y: from.y + way.y * long };
+}
+
+interface Water {
+  rivers: LootRiver[];
+  lakes: LootObstacle[];
+}
+
+/** Lays the water out; a bigger box has more of it. */
+function layWater(layout: LootLayout, size: number, random: Dice): Water {
+  const more = size < 3200 ? 0 : size < 7000 ? 1 : 2;
+  const wall = Math.floor(random() * 4);
+  const river = (from: LandPoint, to: LandPoint, bend = between(random, 0.02, 0.06)) => drawRiver(size, from, to, bend, random);
+  const across = (from: number, low: number, high: number, bend?: number) => river(outside(size, from, between(random, low, high)), outside(size, from + 2, between(random, low, high)), bend);
+  const lake = (r: number, low: number, high: number): LootObstacle => ({ kind: "pond", r: Math.round(r), x: Math.round(size * between(random, low, high)), y: Math.round(size * between(random, low, high)) });
+  switch (layout) {
+    case "winding":
+      return { rivers: [across(wall, 0.35, 0.65, between(random, 0.12, 0.19))], lakes: [] };
+    case "parallel": {
+      const count = 2 + (more > 1 ? 1 : 0);
+      return { rivers: Array.from({ length: count }, (_, n) => across(wall, (n + 0.7) / (count + 0.4), (n + 0.9) / (count + 0.4), between(random, 0.01, 0.05))), lakes: [] };
+    }
+    case "cross":
+      return { rivers: [across(wall, 0.25, 0.75), across(wall + 1, 0.25, 0.75), ...(more > 1 ? [across(wall, 0.05, 0.25)] : [])], lakes: [] };
+    case "corners":
+      return {
+        rivers: Array.from({ length: 1 + Math.min(2, more) + (random() < 0.5 ? 1 : 0) }, (_, n) => {
+          // The corner after each wall: walls 0 and 1 meet it at their far and near end, and so on round.
+          const corner = wall + [0, 2, 1, 3][n]!;
+          const cut = () => between(random, 0.3, 0.46);
+          const [first, second] = [[1 - cut(), cut()], [1 - cut(), 1 - cut()], [cut(), 1 - cut()], [cut(), cut()]][corner % 4]!;
+          return river(outside(size, corner, first!), outside(size, corner + 1, second!), 0.02);
+        }),
+        lakes: [],
+      };
+    case "fork": {
+      const main = across(wall, 0.35, 0.65);
+      const arms = Array.from({ length: 1 + (more > 0 && random() < 0.6 ? 1 : 0) }, (_, n) => {
+        const [x, y] = main.points[Math.floor(main.points.length * between(random, 0.3, 0.7))]!;
+        return river({ x, y }, outside(size, wall + 1 + n * 2, between(random, 0.15, 0.85)));
+      });
+      return { rivers: [main, ...arms], lakes: [] };
+    }
+    case "lake": {
+      const middle = lake(size * between(random, 0.08, 0.13), 0.38, 0.62);
+      const count = 2 + Math.floor(random() * (1 + more));
+      const start = random() * Math.PI * 2;
+      const rivers = Array.from({ length: count }, (_, n) => river(middle, wayOut(size, middle, start + ((n + between(random, -0.2, 0.2)) / count) * Math.PI * 2)));
+      return { rivers, lakes: [middle] };
+    }
+    case "island": {
+      const moat = drawMoat(size, random);
+      const [x, y] = moat.points[Math.floor(random() * moat.points.length)]!;
+      const flows = more > 0 && random() < 0.6;
+      return { rivers: [moat, ...(flows ? [river({ x, y }, wayOut(size, { x, y }, Math.atan2(y - size / 2, x - size / 2)))] : [])], lakes: [] };
+    }
+    case "ponds":
+      return { rivers: [across(wall, 0.1, 0.3)], lakes: Array.from({ length: 3 + more * 2 }, () => lake(size * between(random, 0.04, 0.075), 0.12, 0.88)) };
+  }
+}
+
+function buildBridges(size: number, { rivers, lakes }: Water, random: Dice): LootBridge[] {
   const bridges: LootBridge[] = [];
   for (const river of rivers) {
-    const wanted = Math.max(2, Math.round(size / UNITS_PER_BRIDGE));
+    const wanted = Math.max(2, Math.round((river.points.length * RIVER_STEP) / UNITS_PER_BRIDGE));
     for (let slot = 0; slot < wanted; slot += 1) {
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const n = 1 + Math.floor(((slot + 0.15 + random() * 0.7) / wanted) * (river.points.length - 2));
@@ -296,6 +399,8 @@ function buildBridges(size: number, rivers: LootRiver[], random: () => number): 
         const [[ax, ay], [bx, by]] = [river.points[n - 1]!, river.points[n + 1]!];
         const walls = Math.min(x, y, size - x, size - y);
         if (walls < 200 || rivers.some((other) => other !== river && toRiver(other, { x, y }) < 300)) continue;
+        if (lakes.some((lake) => Math.hypot(lake.x - x, lake.y - y) < lake.r + 220)) continue;
+        if (bridges.some((bridge) => Math.hypot(bridge.x - x, bridge.y - y) < 350)) continue;
         bridges.push({ x, y, angle: Math.round((Math.atan2(by - ay, bx - ax) * 180) / Math.PI + 90), length: river.width + 110, width: BRIDGE_WIDTH });
         break;
       }
@@ -304,34 +409,50 @@ function buildBridges(size: number, rivers: LootRiver[], random: () => number): 
   return bridges;
 }
 
-function placeObstacles(size: number, rivers: LootRiver[], bridges: LootBridge[], random: () => number): LootObstacle[] {
+/** Adds ponds and rocks where there is room, more on some maps than on others. */
+function placeObstacles(size: number, { rivers, lakes }: Water, bridges: LootBridge[], random: Dice): LootObstacle[] {
   const placed: LootObstacle[] = [];
-  const wanted = Math.round((size / 1000) ** 2 * 0.7);
+  const add = (one: LootObstacle, room: number) => {
+    const { x, y, r } = one;
+    if (Math.min(x, y, size - x, size - y) < r + room) return;
+    if (rivers.some((river) => toRiver(river, one) < river.width / 2 + r + room)) return;
+    if (bridges.some((bridge) => Math.hypot(bridge.x - x, bridge.y - y) < bridge.length / 2 + r + room)) return;
+    if (placed.some((other) => Math.hypot(other.x - x, other.y - y) < other.r + r + room)) return;
+    placed.push(one);
+  };
+  // The lake its rivers run into is where it should be; loose ones need room like anything else.
+  for (const lake of lakes) {
+    if (rivers.some(({ points: [start] }) => start![0] === lake.x && start![1] === lake.y)) placed.push(lake);
+    else add(lake, 100);
+  }
+  const ponds = random() * 0.7;
+  const wanted = placed.length + Math.round((size / 1000) ** 2 * between(random, 0.35, 1.2));
   for (let attempt = 0; attempt < wanted * 8 && placed.length < wanted; attempt += 1) {
-    const kind = random() < 0.4 ? "pond" : "rocks";
-    const r = Math.round(kind === "pond" ? 80 + random() * 60 : 35 + random() * 35);
-    const at = { x: Math.round(random() * size), y: Math.round(random() * size) };
-    const room = r + 100;
-    if (Math.min(at.x, at.y, size - at.x, size - at.y) < room) continue;
-    if (rivers.some((river) => toRiver(river, at) < river.width / 2 + room)) continue;
-    if (bridges.some((bridge) => Math.hypot(bridge.x - at.x, bridge.y - at.y) < bridge.length / 2 + room)) continue;
-    if (placed.some((other) => Math.hypot(other.x - at.x, other.y - at.y) < other.r + room)) continue;
-    placed.push({ kind, r, ...at });
+    const kind = random() < ponds ? "pond" : "rocks";
+    const r = Math.round(kind === "pond" ? between(random, 70, 150) : between(random, 32, 85));
+    add({ kind, r, x: Math.round(random() * size), y: Math.round(random() * size) }, 100);
   }
   return placed;
 }
 
-/** Draws rivers with a few bridges, ponds and rocks, where every side can be walked to. */
+/** What kind of map a seed draws. */
+export function terrainLook(seed: number): { theme: LootTheme; layout: LootLayout } {
+  const random = dice(seed);
+  return { theme: pick(random, LOOT_THEMES), layout: pick(random, LOOT_LAYOUTS) };
+}
+
+/** Draws a map where every side can be walked to: rivers with a few bridges, lakes, ponds and rocks. */
 export function makeTerrain(size: number, seed: number): LootTerrain {
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    const random = dice(seed + attempt * 7919);
-    const upright = random() < 0.5;
-    // One river in a small box, two that cross in a usual one, three in a big one.
-    const rivers = (size < 3200 ? [0.5] : size < 7000 ? [0.5, null] : [0.32, 0.68, null]).map((place) => drawRiver(size, place ?? 0.5, place === null ? !upright : upright, random));
-    const bridges = buildBridges(size, rivers, random);
-    const terrain: LootTerrain = { id: (seed ^ size) >>> 0, size, rivers, bridges, obstacles: placeObstacles(size, rivers, bridges, random) };
+  const { theme, layout } = terrainLook(seed);
+  const id = (seed ^ size) >>> 0;
+  const first = LOOT_LAYOUTS.indexOf(layout);
+  for (let attempt = 0; attempt < ATTEMPTS * LOOT_LAYOUTS.length; attempt += 1) {
+    const random = dice(seed + (attempt + 1) * 7919);
+    const water = layWater(LOOT_LAYOUTS[(first + Math.floor(attempt / ATTEMPTS)) % LOOT_LAYOUTS.length]!, size, random);
+    const bridges = buildBridges(size, water, random);
+    const terrain: LootTerrain = { id, size, theme, rivers: water.rivers, bridges, obstacles: placeObstacles(size, water, bridges, random) };
     // Slivers between a bank and a wall may be out of reach; a whole side may not.
     if (surveyLand(terrain).share > 0.98) return terrain;
   }
-  return { ...openLand(size), id: (seed ^ size) >>> 0 };
+  return { ...openLand(size), id, theme };
 }

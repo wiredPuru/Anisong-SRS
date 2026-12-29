@@ -23,8 +23,7 @@ function save(path: readonly string[], id: string, min: number, event: Event) {
         <legend>{{ group.title }}</legend>
         <label v-for="row in group.rows" :key="row.id" class="points-row">
           <span>{{ row.label }}</span>
-          <input
-            type="number"
+          <PartyNumberInput
             inputmode="numeric"
             :min="row.min ?? 0"
             :max="POINTS_MAX"

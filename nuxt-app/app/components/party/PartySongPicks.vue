@@ -64,7 +64,7 @@ function setAmount(tier: PartyEndlessTier, input: HTMLInputElement) {
     <div v-if="mixed" class="amounts">
       <label v-for="tier in ticked" :key="tier" class="amount-field">
         <span>{{ TIER_LABELS[tier] }}</span>
-        <input type="number" min="1" max="100" step="1" :value="difficulties![tier]" @change="setAmount(tier, $event.target as HTMLInputElement)" />
+        <PartyNumberInput min="1" max="100" step="1" :value="difficulties![tier]" @change="setAmount(tier, $event.target as HTMLInputElement)" />
         <span class="amount-share">{{ tierShare(difficulties, tier) }}%</span>
       </label>
     </div>

@@ -181,7 +181,7 @@ onBeforeUnmount(() => {
       <div class="copy-row copy-buttons">
         <label class="copy-ahead">
           Stay ahead by
-          <input type="number" class="copy-seconds" min="0" :max="MAX_AHEAD_SECONDS" step="1" :value="ahead" @change="stayAhead(Number(($event.target as HTMLInputElement).value))" />
+          <PartyNumberInput class="copy-seconds" min="0" :max="MAX_AHEAD_SECONDS" step="1" :value="ahead" @change="stayAhead(Number(($event.target as HTMLInputElement).value))" />
           seconds
         </label>
         <button v-if="!synced && gap > 0 && gap <= MAX_AHEAD_SECONDS" type="button" class="copy-btn on" @click="stayAhead(gap)">Stay {{ gap }}s ahead</button>

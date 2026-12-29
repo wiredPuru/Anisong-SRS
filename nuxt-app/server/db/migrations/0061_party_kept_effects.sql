@@ -1,0 +1,1 @@
+ALTER TABLE `party_settings` ADD `kept_effects` text;

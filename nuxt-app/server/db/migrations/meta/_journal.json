@@ -428,6 +428,13 @@
       "when": 1798493098781,
       "tag": "0060_party_loot",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "6",
+      "when": 1798504734636,
+      "tag": "0061_party_kept_effects",
+      "breakpoints": true
     }
   ]
 }

@@ -3591,6 +3591,8 @@ amount that sets its share of the songs, in and outside the library. No
     - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) plays the collected songs next, in random order: songs already played stay, anything still waiting is dropped, endless turns off and the box closes (`lootQuiz`). `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
     - **158e. Towers** - `LootSetup.towers` (0-40, default 3) places each offer five of the map's songs in one spot (`LootCard.tower`, `scatterCards`), never more than the songs can fill. Standing at one lists its songs on the phone (tap, or keys 1 to 5); a taken one keeps its row, marked Taken without saying by whom. The bag limit still applies, and a dropped song lies on its own. `groupTowers` draws them on phones and the display.
     - **158f. Terrain** - done 2026-12-28. Every box has rivers crossed only on bridges, plus ponds and rocks. `shared/lootTerrain.ts` draws the map from a seed (one to three rivers by size, every side reachable) and holds the walking rules the phone, the server and the lab bots share; a phone gets the map once, by id. The display shows the map with its cards and towers but never where players are; each phone has a small map with only its own player.
+      Same day: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) in five colour themes
+      (night, meadow, desert, snow, volcano), never the same layout or theme twice in a row (`terrainLook`, `newMapSeed`).
 
 159. **Party random effects** - done 2026-12-28. Random in the Effects panel picks blur, pixelate or bubbles. The
     `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every
@@ -3598,6 +3600,8 @@ amount that sets its share of the songs, in and outside the library. No
     (`options.randomBubbles`). Clear over now works for bubbles (they grow until they
     cover the picture, `swollenRadius`), the music player and mute too, counts from when an
     effect was turned on (`clearFrom`), and applies to a song's own queue effects when kept for every song.
+    Same day: Keep for every song outlives a restart (`party_settings.kept_effects`, migration `0061`), and the host's number
+    boxes keep what is being typed while the page updates (`PartyNumberInput.vue`).
 
 160. **Party end of the game** - done 2026-12-28. "End game" replaces Show results: it reveals the song, shows the
     results, and lets the song play to its end, where it pauses (a YouTube video pauses at once). Nothing moves on

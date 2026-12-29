@@ -45,6 +45,11 @@ describe("changeEffects", () => {
     expect(changeEffects(from, 0, { ...from, pixelate: 77 }, 30).effects).toEqual({ ...clearing, pixelate: 77 });
   });
 
+  it("starts over from full when only the time to clear changes", () => {
+    const from = { ...clearing, blur: 100, picture: "bubbles" as const };
+    expect(changeEffects(from, 0, { ...from, decaySeconds: 45 }, 15)).toEqual({ effects: { ...from, decaySeconds: 45 }, clearFrom: 15 });
+  });
+
   it("leaves the count alone when an effect is turned off or nothing clears", () => {
     const from = { ...clearing, blur: 100 };
     expect(changeEffects(from, 3, clearing, 10)).toEqual({ effects: clearing, clearFrom: 3 });

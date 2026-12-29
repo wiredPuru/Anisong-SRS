@@ -47,10 +47,12 @@ const turnsOn = (from: PartyEffects, to: PartyEffects) =>
 /**
  * The host's change to the song now playing. "Clear over" counts again from an effect just
  * turned on, or one turned on late would be over before it began; the others go on from
- * where they had faded to.
+ * where they had faded to. A new time to clear starts over from full, or the strength
+ * lost while typing it would be lost for good.
  */
 export function changeEffects(from: PartyEffects, clearFrom: number, to: PartyEffects, elapsed: number): { effects: PartyEffects; clearFrom: number } {
   if (!to.decay || !turnsOn(from, to)) return { effects: to, clearFrom };
+  if (JSON.stringify({ ...to, decaySeconds: 0 }) === JSON.stringify({ ...from, decaySeconds: 0 })) return { effects: to, clearFrom: elapsed };
   const left = strengthLeft(from, elapsed - clearFrom);
   const effects = { ...to };
   if (to.blur === from.blur) effects.blur = Math.round(to.blur * left);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { terrainLook } from "../../shared/lootTerrain.ts";
 import type { PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
 import { DEFAULT_LOOT_SETUP, type LootSetup } from "./partyLootSetup.ts";
 
@@ -18,7 +19,7 @@ vi.mock("./partyLootSongs.ts", () => ({
 // An open field, so players can be walked straight to a card.
 vi.mock("../../shared/lootTerrain.ts", async (load) => {
   const real = await load<typeof import("../../shared/lootTerrain.ts")>();
-  return { ...real, makeTerrain: (size: number) => ({ ...real.openLand(size), id: size }) };
+  return { ...real, makeTerrain: (size: number, seed: number) => ({ ...real.openLand(size), id: (seed ^ size) >>> 0 }) };
 });
 
 const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
@@ -85,6 +86,18 @@ describe("a looting round", () => {
     finds.at(-1)!.give(songs("A", "B"));
     await settle();
     expect(again(id)!.id).not.toBe(id);
+  });
+
+  it("opens on a map of another kind than the one before", () => {
+    vi.mocked(Math.random).mockRestore();
+    const looks = Array.from({ length: 12 }, () => {
+      openLoot();
+      return step(1).terrain!.id;
+    }).map((id) => terrainLook((id ^ step(1).size) >>> 0));
+    looks.slice(1).forEach((look, n) => {
+      expect(look.layout).not.toBe(looks[n]!.layout);
+      expect(look.theme).not.toBe(looks[n]!.theme);
+    });
   });
 
   it("keeps each bag secret from the other player", async () => {

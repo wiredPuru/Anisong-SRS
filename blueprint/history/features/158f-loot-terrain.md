@@ -14,6 +14,8 @@ Asked for in chat: the display should show the looting map but not where anyone 
 - Walking into a bank slides along it, and walking at the corner of a bridge guides the player onto it. Without that, players stood still beside the rail.
 - The phone and the server run the same ground rules, so a step is not taken back. The server refuses a step across water.
 
+- Later the same day, since the maps felt alike: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) and five colour themes (night, meadow, desert, snow, volcano). Not every river crosses another. A new box never has the layout or the theme of the one before.
+
 ## Changed
 
 - New `shared/lootTerrain.ts`: map drawing, walking, reachability and routes. Code in `app/` imports it as `#shared/lootTerrain` (Nuxt refuses a relative path), and `vitest.config.ts` knows that alias.

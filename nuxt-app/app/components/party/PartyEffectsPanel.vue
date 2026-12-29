@@ -4,7 +4,7 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
 import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, effectsInUse, isPlain, levelIndex, setRandom, stepEffects } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
-import { nextEffectsLabel } from "~/utils/partyNextEffects";
+import { nextEffectsLabel, withKeptClear } from "~/utils/partyNextEffects";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
@@ -26,7 +26,7 @@ const target = ref<Target>("current");
 const kept = computed(() => props.state.keptEffects !== null);
 const nextItem = computed(() => props.state.queue[props.state.index + 1]);
 /** What the next song starts with when the host sets nothing for it. */
-const unset = computed(() => nextItem.value?.effects ?? props.state.keptEffects);
+const unset = computed(() => withKeptClear(nextItem.value?.effects, props.state.keptEffects) ?? props.state.keptEffects);
 const upcoming = computed(() => props.state.nextEffects ?? unset.value ?? NO_EFFECTS);
 const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
 const draft = computed(() => drafts[target.value]);
@@ -161,9 +161,8 @@ onBeforeUnmount(() => {
         <input type="checkbox" :checked="draft.decay" @change="update({ decay: ($event.target as HTMLInputElement).checked })" />
         Clear over
       </label>
-      <input
+      <PartyNumberInput
         class="fx-seconds"
-        type="number"
         min="5"
         max="120"
         :value="draft.decaySeconds"

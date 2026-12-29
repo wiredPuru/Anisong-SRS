@@ -30,8 +30,7 @@ function setSeconds(input: HTMLInputElement) {
         Wait, then buzz again
       </label>
       <label class="buzzer-seconds">
-        <input
-          type="number"
+        <PartyNumberInput
           inputmode="numeric"
           min="1"
           :max="BUZZ_LOCK_MAX_S"

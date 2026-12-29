@@ -41,7 +41,7 @@ import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, libraryTier, pickE
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
-import { loadCensorSettings, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
+import { loadCensorSettings, loadKeptEffects, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeKeptEffects, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
 import { parentShowNames, type TypedAnswer } from "./partyTyping.ts";
@@ -110,6 +110,8 @@ function ensureRulesLoaded(): void {
   if (points) state = applyPartyCommand(state, { type: "points", points });
   const options = loadPartyOptions();
   if (options) state = applyPartyCommand(state, { type: "options", options });
+  const kept = loadKeptEffects();
+  if (kept) state = applyPartyCommand(state, { type: "effectsKeep", effects: kept });
   if (loadScoresOnReveal()) state = applyPartyCommand(state, { type: "scoresOnReveal", enabled: true });
 }
 
@@ -751,6 +753,7 @@ function commit(changed: PartyGameState): void {
   const cooldownsChanged = next.buzzCooldowns !== state.buzzCooldowns;
   const skippingChanged = next.skipping !== state.skipping;
   const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects;
+  if (next.keptEffects !== state.keptEffects) storeKeptEffects(next.keptEffects);
   state = next;
   if (moved) {
     prefetchAround(state);

@@ -1,4 +1,4 @@
-import type { LootTerrain } from "../../shared/lootTerrain.ts";
+import { terrainLook, type LootTerrain } from "../../shared/lootTerrain.ts";
 import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
 import type { LootSetup } from "./partyLootSetup.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
@@ -63,6 +63,20 @@ interface OpenBox {
   endsAt: number | null;
 }
 
+let lastLook: ReturnType<typeof terrainLook> | null = null;
+
+/** A new map each time, with neither the layout nor the colours of the one before. */
+function newMapSeed(): number {
+  let seed = 0;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    seed = Math.floor(Math.random() * 2 ** 32);
+    const look = terrainLook(seed);
+    if (look.theme !== lastLook?.theme && look.layout !== lastLook?.layout) break;
+  }
+  lastLook = terrainLook(seed);
+  return seed;
+}
+
 let box: OpenBox | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -89,7 +103,7 @@ export function openLoot(given?: LootSetup): void {
   if (given) storeLootSetup(given);
   const setup = given ?? loadLootSetup();
   stopTimer();
-  const opened: OpenBox = { world: createLootWorld(setup.titles, Math.floor(Math.random() * 2 ** 32)), setup, songs: [], endsAt: null };
+  const opened: OpenBox = { world: createLootWorld(setup.titles, newMapSeed()), setup, songs: [], endsAt: null };
   box = opened;
   setPartyLoot({ phase: "preparing", wanted: setup.titles, found: 0, carry: setup.carry, seconds: setup.seconds, endsAt: null, error: null });
   void fillBox(opened);

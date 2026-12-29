@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS } from "./partyEffectOptions";
-import { nextEffectCommand, nextEffectsLabel } from "./partyNextEffects";
+import { nextEffectCommand, nextEffectsLabel, withKeptClear } from "./partyNextEffects";
 import { sampleHostState } from "./testing/partyHostState";
 
 const blurred = { ...NO_EFFECTS, blur: FULL_BLUR };
@@ -9,6 +9,15 @@ const withNext = (effects: PartyHostState["effects"] | null, overrides: Partial<
   const [item] = sampleHostState().queue;
   return sampleHostState({ queue: [item!, { ...item!, effects }], ...overrides });
 };
+
+describe("withKeptClear", () => {
+  it("gives a queue song's own effects the Clear over kept for every song", () => {
+    const kept = { ...NO_EFFECTS, decay: true, decaySeconds: 45 };
+    expect(withKeptClear(blurred, kept)).toEqual({ ...blurred, decay: true, decaySeconds: 45 });
+    expect(withKeptClear(blurred, null)).toBe(blurred);
+    expect(withKeptClear(null, kept)).toBeNull();
+  });
+});
 
 describe("nextEffectCommand", () => {
   it("sets each effect on the next song and leaves the current one alone", () => {

@@ -133,7 +133,7 @@ const headline = computed(() => {
         <div class="numbers">
           <label v-for="{ key, label, min, max } in FIELDS" :key="key" class="number">
             <span>{{ label }}</span>
-            <input type="number" step="1" :min="min" :max="max" :value="numbers[key]" @change="setNumber(key, $event.target as HTMLInputElement)" />
+            <PartyNumberInput step="1" :min="min" :max="max" :value="numbers[key]" @change="setNumber(key, $event.target as HTMLInputElement)" />
           </label>
         </div>
         <p class="note">Each song is from a different anime. More songs make a bigger map.</p>
