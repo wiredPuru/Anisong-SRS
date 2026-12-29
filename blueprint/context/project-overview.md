@@ -3652,10 +3652,15 @@ amount that sets its share of the songs, in and outside the library. No
     every deck that includes them. Migration `0065` split the combined tracks. The right arrow now gives up from inside an answer box.
 
 166. **Hidden picture per deck** - done 2026-12-29. Each My decks entry can hide its picture while studying (hidden, blur,
-    pixelate, peephole, random: 125's styles) without marking a card; set in My decks or Study's Display menu
-    (`StudyDeckPicture.vue`). A deck that learns the anime title hides it only on songs asking for that; any other hides it on
+    pixelate, peephole, random: 125's styles) without marking a card; set under the gear on each deck in My decks
+    (`StudyDeckSettings.vue`, which also holds its grading, new cards a day and Remove) or beside its name in Study. A deck that learns the anime title hides it only on songs asking for that; any other hides it on
     every song (`pictureStyleFor`). Cover art hides too. A card's own Audio first mark wins, 124's reveal rules apply, and
     Study all is unaffected. Migration `0066`. Also: the deck's name in Study's header opens its deck page in a new tab.
+
+167. **Music player on Listen** - done 2026-12-29. A remembered toggle in Listen's Display menu (`gaqSrs:listenMusicPlayer`)
+    covers the picture with party mode's bars (`PartyMusicVisual.vue`), driven by the clip's own sound, Mix included. It stays
+    on through a reveal, and lyrics show over it. The sound is only routed through Web Audio once the context is running
+    (`tapForMusicPlayer`). Also: a browser with no saved volume starts at full volume instead of silent.
 
 ## Data model
 

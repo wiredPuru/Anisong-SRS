@@ -28,6 +28,8 @@ const props = defineProps<{
   audioOnly?: boolean;
   hideCover?: boolean;
   hideListeningLabel?: boolean;
+  // Covers the picture with party mode's music player: bars moving with the song.
+  musicPlayer?: boolean;
   // A typed-answer round is open: Kai thinks instead of just listening.
   guessing?: boolean;
   autoDownload?: boolean;
@@ -376,7 +378,7 @@ function changeVolume(event: Event) {
 
 onMounted(() => {
   try {
-    const stored = Number(localStorage.getItem(VOLUME_STORAGE_KEY));
+    const stored = Number(localStorage.getItem(VOLUME_STORAGE_KEY) ?? 1);
     if (Number.isFinite(stored) && stored >= 0 && stored <= 1) {
       volume.value = stored;
     }
@@ -1057,6 +1059,8 @@ onUnmounted(stopAmbientInterval);
 // A media element can have only one source node, shared by its visualizer and fade.
 let audioContext: AudioContext | null = null;
 let analyserNode: AnalyserNode | null = null;
+// Finer than the record ring's analyser, and set up as party mode's bars expect.
+const musicAnalyser = shallowRef<AnalyserNode | null>(null);
 let sourceNode: MediaElementAudioSourceNode | null = null;
 let fadeNode: GainNode | null = null;
 let fadeEnvelope: ReturnType<typeof createMediaGain> | null = null;
@@ -1076,26 +1080,30 @@ function teardownAudioGraph() {
   }
   audioContext = null;
   analyserNode = null;
+  musicAnalyser.value = null;
   sourceNode = null;
 }
 
-function setupAudioGraph(el: HTMLMediaElement): boolean {
+function setupAudioGraph(el: HTMLMediaElement, ready?: AudioContext): boolean {
   if (graphElement === el && audioContext) return true;
   if (failedGraphElements.has(el) || typeof AudioContext === "undefined") return false;
   teardownAudioGraph();
   let context: AudioContext | null = null;
   let source: MediaElementAudioSourceNode | null = null;
   try {
-    context = new AudioContext();
+    context = ready ?? new AudioContext();
     const analyser = context.createAnalyser();
     analyser.fftSize = 128;
     const gain = context.createGain();
     source = context.createMediaElementSource(el);
     source.connect(analyser);
+    const bars = createMusicAnalyser(context);
+    source.connect(bars);
     analyser.connect(gain);
     gain.connect(context.destination);
     audioContext = context;
     analyserNode = analyser;
+    musicAnalyser.value = bars;
     sourceNode = source;
     graphElement = el;
     fadeNode = gain;
@@ -1114,6 +1122,30 @@ function setupAudioGraph(el: HTMLMediaElement): boolean {
     return false;
   }
 }
+
+// Listens in on a video's sound for the music player. Only a running context
+// may take the sound over, since a blocked one would mute the clip; without one
+// the bars play their stand-in motion.
+async function tapForMusicPlayer() {
+  const el = activeEl.value;
+  if (!props.musicPlayer || !el || !isPlaying.value || disposed || failedGraphElements.has(el) || typeof AudioContext === "undefined") return;
+  if (graphElement === el) {
+    if (audioContext?.state === "suspended") void audioContext.resume().catch(() => {});
+    return;
+  }
+  const context = new AudioContext();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    context.resume().catch(() => {}),
+    new Promise<void>((resolve) => { timeout = setTimeout(resolve, 1000); }),
+  ]);
+  clearTimeout(timeout);
+  const wanted = context.state === "running" && !disposed && activeEl.value === el && graphElement !== el;
+  if (!wanted || !setupAudioGraph(el, context)) {
+    if (audioContext !== context) void context.close().catch(() => {});
+  }
+}
+watch(() => props.musicPlayer, () => void tapForMusicPlayer());
 
 async function prepareGain(): Promise<boolean> {
   if (!props.managed || disposed || managedStopped.value || !activeEl.value) return false;
@@ -1144,7 +1176,7 @@ watch(activeEl, (newEl) => {
 });
 
 const visualizerCanvasRef = ref<HTMLCanvasElement | null>(null);
-const visualizerActive = computed(() => foreground.value && showCoverArt.value && isPlaying.value);
+const visualizerActive = computed(() => foreground.value && showCoverArt.value && isPlaying.value && !props.musicPlayer);
 let visualizerRafId: number | null = null;
 let visualizerFrequencyData: Uint8Array | null = null;
 let visualizerMaskColor = "";
@@ -1292,6 +1324,7 @@ function onPlaying() {
   hasStarted.value = true;
   quietPlay = false;
   markPlayable();
+  void tapForMusicPlayer();
   if (foreground.value) {
     startLastPlayedTimer();
     emit("playback-started", playbackEventKey);
@@ -1578,6 +1611,8 @@ onUnmounted(() => stopDrag?.());
         :style="{ transform: `translate(${visualizerParallaxX}px, ${visualizerParallaxY}px)` }"
       />
 
+      <PartyMusicVisual v-if="musicPlayer" class="music-player" :playing="isPlaying && !isBuffering" :analyser="musicAnalyser" />
+
       <div v-if="errorMessage" class="veil error-veil">
         <StudyPlayerKai v-if="!guessing" mood="error" />
         <p>{{ errorMessage }}</p>
@@ -1642,7 +1677,7 @@ onUnmounted(() => stopDrag?.());
       <div
         v-else-if="showVeil"
         class="veil"
-        :class="quizType === 'audio' ? ['audio-veil', { 'has-cover': showCoverArt }] : 'paused-veil'"
+        :class="quizType === 'audio' || musicPlayer ? ['audio-veil', { 'has-cover': showCoverArt || musicPlayer }] : 'paused-veil'"
         @click="togglePlay"
       >
         <StudyPlayerKai v-if="savingForAutoplay" mood="loading">
@@ -1669,7 +1704,7 @@ onUnmounted(() => stopDrag?.());
           </div>
         </template>
         <StudyPlayerKai
-          v-else-if="!showCoverArt && !hideListeningLabel"
+          v-else-if="!hideListeningLabel && (musicPlayer ? !isPlaying : !showCoverArt)"
           :mood="idleMood"
           :text="IDLE_TEXT[idleMood]"
         />
@@ -1985,6 +2020,11 @@ onUnmounted(() => stopDrag?.());
   pointer-events: none;
   filter: blur(clamp(8px, 1.4cqw, 26px));
   transition: transform 0.2s ease-out;
+}
+
+/* Clicks go to the picture underneath, which plays and pauses. */
+.music-player {
+  pointer-events: none;
 }
 
 .theme-badge {

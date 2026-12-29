@@ -32,7 +32,7 @@ const VOLUME_STORAGE_KEY = "gaqSrs:playerVolume";
 const masterVolume = ref(1);
 onMounted(() => {
   try {
-    const stored = Number(localStorage.getItem(VOLUME_STORAGE_KEY));
+    const stored = Number(localStorage.getItem(VOLUME_STORAGE_KEY) ?? 1);
     if (Number.isFinite(stored) && stored >= 0 && stored <= 1) masterVolume.value = stored;
   } catch {
     // Storage can be unavailable; full volume for this visit.
