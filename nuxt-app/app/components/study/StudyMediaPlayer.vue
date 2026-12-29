@@ -1748,7 +1748,7 @@ onUnmounted(() => stopDrag?.());
   box-shadow: var(--shadow-soft);
 }
 
-/* No slab or border in ambient mode: the video feathers into the glow. */
+/* No slab or border in ambient mode: the picture sits straight on the glow. */
 .player-card.ghost {
   pointer-events: none;
 }
@@ -1768,19 +1768,6 @@ onUnmounted(() => stopDrag?.());
 .player-frame.ambient-glass {
   border-color: transparent;
   box-shadow: none;
-}
-/* Spill: the picture's edges fade into the page-wide glow behind it, so the
-   scene seems to carry on past the frame. On the video only, so the overlays
-   on top keep hard edges. */
-.player-frame.ambient-glass .media-el {
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent),
-    linear-gradient(180deg, transparent, #000 8%, #000 92%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent),
-    linear-gradient(180deg, transparent, #000 8%, #000 92%, transparent);
-  mask-composite: intersect;
 }
 
 /* Insets past the rail rather than covering it, keeping the pre-50a intent
