@@ -1,8 +1,8 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
+import { card, cardTrack, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { trackBoxExpr, trackStreakExpr } from "./cardTrack.ts";
-import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
+import { DEFAULT_GRADING_CRITERION, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 
 export interface DeckRef {
   type: "artist" | "anime" | "created";
@@ -36,28 +36,39 @@ export function deckMembers({ type, id }: DeckRef) {
 }
 
 /**
- * The decks in My decks that feed this track, or just the one asked for. A deck
- * graded on something else only feeds its own sessions, while a plain
- * anime-title deck feeds whatever a Study all session is asking.
+ * The decks in My decks that feed this track, or just the one asked for, which
+ * must be there with this very grading. A deck graded on something else only
+ * feeds its own sessions, while a plain anime-title deck feeds whatever a Study
+ * all session is asking.
  */
 export function listPacedDecks(criterion: GradingCriterion, only: DeckRef | null = null): PacedDeck[] {
-  const gradedOn = sql<GradingCriterion>`coalesce(${deck.gradingCriterion}, ${DEFAULT_GRADING_CRITERION})`;
   const scope = only
-    ? and(eq(myDeck.type, only.type), eq(myDeck.refId, only.id))
-    : or(eq(gradedOn, criterion), eq(gradedOn, DEFAULT_GRADING_CRITERION));
-  return db
-    .select({ id: myDeck.id, type: myDeck.type, refId: myDeck.refId, newCardsPerDay: myDeck.newCardsPerDay })
-    .from(myDeck)
-    .leftJoin(deck, and(eq(myDeck.type, "created"), eq(deck.id, myDeck.refId)))
-    .where(scope)
-    .orderBy(asc(myDeck.id))
-    .all()
+    ? and(eq(myDeck.type, only.type), eq(myDeck.refId, only.id), eq(myDeck.gradingCriterion, criterion))
+    : inArray(myDeck.gradingCriterion, [criterion, DEFAULT_GRADING_CRITERION]);
+  const rows = db.select().from(myDeck).where(scope).orderBy(asc(myDeck.id)).all();
+  // A deck here under both gradings counts once, as the one graded on this track.
+  const exact = new Set(rows.filter((row) => row.gradingCriterion === criterion).map((row) => `${row.type}:${row.refId}`));
+  return rows
+    .filter((row) => row.gradingCriterion === criterion || !exact.has(`${row.type}:${row.refId}`))
     .map(({ id, type, refId, newCardsPerDay }) => ({ id, deck: { type, id: refId }, newCardsPerDay }));
 }
 
 /** Any card of these decks; nothing at all when there are none. */
 export function anyDeckMembers(decks: readonly PacedDeck[]) {
   return decks.length ? or(...decks.map((entry) => deckMembers(entry.deck))) : sql`0`;
+}
+
+/**
+ * Which cards a track's collection health and forecast count. Every card has a
+ * title track. Any other track exists for a card once it has a row, and also
+ * for every card of a deck in My decks graded on it, so a deck just switched to
+ * that grading shows its cards as never reviewed instead of hiding them.
+ */
+export function trackPopulationCondition(criterion: GradingCriterion) {
+  if (isTitleCriterion(criterion)) return undefined;
+  const graded = db.select().from(myDeck).where(eq(myDeck.gradingCriterion, criterion)).all();
+  const tracked = db.select({ id: cardTrack.cardId }).from(cardTrack).where(eq(cardTrack.criterion, criterion));
+  return or(inArray(card.id, tracked), ...graded.map((row) => deckMembers({ type: row.type, id: row.refId })));
 }
 
 /** How many of each deck's cards had their first review on this track today, by my_deck row. */

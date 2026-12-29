@@ -30,6 +30,18 @@ export function buildCriterion(categories: Iterable<GradingCategory>): GradingCr
   return (GRADING_CRITERIA as readonly string[]).includes(joined) ? (joined as GradingCriterion) : null;
 }
 
+/** The categories after ticking or unticking one. An OP/ED number means nothing without the show, so it brings the title in and leaves with it. */
+export function toggleGradingCategory(checked: readonly GradingCategory[], category: GradingCategory): GradingCategory[] {
+  const next = new Set(checked);
+  if (next.delete(category)) {
+    if (category === "title") next.delete("slot");
+  } else {
+    next.add(category);
+    if (category === "slot") next.add("title");
+  }
+  return GRADING_CATEGORIES.filter((entry) => next.has(entry));
+}
+
 export interface RequiredCategories {
   anime: boolean;
   songName: boolean;
@@ -50,13 +62,13 @@ export function requiredCategories(criterion: GradingCriterion): RequiredCategor
 export type CategoryLock = "none" | "deck" | "anime";
 
 /**
- * Who decides a typed round's categories. A manual deck graded on anything but
- * the title decides all of them ("deck"); one graded on the title always asks
- * the anime ("anime"). Every other scope is the player's own choice, even when
- * switching Anime name off has moved the session onto another track.
+ * Who decides a typed round's categories. A deck graded on anything but the
+ * title decides all of them ("deck"); one graded on the title always asks the
+ * anime ("anime"). Study all is the player's own choice, even when switching
+ * Anime name off has moved the session onto another track.
  */
 export function categoryLock(scopeType: "all" | "artist" | "anime" | "created" | null, criterion: GradingCriterion): CategoryLock {
-  if (scopeType !== "created") return "none";
+  if (scopeType === null || scopeType === "all") return "none";
   return criterion === "title" ? "anime" : "deck";
 }
 

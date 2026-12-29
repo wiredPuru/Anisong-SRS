@@ -6,7 +6,6 @@ import {
   trackDueBeforeCondition,
   trackDueCondition,
   trackNextReviewAtExpr,
-  trackPopulationCondition,
   trackStreakExpr,
 } from "./cardTrack.ts";
 
@@ -65,23 +64,6 @@ describe("trackDueCondition", () => {
     const { sql: text, params } = conditionSql(criterion, NOW);
     expect(text).toContain("card_track");
     expect(params).toContain(Math.floor(NOW.getTime() / 1000));
-  });
-});
-
-describe("trackPopulationCondition", () => {
-  const whereSql = (criterion: "title" | (typeof NON_TITLE)[number]) =>
-    db.select({ id: card.id }).from(card).where(trackPopulationCondition(criterion)).toSQL();
-
-  it("adds nothing for the title track, which every card has", () => {
-    expect(trackPopulationCondition("title")).toBeUndefined();
-    expect(whereSql("title").sql).not.toContain("where");
-  });
-
-  it.each(NON_TITLE)("counts cards with a %s track row or in a deck graded on it", (criterion) => {
-    const { sql: text, params } = whereSql(criterion);
-    expect(text).toContain('"card_track"."card_id" = "card"."id"');
-    expect(text).toContain('"deck"."grading_criterion" = ?');
-    expect(params).toEqual([criterion, criterion]);
   });
 });
 

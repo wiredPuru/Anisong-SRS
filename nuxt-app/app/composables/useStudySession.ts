@@ -1,6 +1,7 @@
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { GradingCriterion } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
+import type { DueCounts } from "./useMyDecks";
 
 export type StudyScope =
   | { type: "all" }
@@ -73,7 +74,8 @@ export function useStudySession(
   // False for a deck outside My decks, which Study serves nothing from.
   const inMyDecks = ref(true);
   const newCardsToday = ref<NewCardsToday | null>(null);
-  const dueCount = ref(0);
+  const dueCounts = ref<DueCounts>({ new: 0, learning: 0, review: 0 });
+  const cardKind = ref<keyof DueCounts | null>(null);
   const offlineHidden = ref(0);
   // How many never-reviewed cards the daily cap is holding back right now.
   // Drives whether Study offers "Study new cards" at all.
@@ -116,7 +118,8 @@ export function useStudySession(
         criterion: GradingCriterion;
         newCardsToday: NewCardsToday;
         practice?: boolean;
-        dueCount: number;
+        dueCounts: DueCounts;
+        cardKind: keyof DueCounts | null;
         offlineHidden?: number;
         withheldNewCount: number;
         upcoming: CardWithDetails[];
@@ -140,7 +143,8 @@ export function useStudySession(
       practice.value = result.practice === true;
       sessionComplete.value = result.card === null;
       newCardsToday.value = result.newCardsToday;
-      dueCount.value = result.dueCount;
+      dueCounts.value = result.dueCounts;
+      cardKind.value = result.cardKind;
       offlineHidden.value = result.offlineHidden ?? 0;
       withheldNewCount.value = result.withheldNewCount;
       if (result.card) presentationKey.value += 1;
@@ -279,7 +283,8 @@ export function useStudySession(
     reviewedCount,
     presentationKey,
     newCardsToday,
-    dueCount,
+    dueCounts,
+    cardKind,
     offlineHidden,
     withheldNewCount,
     criterion,

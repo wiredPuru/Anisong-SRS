@@ -31,8 +31,8 @@ function addCards(total: number, values: Partial<typeof card.$inferInsert> = {})
 }
 
 function addDeck(name: string, newCardsPerDay: number, cardIds: number[], gradingCriterion: GradingCriterion = "title") {
-  const id = db.insert(deck).values({ name, gradingCriterion }).returning().get().id;
-  db.insert(myDeck).values({ type: "created", refId: id, newCardsPerDay }).run();
+  const id = db.insert(deck).values({ name }).returning().get().id;
+  db.insert(myDeck).values({ type: "created", refId: id, gradingCriterion, newCardsPerDay }).run();
   if (cardIds.length > 0) db.insert(deckCard).values(cardIds.map((cardId) => ({ deckId: id, cardId }))).run();
   return { type: "created" as const, id };
 }

@@ -11,7 +11,7 @@ const isSaving = ref(false);
 const error = ref<string | null>(null);
 
 watch(
-  () => [props.deck.type, props.deck.id, props.perDay],
+  () => [props.deck.type, props.deck.id, props.deck.criterion, props.perDay],
   () => {
     draft.value = props.perDay;
     error.value = null;
@@ -28,7 +28,7 @@ async function save() {
   if (next === props.perDay) return;
   isSaving.value = true;
   try {
-    await $fetch("/api/my-decks", { method: "PATCH", body: { type: props.deck.type, id: props.deck.id, newCardsPerDay: next } });
+    await $fetch("/api/my-decks", { method: "PATCH", body: { type: props.deck.type, id: props.deck.id, criterion: props.deck.criterion, newCardsPerDay: next } });
     emit("saved", next);
   } catch (err) {
     error.value = extractErrorMessage(err, "Failed to save new cards per day.");

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MyDeck, MyDeckRef } from "~/composables/useMyDecks";
+import type { MyDeck } from "~/composables/useMyDecks";
 import { coverInitial, coverTint } from "~/utils/coverFallback";
 import type { ScopePick } from "~/utils/scopePick";
 import { countActiveFilters, readStoredFilters, STUDY_FILTERS_STORAGE_KEY } from "~/utils/studyFilters";
@@ -8,8 +8,10 @@ const { data, error, refresh } = await useMyDecks();
 const decks = computed(() => data.value?.decks ?? []);
 const all = computed(() => data.value?.all ?? { new: 0, learning: 0, review: 0 });
 const allDue = computed(() => all.value.new + all.value.learning + all.value.review);
-const keyOf = (deck: MyDeckRef) => `${deck.type}:${deck.id}`;
-const added = computed(() => decks.value.map(keyOf));
+const deckKey = ({ type, id }: Pick<MyDeck, "type" | "id">) => `${type}:${id}`;
+const keyOf = (deck: MyDeck) => `${deckKey(deck)}:${deck.criterion}`;
+const added = computed(() => decks.value.map(deckKey));
+const gradingsOf = (deck: MyDeck) => decks.value.filter((entry) => deckKey(entry) === deckKey(deck)).map((entry) => entry.criterion);
 const hasOwnGrading = computed(() => decks.value.some((deck) => deck.criterion !== "title"));
 
 const COUNT_COLUMNS = [
@@ -22,8 +24,7 @@ const TYPE_LABELS = { artist: "Artist", anime: "Anime", created: "Created deck" 
 
 function describeDeck(deck: MyDeck): string {
   const cards = `${deck.cardCount} ${deck.cardCount === 1 ? "card" : "cards"}`;
-  const grading = deck.criterion === "title" ? "" : ` · Graded on ${describeCriterion(deck.criterion).chip}`;
-  return `${TYPE_LABELS[deck.type]} · ${cards}${grading}`;
+  return `${TYPE_LABELS[deck.type]} · ${cards}`;
 }
 
 const brokenCovers = ref(new Set<string>());
@@ -100,10 +101,11 @@ onMounted(() => {
             <span class="deck-head-name">Deck</span>
             <span v-for="column in COUNT_COLUMNS" :key="column.key" class="deck-count">{{ column.label }}</span>
           </div>
+          <div class="deck-side"><span>Graded on</span></div>
         </div>
         <ul ref="listRef" class="deck-list">
           <li v-for="deck in decks" :key="keyOf(deck)" class="deck-row">
-            <NuxtLink :to="{ path: '/study', query: { type: deck.type, id: deck.id } }" class="deck-main">
+            <NuxtLink :to="studyLink(deck)" class="deck-main">
               <NetworkImage
                 v-if="deck.coverImageUrl && !brokenCovers.has(deck.coverImageUrl)"
                 :src="deck.coverImageUrl"
@@ -125,6 +127,7 @@ onMounted(() => {
               >{{ deck.due[column.key] }}</span>
             </NuxtLink>
             <div class="deck-side">
+              <StudyDeckGrading :deck="deck" :in-use="gradingsOf(deck)" @changed="refresh()" />
               <DeckNewCardsControl :deck="deck" :deck-name="deck.label" :per-day="deck.newCardsPerDay" @saved="refresh()" />
               <button
                 type="button"
@@ -196,7 +199,7 @@ h1 {
 }
 
 .my-decks-body > * {
-  max-width: 1000px;
+  max-width: 1160px;
   margin-inline: auto;
 }
 
@@ -231,7 +234,7 @@ h1 {
 
 .deck-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-columns: minmax(0, 1fr) 480px;
   align-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -258,7 +261,7 @@ h1 {
   text-decoration: none;
 }
 
-.deck-head .deck-main {
+.deck-head > * {
   padding-block: 0;
   color: var(--muted);
   font-size: 13px;
@@ -309,15 +312,15 @@ h1 {
 }
 
 .count-new {
-  color: var(--accent);
+  color: var(--count-new);
 }
 
 .count-learning {
-  color: var(--warning);
+  color: var(--count-learning);
 }
 
 .count-review {
-  color: var(--pass);
+  color: var(--count-review);
 }
 
 .deck-count.none {
@@ -326,9 +329,9 @@ h1 {
 }
 
 .deck-side {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
 }
@@ -355,6 +358,20 @@ h1 {
   font-size: 14px;
 }
 
+@media (max-width: 1180px) {
+  .deck-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .deck-side {
+    padding-top: 0;
+  }
+
+  .deck-head .deck-side {
+    display: none;
+  }
+}
+
 @media (max-width: 820px) {
   .my-decks-header {
     gap: 10px;
@@ -371,16 +388,12 @@ h1 {
     padding: 16px;
   }
 
-  .deck-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .deck-main {
     grid-template-columns: 40px minmax(0, 1fr) repeat(3, 46px);
     gap: 8px;
   }
 
-  .deck-head .deck-main {
+  .deck-head > * {
     font-size: 11px;
   }
 
@@ -390,7 +403,11 @@ h1 {
   }
 
   .deck-side {
-    padding-top: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .deck-side > :first-child {
+    grid-column: 1 / -1;
   }
 }
 </style>

@@ -1,16 +1,16 @@
 import { and, count, desc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, artist, card, cardTrack, deck, reviewLog, song } from "../db/schema.ts";
+import { anime, artist, card, cardTrack, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
 import {
   trackBoxExpr,
   trackDueBeforeCondition,
   trackDueCondition,
   trackNextReviewAtExpr,
-  trackPopulationCondition,
   trackStreakExpr,
 } from "./cardTrack.ts";
 import { getCardsByIds, getDueCardCount, studyMembers } from "./cards.ts";
+import { trackPopulationCondition } from "./newCards.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 import type { CardWithDetails } from "./cards.ts";
 import { DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
@@ -67,13 +67,13 @@ export function reviewsOfCardFor(criterion: GradingCriterion = DEFAULT_GRADING_C
 }
 
 // The tracks /stats should offer: the title track always, and another once any
-// review, schedule row, or manual deck uses it. A deck switched back to title
+// review, schedule row, or deck in My decks uses it. A deck switched back to title
 // keeps its old track listed while its reviews are still in the log.
 export function getAvailableTracks(): GradingCriterion[] {
   return listAvailableTracks([
     ...db.selectDistinct({ criterion: reviewLog.criterion }).from(reviewLog).all().map((row) => row.criterion),
     ...db.selectDistinct({ criterion: cardTrack.criterion }).from(cardTrack).all().map((row) => row.criterion),
-    ...db.selectDistinct({ criterion: deck.gradingCriterion }).from(deck).all().map((row) => row.criterion),
+    ...db.selectDistinct({ criterion: myDeck.gradingCriterion }).from(myDeck).all().map((row) => row.criterion),
   ]);
 }
 

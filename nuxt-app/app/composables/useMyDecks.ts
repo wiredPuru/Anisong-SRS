@@ -1,9 +1,11 @@
 import type { GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
 
+/** One entry of My decks. The same deck can be there once for each grading. */
 export interface MyDeckRef {
   type: DeckScopeType;
   id: number;
+  criterion: GradingCriterion;
 }
 
 export interface DueCounts {
@@ -15,7 +17,6 @@ export interface DueCounts {
 export interface MyDeck extends MyDeckRef {
   label: string;
   coverImageUrl: string | null;
-  criterion: GradingCriterion;
   cardCount: number;
   newCardsPerDay: number;
   due: DueCounts;
@@ -25,10 +26,20 @@ export function useMyDecks() {
   return useFetch<{ decks: MyDeck[]; all: DueCounts }>("/api/my-decks", { key: "my-decks" });
 }
 
-export function addToMyDecks({ type, id }: MyDeckRef) {
-  return $fetch("/api/my-decks", { method: "POST", body: { type, id } });
+/** Without a criterion the deck joins with the grading it starts on, normally the anime title. */
+export function addToMyDecks({ type, id, criterion }: Omit<MyDeckRef, "criterion"> & Partial<MyDeckRef>) {
+  return $fetch("/api/my-decks", { method: "POST", body: { type, id, criterion } });
 }
 
-export function removeFromMyDecks({ type, id }: MyDeckRef) {
-  return $fetch("/api/my-decks", { method: "DELETE", body: { type, id } });
+export function setMyDeckGrading({ type, id, criterion }: MyDeckRef, newCriterion: GradingCriterion) {
+  return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, newCriterion } });
+}
+
+export function removeFromMyDecks({ type, id, criterion }: MyDeckRef) {
+  return $fetch("/api/my-decks", { method: "DELETE", body: { type, id, criterion } });
+}
+
+/** The session for one entry: its track says which grading of the deck this is. */
+export function studyLink({ type, id, criterion }: MyDeckRef, themes?: "OP" | "ED") {
+  return { path: "/study", query: { type, id, track: criterion, ...(themes ? { themes } : {}) } };
 }

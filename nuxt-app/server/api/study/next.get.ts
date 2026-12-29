@@ -1,13 +1,14 @@
 import {
-  getDueCardCount,
+  getDueCounts,
+  getDueKind,
   getNewCardsTodayInfo,
   getNextDueCard,
   getPracticeCard,
   getUpcomingDueCards,
   getWithheldNewCount,
 } from "../../utils/cards.ts";
-import { getAnimeLabel, getArtistLabel, getManualDeckLabel, resolveScopeCriterion } from "../../utils/decks.ts";
-import { getMyDeck } from "../../utils/myDecks.ts";
+import { getAnimeLabel, getArtistLabel, getManualDeckLabel } from "../../utils/decks.ts";
+import { isInMyDecks, resolveStudyCriterion } from "../../utils/myDecks.ts";
 import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
 import { parseGradingCriterion } from "../../utils/gradingCriterion.ts";
 import { parseStudyFilters } from "../../utils/studyFilters.ts";
@@ -63,16 +64,13 @@ export default defineEventHandler((event) => {
   // Resolved once per request: every count below has to describe the same
   // track as the card being served, and re-reading the deck per call would
   // let a criterion changed mid-request split them.
-  // A manual deck's own criterion always wins. Elsewhere, Typed Answers with
-  // Anime name switched off asks for a non-title track by name.
-  let criterion = resolveScopeCriterion(scope);
-  if (trackRaw !== undefined && scope.type !== "created") {
-    const track = parseGradingCriterion(trackRaw);
-    if (track === null) throw createError({ statusCode: 400, statusMessage: "Invalid track" });
-    criterion = track;
-  }
+  // For a deck the track says which of its gradings in My decks this is. For
+  // Study all, Typed Answers with Anime name switched off asks for another one.
+  const track = trackRaw === undefined ? null : parseGradingCriterion(trackRaw);
+  if (trackRaw !== undefined && track === null) throw createError({ statusCode: 400, statusMessage: "Invalid track" });
+  const criterion = resolveStudyCriterion(scope, track);
 
-  if (scope.type !== "all" && !getMyDeck(scope)) {
+  if (scope.type !== "all" && !isInMyDecks({ ...scope, criterion })) {
     return {
       card: null,
       inMyDecks: false,
@@ -80,7 +78,8 @@ export default defineEventHandler((event) => {
       criterion,
       offlineHidden: 0,
       newCardsToday: { introduced: 0, limit: 0 },
-      dueCount: 0,
+      dueCounts: { new: 0, learning: 0, review: 0 },
+      cardKind: null,
       withheldNewCount: 0,
       upcoming: [],
     };
@@ -99,7 +98,9 @@ export default defineEventHandler((event) => {
     criterion,
     offlineHidden: offlineHiddenCount(),
     newCardsToday: getNewCardsTodayInfo(scope, criterion),
-    dueCount: getDueCardCount(scope, includeNewBeyondLimit, criterion, filters, buriedIds),
+    dueCounts: getDueCounts(scope, criterion, includeNewBeyondLimit, filters, buriedIds),
+    // Which of those counts the card on screen is part of; a practice card is in none.
+    cardKind: nextCard ? (getDueKind(nextCard.id, criterion) ?? null) : null,
     withheldNewCount: getWithheldNewCount(scope, criterion, filters),
     upcoming: getUpcomingDueCards(scope, nextCard?.id, 2, includeNewBeyondLimit, criterion, filters, recentIds, buriedIds),
   };

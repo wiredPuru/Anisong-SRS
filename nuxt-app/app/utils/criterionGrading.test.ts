@@ -3,6 +3,7 @@ import {
   GRADING_CRITERIA,
   buildCriterion,
   categoryLock,
+  toggleGradingCategory,
   criterionCategories,
   describeCriterion,
   gradeTypedRound,
@@ -150,20 +151,32 @@ describe("visibleAnswerCategories", () => {
   });
 });
 
+describe("toggleGradingCategory", () => {
+  it.each([
+    [["title"], "song", ["title", "song"]],
+    [["artist"], "title", ["title", "artist"]],
+    [["song"], "slot", ["title", "song", "slot"]],
+    [["title", "slot", "artist"], "title", ["artist"]],
+    [["title", "slot"], "slot", ["title"]],
+    [["title"], "title", []],
+  ] as const)("%j with %s flipped is %j", (checked, category, expected) => {
+    expect(toggleGradingCategory(checked, category)).toEqual(expected);
+  });
+});
+
 describe("categoryLock", () => {
-  it("lets a manual deck graded on something else decide everything", () => {
+  it("lets a deck graded on something else decide everything", () => {
     expect(categoryLock("created", "song")).toBe("deck");
-    expect(categoryLock("created", "title+slot+artist")).toBe("deck");
+    expect(categoryLock("artist", "title+slot+artist")).toBe("deck");
   });
 
-  it("only locks the anime row for a manual deck graded on the title", () => {
+  it("only locks the anime row for a deck graded on the title", () => {
+    expect(categoryLock("anime", "title")).toBe("anime");
     expect(categoryLock("created", "title")).toBe("anime");
   });
 
-  it("leaves every other scope to the player, even on a non-title track", () => {
+  it("leaves Study all to the player, even on a non-title track", () => {
     expect(categoryLock("all", "song+artist")).toBe("none");
-    expect(categoryLock("artist", "artist")).toBe("none");
-    expect(categoryLock("anime", "title")).toBe("none");
     expect(categoryLock(null, "title")).toBe("none");
   });
 });

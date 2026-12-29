@@ -3,6 +3,7 @@ import type { CardWithDetails, StudyScope } from "~/composables/useStudySession"
 import type { AnimeAnswerOption } from "~/composables/useAnimeAnswerSearch";
 import type { TypedAnswerCategories } from "~/utils/typedAnswerCategories";
 import type { ThemeSlotSelection } from "~/utils/themeSlotAnswer";
+import type { GradingCriterion } from "~/utils/criterionGrading";
 import type { StudyFilters } from "~/utils/studyFilters";
 import type { BonusCategoryResult, QuizScore } from "~/utils/quizScore";
 import type { BurstRect } from "~/utils/scoreBurst";
@@ -15,9 +16,15 @@ const route = useRoute();
 const typedAnswers = ref(false);
 const TYPED_ANSWERS_STORAGE_KEY = "gaqSrs:typedAnswers";
 const typedAnswerCategories = ref<TypedAnswerCategories>({ ...DEFAULT_TYPED_ANSWER_CATEGORIES });
-// Anime name switched off moves a non-deck session onto the track for what is
-// still asked; manual Pass/Fail always grades the anime title.
-const studyTrack = computed(() => (typedAnswers.value ? trackWithoutAnime(typedAnswerCategories.value) : null));
+// A deck is studied on the grading it was opened with. In Study all, Anime name
+// switched off moves the session onto the track for what is still asked, while
+// manual Pass/Fail always grades the anime title.
+const studyTrack = computed<GradingCriterion | null>(() => {
+  if (scope.value && scope.value.type !== "all") {
+    return GRADING_CRITERIA.find((entry) => entry === route.query.track) ?? null;
+  }
+  return typedAnswers.value ? trackWithoutAnime(typedAnswerCategories.value) : null;
+});
 
 onMounted(() => {
   try {
@@ -140,7 +147,8 @@ const {
   reviewedCount,
   presentationKey,
   newCardsToday,
-  dueCount,
+  dueCounts,
+  cardKind,
   offlineHidden,
   withheldNewCount,
   criterion,
@@ -156,6 +164,7 @@ const {
   refresh: refreshStudySession,
 } = useStudySession(scope, effectiveAudioOnly, clipSource, studyFilters, studyTrack);
 
+const studyDeck = computed(() => (scope.value && scope.value.type !== "all" ? { ...scope.value, criterion: criterion.value } : null));
 const requiredAnswers = computed(() => requiredCategories(criterion.value));
 const categoryLockState = computed(() => categoryLock(scope.value?.type ?? null, criterion.value));
 const visibleAnswers = computed(() => visibleAnswerCategories(criterion.value, typedAnswerCategories.value));
@@ -890,11 +899,11 @@ const addingDeck = ref(false);
 const addDeckError = ref<string | null>(null);
 
 async function addThisDeck() {
-  if (!scope.value || scope.value.type === "all") return;
+  if (!studyDeck.value) return;
   addingDeck.value = true;
   addDeckError.value = null;
   try {
-    await addToMyDecks(scope.value);
+    await addToMyDecks(studyDeck.value);
     await refreshStudySession();
   } catch (err) {
     addDeckError.value = extractErrorMessage(err, "Failed to add this deck.");
@@ -1449,9 +1458,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <span v-if="activeFilterCount">Nothing due matches your study filters.</span>
       <span v-else>Nothing due right now.</span>
       <p v-if="newCardsToday?.limit === 0" class="offline-hidden-line">
-        <template v-if="scope && scope.type !== 'all'">
+        <template v-if="studyDeck">
           This deck adds no new cards. Set how many a day:
-          <DeckNewCardsControl :deck="scope" :deck-name="deckLabel ?? 'this deck'" :per-day="0" @saved="refreshStudySession()" />
+          <DeckNewCardsControl :deck="studyDeck" :deck-name="deckLabel ?? 'this deck'" :per-day="0" @saved="refreshStudySession()" />
         </template>
         <template v-else>
           None of your decks add new cards to Study all. Set how many a day in <NuxtLink to="/study">My decks</NuxtLink>.
@@ -1513,7 +1522,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <strong class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
           <span class="counts">
             <template v-if="practice">Infinite practice</template>
-            <template v-else>{{ dueCount }} left</template>
+            <StudyDueCounts v-else-if="typedAnswers" :counts="dueCounts" :current="cardKind" />
             <template v-if="offlineHidden > 0"> &middot; <OfflineHiddenNote :count="offlineHidden" /></template>
           </span>
           <div v-if="newCardsToday" ref="newCardLimitPopoverRef" class="new-card-chip-wrap">
@@ -1527,9 +1536,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               new {{ newCardsToday.introduced }}/{{ newCardsToday.limit }}
             </button>
             <div v-if="showNewCardLimitPopover" class="new-card-limit-popover">
-              <div v-if="scope && scope.type !== 'all'" class="new-card-limit-deck">
+              <div v-if="studyDeck" class="new-card-limit-deck">
                 <strong>{{ deckLabel ?? "This deck" }}</strong>
-                <DeckNewCardsControl :deck="scope" :deck-name="deckLabel ?? 'this deck'" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />
+                <DeckNewCardsControl :deck="studyDeck" :deck-name="deckLabel ?? 'this deck'" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />
               </div>
               <SettingsDeckNewCards v-else @saved="refreshStudySession()" />
             </div>
@@ -1910,13 +1919,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             </div>
             <div v-else class="grade-slot">
               <p v-if="criterionCopy" class="criterion-prompt">{{ criterionCopy.prompt }}</p>
-              <StudyAnswerControls
-                :disabled="answerControlsDisabled"
-                :awaiting-reveal="hideInfo && !autoRevealedThisCard"
-                @pass="submitReview('pass')"
-                @fail="submitReview('fail')"
-                @reveal="revealAndFlip"
-              />
+              <div class="grade-actions">
+                <StudyDueCounts v-if="!practice" :counts="dueCounts" :current="cardKind" />
+                <StudyAnswerControls
+                  :disabled="answerControlsDisabled"
+                  :awaiting-reveal="hideInfo && !autoRevealedThisCard"
+                  @pass="submitReview('pass')"
+                  @fail="submitReview('fail')"
+                  @reveal="revealAndFlip"
+                />
+              </div>
             </div>
           </StudyNowPlaying>
         </div>
@@ -2139,6 +2151,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
+}
+
+.counts:empty {
+  display: none;
 }
 
 .sep {
@@ -2425,6 +2441,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   gap: 14px;
 }
 
+.grade-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
 .grade-slot .criterion-prompt {
   color: var(--muted);
   font-size: 13px;
@@ -2514,6 +2537,15 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
   .grade-slot .criterion-prompt {
     flex-basis: 100%;
+  }
+
+  .grade-actions {
+    flex: 1;
+    align-items: stretch;
+  }
+
+  .grade-actions > .due-counts {
+    align-self: center;
   }
 
   .stage.flipped .player-pane :deep(.player-card) {

@@ -658,16 +658,33 @@ export interface DueCounts {
   review: number;
 }
 
+export type DueKind = keyof DueCounts;
+
+function dueKindExpr(criterion: GradingCriterion) {
+  return sql<DueKind>`case when ${isNewCondition(criterion)} then 'new' when ${trackBoxExpr(criterion)} = 1 then 'learning' else 'review' end`;
+}
+
+/** Which of the three counts a card belongs to on this track. */
+export function getDueKind(cardId: number, criterion: GradingCriterion): DueKind | undefined {
+  return db.select({ kind: dueKindExpr(criterion) }).from(card).where(eq(card.id, cardId)).get()?.kind;
+}
+
 /** What a session would serve right now, split the way Anki splits a deck. */
-export function getDueCounts(scope: StudyScope, criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): DueCounts {
-  const kind = sql<keyof DueCounts>`case when ${isNewCondition(criterion)} then 'new' when ${trackBoxExpr(criterion)} = 1 then 'learning' else 'review' end`;
+export function getDueCounts(
+  scope: StudyScope,
+  criterion: GradingCriterion = DEFAULT_GRADING_CRITERION,
+  includeNewBeyondLimit = false,
+  filters: StudyFilters | null = null,
+  excludedIds: readonly number[] = [],
+): DueCounts {
+  const kind = dueKindExpr(criterion);
   const rows = db
     .select({ kind, count: count(card.id) })
     .from(card)
     .innerJoin(song, eq(card.songId, song.id))
     .innerJoin(artist, eq(song.artistId, artist.id))
     .innerJoin(anime, eq(song.animeId, anime.id))
-    .where(dueCardCondition(scope, false, criterion))
+    .where(and(dueCardCondition(scope, includeNewBeyondLimit, criterion, filters), notBuried(excludedIds)))
     .groupBy(kind)
     .all();
   return { new: 0, learning: 0, review: 0, ...Object.fromEntries(rows.map((row) => [row.kind, row.count])) };

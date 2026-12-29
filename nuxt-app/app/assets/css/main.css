@@ -38,6 +38,11 @@
   --warning: #f0c56e;
   --warning-ink: #0b0b0d;
 
+  /* Anki's colors for new, learning and review. */
+  --count-new: #8fbcff;
+  --count-learning: var(--fail);
+  --count-review: var(--pass);
+
   /* decoration only, never text */
   --star: #f5c542;
   --star-ink: #3b2a10;

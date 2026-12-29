@@ -2,18 +2,22 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, deck, myDeck } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
-import { getDueCounts, type DueCounts } from "./cards.ts";
+import { getDueCounts, type DueCounts, type StudyScope } from "./cards.ts";
 import { deckImageUrl } from "./deckImageStore.ts";
-import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
+import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckMembers, type DeckRef } from "./newCards.ts";
 
 export const DEFAULT_NEW_CARDS_PER_DAY = 5;
 export const MAX_NEW_CARDS_PER_DAY = 999;
 
-export interface MyDeck extends DeckRef {
+/** One entry of My decks. The same deck can be there once for each grading. */
+export interface MyDeckRef extends DeckRef {
+  criterion: GradingCriterion;
+}
+
+export interface MyDeck extends MyDeckRef {
   label: string;
   coverImageUrl: string | null;
-  criterion: GradingCriterion;
   cardCount: number;
   newCardsPerDay: number;
   due: DueCounts;
@@ -26,19 +30,20 @@ export interface MyDecksOverview {
 }
 
 const isDeck = ({ type, id }: DeckRef) => and(eq(myDeck.type, type), eq(myDeck.refId, id));
+const isEntry = (ref: MyDeckRef) => and(isDeck(ref), eq(myDeck.gradingCriterion, ref.criterion));
 
-/** Name, picture and grading of a deck; undefined when it does not exist. */
-function describeDeck({ type, id }: DeckRef): Pick<MyDeck, "label" | "coverImageUrl" | "criterion"> | undefined {
+/** Name, picture and starting grading of a deck; undefined when it does not exist. */
+function describeDeck({ type, id }: DeckRef): (Pick<MyDeck, "label" | "coverImageUrl"> & { startsOn: GradingCriterion }) | undefined {
   if (type === "artist") {
     const row = db.select({ label: artist.name }).from(artist).where(eq(artist.id, id)).get();
-    return row && { ...row, coverImageUrl: null, criterion: DEFAULT_GRADING_CRITERION };
+    return row && { ...row, coverImageUrl: null, startsOn: DEFAULT_GRADING_CRITERION };
   }
   if (type === "anime") {
     const row = db.select({ label: anime.titleEnglish, coverImageUrl: animeCoverUrl }).from(anime).where(eq(anime.id, id)).get();
-    return row && { ...row, criterion: DEFAULT_GRADING_CRITERION };
+    return row && { ...row, startsOn: DEFAULT_GRADING_CRITERION };
   }
-  const row = db.select({ label: deck.name, imagePath: deck.imagePath, criterion: deck.gradingCriterion }).from(deck).where(eq(deck.id, id)).get();
-  return row && { label: row.label, coverImageUrl: deckImageUrl(id, row.imagePath), criterion: row.criterion };
+  const row = db.select({ label: deck.name, imagePath: deck.imagePath, startsOn: deck.gradingCriterion }).from(deck).where(eq(deck.id, id)).get();
+  return row && { label: row.label, coverImageUrl: deckImageUrl(id, row.imagePath), startsOn: row.startsOn };
 }
 
 export function listMyDecks(): MyDecksOverview {
@@ -47,12 +52,13 @@ export function listMyDecks(): MyDecksOverview {
     .from(myDeck)
     .orderBy(asc(myDeck.id))
     .all()
-    .flatMap(({ type, refId, newCardsPerDay }): MyDeck[] => {
+    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay }): MyDeck[] => {
       const ref = { type, id: refId };
       const described = describeDeck(ref);
       if (!described) return [];
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
-      return [{ ...ref, ...described, cardCount, newCardsPerDay, due: getDueCounts(ref, described.criterion) }];
+      const { label, coverImageUrl } = described;
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, due: getDueCounts(ref, criterion) }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }) };
@@ -69,31 +75,83 @@ export function myDecksDue(): { decks: number; due: number; new: number } {
   };
 }
 
-export function getMyDeck(ref: DeckRef): { newCardsPerDay: number } | undefined {
-  return db.select({ newCardsPerDay: myDeck.newCardsPerDay }).from(myDeck).where(isDeck(ref)).get();
+/** Every grading this deck is in My decks with, oldest first. */
+export function getMyDeckEntries(ref: DeckRef): { criterion: GradingCriterion; newCardsPerDay: number }[] {
+  return db
+    .select({ criterion: myDeck.gradingCriterion, newCardsPerDay: myDeck.newCardsPerDay })
+    .from(myDeck)
+    .where(isDeck(ref))
+    .orderBy(asc(myDeck.id))
+    .all();
 }
 
-/** False when there is no such deck. Adding one that is already there keeps its number. */
-export function addMyDeck(ref: DeckRef): boolean {
-  if (!describeDeck(ref)) return false;
-  db.insert(myDeck).values({ type: ref.type, refId: ref.id, newCardsPerDay: DEFAULT_NEW_CARDS_PER_DAY }).onConflictDoNothing().run();
+export function isInMyDecks(ref: MyDeckRef): boolean {
+  return db.select({ id: myDeck.id }).from(myDeck).where(isEntry(ref)).get() !== undefined;
+}
+
+/** What a session grades: the grading asked for, else the deck's first one in My decks, else the one it would start with. */
+export function resolveStudyCriterion(scope: StudyScope, asked: GradingCriterion | null): GradingCriterion {
+  if (asked) return asked;
+  if (scope.type === "all") return DEFAULT_GRADING_CRITERION;
+  return getMyDeckEntries(scope)[0]?.criterion ?? describeDeck(scope)?.startsOn ?? DEFAULT_GRADING_CRITERION;
+}
+
+/** False when there is no such deck. Adding one that is already there with that grading keeps its number. */
+export function addMyDeck(ref: DeckRef, criterion?: GradingCriterion): boolean {
+  const described = describeDeck(ref);
+  if (!described) return false;
+  db.insert(myDeck)
+    .values({ type: ref.type, refId: ref.id, gradingCriterion: criterion ?? described.startsOn, newCardsPerDay: DEFAULT_NEW_CARDS_PER_DAY })
+    .onConflictDoNothing()
+    .run();
   return true;
 }
 
-export function setMyDeckNewCards(ref: DeckRef, newCardsPerDay: number): boolean {
-  return db.update(myDeck).set({ newCardsPerDay }).where(isDeck(ref)).run().changes > 0;
+export function setMyDeckNewCards(ref: MyDeckRef, newCardsPerDay: number): boolean {
+  return db.update(myDeck).set({ newCardsPerDay }).where(isEntry(ref)).run().changes > 0;
+}
+
+/** Progress stays with each grading, so changing back later picks up where it was. */
+export function setMyDeckCriterion(ref: MyDeckRef, next: GradingCriterion): "saved" | "missing" | "taken" {
+  if (!isInMyDecks(ref)) return "missing";
+  if (next === ref.criterion) return "saved";
+  if (isInMyDecks({ ...ref, criterion: next })) return "taken";
+  db.update(myDeck).set({ gradingCriterion: next }).where(isEntry(ref)).run();
+  return "saved";
 }
 
 /** Only takes it out of Study; its cards and their progress stay. */
-export function removeMyDeck(ref: DeckRef): boolean {
-  return db.delete(myDeck).where(isDeck(ref)).run().changes > 0;
+export function removeMyDeck(ref: MyDeckRef): boolean {
+  return db.delete(myDeck).where(isEntry(ref)).run().changes > 0;
 }
+
+const CRITERION_ERROR = "criterion must be a valid grading criterion, such as 'title' or 'title+song'";
 
 export function parseDeckRef(body: unknown): DeckRef | { error: string } {
   const { type, id } = (typeof body === "object" && body !== null ? body : {}) as { type?: unknown; id?: unknown };
   if (type !== "artist" && type !== "anime" && type !== "created") return { error: "type must be 'artist', 'anime', or 'created'" };
   if (typeof id !== "number" || !Number.isInteger(id) || id < 1) return { error: "id must be a positive whole number" };
   return { type, id };
+}
+
+/** Names one entry, so the grading is required: leaving it out could change the wrong version of a deck. */
+export function parseMyDeckRef(body: unknown): MyDeckRef | { error: string } {
+  const ref = parseDeckRef(body);
+  if ("error" in ref) return ref;
+  const criterion = parseGradingCriterion((body as { criterion?: unknown }).criterion);
+  return criterion ? { ...ref, criterion } : { error: CRITERION_ERROR };
+}
+
+export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion };
+
+/** PATCH /api/my-decks changes one thing at a time: the daily number or the grading. */
+export function parseMyDeckChange(body: { newCardsPerDay?: unknown; newCriterion?: unknown }): MyDeckChange | { error: string } {
+  if (body.newCriterion !== undefined) {
+    const newCriterion = parseGradingCriterion(body.newCriterion);
+    return newCriterion ? { newCriterion } : { error: CRITERION_ERROR };
+  }
+  const newCardsPerDay = parseNewCardsPerDay(body.newCardsPerDay);
+  return typeof newCardsPerDay === "number" ? { newCardsPerDay } : newCardsPerDay;
 }
 
 export function parseNewCardsPerDay(value: unknown): number | { error: string } {

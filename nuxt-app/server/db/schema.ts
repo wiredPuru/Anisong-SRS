@@ -129,6 +129,7 @@ export const cardTrack = sqliteTable(
 export const deck = sqliteTable("deck", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull().unique(),
+  // Only the grading a deck starts with when it joins My decks (myDeck.gradingCriterion).
   gradingCriterion: text("grading_criterion").$type<GradingCriterion>().notNull().default("title"),
   imagePath: text("image_path"),
   // Unused since My decks holds the number (myDeck.newCardsPerDay).
@@ -139,19 +140,21 @@ export const deck = sqliteTable("deck", {
 });
 
 // What the user has chosen to study: only these decks count as due. An artist or
-// anime is a grouping with no row of its own, so refId has no foreign key.
+// anime is a grouping with no row of its own, so refId has no foreign key. The
+// same deck can be here several times, once for each grading.
 export const myDeck = sqliteTable(
   "my_deck",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     type: text("type").$type<"artist" | "anime" | "created">().notNull(),
     refId: integer("ref_id").notNull(),
+    gradingCriterion: text("grading_criterion").$type<GradingCriterion>().notNull().default("title"),
     newCardsPerDay: integer("new_cards_per_day").notNull(),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
   },
-  (table) => [unique("my_deck_unique").on(table.type, table.refId)],
+  (table) => [unique("my_deck_unique").on(table.type, table.refId, table.gradingCriterion)],
 );
 
 export const deckCard = sqliteTable(

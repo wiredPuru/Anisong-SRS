@@ -2,10 +2,10 @@
 import type { CategoryLock, RequiredCategories } from "~/utils/criterionGrading";
 import type { TypedAnswerCategories } from "~/utils/typedAnswerCategories";
 
-// A manual deck graded on something other than the anime title (feature 71)
+// A deck graded on something other than the anime title (feature 71)
 // decides exactly which categories a round asks, so every row is locked here
 // and no bonus can be toggled on. A deck graded on the title always asks the
-// anime, so only that row is locked. Any other scope is the player's choice,
+// anime, so only that row is locked. Study all is the player's choice,
 // even while Anime name being off has moved it onto another track. The stored
 // preference underneath is never rewritten.
 const props = withDefaults(
@@ -73,7 +73,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         <button type="button" class="close-btn" aria-label="Close" @click="emit('close')">✕</button>
         <h2 class="title">Answer categories</h2>
         <template v-if="lock !== 'deck'">
-          <p class="hint">Choose what you guess each round, at least one. Turn Anime name off to grade on the song or artist instead, on their own schedule.</p>
+          <p v-if="animeLocked" class="hint">This deck is graded on the anime title. Its grading is set in My decks.</p>
+          <p v-else class="hint">Choose what you guess each round, at least one. Turn Anime name off to grade on the song or artist instead, on their own schedule.</p>
           <div v-for="row in toggleRows" :key="row.key" class="category-row">
             <span class="category-label">{{ row.label }}</span>
             <button
@@ -92,7 +93,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <p v-else-if="bonusOnly" class="hint">With Anime name on, extra categories add bonus points and only the anime name affects scheduling.</p>
         </template>
         <template v-else>
-          <p class="hint">This deck decides what each round asks.</p>
+          <p class="hint">This deck decides what each round asks. Its grading is set in My decks.</p>
           <div v-for="row in deckRows" :key="row.label" class="category-row locked">
             <span class="category-label">{{ row.label }}</span>
             <span class="locked-badge">{{ row.required ? "Required by this deck" : "Not asked by this deck" }}</span>

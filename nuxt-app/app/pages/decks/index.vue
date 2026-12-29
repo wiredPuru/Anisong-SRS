@@ -3,7 +3,7 @@ import type { AudioFirstStyle } from "~/utils/audioFirst";
 import { isOfflineModeError } from "~/utils/networkMode";
 import { networkImageSrc } from "~/utils/networkImage";
 import { coverInitial, coverTint } from "~/utils/coverFallback";
-import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
+import type { GradingCriterion } from "~/utils/criterionGrading";
 import type { CopyCardsResult } from "~/components/deck/DeckCopyCardsModal.vue";
 
 interface ArtistDeck {
@@ -12,7 +12,7 @@ interface ArtistDeck {
   cardCount: number;
   passRate: number | null;
   dueCount: number;
-  inMyDecks: boolean;
+  studiedOn: GradingCriterion[];
 }
 
 interface AnimeDeck {
@@ -23,19 +23,18 @@ interface AnimeDeck {
   cardCount: number;
   passRate: number | null;
   dueCount: number;
-  inMyDecks: boolean;
+  studiedOn: GradingCriterion[];
 }
 
 interface ManualDeck {
   id: number;
   name: string;
   createdAt: string;
-  gradingCriterion: GradingCriterion;
   cardCount: number;
   passRate: number | null;
   imageUrl: string | null;
   dueCount: number;
-  inMyDecks: boolean;
+  studiedOn: GradingCriterion[];
 }
 
 type DeckType = "artist" | "anime" | "created";
@@ -48,9 +47,7 @@ interface DeckItem {
   cardCount: number;
   passRate: number | null;
   dueCount: number;
-  inMyDecks: boolean;
-  // Only created decks store one; null for artist and anime decks.
-  criterion: GradingCriterion | null;
+  studiedOn: GradingCriterion[];
 }
 
 interface DeckCard {
@@ -264,8 +261,7 @@ const deckItems = computed<DeckItem[]>(() => {
       cardCount: d.cardCount,
       passRate: d.passRate,
       dueCount: d.dueCount,
-      inMyDecks: d.inMyDecks,
-      criterion: null,
+      studiedOn: d.studiedOn,
     }));
   }
   if (activeType.value === "created") {
@@ -277,8 +273,7 @@ const deckItems = computed<DeckItem[]>(() => {
       cardCount: d.cardCount,
       passRate: d.passRate,
       dueCount: d.dueCount,
-      inMyDecks: d.inMyDecks,
-      criterion: d.gradingCriterion,
+      studiedOn: d.studiedOn,
     }));
   }
   return (rawDecks.value as AnimeDeck[]).map((d) => ({
@@ -289,15 +284,15 @@ const deckItems = computed<DeckItem[]>(() => {
     cardCount: d.cardCount,
     passRate: d.passRate,
     dueCount: d.dueCount,
-    inMyDecks: d.inMyDecks,
-    criterion: null,
+    studiedOn: d.studiedOn,
   }));
 });
 
-// The tile's pass rate is for this track, so a created deck not graded on the
-// anime title says which one.
+// The tile's pass rate covers the gradings the deck is studied on, so one not
+// studied on the anime title alone says which.
 function tileCriterionLabel(item: DeckItem): string | null {
-  return item.criterion && item.criterion !== "title" ? `Graded on ${describeCriterion(item.criterion).chip}` : null;
+  if (item.studiedOn.every((criterion) => criterion === "title")) return null;
+  return `Graded on ${item.studiedOn.map((criterion) => describeCriterion(criterion).chip).join(" / ")}`;
 }
 
 function formatPassRate(passRate: number | null): string | null {
@@ -340,41 +335,18 @@ function onCardSearchInput() {
 }
 
 const deckLabel = ref("");
-// Only a created deck stores one; null for artist and anime decks.
-const deckCriterion = ref<GradingCriterion | null>(null);
-// Null while the deck is not in My decks.
-const myDeck = ref<{ newCardsPerDay: number } | null>(null);
-const selectedDeck = computed(() => ({ type: activeType.value, id: selectedId.value! }));
+// This deck's entries in My decks, one for each grading; empty while it is not there.
+const myDecks = ref<{ criterion: GradingCriterion; newCardsPerDay: number }[]>([]);
 const savingMyDeck = ref(false);
 const myDeckError = ref<string | null>(null);
-const savingCriterion = ref(false);
-const criterionError = ref<string | null>(null);
+const entryRef = (criterion: GradingCriterion) => ({ type: activeType.value, id: selectedId.value!, criterion });
+const studyEntry = computed(() => (deckLabel.value && myDecks.value[0] ? entryRef(myDecks.value[0].criterion) : null));
 
-const CRITERION_CATEGORY_OPTIONS: { category: GradingCategory; label: string }[] = [
-  { category: "title", label: "Anime title" },
-  { category: "song", label: "Song name" },
-  { category: "slot", label: "OP/ED number" },
-  { category: "artist", label: "Artist" },
-];
-const checkedCategories = computed(() => (deckCriterion.value ? criterionCategories(deckCriterion.value) : []));
-const criterionHint = computed(() => {
-  if (!deckCriterion.value) return "";
-  if (deckCriterion.value === "title") return "Passes here move each card's anime-title schedule, shared with every other deck.";
-  return `A pass needs ${describeCriterion(deckCriterion.value).spoken}, on a schedule of its own.`;
-});
-
-const newCardsHint = computed(() => {
-  if (myDeck.value?.newCardsPerDay === 0) return "This deck adds no new cards to Study. Cards you have already started still come back.";
-  if (deckCriterion.value && deckCriterion.value !== "title") return "New cards from this deck come up when you study this deck, since it grades more than the anime title.";
-  return "Study brings in this many never-studied cards from this deck each day.";
-});
-
-async function setInMyDecks(add: boolean) {
-  const deck = selectedDeck.value;
+async function updateMyDecks(change: () => Promise<unknown>) {
   savingMyDeck.value = true;
   myDeckError.value = null;
   try {
-    await (add ? addToMyDecks(deck) : removeFromMyDecks(deck));
+    await change();
     await loadFirstDeckCardsPage({ quiet: true });
     await loadFirstPage();
   } catch (err) {
@@ -384,50 +356,6 @@ async function setInMyDecks(add: boolean) {
   }
 }
 
-// Why a box can't be flipped from where it is now. Anime title is locked
-// rather than taking OP/ED down with it, since that would quietly move the
-// deck onto a different track.
-function categoryLockReason(category: GradingCategory): string | null {
-  const checked = checkedCategories.value;
-  const isChecked = checked.includes(category);
-  if (isChecked && checked.length === 1) return "A deck grades at least one category.";
-  if (category === "slot" && !isChecked && !checked.includes("title")) return "OP/ED number needs Anime title: the number means nothing without the show.";
-  if (category === "title" && isChecked && checked.includes("slot")) return "Untick OP/ED number before Anime title.";
-  return null;
-}
-const criterionLockNotes = computed(() => [
-  ...new Set(CRITERION_CATEGORY_OPTIONS.map((o) => categoryLockReason(o.category)).filter((r): r is string => r !== null)),
-]);
-
-function toggleCriterionCategory(category: GradingCategory) {
-  if (categoryLockReason(category)) return;
-  const current = checkedCategories.value;
-  const next = current.includes(category) ? current.filter((c) => c !== category) : [...current, category];
-  const criterion = buildCriterion(next);
-  if (criterion) void setDeckCriterion(criterion);
-}
-
-async function setDeckCriterion(criterion: GradingCriterion) {
-  if (savingCriterion.value || selectedId.value === null || criterion === deckCriterion.value) return;
-  const deckId = selectedId.value;
-  savingCriterion.value = true;
-  criterionError.value = null;
-  try {
-    const res = await $fetch<{ deck: ManualDeck }>("/api/decks", {
-      method: "PATCH",
-      body: { id: deckId, gradingCriterion: criterion },
-    });
-    if (selectedId.value === deckId) deckCriterion.value = res.deck.gradingCriterion;
-    // Going back to the grid does not refetch it, and the tile names this
-    // criterion and shows its pass rate.
-    const tile = activeType.value === "created" ? (rawDecks.value as ManualDeck[]).find((d) => d.id === deckId) : undefined;
-    if (tile) Object.assign(tile, { gradingCriterion: res.deck.gradingCriterion, passRate: res.deck.passRate });
-  } catch (err) {
-    if (selectedId.value === deckId) criterionError.value = extractErrorMessage(err, "Failed to change what this deck grades.");
-  } finally {
-    savingCriterion.value = false;
-  }
-}
 const deckCards = ref<DeckCard[]>([]);
 const cardsInitialPending = ref(true);
 const cardsInitialError = ref(false);
@@ -452,8 +380,7 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
   try {
     const res = await $fetch<{
       deckLabel: string;
-      gradingCriterion?: GradingCriterion;
-      myDeck: { newCardsPerDay: number } | null;
+      myDecks: { criterion: GradingCriterion; newCardsPerDay: number }[];
       cards: DeckCard[];
       page: number;
       totalPages: number;
@@ -470,10 +397,8 @@ async function loadFirstDeckCardsPage(options: { quiet?: boolean; throwOnError?:
     );
     if (!isCurrent()) return;
     deckLabel.value = res.deckLabel;
-    deckCriterion.value = res.gradingCriterion ?? null;
-    myDeck.value = res.myDeck;
+    myDecks.value = res.myDecks;
     myDeckError.value = null;
-    criterionError.value = null;
     deckCards.value = res.cards;
     cardsNextPage.value = 2;
     cardsTotalPages.value = res.totalPages;
@@ -549,8 +474,8 @@ function selectCard(id: number) {
 }
 
 // /api/decks/cards carries the Card row's schedule, which is the anime-title
-// track, so a deck graded on anything else would show the wrong box and due date.
-const showSchedule = computed(() => activeType.value !== "created" || deckCriterion.value === "title");
+// track, so a deck only studied on something else would show the wrong box and due date.
+const showSchedule = computed(() => !myDecks.value.length || myDecks.value.some((entry) => entry.criterion === "title"));
 
 const currentDeck = computed(() => (selectedId.value === null ? null : { type: activeType.value, id: selectedId.value }));
 
@@ -962,7 +887,7 @@ function backToDecks() {
                 <span class="deck-tile-monogram-letter">{{ deckInitial(item.label) }}</span>
                 <span v-if="activeType === 'created'" class="deck-tile-monogram-badge" aria-hidden="true">✦</span>
               </div>
-              <span v-if="item.inMyDecks" class="deck-tile-due">{{ item.dueCount ? `${item.dueCount} due` : "In My decks" }}</span>
+              <span v-if="item.studiedOn.length" class="deck-tile-due">{{ item.dueCount ? `${item.dueCount} due` : "In My decks" }}</span>
             </div>
             <template v-if="activeType === 'created' && editingDeckId === item.id">
               <div class="deck-rename-form" @click.stop>
@@ -1086,21 +1011,21 @@ function backToDecks() {
             @input="onCardSearchInput"
           />
           <div class="header-controls">
-            <NuxtLink v-if="deckLabel && myDeck" :to="`/study?type=${activeType}&id=${selectedId}`" class="study-all-btn">Study this deck</NuxtLink>
+            <NuxtLink v-if="studyEntry" :to="studyLink(studyEntry)" class="study-all-btn">Study this deck</NuxtLink>
             <button
               v-else
               type="button"
               class="study-all-btn"
               :class="{ 'is-pending': !deckLabel }"
               :disabled="savingMyDeck || !deckLabel"
-              @click="setInMyDecks(true)"
+              @click="updateMyDecks(() => addToMyDecks({ type: activeType, id: selectedId! }))"
             >
               Add to My decks
             </button>
             <NuxtLink :to="`/listen?type=${activeType}&id=${selectedId}`" class="study-theme-btn">Listen</NuxtLink>
-            <template v-if="deckLabel && myDeck">
-              <NuxtLink :to="`/study?type=${activeType}&id=${selectedId}&themes=OP`" class="study-theme-btn">Openings only</NuxtLink>
-              <NuxtLink :to="`/study?type=${activeType}&id=${selectedId}&themes=ED`" class="study-theme-btn">Endings only</NuxtLink>
+            <template v-if="studyEntry">
+              <NuxtLink :to="studyLink(studyEntry, 'OP')" class="study-theme-btn">Openings only</NuxtLink>
+              <NuxtLink :to="studyLink(studyEntry, 'ED')" class="study-theme-btn">Endings only</NuxtLink>
             </template>
           </div>
         </div>
@@ -1141,40 +1066,22 @@ function backToDecks() {
               @updated="onDeckPictureUpdated"
             />
 
-            <div v-if="activeType === 'created' && deckCriterion" class="criterion-block">
-              <span class="criterion-label">Graded on</span>
-              <div class="criterion-options" role="group" aria-label="Graded on">
-                <label
-                  v-for="option in CRITERION_CATEGORY_OPTIONS"
-                  :key="option.category"
-                  class="criterion-option"
-                  :class="{ locked: categoryLockReason(option.category) }"
-                >
-                  <input
-                    type="checkbox"
-                    :checked="checkedCategories.includes(option.category)"
-                    :disabled="savingCriterion || categoryLockReason(option.category) !== null"
-                    @click.prevent="toggleCriterionCategory(option.category)"
-                  />
-                  {{ option.label }}
-                </label>
-              </div>
-              <p class="criterion-hint">{{ criterionHint }}</p>
-              <p v-for="note in criterionLockNotes" :key="note" class="criterion-hint criterion-lock-note">{{ note }}</p>
-              <p v-if="criterionError" class="export-error criterion-error">{{ criterionError }}</p>
-            </div>
-
             <p v-if="myDeckError" class="export-error" role="alert">{{ myDeckError }}</p>
-            <div v-if="myDeck" class="criterion-block">
-              <span class="criterion-label">My decks</span>
-              <DeckNewCardsControl
-                :deck="selectedDeck"
-                :deck-name="deckLabel"
-                :per-day="myDeck.newCardsPerDay"
-                @saved="myDeck = { newCardsPerDay: $event }"
-              />
-              <button type="button" class="rename-btn" :disabled="savingMyDeck" @click="setInMyDecks(false)">Remove from My decks</button>
-              <p class="criterion-hint">{{ newCardsHint }}</p>
+            <div v-if="myDecks.length" class="my-decks-block">
+              <span class="my-decks-label">In My decks</span>
+              <div v-for="entry in myDecks" :key="entry.criterion" class="my-decks-entry">
+                <NuxtLink :to="studyLink(entryRef(entry.criterion))" class="my-decks-grading">{{ describeCriterion(entry.criterion).chip }}</NuxtLink>
+                <DeckNewCardsControl
+                  :deck="entryRef(entry.criterion)"
+                  :deck-name="deckLabel"
+                  :per-day="entry.newCardsPerDay"
+                  @saved="entry.newCardsPerDay = $event"
+                />
+                <button type="button" class="rename-btn" :disabled="savingMyDeck" @click="updateMyDecks(() => removeFromMyDecks(entryRef(entry.criterion)))">
+                  Remove
+                </button>
+              </div>
+              <p class="my-decks-hint">Choose what this deck is graded on in <NuxtLink to="/study">My decks</NuxtLink>.</p>
             </div>
 
             <div v-if="activeType === 'created'" class="add-card-block">
@@ -1591,56 +1498,41 @@ h2 {
   margin-bottom: 20px;
 }
 
-.criterion-block {
+.my-decks-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: -8px 0 20px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 20px;
 }
 
-.criterion-label {
+.my-decks-label {
   color: var(--muted);
   font-weight: 700;
   font-size: 13px;
 }
 
-.criterion-options {
+.my-decks-entry {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
-}
-
-.criterion-option {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px 12px;
+}
+
+.my-decks-grading {
+  color: var(--text);
+  font-weight: 700;
   font-size: 14px;
-  cursor: pointer;
 }
 
-.criterion-option:has(input:disabled) {
-  cursor: not-allowed;
+.my-decks-hint a {
+  color: var(--text);
 }
 
-.criterion-option.locked {
-  color: var(--muted);
-}
-
-.criterion-block .criterion-lock-note {
-  color: var(--faint);
-}
-
-.criterion-hint {
-  flex-basis: 100%;
+.my-decks-hint {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
-}
-
-.criterion-block .criterion-error {
-  flex-basis: 100%;
-  margin: 0;
 }
 
 .back-btn {

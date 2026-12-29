@@ -25,10 +25,10 @@ async function onSaved() {
       My decks is empty. <NuxtLink to="/study">Add a deck</NuxtLink> to start studying.
     </p>
     <ul v-else-if="data" class="deck-pace-list">
-      <li v-for="entry in data.decks" :key="`${entry.type}:${entry.id}`" class="deck-pace-row">
+      <li v-for="entry in data.decks" :key="`${entry.type}:${entry.id}:${entry.criterion}`" class="deck-pace-row">
         <span class="deck-pace-name">
           {{ entry.label }}
-          <small>{{ entry.cardCount }} {{ entry.cardCount === 1 ? "card" : "cards" }}</small>
+          <small>{{ entry.cardCount }} {{ entry.cardCount === 1 ? "card" : "cards" }} &middot; {{ describeCriterion(entry.criterion).chip }}</small>
         </span>
         <DeckNewCardsControl :deck="entry" :deck-name="entry.label" :per-day="entry.newCardsPerDay" @saved="onSaved" />
       </li>

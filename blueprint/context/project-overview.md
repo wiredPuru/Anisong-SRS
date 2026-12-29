@@ -3638,6 +3638,12 @@ amount that sets its share of the songs, in and outside the library. No
     anime title. An artist or anime always covers all its cards. Replaces 137's per-deck number and its settings. `myDecks.ts`,
     `/api/my-decks`, migration `0063`. Listen and Party still use the whole library.
 
+164. **Grading per deck in My decks** - done 2026-12-29. What a deck is graded on is chosen in My decks, not on the Decks page
+    (replaces 71b/72b's control), for artist and anime decks too. The same deck can be added once per grading, each with its own
+    new-cards number, counts and progress; `/study?type=&id=&track=` opens one. Progress stays per card and grading, so decks with
+    the same grading share it. A session shows `new + learning + review` with the current card's kind underlined
+    (`StudyDueCounts.vue`; `dueCounts` and `cardKind` from `/api/study/next`). Migration `0064`.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3933,8 +3939,9 @@ Feature 13a. A user-created, flat (no parent/child) named deck.
   combination of `title`/`song`/`slot`/`artist`, `slot` only with `title`) -
   added in feature 71a. What a card is graded on while
   studying this deck, and therefore which `CardTrack` its reviews read and
-  write. Manual decks only; artist and anime decks are derived and have no row
-  to hold this.
+  write. Since feature 164 this is
+  only the grading a manual deck starts with when added to My decks;
+  `MyDeck.gradingCriterion` decides.
 - `newCardsPerDay` (integer, not null, default `0`) - feature 137 (migration `0053`).
 - `imagePath` (text, nullable) - feature 92a (migration `0027`). File name of the
   deck's custom picture inside `deck-images/` beside the database; null means
@@ -3945,7 +3952,8 @@ Feature 13a. A user-created, flat (no parent/child) named deck.
 
 Feature 163 (migration `0063`). A deck chosen for Study; no row means its cards are never due.
 
-- `type` (`"artist" | "anime" | "created"`) and `refId` (that artist, anime or deck), unique together
+- `type` (`"artist" | "anime" | "created"`) and `refId` (that artist, anime or deck)
+- `gradingCriterion` (text, default `"title"`) - feature 164 (migration `0064`), unique together with `type` and `refId`
 - `newCardsPerDay` (integer) - replaces `Deck.newCardsPerDay`, which is unused since
 
 ### DeckCard

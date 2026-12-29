@@ -1,17 +1,18 @@
-import { and, count, countDistinct, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, countDistinct, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
-import { getDueCardCount, type Paginated, type StudyScope } from "./cards.ts";
+import { getDueCardCount, type Paginated } from "./cards.ts";
 import type { DeckRef } from "./newCards.ts";
 import type { DeckSource } from "./deckMembership.ts";
 import { DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckImageUrl, deleteDeckImageFile } from "./deckImageStore.ts";
 import { PAGE_SIZE } from "./pagination.ts";
-import { deriveCounts, passCountExpr, reviewsOfCardFor } from "./stats.ts";
+import { deriveCounts, passCountExpr } from "./stats.ts";
 
 interface StudyState {
-  inMyDecks: boolean;
+  /** The gradings this deck is in My decks with; empty when it is not there. */
+  studiedOn: GradingCriterion[];
   dueCount: number;
 }
 
@@ -31,6 +32,36 @@ export interface AnimeDeck extends StudyState {
   passRate: number | null;
 }
 
+interface GradedReviewCounts {
+  id: number;
+  criterion: GradingCriterion;
+  totalReviews: number;
+  passCount: number;
+}
+
+/** The gradings each deck of this type is in My decks with. */
+function studiedOnByDeck(type: DeckRef["type"]): Map<number, GradingCriterion[]> {
+  const byDeck = new Map<number, GradingCriterion[]>();
+  for (const { refId, gradingCriterion } of db.select().from(myDeck).where(eq(myDeck.type, type)).orderBy(asc(myDeck.id)).all()) {
+    byDeck.set(refId, [...(byDeck.get(refId) ?? []), gradingCriterion]);
+  }
+  return byDeck;
+}
+
+/** A deck's pass rate covers the gradings it is studied on, or the anime title while it is not in My decks. */
+function passRatesOf(type: DeckRef["type"], rows: readonly GradedReviewCounts[]): Map<number, number | null> {
+  const studiedOn = studiedOnByDeck(type);
+  const totals = new Map<number, { totalReviews: number; passCount: number }>();
+  for (const row of rows) {
+    if (!(studiedOn.get(row.id) ?? [DEFAULT_GRADING_CRITERION]).includes(row.criterion)) continue;
+    const total = totals.get(row.id) ?? { totalReviews: 0, passCount: 0 };
+    totals.set(row.id, { totalReviews: total.totalReviews + row.totalReviews, passCount: total.passCount + Number(row.passCount) });
+  }
+  return new Map([...totals].map(([id, total]) => [id, deriveCounts(total.totalReviews, total.passCount).passRate]));
+}
+
+const reviewCounts = { criterion: reviewLog.criterion, totalReviews: count(reviewLog.id), passCount: passCountExpr };
+
 // Scoped to just the ids on the current page rather than every artist/anime
 // with a card, and computed as a separate grouped query merged by id instead
 // of joined into the cardCount query directly, which would fan out cardCount
@@ -38,57 +69,49 @@ export interface AnimeDeck extends StudyState {
 function passRatesByArtist(ids: number[]): Map<number, number | null> {
   if (ids.length === 0) return new Map();
   const rows = db
-    .select({ id: artist.id, totalReviews: count(reviewLog.id), passCount: passCountExpr })
-    .from(card)
+    .select({ id: song.artistId, ...reviewCounts })
+    .from(reviewLog)
+    .innerJoin(card, eq(reviewLog.cardId, card.id))
     .innerJoin(song, eq(card.songId, song.id))
-    .innerJoin(artist, eq(song.artistId, artist.id))
-    .leftJoin(reviewLog, reviewsOfCardFor())
-    .where(inArray(artist.id, ids))
-    .groupBy(artist.id)
+    .where(inArray(song.artistId, ids))
+    .groupBy(song.artistId, reviewLog.criterion)
     .all();
-  return new Map(rows.map((r) => [r.id, deriveCounts(r.totalReviews, r.passCount).passRate]));
+  return passRatesOf("artist", rows);
 }
 
 function passRatesByAnime(ids: number[]): Map<number, number | null> {
   if (ids.length === 0) return new Map();
   const rows = db
-    .select({ id: anime.id, totalReviews: count(reviewLog.id), passCount: passCountExpr })
-    .from(card)
+    .select({ id: song.animeId, ...reviewCounts })
+    .from(reviewLog)
+    .innerJoin(card, eq(reviewLog.cardId, card.id))
     .innerJoin(song, eq(card.songId, song.id))
-    .innerJoin(anime, eq(song.animeId, anime.id))
-    .leftJoin(reviewLog, reviewsOfCardFor())
-    .where(inArray(anime.id, ids))
-    .groupBy(anime.id)
+    .where(inArray(song.animeId, ids))
+    .groupBy(song.animeId, reviewLog.criterion)
     .all();
-  return new Map(rows.map((r) => [r.id, deriveCounts(r.totalReviews, r.passCount).passRate]));
+  return passRatesOf("anime", rows);
 }
 
-// Manual decks have no existing stats query to reuse (they aren't grouped by
-// artist/anime), so this joins through deckCard instead - same grouped shape
-// otherwise. Each deck counts the reviews of the track it grades (feature 71),
-// so a song-graded deck's tile is its song pass rate.
 function passRatesByManualDeck(ids: number[]): Map<number, number | null> {
   if (ids.length === 0) return new Map();
   const rows = db
-    .select({ id: deck.id, totalReviews: count(reviewLog.id), passCount: passCountExpr })
-    .from(deckCard)
-    .innerJoin(deck, eq(deckCard.deckId, deck.id))
-    .innerJoin(card, eq(deckCard.cardId, card.id))
-    .leftJoin(reviewLog, and(eq(reviewLog.cardId, card.id), eq(reviewLog.criterion, deck.gradingCriterion)))
-    .where(inArray(deck.id, ids))
-    .groupBy(deck.id)
+    .select({ id: deckCard.deckId, ...reviewCounts })
+    .from(reviewLog)
+    .innerJoin(deckCard, eq(reviewLog.cardId, deckCard.cardId))
+    .where(inArray(deckCard.deckId, ids))
+    .groupBy(deckCard.deckId, reviewLog.criterion)
     .all();
-  return new Map(rows.map((r) => [r.id, deriveCounts(r.totalReviews, r.passCount).passRate]));
+  return passRatesOf("created", rows);
 }
 
-/** What each of these decks adds to a listing: whether it is in My decks, and what is due if so. */
-function studyStateOf(type: DeckRef["type"], items: readonly { id: number; gradingCriterion?: GradingCriterion }[]): Map<number, StudyState> {
-  const mine = new Set(db.select({ refId: myDeck.refId }).from(myDeck).where(eq(myDeck.type, type)).all().map((row) => row.refId));
+/** What each of these decks adds to a listing: how it is studied, and what is due across those gradings. */
+function studyStateOf(type: DeckRef["type"], items: readonly { id: number }[]): Map<number, StudyState> {
+  const byDeck = studiedOnByDeck(type);
   return new Map(
-    items.map(({ id, gradingCriterion }) => [
-      id,
-      mine.has(id) ? { inMyDecks: true, dueCount: getDueCardCount({ type, id }, false, gradingCriterion) } : { inMyDecks: false, dueCount: 0 },
-    ]),
+    items.map(({ id }) => {
+      const studiedOn = byDeck.get(id) ?? [];
+      return [id, { studiedOn, dueCount: studiedOn.reduce((total, criterion) => total + getDueCardCount({ type, id }, false, criterion), 0) }];
+    }),
   );
 }
 
@@ -193,7 +216,6 @@ export interface ManualDeck {
   id: number;
   name: string;
   createdAt: Date;
-  gradingCriterion: GradingCriterion;
   cardCount: number;
   passRate: number | null;
   imageUrl: string | null;
@@ -216,7 +238,6 @@ export function listManualDecks(page: number, query?: string): Paginated<ManualD
       id: deck.id,
       name: deck.name,
       createdAt: deck.createdAt,
-      gradingCriterion: deck.gradingCriterion,
       imagePath: deck.imagePath,
       cardCount: count(deckCard.id),
     })
@@ -240,17 +261,6 @@ export function listManualDecks(page: number, query?: string): Paginated<ManualD
     })),
     total,
   };
-}
-
-// Only a manual deck stores a criterion. Artist and anime decks are
-// query-time groupings (feature 5) with no row to hold a setting, and "all" is
-// not a deck at all, so those three return before the lookup runs.
-export function resolveScopeCriterion(scope: StudyScope): GradingCriterion {
-  if (scope.type !== "created") return DEFAULT_GRADING_CRITERION;
-  const row = db.select({ criterion: deck.gradingCriterion }).from(deck).where(eq(deck.id, scope.id)).get();
-  // A deck that no longer exists is the caller's 404 to report, not ours to
-  // guess at: fall back to the default rather than throwing from a resolver.
-  return row?.criterion ?? DEFAULT_GRADING_CRITERION;
 }
 
 export function getManualDeckLabel(id: number): string | undefined {
@@ -301,14 +311,6 @@ export function renameManualDeck(id: number, rawName: string): ManualDeckResult 
   }
 
   const updated = db.update(deck).set({ name }).where(eq(deck.id, id)).returning().get();
-  return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
-}
-
-export function setManualDeckCriterion(id: number, criterion: GradingCriterion): ManualDeckResult {
-  const updated = db.update(deck).set({ gradingCriterion: criterion }).where(eq(deck.id, id)).returning().get();
-  if (!updated) {
-    return { notFound: true };
-  }
   return { deck: { ...withImageUrl(updated), cardCount: countCardsInDeck(id), passRate: passRatesByManualDeck([id]).get(id) ?? null } };
 }
 
