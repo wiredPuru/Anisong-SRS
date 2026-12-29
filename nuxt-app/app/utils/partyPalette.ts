@@ -16,7 +16,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "looting" | "tunnel" | "phone";
+export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -359,6 +359,15 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     kind: "action",
     local: "looting",
   },
+  {
+    id: "teamEvent",
+    title: "Team event",
+    group: "Game",
+    keywords: ["teams", "random teams", "category", "isekai", "minigame"],
+    kind: "action",
+    local: "teamEvent",
+    available: (host) => (host.teamEvent ? "A team event is already open" : null),
+  },
   { id: "help", title: "Shortcuts list", group: "Game", keywords: ["hotkeys", "keys", "help"], kind: "action", hotkey: "?", local: "help" },
   {
     id: "ambient",
@@ -397,13 +406,16 @@ export function isPaletteShortcut(event: Pick<KeyboardEvent, "key" | "shiftKey" 
 
 export const commandTitle = (command: PartyPaletteCommand, host: PartyHostState | null): string => (host && command.titleNow?.(host)) || command.title;
 
+const OFF_IN_TEAM_EVENT = new Set(["scoreboard", "scoresOnReveal", "buzzer", "typing", "choices", "summary"]);
+
 /** Whether a toggle is on (null for non-toggles) and why the command cannot run now (null when it can). */
 export function commandStatus(
   command: PartyPaletteCommand,
   host: PartyHostState | null,
   local: PaletteLocal,
 ): { on: boolean | null; reason: string | null } {
-  const reason = command.local && !command.available ? null : host ? (command.available?.(host) ?? null) : "Connecting...";
+  const off = host?.teamEvent && OFF_IN_TEAM_EVENT.has(command.id) ? "Off during a team event" : null;
+  const reason = off ?? (command.local && !command.available ? null : host ? (command.available?.(host) ?? null) : "Connecting...");
   const on = command.kind === "toggle" && command.state && (host || command.local) ? command.state(host as PartyHostState, local) : null;
   return { on, reason };
 }

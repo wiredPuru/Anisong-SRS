@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { PartyHostState } from "~/composables/usePartyHost";
 import { buildHostAction, hostActionById, type HostActionContext } from "./partyHostActions";
 import { NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
 import { sampleHostState } from "./testing/partyHostState";
@@ -200,6 +201,15 @@ describe("commandStatus", () => {
   it("gives no on/off for actions and panels", () => {
     expect(commandStatus(byId("next"), sampleHostState(), local).on).toBeNull();
     expect(commandStatus(byId("panel-effects"), sampleHostState(), local).on).toBeNull();
+  });
+
+  it("turns off what a team event decides for itself", () => {
+    const event = { phase: "playing" } as PartyHostState["teamEvent"];
+    const host = sampleHostState({ teamEvent: event });
+    for (const id of ["scoreboard", "buzzer", "typing", "choices", "summary"]) {
+      expect(commandStatus(byId(id), host, local).reason).toBe("Off during a team event");
+    }
+    expect(commandStatus(byId("blur"), host, local).reason).toBeNull();
   });
 
   it("explains why a game-only command cannot run", () => {

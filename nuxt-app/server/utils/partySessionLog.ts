@@ -1,6 +1,7 @@
 import type { PartyChoices } from "./partyChoices.ts";
 import type { PartyAnswer, PartyGameState, PartyMarks } from "./partyGame.ts";
 import type { PartyMark } from "./partyPoints.ts";
+import { teamEventEarned } from "./partyTeamEvent.ts";
 import { themeSlotType } from "./themeSlot.ts";
 import { TYPED_FIELDS, type TypedAnswer } from "./partyTyping.ts";
 
@@ -102,9 +103,11 @@ export function songScorers(state: PartyGameState): Map<string, PartySongScorer[
 }
 
 function scoreChanges(before: PartyGameState, after: PartyGameState): [number, number][] {
-  const held = new Map(before.scoreboard.players.map((p) => [p.id, p.score]));
+  // Points from a team event count for the song they were given on, not when they are paid out.
+  const held = new Map(before.scoreboard.players.map((p) => [p.id, p.score + teamEventEarned(before.teamEvent, p.id)]));
   return after.scoreboard.players.flatMap((p): [number, number][] => {
-    const change = p.score - (held.get(p.id) ?? p.score);
+    const now = p.score + teamEventEarned(after.teamEvent, p.id);
+    const change = now - (held.get(p.id) ?? now);
     return change ? [[p.id, change]] : [];
   });
 }

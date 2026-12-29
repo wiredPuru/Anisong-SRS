@@ -178,6 +178,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "videos") videosOpen.value = true;
   else if (command.local === "setLists") setListsOpen.value = true;
   else if (command.local === "looting") lootingOpen.value = true;
+  else if (command.local === "teamEvent") teamEventOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
   else if (command.local === "exportSession") downloadSession();
   else if (command.run && state.value) {
@@ -198,6 +199,7 @@ const libraryOpen = ref(false);
 const videosOpen = ref(false);
 const setListsOpen = ref(false);
 const lootingOpen = ref(false);
+const teamEventOpen = ref(false);
 const loot = usePartyLootRound(() => Boolean(state.value?.loot));
 const lootChip = computed(() => {
   const status = state.value?.loot;
@@ -292,6 +294,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                 <button type="button" class="link-btn" @click="videosOpen = true">YouTube</button>
                 <button type="button" class="link-btn" @click="setListsOpen = true">Set lists</button>
                 <button type="button" class="link-btn" @click="lootingOpen = true">Looting</button>
+                <button v-if="!state.teamEvent" type="button" class="link-btn" @click="teamEventOpen = true">Team event</button>
               </div>
               <div v-show="addSongsOpen" class="add-songs-body">
                 <PartyQueueSearch :state="state" />
@@ -330,7 +333,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               <p v-if="commandError" class="panel-error" role="alert">{{ commandError }}</p>
             </section>
             <section v-else-if="id === 'scoreboard' && state" class="panel">
-              <PartyScoreboardPanel :state="state" data-palette-target="scoreboard" @command="send" />
+              <PartyTeamEventPanel v-if="state.teamEvent" :state="state" :event="state.teamEvent" data-palette-target="scoreboard" @command="send" />
+              <PartyScoreboardPanel v-else :state="state" data-palette-target="scoreboard" @command="send" />
             </section>
             <section v-else-if="id === 'effects' && state" class="panel">
               <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
@@ -412,6 +416,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
     <PartySetListPanel :open="setListsOpen" :has-game="hasGame" :start-with="freshSetList" @close="closeSetLists" @youtube="closeSetLists(); videosOpen = true" />
     <PartyLootPanel :open="lootingOpen" :status="state?.loot ?? null" :loot="loot" :player-count="state?.scoreboard.players.length ?? 0" @close="lootingOpen = false" />
+    <PartyTeamEventSetup v-if="state" :open="teamEventOpen" :state="state" @close="teamEventOpen = false" @opened="teamEventOpen = false; jumpTo({ id: 'panel-scoreboard', target: 'scoreboard', kind: 'toggle' })" />
     <PartyVideoPanel :open="videosOpen" @close="videosOpen = false" @open-set-list="openSetList" />
     <PartyLibraryBrowser v-if="state" :open="libraryOpen" :state="state" @close="libraryOpen = false" />
     <PartyMoreOptions :open="moreOpen" :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @close="moreOpen = false" @command="send" />

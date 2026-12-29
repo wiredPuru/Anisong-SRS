@@ -51,6 +51,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   videos: "queue",
   setLists: "queue",
   looting: "queue",
+  teamEvent: "queue",
   help: "playback",
   "panel-now-playing": "playback",
   "panel-show": "playback",

@@ -3610,6 +3610,15 @@ amount that sets its share of the songs, in and outside the library. No
     `shotSeq`, `partyShot.ts`, `POST /api/party/host/shot`); the display has the same button. Phones show a
     thank-you with the player's or team's place (`PartyPlayerState.over`) and "Save the song list".
 
+161. **Party team event** - done 2026-12-28. "Team event" beside Looting (also More options, Shift+P) starts a short
+    event mid-game: a category or Surprise me, a number of songs and people per team, songs from Endless's own choices
+    with the category replacing its genre, tag and year filters (`partyTeamSongs.ts`). `partyTeamDraw.ts` draws random
+    teams balanced by points, nobody alone from 4 players up; a captain per team names it on their phone. The rules are
+    in `partyTeamEvent.ts` and `PartyGameState.teamEvent`: a right answer counts once for the team and in full for each
+    member, held back until the end; a wrong buzz only locks that player out of the song. The host scores by team
+    (`PartyTeamEventPanel.vue`), the display shows the draw, team scores, winners and "12 + 8 = 20", and then the queue
+    carries on. In memory only. Route `POST /api/party/host/team-event` (`open`, `reshuffle`, `start`).
+
 ## Data model
 
 ### Listen request queue (session-only)

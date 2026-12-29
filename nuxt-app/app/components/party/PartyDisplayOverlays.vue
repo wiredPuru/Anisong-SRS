@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PartyBanner, PartyJoinInfo, PartyRoundPoint, PartyScoreRow, PartySkipVote } from "~/composables/usePartyDisplay";
+import type { TeamEventView } from "~/utils/partyTeamEvent";
 import { roundPointsByRow, signedPoints } from "~/utils/partyRoundPoints";
 
 const props = defineProps<{
@@ -12,6 +13,7 @@ const props = defineProps<{
   join: PartyJoinInfo | null;
   answering: string | null;
   waiting: string[];
+  teamEvent?: TeamEventView | null;
   // Layout mode: empty pieces show samples so they can be placed.
   arranging?: boolean;
 }>();
@@ -46,10 +48,14 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
 
 <template>
   <div class="overlays">
-    <PartyLayoutFrame v-if="board || rulesShown" piece="scoreboard">
+    <PartyLayoutFrame v-if="teamEvent || board || rulesShown" piece="scoreboard">
       <aside class="scoreboard" aria-label="Scoreboard">
-        <PartyRulesCard v-if="rulesShown" :text="rulesShown" :size="rulesSize" :divided="Boolean(board)" />
-        <template v-if="board">
+        <template v-if="teamEvent">
+          <PartyTeamScores :event="teamEvent" />
+          <p v-if="skipVote?.votes.length" class="skip-count" role="status">&gt;&gt; Skip: {{ skipVote.votes.length }} of {{ skipVote.needed }} votes</p>
+        </template>
+        <PartyRulesCard v-else-if="rulesShown" :text="rulesShown" :size="rulesSize" :divided="Boolean(board)" />
+        <template v-if="board && !teamEvent">
           <ol class="scoreboard-list">
             <li v-for="(player, index) in board" :key="player.id" class="scoreboard-item" :class="{ team: player.memberRows }">
               <div class="scoreboard-row" :class="{ leader: index === 0 && player.score > 0, 'team-row': player.memberRows }">

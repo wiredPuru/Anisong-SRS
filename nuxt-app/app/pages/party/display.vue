@@ -257,6 +257,7 @@ onBeforeUnmount(() => {
         :rules="resultsOnly ? null : state.rules"
         :rules-size="state.rulesSize"
         :banner="state.banner"
+        :team-event="state.teamEvent?.phase === 'playing' ? state.teamEvent : null"
         :join="state.item && !state.answer && !resultsOnly ? state.join : null"
         :answering="state.item ? state.buzz.answering : null"
         :waiting="state.item ? state.buzz.waiting : []"
@@ -265,6 +266,8 @@ onBeforeUnmount(() => {
     </template>
 
     <PartyLootStage v-if="started && state?.loot && !arranging" :join="state.join" />
+
+    <PartyTeamStage v-if="started && state?.teamEvent && state.teamEvent.phase !== 'playing' && !arranging" :event="state.teamEvent" />
 
     <!-- Stand-ins for pieces with nothing on screen, only while arranging. -->
     <template v-if="started && arranging">

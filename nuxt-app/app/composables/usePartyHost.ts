@@ -4,6 +4,7 @@ import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
 import type { PartyMark, PartyMarks, PartyPoints, TypedAnswer } from "~/utils/partyMarks";
 import type { PartyBubbles, PartyOptions, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
+import type { TeamEventView } from "~/utils/partyTeamEvent";
 import type { PartyScanLevel } from "~/utils/scanLevels";
 import type {
   PartyAnswer,
@@ -183,6 +184,8 @@ export interface PartyHostState {
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   loot: PartyLootStatus | null;
+  /** `marks` is what each team was marked right for on this song, by team id. */
+  teamEvent: (TeamEventView & { error: string | null; marks: Record<number, PartyMarks> }) | null;
   /** Songs in the session log, for the export. */
   sessionSongs: number;
   currentToken: string | null;
@@ -239,6 +242,8 @@ export type PartyHostCommand =
   | { type: "score"; op: "teamAdd"; name: string }
   | { type: "score"; op: "teamRemove"; id: number }
   | { type: "score"; op: "assign"; id: number; teamId: number | null }
+  | { type: "score"; op: "teamRename"; id: number; name: string }
+  | { type: "teamEvent"; op: "end" | "continue" }
   | { type: "banner"; text: string | null }
   | { type: "music"; enabled: boolean; volume: number }
   | { type: "songVolume"; volume: number }

@@ -25,7 +25,7 @@ function onChange(event: Event) {
 
 <template>
   <div class="choice-picker">
-    <select class="choice-select" :class="{ on: open }" aria-label="Multiple choice" :value="current" :disabled="!guessing" @change="onChange">
+    <select class="choice-select" :class="{ on: open }" aria-label="Multiple choice" :value="current" :disabled="!guessing || state?.teamEvent !== null" @change="onChange">
       <option value="">{{ open ? "Turn off multiple choice" : "Multiple choice" }}</option>
       <option v-for="item in items" :key="item.id" :value="item.id" :disabled="Boolean(item.reason)">
         {{ open && item.id === current ? `Asking: ${item.label}` : item.label }}{{ item.reason && guessing ? " - not known" : "" }}

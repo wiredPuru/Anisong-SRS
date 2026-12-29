@@ -1,4 +1,6 @@
 import type { CardWithDetails } from "./cards.ts";
+import type { TeamDraw } from "./partyTeamDraw.ts";
+import { adjustTeam, markTeam, pickCaptains, replaceCaptains, smallestTeam, TEAM_DRAW_MS, TEAM_NAMING_MS, teamEventEarned, teamEventResults, teamEventView, teamMarks, teamScore, teamSongMarks, type PartyTeamEvent, type TeamEventView } from "./partyTeamEvent.ts";
 import { partyCoverPath } from "./partyCoverPath.ts";
 import { EMPTY_ANSWER_FACTS, partyAnswerFacts, type PartyAnswerFacts } from "./partyAnswerFacts.ts";
 import { type ClipSource, isAnimethemesUrl, isClipUrlAllowed } from "./clipSource.ts";
@@ -238,6 +240,8 @@ export interface PartyQueueItem {
   clipOverride?: boolean;
   /** Who collected it in the looting box, and what scoring on it is worth to them on top. */
   loot?: { playerId: number; bonus: number };
+  /** The team event it is played in, by id. */
+  teamEvent?: number;
 }
 /** How a queued song's clip is doing: ready to play, being fetched, failed to load, or no other source was found. */
 /** "partial" is what could be found when a provider did not answer. */
@@ -387,6 +391,8 @@ export interface PartyGameState {
   summaryVisible: boolean;
   /** Set while the looting box is open; the game underneath stays paused. */
   loot: PartyLootStatus | null;
+  /** Set from drawing the teams until everyone has their points. */
+  teamEvent: PartyTeamEvent | null;
   /** What has been played and scored since the server started; the views carry only its size. */
   session: PartySession;
 }
@@ -407,6 +413,7 @@ export type PartyScoreCommand =
   | { type: "score"; op: "show"; visible: boolean }
   | { type: "score"; op: "teamAdd"; name: string }
   | { type: "score"; op: "teamRemove"; id: number }
+  | { type: "score"; op: "teamRename"; id: number; name: string }
   | { type: "score"; op: "assign"; id: number; teamId: number | null };
 /** Where an append into a running game lands: right after the current song, or at the bottom. */
 export type PartyAddPosition = "next" | "end";
@@ -464,7 +471,9 @@ export type PartyCommand =
   | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }
-  | { type: "summary"; visible: boolean };
+  | { type: "summary"; visible: boolean }
+  // Ends it early (or calls it off before it starts), or moves its closing screens on.
+  | { type: "teamEvent"; op: "end" | "continue" };
 /**
  * Commands only the server itself issues, on a phone's behalf. parsePartyCommand
  * never produces them, so the host command route cannot forge a phone join.
@@ -480,6 +489,12 @@ export type PartyInternalCommand =
   | { type: "skipVote"; playerId: number; song: number; on: boolean }
   | { type: "loot"; status: PartyLootStatus | null }
   | { type: "lootQuiz" }
+  | { type: "teamEventOpen"; label: string; perTeam: number; wanted: number; teams: TeamDraw }
+  | { type: "teamEventTeams"; teams: TeamDraw }
+  | { type: "teamEventSongs"; label: string; found: number; ready: boolean; error: string | null }
+  | { type: "teamName"; playerId: number; name: string }
+  | { type: "teamNamingOver" }
+  | { type: "teamEventBegin" }
   // The options asked for are written; null when there were none to be had.
   | { type: "choicesReady"; choices: PartyChoices | null }
   // The store found another clip for a queued song (retry, or a switched provider).
@@ -536,6 +551,7 @@ export interface PartyDisplayState {
   showList: { shows: PartyHistoryShow[]; line: number } | null;
   /** Set while the looting box covers the screen. */
   loot: PartyLootPhase | null;
+  teamEvent: TeamEventView | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };
@@ -558,6 +574,8 @@ export interface PartyPlayerState {
   phase: PartyPhase;
   /** Set while the looting box is on the phones. */
   loot: PartyLootPhase | null;
+  /** Times are what is left, since a phone's clock can be off. */
+  teamEvent: (TeamEventView & { teamId: number | null; drawMs: number; namingMs: number | null }) | null;
   /** `video` is the title of a YouTube video, whose answers are on the screen. */
   song: { number: number; total: number; video: string | null } | null;
   /** The vote to skip this song; null while there is none to take part in. */
@@ -682,6 +700,7 @@ export interface PartyHostState {
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   loot: PartyLootStatus | null;
+  teamEvent: (TeamEventView & { error: string | null; marks: Record<number, PartyMarks> }) | null;
   /** Songs in the session log, for the export. */
   sessionSongs: number;
   /** Names the current clip, for the host's own copy of the video. */
@@ -833,6 +852,7 @@ export function initialPartyState(
     showListLine: 0,
     summaryVisible: false,
     loot: null,
+    teamEvent: null,
     ...kept,
   };
 }
@@ -1003,6 +1023,10 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     }
     case "timerStop":
       return { type };
+    case "teamEvent": {
+      const { op } = body as Record<string, unknown>;
+      return op === "end" || op === "continue" ? { type: "teamEvent", op } : { error: "op must be 'end' or 'continue'" };
+    }
     case "score":
       return parseScoreCommand(body as Record<string, unknown>);
     case "banner": {
@@ -1203,6 +1227,11 @@ function parseScoreCommand(body: Record<string, unknown>): PartyScoreCommand | {
       const name = parsePlayerName(body.name);
       return name ? { type: "score", op: "teamAdd", name } : { error: `name must be 1-${PLAYER_NAME_MAX} characters` };
     }
+    case "teamRename": {
+      const name = parsePlayerName(body.name);
+      if (!isId(body.id)) return { error: "id must be a team id" };
+      return name ? { type: "score", op: "teamRename", id: body.id, name } : { error: `name must be 1-${PLAYER_NAME_MAX} characters` };
+    }
     case "teamRemove":
       return isId(body.id) ? { type: "score", op: "teamRemove", id: body.id } : { error: "id must be a team id" };
     case "assign":
@@ -1216,6 +1245,8 @@ function parseScoreCommand(body: Record<string, unknown>): PartyScoreCommand | {
 
 function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGameState {
   const { players } = state.scoreboard;
+  // The event drew its teams, and its points are not in the scores yet.
+  if (state.teamEvent && (command.op === "teamAdd" || command.op === "teamRemove" || command.op === "reset" || (command.op === "assign" && command.teamId === null))) return state;
   const withPlayers = (next: PartyPlayer[]) => ({ ...state, scoreboard: { ...state.scoreboard, players: next } });
   switch (command.op) {
     case "add":
@@ -1238,6 +1269,7 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
     }
     case "adjust": {
       if (!players.some((p) => p.id === command.id) || command.delta === 0) return state;
+      if (state.teamEvent) return scoreTeam(state, command.id, null, command.delta);
       const adjusted = withPlayers(players.map((p) => (p.id === command.id ? { ...p, score: p.score + command.delta } : p)));
       // Points given between songs belong to no round.
       return currentPartyItem(state) ? countForSong(adjusted, command.id, command.delta) : adjusted;
@@ -1257,6 +1289,12 @@ function applyScore(state: PartyGameState, command: PartyScoreCommand): PartyGam
       const { teams } = state.scoreboard;
       if (teams.length >= TEAM_LIMIT || teams.some((t) => sameName(t.name, command.name))) return state;
       return { ...state, scoreboard: { ...state.scoreboard, teams: [...teams, { id: state.scoreboard.nextTeamId, name: command.name }], nextTeamId: state.scoreboard.nextTeamId + 1 } };
+    }
+    case "teamRename": {
+      const { teams } = state.scoreboard;
+      const target = teams.find((t) => t.id === command.id);
+      if (!target || target.name === command.name || teams.some((t) => t !== target && sameName(t.name, command.name))) return state;
+      return { ...state, scoreboard: { ...state.scoreboard, teams: teams.map((t) => (t === target ? { ...t, name: command.name } : t)) } };
     }
     case "teamRemove": {
       const { teams } = state.scoreboard;
@@ -1308,6 +1346,7 @@ function nextInLine(buzz: PartyBuzz): PartyBuzz {
 /** Seconds a player who answered wrong sits out, or null when it is for the rest of the song. */
 function rebuzzSeconds(state: PartyGameState): number | null {
   if (currentPartyItem(state)?.video) return state.points.other.cooldown;
+  if (state.teamEvent) return null;
   return state.options.buzzLock.mode === "time" ? state.options.buzzLock.seconds : null;
 }
 
@@ -1320,6 +1359,7 @@ function isLockedOut(state: PartyGameState, playerId: number): boolean {
 export function canBuzz(state: PartyGameState, playerId: number): boolean {
   return (
     state.loot === null &&
+    (state.teamEvent === null || state.teamEvent.phase === "playing") &&
     !state.summaryVisible &&
     state.buzzerEnabled &&
     state.choices === null &&
@@ -1408,7 +1448,8 @@ function passBuzz(state: PartyGameState, now: number): PartyGameState {
   // Hyper Risk: a wrong buzz from the staked player costs the same multiple.
   const { answers, other } = state.points;
   const atRisk = state.stake?.risk === true && stakeApplies(state, id);
-  const penalty = atRisk ? pointsFor(state, id, Math.max(answers.anime, other.wrongBuzz)) : other.wrongBuzz;
+  // In a team event a wrong buzz only locks the player out.
+  const penalty = state.teamEvent ? 0 : atRisk ? pointsFor(state, id, Math.max(answers.anime, other.wrongBuzz)) : other.wrongBuzz;
   const players = state.scoreboard.players.map((p) => (p.id === id ? { ...p, score: p.score - penalty } : p));
   const base = penalty ? countForSong({ ...waits, scoreboard: { ...state.scoreboard, players } }, id, -penalty) : waits;
   const judged = { ...base, playing, buzz };
@@ -1457,6 +1498,9 @@ function markWorth(state: PartyGameState, item: PartyQueueItem, playerId: number
 function setMark(state: PartyGameState, playerId: number, mark: PartyMark, on: boolean): PartyGameState {
   const item = currentPartyItem(state);
   if (!item || !state.scoreboard.players.some((p) => p.id === playerId)) return state;
+  if (state.teamEvent) return on ? scoreTeam(state, playerId, mark, markWorth(state, item, playerId, mark)) : scoreTeam(state, playerId, mark, null);
+  // Once an event is over its songs' points are in everyone's scores, and one player's mark no longer speaks for the team.
+  if (item.teamEvent !== undefined) return state;
   const songMarks = state.marks[item.token] ?? {};
   const { [mark]: held, ...others } = songMarks[playerId] ?? {};
   if ((held !== undefined) === on) return state;
@@ -1470,6 +1514,176 @@ function setMark(state: PartyGameState, playerId: number, mark: PartyMark, on: b
     buzz: !on && mark === "anime" && state.buzz.winnerId === playerId ? { ...state.buzz, winnerId: null } : state.buzz,
   };
   return delta === 0 ? marked : countForSong(marked, playerId, delta);
+}
+
+/** Gives a player's whole team points on the current song, or takes them back: null points take the mark back. */
+function scoreTeam(state: PartyGameState, playerId: number, mark: PartyMark | null, points: number | null): PartyGameState {
+  const event = state.teamEvent;
+  const item = currentPartyItem(state);
+  const { players } = state.scoreboard;
+  const teamId = players.find((p) => p.id === playerId)?.teamId ?? null;
+  // The last song can still be corrected while the winners are up, until the points are paid out.
+  if (!event || event.results || event.phase === "intro" || item?.teamEvent !== event.id || teamId === null) return state;
+  const award = { token: item.token, teamId, mark, points: points ?? 0, members: players.filter((p) => p.teamId === teamId).map((p) => p.id) };
+  const change = mark === null ? adjustTeam(event, award) : markTeam(event, award, points !== null);
+  if (!change) return state;
+  const marked = {
+    ...state,
+    teamEvent: { ...event, awards: change.awards },
+    marks: { ...state.marks, [item.token]: teamMarks(change.awards, item.token) },
+  };
+  const present = new Set(players.map((p) => p.id));
+  return change.gains.reduce((held, [id, gained]) => (present.has(id) ? countForSong(held, id, gained) : held), marked);
+}
+
+/** Puts everyone in the teams drawn, numbered from the event's id, and gives their captains the time to name them. */
+function seatTeams(state: PartyGameState, event: PartyTeamEvent, drawn: TeamDraw, random: () => number, now: number): PartyGameState {
+  const teamOf = Object.fromEntries(drawn.flatMap(({ members }, n) => members.map((id) => [id, event.id + n])));
+  const players = state.scoreboard.players.map((p) => ({ ...p, teamId: teamOf[p.id] ?? null }));
+  const teams = drawn.map(({ name }, n) => ({ id: event.id + n, name }));
+  const captains = pickCaptains(teams, players, random);
+  return {
+    ...state,
+    teamEvent: { ...event, captains, drawUntil: now + TEAM_DRAW_MS, namingUntil: Object.keys(captains).length ? now + TEAM_DRAW_MS + TEAM_NAMING_MS : null },
+    scoreboard: { ...state.scoreboard, players, teams, nextTeamId: Math.max(state.scoreboard.nextTeamId, event.id + drawn.length) },
+  };
+}
+
+function nameTeam(state: PartyGameState, playerId: number, name: string): PartyGameState {
+  const event = state.teamEvent;
+  const teamId = Object.entries(event?.captains ?? {}).find(([, captain]) => captain === playerId)?.[0];
+  if (!event || event.namingUntil === null || teamId === undefined) return state;
+  if (state.scoreboard.teams.some((t) => t.id !== Number(teamId) && sameName(t.name, name))) return state;
+  const { [Number(teamId)]: _named, ...captains } = event.captains;
+  const named = applyScore(state, { type: "score", op: "teamRename", id: Number(teamId), name });
+  return { ...named, teamEvent: { ...event, captains, namingUntil: Object.keys(captains).length ? event.namingUntil : null } };
+}
+
+/** The game underneath stops where it is. */
+function openTeamEvent(state: PartyGameState, command: Extract<PartyInternalCommand, { type: "teamEventOpen" }>, random: () => number, now: number): PartyGameState {
+  if (state.teamEvent || state.loot || state.summaryVisible || command.teams.length < 2) return state;
+  const { players, teams, nextTeamId } = state.scoreboard;
+  const event: PartyTeamEvent = {
+    id: nextTeamId,
+    phase: "intro",
+    label: command.label,
+    perTeam: command.perTeam,
+    songs: { wanted: command.wanted, found: 0, ready: false, error: null },
+    captains: {},
+    namingUntil: null,
+    drawUntil: 0,
+    awards: [],
+    results: null,
+    before: {
+      buzzerEnabled: state.buzzerEnabled,
+      typingEnabled: state.typingEnabled,
+      playing: state.playing,
+      teams,
+      teamOf: Object.fromEntries(players.flatMap((p) => (p.teamId === null ? [] : [[p.id, p.teamId]]))),
+    },
+  };
+  return seatTeams({ ...state, playing: false, timer: null, skipping: false, skipVotes: [] }, event, command.teams, random, now);
+}
+
+/** The event's songs go ahead of whatever was waiting, which carries on after them. */
+function beginTeamEvent(state: PartyGameState, songs: PartyQueueItem[], random: () => number): PartyGameState {
+  const event = state.teamEvent;
+  if (event?.phase !== "intro" || !songs.length) return state;
+  const played = state.queue.slice(0, state.index + 1);
+  const own = songs.map((song) => ({ ...song, manual: true, teamEvent: event.id }));
+  const queue = [...played, ...own, ...state.queue.slice(state.index + 1)];
+  const started = { ...state, queue, teamEvent: { ...event, phase: "playing" as const }, buzzerEnabled: true, typingEnabled: false };
+  return { ...atItem(started, played.length, random), playing: true };
+}
+
+/** No more songs: the winners go up, and any of its songs still waiting are dropped. */
+function finishTeamEvent(state: PartyGameState): PartyGameState {
+  const event = state.teamEvent!;
+  const queue = state.queue.filter((item, at) => at <= state.index || item.teamEvent !== event.id);
+  return { ...revealed(state), queue, playing: false, timer: null, skipping: false, skipVotes: [], teamEvent: { ...event, phase: "winner" } };
+}
+
+/** Everyone's share goes into their own score. */
+function payTeamEvent(state: PartyGameState): PartyGameState {
+  const event = state.teamEvent!;
+  if (event.results) return state;
+  const results = teamEventResults(event, state.scoreboard.players);
+  const players = state.scoreboard.players.map((p) => ({ ...p, score: p.score + teamEventEarned(event, p.id) }));
+  return { ...state, teamEvent: { ...event, phase: "scores", results }, scoreboard: { ...state.scoreboard, players } };
+}
+
+/** Puts back what the event changed. */
+function closeTeamEvent(state: PartyGameState): PartyGameState {
+  const { before } = state.teamEvent!;
+  return {
+    ...state,
+    teamEvent: null,
+    buzzerEnabled: before.buzzerEnabled,
+    typingEnabled: before.typingEnabled,
+    scoreboard: {
+      ...state.scoreboard,
+      teams: before.teams,
+      players: state.scoreboard.players.map((p) => ({ ...p, teamId: before.teamOf[p.id] ?? null })),
+    },
+  };
+}
+
+function moveTeamEvent(state: PartyGameState, op: "end" | "continue", random: () => number): PartyGameState {
+  const event = state.teamEvent;
+  if (!event) return state;
+  if (op === "end") {
+    if (event.phase === "intro") return { ...closeTeamEvent(state), playing: event.before.playing };
+    return event.phase === "playing" ? finishTeamEvent(state) : state;
+  }
+  if (event.phase === "winner") return payTeamEvent(state);
+  if (event.phase !== "scores") return state;
+  const closed = closeTeamEvent(state);
+  if (closed.index < closed.queue.length - 1) return { ...atItem(closed, closed.index + 1, random), playing: true };
+  // An endless queue is still looking for its next song.
+  return closed.endless ? closed : endGame(closed);
+}
+
+const SONG_COMMANDS = new Set<string>(["play", "next", "previous", "jump", "seek", "reveal", "timer"]);
+const OFF_IN_TEAM_EVENT = new Set<string>(["choices", "stake", "buzzer", "typing", "lightning", "live"]);
+
+/** What the host cannot do while an event runs. */
+function heldByTeamEvent({ teamEvent: event, queue, index }: PartyGameState, command: PartyCommand | PartyInternalCommand): boolean {
+  if (!event) return false;
+  if (OFF_IN_TEAM_EVENT.has(command.type) || (command.type === "summary" && command.visible) || command.type === "lootQuiz") return true;
+  if (event.phase !== "playing") return SONG_COMMANDS.has(command.type);
+  const inEvent = (at: number) => queue[at]?.teamEvent === event.id;
+  if (command.type === "previous") return !inEvent(index - 1);
+  if (command.type === "jump") return !inEvent(command.index);
+  // A replacement would come from the endless choices, not the event's category.
+  return command.type === "queueReroll" && inEvent(command.index);
+}
+
+/** Seats anyone without a team, and keeps the event's songs together ahead of everything else waiting. */
+function keepTeamEvent(before: PartyGameState, after: PartyGameState): PartyGameState {
+  const event = after.teamEvent;
+  if (!event || after === before) return after;
+  let { queue } = after;
+  if (queue !== before.queue) {
+    const upcoming = queue.slice(after.index + 1);
+    const own = (item: PartyQueueItem) => item.teamEvent === event.id;
+    queue = [...queue.slice(0, after.index + 1), ...upcoming.filter(own), ...upcoming.filter((item) => !own(item))];
+  }
+  if (after.scoreboard.players === before.scoreboard.players || before.teamEvent === null || event.phase === "winner" || event.phase === "scores") return { ...after, queue };
+  const { teams } = after.scoreboard;
+  const players = [...after.scoreboard.players];
+  for (const [at, p] of players.entries()) {
+    if (p.teamId === null && (!p.phone || p.connected)) players[at] = { ...p, teamId: smallestTeam(event, teams, players) };
+  }
+  return { ...after, queue, scoreboard: { ...after.scoreboard, players }, teamEvent: { ...event, captains: replaceCaptains(event.captains, players) } };
+}
+
+/** A clip swapped in for an event's song is still that song. */
+function inSameEvent(replaced: PartyQueueItem, replacement: PartyQueueItem): PartyQueueItem {
+  return replaced.teamEvent === undefined ? replacement : { ...replacement, teamEvent: replaced.teamEvent, manual: true };
+}
+
+function renameAwards(event: PartyTeamEvent | null, from: string, to: string): PartyTeamEvent | null {
+  return event && { ...event, awards: event.awards.map((award) => (award.token === from ? { ...award, token: to } : award)) };
 }
 
 // The song is credited to whoever is up on it, so taking a mistaken point back
@@ -1537,6 +1751,7 @@ function applyInternal(state: PartyGameState, command: PartyInternalCommand): Pa
     return { ...state, skipVotes: command.on ? [...state.skipVotes, command.playerId] : state.skipVotes.filter((id) => id !== command.playerId) };
   }
   if (command.type === "loot") {
+    if (state.teamEvent && command.status) return state;
     return { ...state, loot: command.status, playing: state.playing && command.status === null };
   }
   if (command.type === "choicesReady") {
@@ -1686,8 +1901,15 @@ export function applyPartyCommand(
   }
   if (command.type === "queueClip") return swapQueueClip(state, command.index, options.loaded?.[0]);
   if (command.type === "playerJoin" || command.type === "playerConnection" || command.type === "buzz" || command.type === "cooldownOver" || command.type === "choicePick" || command.type === "typedAnswer" || command.type === "skipVote" || command.type === "loot" || command.type === "choicesReady") {
-    const next = applyInternal(state, command);
+    const next = keepTeamEvent(state, applyInternal(state, command));
     return next === state ? state : { ...next, version: state.version + 1 };
+  }
+  if (heldByTeamEvent(state, command)) return state;
+  if (state.teamEvent && (command.type === "clear" || (command.type === "load" && !command.append))) {
+    // A new game ends the event, but not without the points earned in it.
+    const called = moveTeamEvent(state, "end", () => 0);
+    const closed = called.teamEvent ? closeTeamEvent(recordSession(called, payTeamEvent(called))) : called;
+    return applyPartyCommand({ ...closed, version: state.version + 1 }, command, options);
   }
   const hasItem = state.index >= 0 && state.index < state.queue.length;
   const random = options.random ?? Math.random;
@@ -1723,7 +1945,8 @@ export function applyPartyCommand(
       }
       break;
     case "next":
-      if (hasItem && state.index < state.queue.length - 1) next = atItem(state, state.index + 1, random);
+      if (state.teamEvent && state.queue[state.index + 1]?.teamEvent !== state.teamEvent.id) next = finishTeamEvent(state);
+      else if (hasItem && state.index < state.queue.length - 1) next = atItem(state, state.index + 1, random);
       // Past the last song there is nothing to play, so the game ends on its results.
       else if (hasItem) next = endGame(state);
       break;
@@ -1803,10 +2026,11 @@ export function applyPartyCommand(
         const replaced = state.queue[state.index]!;
         const { [replaced.token]: held, ...awards } = state.awards;
         const queue = [...state.queue];
-        queue[state.index] = replacement;
+        queue[state.index] = inSameEvent(replaced, replacement);
         next = {
           ...state,
           queue,
+          teamEvent: renameAwards(state.teamEvent, replaced.token, replacement.token),
           awards: held ? { ...awards, [replacement.token]: held } : awards,
           marks: moveMarks(state.marks, replaced.token, replacement.token),
           session: renameSessionToken(state.session, replaced.token, replacement.token),
@@ -1834,6 +2058,29 @@ export function applyPartyCommand(
       next = { ...atItem({ ...state, queue: [...played, ...looted], loot: null }, played.length, random), playing: true };
       break;
     }
+    case "teamEventOpen":
+      next = openTeamEvent(state, command, random, now());
+      break;
+    case "teamEventTeams":
+      if (state.teamEvent?.phase === "intro" && command.teams.length > 1) next = seatTeams(state, state.teamEvent, command.teams, random, now());
+      break;
+    case "teamEventSongs": {
+      const { label, found, ready, error } = command;
+      if (state.teamEvent?.phase === "intro") next = { ...state, teamEvent: { ...state.teamEvent, label, songs: { ...state.teamEvent.songs, found, ready, error } } };
+      break;
+    }
+    case "teamName":
+      next = nameTeam(state, command.playerId, command.name);
+      break;
+    case "teamNamingOver":
+      if (state.teamEvent?.namingUntil) next = { ...state, teamEvent: { ...state.teamEvent, captains: {}, namingUntil: null } };
+      break;
+    case "teamEventBegin":
+      next = beginTeamEvent(state, options.loaded ?? [], random);
+      break;
+    case "teamEvent":
+      next = moveTeamEvent(state, command.op, random);
+      break;
     case "queueClear":
       // An endless playlist fills it again with new picks.
       if (hasItem && state.queue.length > state.index + 1) next = { ...state, queue: state.queue.slice(0, state.index + 1) };
@@ -1989,6 +2236,7 @@ export function applyPartyCommand(
   // Whatever the host presses, the song waits until the looting box is closed.
   if (next.loot && next.playing) next = { ...next, playing: false };
   if (next === state) return state;
+  next = keepTeamEvent(state, next);
   const was = currentPartyItem(state);
   if (was?.loot && state.phase !== "revealed" && command.type !== "changeSource" && currentPartyItem(next)?.token !== was.token) {
     // Paid while the song is still on; once settled, it comes back unchanged.
@@ -2018,7 +2266,7 @@ function settleOwnCard(state: PartyGameState): PartyGameState {
 export function skipVote(state: PartyGameState): PartySkipVote | null {
   const item = currentPartyItem(state);
   // A video never reveals, so a vote on one would wait forever.
-  if (!state.voteSkip || state.loot || state.skipping || !item || item.video || state.phase === "idle" || state.summaryVisible) return null;
+  if (!state.voteSkip || state.loot || (state.teamEvent && state.teamEvent.phase !== "playing") || state.skipping || !item || item.video || state.phase === "idle" || state.summaryVisible) return null;
   const voters = state.scoreboard.players.filter((p) => p.phone && p.connected);
   return {
     votes: voters.filter((p) => state.skipVotes.includes(p.id)).map((p) => p.id),
@@ -2115,13 +2363,14 @@ function swapQueueClip(state: PartyGameState, index: number, replacement: PartyQ
   const { [replaced.token]: held, ...awards } = state.awards;
   const { [replaced.token]: _status, ...clipStatus } = state.clipStatus;
   const queue = [...state.queue];
-  queue[index] = replacement;
+  queue[index] = inSameEvent(replaced, replacement);
   const current = index === state.index ? { position: null, seekTo: null, skipping: false } : {};
   return {
     ...state,
     ...current,
     queue,
     clipStatus,
+    teamEvent: renameAwards(state.teamEvent, replaced.token, replacement.token),
     awards: held ? { ...awards, [replacement.token]: held } : awards,
     marks: moveMarks(state.marks, replaced.token, replacement.token),
     session: renameSessionToken(state.session, replaced.token, replacement.token),
@@ -2260,9 +2509,14 @@ export function shouldRevealEarly(state: PartyGameState): boolean {
   return end - position.currentTime <= AUTO_REVEAL_LEAD_SECONDS;
 }
 
+function eventView(state: PartyGameState): TeamEventView | null {
+  const { teamEvent, scoreboard, queue, index } = state;
+  return teamEvent && teamEventView(teamEvent, scoreboard.teams, scoreboard.players, queue, index);
+}
+
 export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null = null): PartyDisplayState {
   const item = currentPartyItem(state);
-  const showScores = state.scoreboard.visible && !(state.scoresOnReveal && item && !item.video && state.phase !== "revealed");
+  const showScores = state.teamEvent !== null || state.scoreboard.visible && !(state.scoresOnReveal && item && !item.video && state.phase !== "revealed");
   return {
     version: state.version,
     phase: state.phase,
@@ -2301,6 +2555,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     bubbles: bubbleLook(state),
     alsoUsed: otherUses(revealedHistory(state)),
     loot: state.loot?.phase ?? null,
+    teamEvent: eventView(state),
     showList: displayShowList(state),
     // Always on the idle screen, where people join; the host can hide the
     // small in-game chip.
@@ -2311,7 +2566,8 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
       answering: playerName(state, state.buzz.playerId),
       waiting: state.buzz.waiting.map((id) => playerName(state, id)).filter((name) => name !== null),
     },
-    roundPoints: item ? listRoundPoints(state) : [],
+    // Points in a team event are the team's.
+    roundPoints: item && !state.teamEvent ? listRoundPoints(state) : [],
     summary: state.summaryVisible ? buildSummary(state) : null,
   };
 }
@@ -2324,6 +2580,12 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
 /** Teams (summed over their members) and unteamed players, best first. */
 export function scoreRows(state: PartyGameState): PartyScoreRow[] {
   const { players, teams } = state.scoreboard;
+  const { teamEvent } = state;
+  if (teamEvent) {
+    return teams
+      .map((team) => ({ id: -team.id, name: team.name, score: teamScore(teamEvent, team.id), members: players.filter((p) => p.teamId === team.id).map((p) => p.name) }))
+      .sort((a, b) => b.score - a.score);
+  }
   const rows: PartyScoreRow[] = teams.map((team) => {
     const members = players.filter((p) => p.teamId === team.id);
     const memberRows = members.map((p) => ({ id: p.id, name: p.name, score: p.score })).sort((a, b) => b.score - a.score);
@@ -2379,6 +2641,16 @@ function playerName(state: PartyGameState, id: number | null): string | null {
 
 // Built from scratch rather than trimmed from another view, so nothing the
 // phone must not see can ride along by accident.
+function playerTeamEvent(state: PartyGameState, playerId: number, now: number): PartyPlayerState["teamEvent"] {
+  const event = state.teamEvent;
+  const view = eventView(state);
+  if (!event || !view) return null;
+  const teamId = state.scoreboard.players.find((p) => p.id === playerId)?.teamId ?? null;
+  const naming = event.namingUntil !== null && teamId !== null && event.captains[teamId] === playerId;
+  const left = (until: number) => Math.max(0, until - now);
+  return { ...view, teamId, drawMs: left(event.drawUntil), namingMs: naming ? left(event.namingUntil!) : null };
+}
+
 export function toPlayerState(state: PartyGameState, playerId: number, now = Date.now()): PartyPlayerState {
   const item = currentPartyItem(state);
   const me = state.scoreboard.players.find((p) => p.id === playerId);
@@ -2388,6 +2660,7 @@ export function toPlayerState(state: PartyGameState, playerId: number, now = Dat
     me: me ? { id: me.id, name: me.name, score: me.score } : null,
     phase: state.phase,
     loot: state.loot?.phase ?? null,
+    teamEvent: playerTeamEvent(state, playerId, now),
     song: item ? { number: state.index + 1, total: state.queue.length, video: item.video ? item.answer.animeTitleEnglish : null } : null,
     skipVote: skip && { voted: skip.votes.includes(playerId), votes: skip.votes.length, needed: skip.needed },
     earned: item ? earnedBy(state, playerId) : null,
@@ -2491,6 +2764,12 @@ function buildPhoneLog(state: PartyGameState, playerId: number): PartyPlayerStat
     .reverse();
 }
 
+function hostTeamEvent(state: PartyGameState): PartyHostState["teamEvent"] {
+  const view = eventView(state);
+  if (!view || !state.teamEvent) return null;
+  return { ...view, error: state.teamEvent.songs.error, marks: teamSongMarks(state.teamEvent, currentPartyItem(state)?.token ?? null) };
+}
+
 export function toHostState(state: PartyGameState): PartyHostState {
   const item = currentPartyItem(state);
   return {
@@ -2561,6 +2840,7 @@ export function toHostState(state: PartyGameState): PartyHostState {
     roundPoints: item ? listRoundPoints(state) : [],
     summaryVisible: state.summaryVisible,
     loot: state.loot,
+    teamEvent: hostTeamEvent(state),
     sessionSongs: state.session.songs.length,
     currentToken: currentPartyItem(state)?.token ?? null,
   };

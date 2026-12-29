@@ -68,6 +68,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     roundPoints: [],
     summaryVisible: false,
     loot: null,
+    teamEvent: null,
     sessionSongs: 0,
     currentToken: "t",
     ...overrides,

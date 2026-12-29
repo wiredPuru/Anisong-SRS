@@ -40,6 +40,7 @@ import { nextDisplayLead, type DisplayLead, type DisplayReporter } from "./party
 import { ENDLESS_AHEAD, ENDLESS_BATCH, ENDLESS_CATALOG_BATCH, libraryTier, pickEndlessSongs } from "./partyEndless.ts";
 import { listEndlessCandidates } from "./partySources.ts";
 import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
+import type { EndlessPresetSettings } from "./partyEndlessPresets.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadKeptEffects, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeKeptEffects, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
@@ -83,6 +84,7 @@ import {
   type PartyEndless,
   type PartyCommand,
   type PartyGameState,
+  type PartyInternalCommand,
   type PartyJoinInfo,
   type PartyLootStatus,
   type PartyPosition,
@@ -1279,6 +1281,22 @@ export function typePartyAnswer(playerId: number, song: number, answer: TypedAns
 export function askForShot(): number {
   commit({ ...state, shotSeq: state.shotSeq + 1, version: state.version + 1 });
   return state.shotSeq;
+}
+
+/** A step of the team event; false when the game would not take it. */
+export function runTeamEvent(command: PartyCommand | PartyInternalCommand, songs?: PartyQueueItem[]): boolean {
+  ensureRulesLoaded();
+  const before = state;
+  commit(applyPartyCommand(state, command, { loaded: songs }));
+  return state !== before;
+}
+
+/** The choices songs are drawn by right now: endless's own, or the whole library while it is off. */
+export function endlessSongChoices(): EndlessPresetSettings {
+  const config = state.endless;
+  if (!config) return { difficulties: null, downloadedOnly: false, outsideLibrary: false, popularity: "any", deckId: null, filters: null };
+  const { difficulties, downloadedOnly, outsideLibrary, popularity, scope } = config;
+  return { difficulties, downloadedOnly, outsideLibrary, popularity, deckId: scope.type === "created" ? scope.id : null, filters: endlessFilters };
 }
 
 export function setPartyLoot(status: PartyLootStatus | null): void {

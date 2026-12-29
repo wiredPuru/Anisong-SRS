@@ -7,7 +7,7 @@ import { signedPoints } from "~/utils/partyRoundPoints";
 
 /** `preview` is the host looking at a player's phone: nothing in it can be pressed. */
 const props = defineProps<{ player: ReturnType<typeof usePartyPlayer>; preview?: boolean }>();
-const { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, lootSync } = props.player;
+const { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync } = props.player;
 
 /** A vote before the reveal waits for it. */
 function skipLabel(voted: boolean, revealed: boolean): string {
@@ -43,6 +43,10 @@ async function submitRename() {
   renameError.value = await rename(newName.value);
   if (!renameError.value) settingsOpen.value = false;
 }
+
+const teamEvent = computed(() => state.value?.teamEvent ?? null);
+/** Before and after its songs, a team event has the screen to itself. */
+const eventScreen = computed(() => teamEvent.value !== null && teamEvent.value.phase !== "playing");
 
 type Stage = "waiting" | "revealed" | "mine" | "queued" | "other" | "locked" | "cooling" | "ready" | "listen";
 
@@ -205,21 +209,22 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           &gt;&gt; {{ skipLabel(state.skipVote.voted, stage === "revealed") }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
         </button>
 
-        <PartySongProgress v-if="state?.song && !state.over" :key="state.song.number" :clock="clock" />
+        <PartySongProgress v-if="state?.song && !state.over && !eventScreen" :key="state.song.number" :clock="clock" />
 
         <header class="me-panel">
           <div class="me-row">
             <h1 class="me-name">{{ state?.me?.name ?? savedName }}</h1>
             <!-- Always there, so points arriving never move the buzzer. -->
             <p class="earned" role="status">
-              <template v-if="state?.earned">
+              <template v-if="state?.earned && !eventScreen">
                 <strong :class="{ minus: state.earned.points < 0 }">{{ signedPoints(state.earned.points) }}</strong>
                 <PartyMarkTags v-if="state.earned.marks.length" :marks="state.earned.marks" :labelled="state.earned.marks.length === 1" />
                 <span v-else>this {{ roundWord }}</span>
               </template>
-              <span v-else-if="stage === 'revealed'">No points this time</span>
+              <span v-else-if="stage === 'revealed' && !eventScreen">No points this time</span>
             </p>
-            <p class="score"><strong>{{ state?.me?.score ?? 0 }}</strong> pts</p>
+            <!-- Their own score stands still until the event is over. -->
+            <p v-if="!teamEvent || teamEvent.phase === 'scores'" class="score"><strong>{{ state?.me?.score ?? 0 }}</strong> pts</p>
             <button type="button" class="gear-btn" aria-label="Settings" title="Settings" :aria-expanded="settingsOpen" @click="toggleSettings">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
@@ -241,6 +246,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           </form>
         </header>
 
+        <PartyTeamPhone v-if="teamEvent" :event="teamEvent" :me="state?.me?.id ?? null" :name="nameTeam" />
+
         <section v-if="state?.over" class="thanks" role="status">
           <MascotKai pose="cheer" size="companion" />
           <h2 class="thanks-title">Thanks for playing, {{ state.me?.name ?? savedName }}!</h2>
@@ -251,7 +258,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           </template>
         </section>
 
-        <template v-else>
+        <template v-else-if="!eventScreen">
         <div v-if="state?.song?.video || stage === 'waiting' || (stage === 'listen' && !buzzerShown)" class="progress">
           <p v-if="state?.song?.video" class="song">{{ state.song.video }}</p>
           <p v-if="stage === 'waiting'" class="play-note">Waiting for the host to start the game.</p>
@@ -313,7 +320,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </div>
 
       <div class="play-songs">
-        <PartyThemeHistory v-if="stage === 'revealed' && !state?.over && state?.themeHistory" :shows="state.themeHistory" />
+        <PartyThemeHistory v-if="stage === 'revealed' && !state?.over && !eventScreen && state?.themeHistory" :shows="state.themeHistory" />
 
         <PartySongLog v-if="state" :entries="state.log" :my-id="state.me?.id ?? null" />
       </div>

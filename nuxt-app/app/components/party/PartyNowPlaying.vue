@@ -67,7 +67,9 @@ function nudge(seconds: number) {
   emit("command", { type: "seek", seconds: Math.min(Math.max(0, at.currentTime + seconds), at.duration ?? Infinity) });
 }
 const atStart = computed(() => props.state.index <= 0);
-const atEnd = computed(() => props.state.index >= props.state.queue.length - 1);
+const atEnd = computed(() => !props.state.teamEvent && props.state.index >= props.state.queue.length - 1);
+/** The draw, the winners and the final scores have no song to control. */
+const held = computed(() => props.state.teamEvent !== null && props.state.teamEvent.phase !== "playing");
 const confirmingEnd = ref(false);
 
 function seekFromBar(event: MouseEvent) {
@@ -151,7 +153,7 @@ function setSongVolume(volume: number) {
       <button
         type="button"
         class="np-bar"
-        :disabled="!position?.duration"
+        :disabled="held || !position?.duration"
         aria-label="Seek"
         @click="seekFromBar"
       >
@@ -162,7 +164,7 @@ function setSongVolume(volume: number) {
     </div>
 
     <div class="np-transport">
-      <button type="button" class="tbtn tbtn-icon" aria-label="Previous song" :disabled="atStart" @click="emit('command', { type: 'previous' })">
+      <button type="button" class="tbtn tbtn-icon" aria-label="Previous song" :disabled="held || atStart" @click="emit('command', { type: 'previous' })">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5 9 12l10 7z" /><path d="M5 5v14" /></svg>
         <span class="tooltip">Previous song &middot; P</span>
       </button>
@@ -170,6 +172,7 @@ function setSongVolume(volume: number) {
         type="button"
         class="tbtn tbtn-icon tbtn-main"
         :aria-label="state.playing ? 'Pause' : 'Play'"
+        :disabled="held"
         @click="emit('command', { type: state.playing ? 'pause' : 'play' })"
       >
         <svg v-if="state.playing" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
@@ -180,7 +183,7 @@ function setSongVolume(volume: number) {
         type="button"
         class="tbtn tbtn-icon"
         :aria-label="atEnd ? 'End game' : 'Next song'"
-        :disabled="atEnd && state.summaryVisible"
+        :disabled="held || (atEnd && state.summaryVisible)"
         @click="emit('command', { type: 'next' })"
       >
         <svg v-if="atEnd" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10" /><path d="M12 20V4" /><path d="M19 20v-7" /></svg>
@@ -191,14 +194,14 @@ function setSongVolume(volume: number) {
         type="button"
         class="tbtn tbtn-icon tbtn-reveal"
         :aria-label="isVideo ? 'Next question' : 'Reveal'"
-        :disabled="state.phase === 'revealed'"
+        :disabled="held || state.phase === 'revealed'"
         @click="emit('command', { type: isVideo ? 'newRound' : 'reveal' })"
       >
         <svg v-if="isVideo" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 3v5h-5" /></svg>
         <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
         <span class="tooltip">{{ isVideo ? "Next question" : "Reveal" }} &middot; R</span>
       </button>
-      <button v-if="!isVideo" type="button" class="tbtn tbtn-icon" aria-label="Skip to end" :disabled="skipSeconds === null" @click="skipToEnd">
+      <button v-if="!isVideo" type="button" class="tbtn tbtn-icon" aria-label="Skip to end" :disabled="held || skipSeconds === null" @click="skipToEnd">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 8 7-8 7z" /><path d="m11 5 8 7-8 7z" /><path d="M21 5v14" /></svg>
         <span class="tooltip">Skip to the last 3 seconds &middot; E</span>
       </button>
@@ -272,7 +275,7 @@ function setSongVolume(volume: number) {
         />
         Auto-next
       </label>
-      <label class="np-toggle" data-palette-target="option-buzzer" title="Players buzz in from their phones">
+      <label v-if="!state.teamEvent" class="np-toggle" data-palette-target="option-buzzer" title="Players buzz in from their phones">
         <input
           type="checkbox"
           :checked="state.buzzerEnabled"
@@ -280,7 +283,7 @@ function setSongVolume(volume: number) {
         />
         Buzzer mode
       </label>
-      <label class="np-toggle" data-palette-target="option-typing" title="Players type the anime, song and artist instead of buzzing">
+      <label v-if="!state.teamEvent" class="np-toggle" data-palette-target="option-typing" title="Players type the anime, song and artist instead of buzzing">
         <input
           type="checkbox"
           :checked="state.typingEnabled"
@@ -299,7 +302,8 @@ function setSongVolume(volume: number) {
       <PartyClipSourcePicker />
       <PartyAddToDeck v-if="current && !isVideo" :card-id="current.cardId" />
       <span class="np-spacer" />
-      <template v-if="confirmingEnd && !state.summaryVisible">
+      <template v-if="state.teamEvent" />
+      <template v-else-if="confirmingEnd && !state.summaryVisible">
         <span class="np-confirm">End the game and show the results?</span>
         <button type="button" class="link-btn danger" @click="endGame">End game</button>
         <button type="button" class="link-btn" @click="confirmingEnd = false">Keep playing</button>

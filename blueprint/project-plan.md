@@ -132,7 +132,9 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   and move on, plus a player page where phones join by name and buzz, type or
   pick answers, and a host scoreboard with a point value per category. Looting mode: players
   walk a shared box on their phones to collect songs, which then become the
-  quiz, with bonus points for scoring on a song they collected. Party play never counts as a review.
+  quiz, with bonus points for scoring on a song they collected. Team event: everyone is drawn
+  into random teams for a few songs of one category, and what a team scores goes to each
+  member once it is over. Party play never counts as a review.
 
 - **Offline-first library** - saved metadata and local assets remain usable
   without external providers. An explicit offline mode prevents external

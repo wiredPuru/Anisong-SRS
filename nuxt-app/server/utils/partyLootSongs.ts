@@ -7,7 +7,7 @@ import { assertOnline } from "./networkMode.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 
 /** The songs for a box, one per show. `onFound` hears how many there are so far, and answers whether they are still wanted. */
-export async function findLootSongs({ titles, songs }: LootSetup, onFound: (total: number) => boolean): Promise<PartyQueueItem[]> {
+export async function findLootSongs({ titles, songs }: Pick<LootSetup, "titles" | "songs">, onFound: (total: number) => boolean): Promise<PartyQueueItem[]> {
   const { difficulties, filters, outsideLibrary, downloadedOnly, deckId, popularity } = songs;
   if (outsideLibrary) assertOnline();
   const popular = popularity === "any" ? null : await popularSongsLoader.load(popularity);

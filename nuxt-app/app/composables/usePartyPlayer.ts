@@ -1,6 +1,7 @@
 import type { PartyClock } from "~/utils/partySongClock";
 import type { NumberPoints, PartyMark, PartyMarks, TypedAnswer, TypedField } from "~/utils/partyMarks";
 import type { PartyThemeNote } from "~/utils/partyOptions";
+import type { TeamEventView } from "~/utils/partyTeamEvent";
 import type { LootBox, LootSync } from "./usePartyLootWalk";
 import type { PartyAnswerFacts, PartyHistoryShow, PartyRoundPoint } from "./usePartyDisplay";
 
@@ -42,6 +43,8 @@ export interface PartyPlayerState {
   me: { id: number; name: string; score: number } | null;
   phase: "idle" | "guessing" | "revealed";
   loot: PartyLootPhase | null;
+  /** Times are what is left, since a phone's clock can be off. */
+  teamEvent: (TeamEventView & { teamId: number | null; drawMs: number; namingMs: number | null }) | null;
   song: { number: number; total: number; video: string | null } | null;
   skipVote: { voted: boolean; votes: number; needed: number } | null;
   earned: Pick<PartyRoundPoint, "points" | "marks"> | null;
@@ -386,6 +389,18 @@ export function usePartyPlayer() {
     }
   }
 
+  /** The captain's name for their team; why not, when it was refused. */
+  async function nameTeam(name: string): Promise<string | null> {
+    try {
+      await $fetch("/api/party/player/team-name", { method: "POST", body: { name }, retry: 0 });
+      return null;
+    } catch (err) {
+      return extractErrorMessage(err, "That did not go through. Try again.");
+    } finally {
+      pollSoon();
+    }
+  }
+
   /** One step around the looting box. Not retried: the next step says the same and more. */
   const lootSync: LootSync = async (target, wish, map) =>
     (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: { ...target, ...wish, map }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
@@ -405,5 +420,5 @@ export function usePartyPlayer() {
     view.value = "join";
   }
 
-  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, lootSync };
+  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync };
 }

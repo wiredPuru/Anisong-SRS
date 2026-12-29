@@ -1,3 +1,4 @@
+import type { TeamEventView } from "~/utils/partyTeamEvent";
 import type { PartyMark } from "~/utils/partyMarks";
 import type { PartyBubbles, PartyThemeNote } from "~/utils/partyOptions";
 import type { PartyDisplayTheme } from "~/utils/partyThemes";
@@ -165,6 +166,7 @@ export interface PartyDisplayState {
   alsoUsed: PartyHistoryShow[];
   showList: { shows: PartyHistoryShow[]; line: number } | null;
   loot: PartyLootPhase | null;
+  teamEvent: TeamEventView | null;
   join: PartyJoinInfo | null;
   rules: string | null;
   buzz: { answering: string | null; waiting: string[] };

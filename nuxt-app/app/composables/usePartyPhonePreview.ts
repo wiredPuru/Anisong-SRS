@@ -36,7 +36,7 @@ export function usePartyPhonePreview(playerId: number): ReturnType<typeof usePar
   return {
     view, state, clock, connected,
     notice: ref(null), savedName: ref(""), buzzing: ref(false), voting: ref(false),
-    join: noError, rename: noError, joinAgain: () => {}, buzz: nothing, pickChoice: nothing, voteSkip: nothing, saveNumber: saved, saveTyped: saved,
+    join: noError, rename: noError, nameTeam: noError, joinAgain: () => {}, buzz: nothing, pickChoice: nothing, voteSkip: nothing, saveNumber: saved, saveTyped: saved,
     lootSync: async () => (await $fetch<{ box: LootBox | null }>("/api/party/host/loot-phone", { query: { player: playerId } })).box,
   };
 }
