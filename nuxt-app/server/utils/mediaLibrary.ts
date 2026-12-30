@@ -248,6 +248,28 @@ export function setJapaneseBreakdown(enabled: unknown): { error: string } | { ja
   return { japaneseBreakdown: enabled };
 }
 
+export function getShowDetailsOnReveal(): boolean {
+  const row = db
+    .select({ showDetailsOnReveal: mediaLibrarySettings.showDetailsOnReveal })
+    .from(mediaLibrarySettings)
+    .where(eq(mediaLibrarySettings.id, SETTINGS_ID))
+    .get();
+  return row?.showDetailsOnReveal ?? true;
+}
+
+export function setShowDetailsOnReveal(enabled: unknown): { error: string } | { showDetailsOnReveal: boolean } {
+  if (typeof enabled !== "boolean") {
+    return { error: "enabled is required and must be a boolean" };
+  }
+
+  db.insert(mediaLibrarySettings)
+    .values({ id: SETTINGS_ID, showDetailsOnReveal: enabled })
+    .onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { showDetailsOnReveal: enabled } })
+    .run();
+
+  return { showDetailsOnReveal: enabled };
+}
+
 export function getPlayableOfflineOnly(): boolean {
   const row = db
     .select({ playableOfflineOnly: mediaLibrarySettings.playableOfflineOnly })

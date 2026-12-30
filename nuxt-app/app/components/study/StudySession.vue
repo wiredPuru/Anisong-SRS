@@ -88,6 +88,7 @@ const { data: studySettings, refresh: refreshStudySettings } = await useFetch<{
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
   japaneseBreakdown: boolean;
+  showDetailsOnReveal: boolean;
   clipSource: "anisongdb" | "both" | "animethemes";
 }>("/api/media-library");
 
@@ -96,6 +97,7 @@ const persistedAudioOnly = computed(() => studySettings.value?.playbackMode === 
 const autoDownload = computed(() => studySettings.value?.autoDownload ?? false);
 const clipSource = computed(() => studySettings.value?.clipSource ?? "anisongdb");
 const japaneseBreakdown = computed(() => studySettings.value?.japaneseBreakdown ?? false);
+const showDetailsOnReveal = computed(() => studySettings.value?.showDetailsOnReveal ?? true);
 
 // A session-only override of the persisted Playback mode setting, toggled
 // from the display-toggles row below. `null` means "follow /settings".
@@ -255,7 +257,7 @@ interface QuizResultPhase {
 const sessionHistory = ref<SessionHistoryEntry[]>([]);
 const quizScore = ref(createQuizScore());
 const quizResult = ref<QuizResultPhase | null>(null);
-// A manual Pass/Fail holds on the card, flipped to its details, until Next.
+// A manual Pass/Fail holds on the card until Next.
 const manualResult = ref<{ presentationKey: number; result: "pass" | "fail"; results: RoundResults } | null>(null);
 // A card due for several things is graded one at a time. These are the ones
 // done so far; the round is saved once the last is in.
@@ -349,7 +351,7 @@ const showDetails = ref(false);
 
 onMounted(() => {
   try {
-    showDetails.value = localStorage.getItem(DETAILS_STORAGE_KEY) === "1";
+    showDetails.value = showDetailsOnReveal.value && localStorage.getItem(DETAILS_STORAGE_KEY) === "1";
   } catch {
     showDetails.value = false;
   }
@@ -381,9 +383,10 @@ watch(presentationKey, () => {
   showJapanese.value = false;
   resetThemes();
 });
-// A graded round, typed or manual, right or wrong, shows the details until the next song.
+// A graded round, typed or manual, right or wrong, shows the details until the
+// next song, unless Settings keeps Study on the picture.
 watch(roundResult, (shown) => {
-  if (shown) showDetails.value = true;
+  if (shown && showDetailsOnReveal.value) showDetails.value = true;
 });
 watch(cardEditing, (editing) => {
   if (editing) showDetails.value = true;
@@ -715,11 +718,12 @@ function revealCurrentCard() {
 }
 
 // Pressing Reveal (button, bar or Enter) also flips to the details, where the
-// answer is shown and the card is graded. Auto Reveal only unveils in place.
+// answer is shown and the card is graded, unless Settings keeps Study on the
+// picture. Auto Reveal only unveils in place.
 function revealAndFlip() {
   if (typedAnswers.value) return;
   revealCurrentCard();
-  showDetails.value = true;
+  if (showDetailsOnReveal.value) showDetails.value = true;
 }
 
 const mediaPlayerRef = ref<{ pause: () => void; playIfPaused: () => void } | null>(null);

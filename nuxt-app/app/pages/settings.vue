@@ -9,6 +9,7 @@ const { data, pending, error, refresh } = await useFetch<{
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
   japaneseBreakdown: boolean;
+  showDetailsOnReveal: boolean;
   offlineMode: boolean;
   playableOfflineOnly: boolean;
   themesOnly: boolean;
@@ -411,12 +412,13 @@ async function importDeck() {
 
             <template v-else-if="activeSection === 'study'">
               <p class="section-hint">
-                Choose when a new day starts, how many never-studied cards each of My decks adds per day, and how many
-                correct answers a new card needs before it graduates.
+                Choose when a new day starts, how many never-studied cards each of My decks adds per day, how many correct
+                answers a new card needs before it graduates, and what Study shows after an answer.
               </p>
               <SettingsDayStartControl :hour="data.dayStartHour" @saved="refresh" />
               <SettingsDeckNewCards />
               <SettingsBoxOneStreakControl :required="data.boxOneStreakRequired" @saved="refresh" />
+              <SettingsShowDetailsControl :enabled="data.showDetailsOnReveal" @saved="refresh" />
             </template>
 
             <template v-else-if="activeSection === 'playback'">

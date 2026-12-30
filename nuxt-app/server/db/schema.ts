@@ -218,6 +218,8 @@ export const mediaLibrarySettings = sqliteTable("media_library_settings", {
   playbackMode: text("playback_mode").$type<"auto" | "audioOnly">().notNull().default("auto"),
   autoDownload: integer("auto_download", { mode: "boolean" }).notNull().default(false),
   japaneseBreakdown: integer("japanese_breakdown", { mode: "boolean" }).notNull().default(false),
+  // Whether Study turns to the details by itself once an answer is out.
+  showDetailsOnReveal: integer("show_details_on_reveal", { mode: "boolean" }).notNull().default(true),
   offlineMode: integer("offline_mode", { mode: "boolean" }).notNull().default(false),
   themesOnly: integer("themes_only", { mode: "boolean" }).notNull().default(false),
   playableOfflineOnly: integer("playable_offline_only", { mode: "boolean" }).notNull().default(false),

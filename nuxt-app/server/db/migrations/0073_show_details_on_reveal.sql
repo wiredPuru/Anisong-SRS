@@ -1,0 +1,1 @@
+ALTER TABLE `media_library_settings` ADD `show_details_on_reveal` integer DEFAULT true NOT NULL;

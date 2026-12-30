@@ -3981,6 +3981,11 @@ Singleton row (`id` always `1`).
   feature 107d (migration `0038`). Only effective while `offlineMode` is on:
   Study, Listen and Party then leave out cards with no usable local file and no
   complete cached clip.
+- `showDetailsOnReveal` (boolean, not null, default `true`) - `study-details-auto-open` fix, 2026-12-30
+  (migration `0073`, Settings > Study pacing). Off keeps Study on the picture after Reveal and grading, on
+  every device. An answer card like party mode's reveal is designed but not built
+  (https://claude.ai/artifact/3TLme4wjFcU4bJdSF2guXp); it would make this a three-way choice, Full details
+  still the default.
 - `themesOnly` (boolean, not null, default `false`) - added by the
   `themes-only-mode` fix (2026-09-21). Off: any AnisongDB song can be added
   and studied. On: Study and due counts only serve cards whose

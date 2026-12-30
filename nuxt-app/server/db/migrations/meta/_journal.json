@@ -512,6 +512,13 @@
       "when": 1798650297358,
       "tag": "0072_day_start_hour",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1798660526835,
+      "tag": "0073_show_details_on_reveal",
+      "breakpoints": true
     }
   ]
 }
