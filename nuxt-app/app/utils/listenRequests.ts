@@ -71,6 +71,9 @@ export function listenCard(entry: ListenQueueEntry): ListenCard {
     animeTitleNative: "",
     animeCoverImageUrl: null,
     animeYear: null,
+    animeSeason: null,
+    animeFormat: null,
+    animeAverageScore: null,
     animeStudios: [],
     animeTags: [],
   };

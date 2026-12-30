@@ -519,6 +519,13 @@
       "when": 1798660526835,
       "tag": "0073_show_details_on_reveal",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1798662932459,
+      "tag": "0074_answer_card",
+      "breakpoints": true
     }
   ]
 }

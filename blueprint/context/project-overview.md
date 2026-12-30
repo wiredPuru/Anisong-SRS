@@ -3715,6 +3715,14 @@ amount that sets its share of the songs, in and outside the library. No
       (`useDiscoverKeep`, `GET /api/listen/discover/history`, `POST .../dismiss`). Adding a song whose slot another library song
       holds is refused (`keepExisting` on `/api/lookup/song-import`), since the import would overwrite that song.
 
+175. **Answer card on Study** - built 2026-12-30. Settings > Study pacing asks what to show after each answer: Full details
+    (the default), Answer card, or Just the bar. The card (`StudyAnswerCard.vue`) is a see-through strip nearly as wide as the
+    video: cover, show, facts and tags on the left, song and artist on the right. It carries party's reveal class names, so
+    party's display themes style it, or whichever suits the app's own (`answerReveal.ts`). It stays until the next song and D
+    still opens the details. Dragging a top corner (or arrow keys on it) resizes it: inward shrinks the strip, up makes its text
+    bigger; double-click resets; kept in that browser (`gaqSrs:answerCardSize`). At 820px and below the same facts sit in the
+    bar under the video instead (`StudyAnswerPanel.vue`), with no resizing.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3981,11 +3989,9 @@ Singleton row (`id` always `1`).
   feature 107d (migration `0038`). Only effective while `offlineMode` is on:
   Study, Listen and Party then leave out cards with no usable local file and no
   complete cached clip.
-- `showDetailsOnReveal` (boolean, not null, default `true`) - `study-details-auto-open` fix, 2026-12-30
-  (migration `0073`, Settings > Study pacing). Off keeps Study on the picture after Reveal and grading, on
-  every device. An answer card like party mode's reveal is designed but not built
-  (https://claude.ai/artifact/3TLme4wjFcU4bJdSF2guXp); it would make this a three-way choice, Full details
-  still the default.
+- `afterAnswer` (`"details" | "card" | "bar"`, default `"details"`) and `answerCardTheme` (`"match" | "neutral" | "glass" |
+  "moe" | "christmas"`, default `"match"`) - feature 175 (migration `0074`). They replace `showDetailsOnReveal` (migration
+  `0073`), whose column stays but is unused; "off" there became `"bar"`.
 - `themesOnly` (boolean, not null, default `false`) - added by the
   `themes-only-mode` fix (2026-09-21). Off: any AnisongDB song can be added
   and studied. On: Study and due counts only serve cards whose

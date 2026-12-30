@@ -68,7 +68,7 @@
 }
 
 /* Over a playing clip the snow is lighter and fainter. */
-.xmas-sky:not(.is-lobby) .xmas-flake {
+.display .xmas-sky:not(.is-lobby) .xmas-flake {
   width: calc(3px + var(--z) * 4px);
   opacity: calc(0.12 + var(--z) * 0.25);
 }

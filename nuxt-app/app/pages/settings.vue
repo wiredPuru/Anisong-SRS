@@ -9,7 +9,8 @@ const { data, pending, error, refresh } = await useFetch<{
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
   japaneseBreakdown: boolean;
-  showDetailsOnReveal: boolean;
+  afterAnswer: "details" | "card" | "bar";
+  answerCardTheme: "match" | "neutral" | "glass" | "moe" | "christmas";
   offlineMode: boolean;
   playableOfflineOnly: boolean;
   themesOnly: boolean;
@@ -418,7 +419,7 @@ async function importDeck() {
               <SettingsDayStartControl :hour="data.dayStartHour" @saved="refresh" />
               <SettingsDeckNewCards />
               <SettingsBoxOneStreakControl :required="data.boxOneStreakRequired" @saved="refresh" />
-              <SettingsShowDetailsControl :enabled="data.showDetailsOnReveal" @saved="refresh" />
+              <SettingsAfterAnswerControl :value="data.afterAnswer" :look="data.answerCardTheme" @saved="refresh" />
             </template>
 
             <template v-else-if="activeSection === 'playback'">

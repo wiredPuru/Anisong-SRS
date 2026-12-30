@@ -47,6 +47,9 @@ export interface CardWithDetails {
   animeTitleNative: string;
   animeCoverImageUrl: string | null;
   animeYear: number | null;
+  animeSeason: string | null;
+  animeFormat: string | null;
+  animeAverageScore: number | null;
   animeStudios: string[];
   animeTags: { name: string; rank: number }[];
 }

@@ -6,6 +6,7 @@ import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
 import type { AudioFirstStyle } from "../utils/cardAudioFirst.ts";
 import type { ClipSource } from "../utils/clipSource.ts";
+import type { AfterAnswer, AnswerCardTheme } from "../utils/afterAnswer.ts";
 import type { PartyOptions } from "../utils/partyOptions.ts";
 import type { PartyEffects } from "../utils/partyGame.ts";
 import type { LootSetup } from "../utils/partyLootSetup.ts";
@@ -218,8 +219,11 @@ export const mediaLibrarySettings = sqliteTable("media_library_settings", {
   playbackMode: text("playback_mode").$type<"auto" | "audioOnly">().notNull().default("auto"),
   autoDownload: integer("auto_download", { mode: "boolean" }).notNull().default(false),
   japaneseBreakdown: integer("japanese_breakdown", { mode: "boolean" }).notNull().default(false),
-  // Whether Study turns to the details by itself once an answer is out.
+  // Unused since afterAnswer replaced it.
   showDetailsOnReveal: integer("show_details_on_reveal", { mode: "boolean" }).notNull().default(true),
+  // What Study shows once an answer is out, and the answer card's look.
+  afterAnswer: text("after_answer").$type<AfterAnswer>().notNull().default("details"),
+  answerCardTheme: text("answer_card_theme").$type<AnswerCardTheme>().notNull().default("match"),
   offlineMode: integer("offline_mode", { mode: "boolean" }).notNull().default(false),
   themesOnly: integer("themes_only", { mode: "boolean" }).notNull().default(false),
   playableOfflineOnly: integer("playable_offline_only", { mode: "boolean" }).notNull().default(false),

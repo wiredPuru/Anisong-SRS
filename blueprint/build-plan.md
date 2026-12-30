@@ -1719,6 +1719,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 174. **Discover in Listen** - A Discover choice in Listen that keeps playing songs you don't have, by a remembered mix of Very easy, Easy, Medium and Hard, or Random. A song you like can be added to the library, and to a deck, while it plays.
   - [x] 174a. **Endless new songs** - Discover beside All decks in Listen, the difficulty mix, and songs, series and artists resting between plays, remembered between visits.
   - [x] 174b. **Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested, and a Recently played list with Play again, Add and taking back Not interested.
+- [x] 175. **Answer card on Study** - After each answer Study can show party mode's reveal card over the video, see-through, resizable, in one of party's themes, instead of turning to the details. On a phone it sits under the video. Full details stays the default; Just the bar shows neither.
 
 ## Plan maintenance
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { answerFromCard, type AfterAnswer, type AnswerCardTheme } from "~/utils/answerReveal";
 import type { CardWithDetails, StudyScope } from "~/composables/useStudySession";
 import type { AnimeAnswerOption } from "~/composables/useAnimeAnswerSearch";
 import type { TypedAnswerCategories } from "~/utils/typedAnswerCategories";
@@ -88,7 +89,8 @@ const { data: studySettings, refresh: refreshStudySettings } = await useFetch<{
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
   japaneseBreakdown: boolean;
-  showDetailsOnReveal: boolean;
+  afterAnswer: AfterAnswer;
+  answerCardTheme: AnswerCardTheme;
   clipSource: "anisongdb" | "both" | "animethemes";
 }>("/api/media-library");
 
@@ -97,7 +99,8 @@ const persistedAudioOnly = computed(() => studySettings.value?.playbackMode === 
 const autoDownload = computed(() => studySettings.value?.autoDownload ?? false);
 const clipSource = computed(() => studySettings.value?.clipSource ?? "anisongdb");
 const japaneseBreakdown = computed(() => studySettings.value?.japaneseBreakdown ?? false);
-const showDetailsOnReveal = computed(() => studySettings.value?.showDetailsOnReveal ?? true);
+const afterAnswer = computed(() => studySettings.value?.afterAnswer ?? "details");
+const showDetailsOnReveal = computed(() => afterAnswer.value === "details");
 
 // A session-only override of the persisted Playback mode setting, toggled
 // from the display-toggles row below. `null` means "follow /settings".
@@ -1056,6 +1059,21 @@ watch(detailsHidden, (hidden, wasHidden) => {
   if (isAnswerReveal(hidden, wasHidden)) audioFirstAnswerRevealed.value = true;
 });
 const awaitingReveal = computed(() => hideInfo.value && !autoRevealedThisCard.value);
+// Below 820px (the phone layout) the picture is too small to cover.
+const phoneLayout = ref(false);
+onMounted(() => {
+  const query = window.matchMedia("(max-width: 820px)");
+  const update = () => (phoneLayout.value = query.matches);
+  update();
+  query.addEventListener("change", update);
+  onUnmounted(() => query.removeEventListener("change", update));
+});
+// Party mode's reveal, once the round is graded or Hide Info has been lifted.
+const answerCard = computed(() => {
+  const revealed = roundResult.value || (hideInfo.value && autoRevealedThisCard.value);
+  if (afterAnswer.value !== "card" || !currentCard.value || !revealed || detailsHidden.value || showDetails.value || japaneseOpen.value) return null;
+  return { place: phoneLayout.value ? ("bar" as const) : ("picture" as const), answer: answerFromCard(currentCard.value) };
+});
 const cardPictureStyle = computed(() =>
   currentCard.value
     ? pictureStyleFor(currentCard.value, {
@@ -1804,6 +1822,11 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               />
             </template>
             <template #overlay>
+              <StudyAnswerCard
+                v-if="answerCard?.place === 'picture'"
+                :answer="answerCard.answer"
+                :look="studySettings?.answerCardTheme ?? 'match'"
+              />
               <div v-if="error || sourceActionError" class="stage-alerts" role="alert">
                 <p v-if="error">{{ error }}</p>
                 <p v-if="sourceActionError">{{ sourceActionError }}</p>
@@ -1946,6 +1969,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :countdown-seconds="autoRevealCountdownActive ? autoRevealDisplaySeconds : null"
             :on-details="showDetails || japaneseOpen"
             :result="quizResult?.result ?? manualResult?.result ?? null"
+            :answer-card="answerCard"
+            @open-details="showDetails = true"
             @reveal="revealAndFlip"
             @watch-video="showDetails = false; showJapanese = false"
           >

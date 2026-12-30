@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PartyAnswer } from "~/composables/usePartyDisplay";
+
 const { hint } = useHotkeys();
 const props = defineProps<{
   themeSlot: string;
@@ -20,11 +22,14 @@ const props = defineProps<{
   // The card is flipped to its details, which already show the info, so the
   // bar offers the way back to the video instead.
   onDetails?: boolean;
+  // The answer card is out. Over the picture ("picture") the bar steps back to
+  // the result; on a phone ("bar") the bar carries the card itself.
+  answerCard?: { place: "picture" | "bar"; answer: PartyAnswer } | null;
   // A graded round puts a check or cross on the cover until the next card.
   result?: "pass" | "fail" | null;
 }>();
 
-const emit = defineEmits<{ reveal: []; watchVideo: [] }>();
+const emit = defineEmits<{ reveal: []; watchVideo: []; openDetails: [] }>();
 
 const coverFailed = ref(false);
 watch(() => props.coverImageUrl, () => (coverFailed.value = false));
@@ -36,7 +41,8 @@ const native = computed(() =>
 
 <template>
   <section class="now-playing" :aria-label="hidden ? 'Now playing, answer hidden' : 'Now playing'">
-    <div class="np-art-wrap">
+    <StudyAnswerPanel v-if="answerCard?.place === 'bar'" class="np-answer" :answer="answerCard.answer" :result="result" @details="emit('openDetails')" />
+    <div v-if="answerCard?.place !== 'bar'" class="np-art-wrap">
       <div v-if="onDetails" class="np-art" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path d="M5 4l14 8-14 8z" /></svg>
       </div>
@@ -50,12 +56,18 @@ const native = computed(() =>
         <svg v-else viewBox="0 0 24 24"><path d="M6 6l12 12" /><path d="M18 6 6 18" /></svg>
       </span>
     </div>
-    <div class="np-text">
+    <div v-if="answerCard?.place !== 'bar'" class="np-text">
       <template v-if="onDetails">
         <p class="np-title">Keep watching?</p>
         <p class="np-sub">The clip is still playing behind the details.</p>
         <button type="button" class="np-watch" @click="emit('watchVideo')">
           Back to the video <kbd v-if="hint('flipCard')">{{ hint("flipCard") }}</kbd>
+        </button>
+      </template>
+      <template v-else-if="answerCard">
+        <p class="np-title">{{ result === "pass" ? "Got it" : result === "fail" ? "Missed" : "Did you get it?" }}</p>
+        <button type="button" class="np-watch" @click="emit('openDetails')">
+          All details <kbd v-if="hint('flipCard')">{{ hint("flipCard") }}</kbd>
         </button>
       </template>
       <template v-else-if="hidden">
@@ -260,6 +272,10 @@ const native = computed(() =>
 
 .np-reveal:hover {
   background: rgba(var(--lift-rgb), 0.05);
+}
+
+.np-answer {
+  grid-column: 1 / -1;
 }
 
 .np-main {

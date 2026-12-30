@@ -3,6 +3,7 @@ import { isAbsolute, join, normalize, relative } from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { mediaLibrarySettings } from "../db/schema.ts";
+import { parseAfterAnswer, parseAnswerCardTheme, type AfterAnswer, type AnswerCardTheme } from "./afterAnswer.ts";
 import { isClipSource, type ClipSource } from "./clipSource.ts";
 
 const SETTINGS_ID = 1;
@@ -248,26 +249,46 @@ export function setJapaneseBreakdown(enabled: unknown): { error: string } | { ja
   return { japaneseBreakdown: enabled };
 }
 
-export function getShowDetailsOnReveal(): boolean {
+export function getAfterAnswer(): AfterAnswer {
   const row = db
-    .select({ showDetailsOnReveal: mediaLibrarySettings.showDetailsOnReveal })
+    .select({ afterAnswer: mediaLibrarySettings.afterAnswer })
     .from(mediaLibrarySettings)
     .where(eq(mediaLibrarySettings.id, SETTINGS_ID))
     .get();
-  return row?.showDetailsOnReveal ?? true;
+  return row?.afterAnswer ?? "details";
 }
 
-export function setShowDetailsOnReveal(enabled: unknown): { error: string } | { showDetailsOnReveal: boolean } {
-  if (typeof enabled !== "boolean") {
-    return { error: "enabled is required and must be a boolean" };
-  }
+export function setAfterAnswer(value: unknown): { error: string } | { afterAnswer: AfterAnswer } {
+  const afterAnswer = parseAfterAnswer(value);
+  if (!afterAnswer) return { error: "Choose the full details, the answer card, or just the bar." };
 
   db.insert(mediaLibrarySettings)
-    .values({ id: SETTINGS_ID, showDetailsOnReveal: enabled })
-    .onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { showDetailsOnReveal: enabled } })
+    .values({ id: SETTINGS_ID, afterAnswer })
+    .onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { afterAnswer } })
     .run();
 
-  return { showDetailsOnReveal: enabled };
+  return { afterAnswer };
+}
+
+export function getAnswerCardTheme(): AnswerCardTheme {
+  const row = db
+    .select({ answerCardTheme: mediaLibrarySettings.answerCardTheme })
+    .from(mediaLibrarySettings)
+    .where(eq(mediaLibrarySettings.id, SETTINGS_ID))
+    .get();
+  return row?.answerCardTheme ?? "match";
+}
+
+export function setAnswerCardTheme(value: unknown): { error: string } | { answerCardTheme: AnswerCardTheme } {
+  const answerCardTheme = parseAnswerCardTheme(value);
+  if (!answerCardTheme) return { error: "Unknown answer card look." };
+
+  db.insert(mediaLibrarySettings)
+    .values({ id: SETTINGS_ID, answerCardTheme })
+    .onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { answerCardTheme } })
+    .run();
+
+  return { answerCardTheme };
 }
 
 export function getPlayableOfflineOnly(): boolean {

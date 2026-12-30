@@ -55,6 +55,9 @@ export interface CardWithDetails {
   animeTitleNative: string;
   animeCoverImageUrl: string | null;
   animeYear: number | null;
+  animeSeason: string | null;
+  animeFormat: string | null;
+  animeAverageScore: number | null;
   animeStudios: string[];
   animeTags: AnimeTag[];
 }
@@ -95,6 +98,9 @@ const cardSelection = (criterion: GradingCriterion, schedule: ScheduleKey) => ({
   animeTitleNative: anime.titleNative,
   animeCoverImageUrl: animeCoverUrl,
   animeYear: anime.year,
+  animeSeason: anime.season,
+  animeFormat: anime.format,
+  animeAverageScore: anime.averageScore,
   animeStudios: anime.studios,
   animeTags: anime.tags,
 });
