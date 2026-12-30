@@ -251,8 +251,8 @@ h1 {
 .study-all {
   margin-left: auto;
   padding: 10px 20px;
-  border-radius: 999px;
-  background: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-weight: 700;
   text-decoration: none;
@@ -497,7 +497,7 @@ h1 {
   justify-self: start;
   padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--muted);
   font: 600 13px var(--font-sans);

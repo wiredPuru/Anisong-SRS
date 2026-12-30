@@ -163,7 +163,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   padding: 8px 18px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-size: 13px;

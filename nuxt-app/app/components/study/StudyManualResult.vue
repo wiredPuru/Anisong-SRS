@@ -76,13 +76,13 @@ onMounted(() => continueButton.value?.focus({ preventScroll: true }));
 
 .btn.primary {
   border: 0;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
 .btn.ghost {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--lift-rgb), 0.06);
   color: var(--text);
 }
 

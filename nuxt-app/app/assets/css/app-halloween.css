@@ -1,0 +1,116 @@
+/* The app's Halloween theme (Settings > Appearance): pumpkin orange on a
+   purple night. The moon, bats and leaves are AppThemeDecor's. */
+
+:root[data-theme="halloween"] {
+  --bg: #170d28;
+  --surface: #25163e;
+  --surface-raised: #311e50;
+  --surface-sunken: #1c1031;
+  --surface-solid: #25163e;
+  --surface-card: #201236;
+  --surface-float: rgba(37, 22, 62, 0.96);
+  --border: rgba(183, 140, 255, 0.32);
+  --outline: #7a4fc0;
+
+  --text: #fff6ea;
+  --muted: #e4d6f2;
+  --faint: #c0acd6;
+
+  --accent: #ff9a3c;
+  --accent-strong: #ffb469;
+  --accent-ink: #2b1200;
+  --accent-glow: rgba(255, 154, 60, 0.24);
+  --accent-secondary: #cda9ff;
+  --accent-secondary-ink: #22103d;
+  --accent-secondary-glow: rgba(167, 123, 232, 0.3);
+
+  --pass: #a6e36a;
+  --fail: #ff9a9f;
+  --warning: #ffd25e;
+  --star: #ffb03a;
+  --note: #cda9ff;
+  --focus-ring: #ffb469;
+
+  --glass-surface: rgba(28, 16, 49, 0.78);
+  --glass-surface-panel: rgba(28, 16, 49, 0.88);
+  --glass-surface-display: rgba(28, 16, 49, 0.62);
+  --glass-border: rgba(183, 140, 255, 0.38);
+  --surface-veil: #170d28;
+  --control-surface: rgba(28, 16, 49, 0.84);
+  --ambient-chrome-surface: rgba(23, 13, 40, 0.55);
+  --tabbar-surface: #1c1031;
+
+  /* Harlequin diamonds under a glow from below, like a lit window. */
+  --page-bg:
+    repeating-linear-gradient(60deg, rgba(183, 140, 255, 0.035) 0 48px, transparent 48px 96px),
+    repeating-linear-gradient(-60deg, rgba(183, 140, 255, 0.035) 0 48px, transparent 48px 96px),
+    radial-gradient(70% 50% at 50% 105%, rgba(255, 122, 26, 0.3), transparent 75%),
+    linear-gradient(#170d28, #26123f);
+
+  --font-display: "Reggae One", "M PLUS Rounded 1c", system-ui, sans-serif;
+}
+
+/* The player's bars, menus and round buttons, which main.css keeps black. */
+:root[data-theme="halloween"] .on-picture {
+  --glass-surface: rgba(28, 16, 49, 0.84);
+  --glass-surface-panel: rgba(28, 16, 49, 0.9);
+  --glass-border: rgba(183, 140, 255, 0.38);
+  --text: #fff6ea;
+  --muted: #e4d6f2;
+  --faint: #c0acd6;
+}
+
+/* A strip down the rail, or along the top of a phone's tab bar. */
+:root[data-theme="halloween"] .app-nav::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -3px;
+  bottom: 0;
+  width: 5px;
+  background: repeating-linear-gradient(-45deg, #ff9a3c 0 10px, #170d28 10px 20px);
+  pointer-events: none;
+}
+
+@media (max-width: 820px) {
+  :root[data-theme="halloween"] .app-nav::after {
+    right: 0;
+    bottom: auto;
+    left: 0;
+    width: auto;
+    height: 4px;
+  }
+}
+
+/* Kai's witch hat. */
+:root[data-theme="halloween"] .nav-logo {
+  position: relative;
+}
+
+:root[data-theme="halloween"] .nav-logo::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 54px;
+  height: 40px;
+  transform: translateX(-50%) rotate(6deg);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 90 66'%3E%3Cellipse cx='46' cy='54' rx='42' ry='8' fill='%234b2c78' stroke='%23150a26' stroke-width='3'/%3E%3Cpath d='M24 50C30 30 36 14 60 4c4-1 8 3 5 6-5 3-6 7-5 12 2 10 6 18 10 28z' fill='%233b2160' stroke='%23150a26' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M26 44c12 5 30 5 42 0l3 8c-14 5-34 5-48 0z' fill='%23ff9a3c'/%3E%3Crect x='42' y='43' width='11' height='11' rx='2' fill='none' stroke='%23ffe08f' stroke-width='3'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+}
+
+@media (min-width: 821px) {
+  :root[data-theme="halloween"] .nav-link.active {
+    border-color: #ffe0b8;
+    /* main.css paints the rail's links with !important over an ambient page */
+    background: #ff9a3c !important;
+    color: #2b1200;
+  }
+}
+
+@media (max-width: 820px) {
+  :root[data-theme="halloween"] .nav-link.active .nav-icon {
+    background: #ff9a3c;
+    color: #2b1200;
+  }
+}

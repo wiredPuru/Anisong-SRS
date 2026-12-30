@@ -1401,7 +1401,7 @@ function backToDecks() {
   cursor: pointer;
   padding: 8px 18px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 700;
@@ -1473,7 +1473,7 @@ function backToDecks() {
 
 .pane-resizer:hover::after,
 .pane-resizer.dragging::after {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .inspector {
@@ -1700,7 +1700,7 @@ h2 {
   padding: 2px 9px;
   border-radius: var(--radius-pill);
   border: 2px solid var(--surface);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-size: 11px;
   font-weight: 900;
@@ -1920,7 +1920,7 @@ h2 {
   padding: 10px 18px;
   border-radius: var(--radius-pill);
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 800;

@@ -194,7 +194,7 @@ const headerCheckState = computed(() =>
 
 .col-resizer:hover::after,
 .col-resizer.dragging::after {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .card-row {

@@ -12,9 +12,9 @@ const { enabled: ambientOn, refresh: readAmbientPreference } = useAmbientPrefere
 
 // A bare /study is the My decks list, which has no player.
 const onPlayerPage = computed(() => !(route.path === "/study" && route.query.type === undefined) && PLAYER_ROUTES.some((path) => route.path === path || route.path.startsWith(`${path}/`)));
-// Christmas has a sky of its own, which a blurred clip would cover.
+// Every theme but Midnight has a sky of its own, which a blurred clip would cover.
 const { id: themeId } = useAppTheme();
-const active = computed(() => ambientOn.value && themeId.value !== "christmas" && !onPlayerPage.value && lastPlayed.value !== null);
+const active = computed(() => ambientOn.value && themeId.value === "midnight" && !onPlayerPage.value && lastPlayed.value !== null);
 
 const emit = defineEmits<{ "update:tint": [Record<string, string> | null] }>();
 

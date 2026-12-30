@@ -179,8 +179,8 @@ onMounted(() => nextTick(() => {
   white-space: nowrap;
 }
 
-.bar-pill.ok { background: rgba(126, 224, 161, 0.1); border: 1px solid rgba(126, 224, 161, 0.3); color: var(--pass); }
-.bar-pill.no { background: rgba(255, 138, 138, 0.1); border: 1px solid rgba(255, 138, 138, 0.3); color: var(--fail); }
+.bar-pill.ok { background: color-mix(in srgb, var(--pass) 10%, transparent); border: 1px solid color-mix(in srgb, var(--pass) 30%, transparent); color: var(--pass); }
+.bar-pill.no { background: color-mix(in srgb, var(--fail) 10%, transparent); border: 1px solid color-mix(in srgb, var(--fail) 30%, transparent); color: var(--fail); }
 
 .bar-said {
   min-width: 0;
@@ -204,13 +204,13 @@ onMounted(() => nextTick(() => {
 
 .result-bar .bar-btn.primary {
   border: 0;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
 .result-bar .bar-btn.ghost {
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--lift-rgb), 0.06);
   color: var(--text);
 }
 

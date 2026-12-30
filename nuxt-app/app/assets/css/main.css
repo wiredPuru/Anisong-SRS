@@ -54,6 +54,10 @@
   --note: #d6d6de;
   --outline: rgba(255, 255, 255, 0.16);
 
+  /* What hover fills and wells lighten with, and what shadows are made of; a light theme swaps both. */
+  --lift-rgb: 255, 255, 255;
+  --shade-rgb: 0, 0, 0;
+  --text-halo: 0 1px 6px rgba(0, 0, 0, 0.7);
   --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.45);
   --scrim: rgba(0, 0, 0, 0.62);
   --text-on-scrim: #fff;
@@ -564,12 +568,12 @@ summary {
 }
 
 .icon-btn:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.4);
+  border-color: rgba(var(--lift-rgb), 0.4);
 }
 
 .icon-btn.active,
 .icon-btn[aria-expanded="true"] {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   border-color: var(--accent);
   color: var(--accent-ink);
 }
@@ -586,7 +590,7 @@ summary {
   min-width: 17px;
   padding: 0 4px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-size: 10px;
   line-height: 17px;
@@ -647,7 +651,7 @@ summary {
    page's track. */
 .on-picture * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  scrollbar-color: rgba(var(--lift-rgb), 0.35) transparent;
 }
 
 .on-picture *::-webkit-scrollbar-track {
@@ -655,12 +659,12 @@ summary {
 }
 
 .on-picture *::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(var(--lift-rgb), 0.35);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 .on-picture *::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(var(--lift-rgb), 0.6);
   background-clip: padding-box;
 }

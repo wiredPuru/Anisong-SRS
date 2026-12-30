@@ -179,7 +179,7 @@ h3 { font-size: 0.95rem; padding-bottom: 0.5rem; }
 .song-copy span { color: var(--muted); font-size: 0.8rem; }
 .song-actions { display: flex; flex: none; gap: 0.4rem; }
 button { padding: 0.5rem 0.8rem; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary { background: var(--accent-fill, var(--accent)); color: var(--accent-ink); border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
 .close-btn { font-size: 1.2rem; line-height: 1; }
 .load-more { margin-top: 0.5rem; }

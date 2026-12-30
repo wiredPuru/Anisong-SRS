@@ -1,0 +1,100 @@
+/* What drifts behind the Halloween and Pastel themes; Christmas has xmas-sky.css. */
+
+.theme-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sky-garland {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.halloween-sky .sky-garland {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 70'%3E%3Cpath d='M0 10Q60 46 120 10M120 10Q180 46 240 10' stroke='%236b4a8f' stroke-width='4' fill='none'/%3E%3Cg transform='translate%2840 40%29'%3E%3Cpath d='M-2-11c0-4 2-6 5-7l2 3c-2 1-3 2-3 4z' fill='%236f9a3c'/%3E%3Cellipse cx='-7' cy='0' rx='8' ry='11' fill='%23e8741a'/%3E%3Cellipse cx='7' cy='0' rx='8' ry='11' fill='%23e8741a'/%3E%3Cellipse cx='0' cy='0' rx='8' ry='12' fill='%23ff9a3c'/%3E%3Cpath d='M-9-1l3-5 3 5zM3-1l3-5 3 5zM-9 3c4 7 14 7 18 0l-3 1-2-1-2 1-2-1-2 1-2-1-2 1z' fill='%233a1500'/%3E%3C/g%3E%3Cg transform='translate%2882 40%29'%3E%3Cpath d='M-7 9L0-11 7 9z' fill='%23fff4dc'/%3E%3Cpath d='M-5.2 4L-2.3-4h4.6L5.2 4z' fill='%23ff9a3c'/%3E%3Cpath d='M-7 9L-5.2 4h10.4L7 9z' fill='%23ffd25e'/%3E%3C/g%3E%3Cpath transform='translate%2894 18%29 scale%280.85%29' d='M0 6C6-2 14-4 22 2c2-5 4-6 5-6l2 3h4l2-3c1 0 3 1 5 6 8-6 16-4 22 4-6-1-9 1-11 5-4-3-8-2-10 1-3 0-7 2-10 7-3-5-7-7-10-7-2-3-6-4-10-1C9 7 6 5 0 6z' fill='%23b78cff'/%3E%3Cg transform='translate%28200 40%29'%3E%3Cpath d='M-2-11c0-4 2-6 5-7l2 3c-2 1-3 2-3 4z' fill='%236f9a3c'/%3E%3Cellipse cx='-7' cy='0' rx='8' ry='11' fill='%23e8741a'/%3E%3Cellipse cx='7' cy='0' rx='8' ry='11' fill='%23e8741a'/%3E%3Cellipse cx='0' cy='0' rx='8' ry='12' fill='%23ff9a3c'/%3E%3Cpath d='M-9-1l3-5 3 5zM3-1l3-5 3 5zM-9 3c4 7 14 7 18 0l-3 1-2-1-2 1-2-1-2 1-2-1-2 1z' fill='%233a1500'/%3E%3C/g%3E%3Cg transform='translate%28158 40%29'%3E%3Cpath d='M-7 9L0-11 7 9z' fill='%23fff4dc'/%3E%3Cpath d='M-5.2 4L-2.3-4h4.6L5.2 4z' fill='%23ff9a3c'/%3E%3Cpath d='M-7 9L-5.2 4h10.4L7 9z' fill='%23ffd25e'/%3E%3C/g%3E%3C/svg%3E") 0 0 / auto 100% repeat-x;
+}
+
+.pastel-sky .sky-garland {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 70'%3E%3Cpath d='M0 10Q60 46 120 10M120 10Q180 46 240 10' stroke='%23e79ac4' stroke-width='3' fill='none'/%3E%3Cpath d='M11 22h26l-13 26z' fill='%23ffb3d1' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M47 28h26l-13 26z' fill='%23fff0a8' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M83 22h26l-13 26z' fill='%23b5ecd0' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M131 22h26l-13 26z' fill='%23b3dcff' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M167 28h26l-13 26z' fill='%23d6c4ff' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M203 22h26l-13 26z' fill='%23ffcfb3' stroke='%23ffffff' stroke-width='2' stroke-linejoin='round'/%3E%3Cg transform='translate%28120 14%29'%3E%3Ccircle cx='0.0' cy='-6.8' r='5.7' fill='%23ff9cc8'/%3E%3Ccircle cx='6.5' cy='-2.1' r='5.7' fill='%23ff9cc8'/%3E%3Ccircle cx='4.0' cy='5.5' r='5.7' fill='%23ff9cc8'/%3E%3Ccircle cx='-4.0' cy='5.5' r='5.7' fill='%23ff9cc8'/%3E%3Ccircle cx='-6.5' cy='-2.1' r='5.7' fill='%23ff9cc8'/%3E%3Ccircle r='3.3' fill='%23ffe08a'/%3E%3C/g%3E%3C/svg%3E") 0 0 / auto 100% repeat-x;
+}
+
+/* Leaves or petals, on the snow's spread. */
+.sky-fall {
+  position: absolute;
+  top: -6vh;
+  width: calc(9px + var(--z) * 13px);
+  aspect-ratio: 1;
+  opacity: calc(0.35 + var(--z) * 0.5);
+  animation: sky-fall calc(13s + (1 - var(--z)) * 14s) linear infinite;
+  animation-delay: calc(var(--delay) * -27s);
+}
+
+.halloween-sky .sky-fall {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c2 3 3 4 5 3 0 3 1 4 5 5-2 2-2 4 0 6-4 0-6 1-8 4l-1 4h-2l-1-4c-2-3-4-4-8-4 2-2 2-4 0-6 4-1 5-2 5-5 2 1 3 0 5-3z' fill='%23e8741a'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.pastel-sky .sky-fall {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 22C3 17 2 8 8 2l4 4 4-4c6 6 5 15-4 20z' fill='%23ffa9cf'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@keyframes sky-fall {
+  from { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(calc((var(--drift) - 0.5) * 14vw), 56vh, 0) rotate(calc(220deg * var(--drift))); }
+  to { transform: translate3d(0, 112vh, 0) rotate(calc(440deg * var(--drift))); }
+}
+
+.sky-moon {
+  position: absolute;
+  right: 6%;
+  bottom: 9%;
+  width: clamp(90px, 13vw, 190px);
+  aspect-ratio: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Ccircle cx='60' cy='60' r='52' fill='%23ffe3a3'/%3E%3Ccircle cx='42' cy='46' r='9' fill='%23f3cc7c'/%3E%3Ccircle cx='76' cy='72' r='13' fill='%23f3cc7c'/%3E%3Ccircle cx='72' cy='34' r='5' fill='%23f3cc7c'/%3E%3Ccircle cx='40' cy='82' r='6' fill='%23f3cc7c'/%3E%3Cpath transform='translate%2848 48%29 scale%280.8%29' d='M0 6C6-2 14-4 22 2c2-5 4-6 5-6l2 3h4l2-3c1 0 3 1 5 6 8-6 16-4 22 4-6-1-9 1-11 5-4-3-8-2-10 1-3 0-7 2-10 7-3-5-7-7-10-7-2-3-6-4-10-1C9 7 6 5 0 6z' fill='%232a1746'/%3E%3C/svg%3E") center / contain no-repeat;
+  /* Dim enough to read white text over. */
+  opacity: 0.4;
+}
+
+/* Bats fly across, clouds float across; each has its own height and pace. */
+.sky-cross {
+  position: absolute;
+  top: var(--top);
+  left: 0;
+  width: var(--size);
+  animation: sky-cross var(--pace) linear infinite;
+  animation-delay: calc(var(--pace) * var(--start) * -1);
+}
+
+.halloween-sky .sky-cross {
+  aspect-ratio: 66 / 26;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2 -6 66 26'%3E%3Cpath transform='translate%280 0%29 scale%281%29' d='M0 6C6-2 14-4 22 2c2-5 4-6 5-6l2 3h4l2-3c1 0 3 1 5 6 8-6 16-4 22 4-6-1-9 1-11 5-4-3-8-2-10 1-3 0-7 2-10 7-3-5-7-7-10-7-2-3-6-4-10-1C9 7 6 5 0 6z' fill='%23a77be8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.pastel-sky .sky-cross {
+  aspect-ratio: 200 / 90;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 90'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='56' cy='54' r='30'/%3E%3Ccircle cx='98' cy='40' r='36'/%3E%3Ccircle cx='142' cy='54' r='28'/%3E%3Crect x='30' y='52' width='138' height='32' rx='16'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.85;
+}
+
+@keyframes sky-cross {
+  from { transform: translate3d(-20vw, 0, 0); }
+  50% { transform: translate3d(45vw, -3vh, 0); }
+  to { transform: translate3d(110vw, 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sky-fall,
+  .sky-cross {
+    animation: none;
+  }
+
+  .sky-fall {
+    top: calc(var(--delay) * 100%);
+  }
+
+  .sky-cross {
+    left: calc(var(--start) * 90%);
+  }
+}

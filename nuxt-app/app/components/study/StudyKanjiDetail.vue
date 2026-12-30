@@ -310,7 +310,7 @@ onScopeDispose(() => {
   padding: 4px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--lift-rgb), 0.04);
   color: inherit;
   font-size: 26px;
   cursor: pointer;
@@ -328,7 +328,7 @@ onScopeDispose(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .kd-part.in-deck {
@@ -364,7 +364,7 @@ onScopeDispose(() => {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--lift-rgb), 0.04);
   color: inherit;
   font: 14px/1.5 var(--font-sans);
   resize: vertical;
@@ -382,7 +382,7 @@ onScopeDispose(() => {
   padding: 5px 14px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font: 700 13px var(--font-sans);
   cursor: pointer;

@@ -72,7 +72,7 @@ const progress = computed(() =>
   padding: 9px 18px;
   border-radius: var(--radius-sm);
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 800;

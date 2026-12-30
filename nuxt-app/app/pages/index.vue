@@ -263,7 +263,7 @@ h1 {
   display: inline-block;
   padding: 8px 18px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 700;
@@ -273,7 +273,7 @@ h1 {
 
 .add-card-btn:hover,
 .hero-cta-primary:hover {
-  background: var(--accent-strong);
+  background: var(--accent-fill-strong, var(--accent-strong));
 }
 
 .hero-cta-outline:hover {
@@ -368,7 +368,7 @@ h1 {
   display: inline-block;
   padding: 12px 24px;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 700;
@@ -488,7 +488,7 @@ h1 {
 }
 
 .chart-bar:hover {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .maturity-row {

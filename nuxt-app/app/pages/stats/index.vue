@@ -1547,7 +1547,7 @@ function setType(type: StatsType) {
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .forecast-day-count {
@@ -1665,7 +1665,7 @@ function setType(type: StatsType) {
 }
 
 .legend-swatch-reviews {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .legend-swatch-rate {

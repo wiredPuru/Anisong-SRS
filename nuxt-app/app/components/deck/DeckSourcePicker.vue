@@ -300,7 +300,7 @@ onScopeDispose(() => {
   padding: 6px 14px;
   border-radius: var(--radius-pill);
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 700;

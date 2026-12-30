@@ -2281,7 +2281,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   /* No wash behind the header: every control carries its own dark pill, and
      on an ultrawide screen a wash would end in a hard edge where the content
      column is capped. */
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  text-shadow: var(--text-halo);
 }
 
 .header-left,
@@ -2593,7 +2593,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   border-radius: 22px;
   box-shadow:
     0 0 110px 20px rgba(var(--amb-rgb, 150, 150, 165), 0.28),
-    0 22px 48px rgba(0, 0, 0, 0.5);
+    0 22px 48px rgba(var(--shade-rgb), 0.5);
 }
 
 .np-wrap {

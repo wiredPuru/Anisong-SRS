@@ -1715,6 +1715,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 170. **Openings and endings on Study and Listen** - The list of a series' openings and endings, in Details and in a popup (H). Lists are saved on this computer, and a row can be previewed, added to the library or downloaded.
 - [x] 171. **Own schedule per deck** - A deck in My decks can keep its own progress instead of sharing it with other decks, starting from its current progress or from zero.
 - [x] 172. **Change a slow song at once** - Audio only and Switch source show as soon as a song starts loading or downloading. A download gives up only when nothing arrives for 30 seconds.
+- [x] 173. **Halloween and Pastel themes** - Two more looks in Settings > Appearance: a purple night with pumpkins and bats, and a light pink one with clouds and petals. Christmas stays the default.
 
 ## Plan maintenance
 

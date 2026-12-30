@@ -248,7 +248,7 @@ function rowsFor(text: string): KanjiReply {
 }
 
 .jb-switch-btn.active {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
@@ -305,7 +305,7 @@ function rowsFor(text: string): KanjiReply {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--lift-rgb), 0.04);
 }
 
 .jb-char {
@@ -336,7 +336,7 @@ button.jb-char {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 button.jb-char:hover {

@@ -571,7 +571,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .kanji-drill {
@@ -701,18 +701,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .kanji-reveal {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
 .kanji-pass {
   background: var(--pass);
-  color: var(--accent-ink);
+  color: var(--pass-ink);
 }
 
 .kanji-fail {
   background: var(--fail);
-  color: var(--accent-ink);
+  color: var(--fail-ink);
 }
 
 .kanji-pass:disabled,

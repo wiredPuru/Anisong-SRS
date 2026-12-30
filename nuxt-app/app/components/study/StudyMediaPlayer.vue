@@ -2285,7 +2285,7 @@ onUnmounted(() => stopDrag?.());
 .mini-progress > span {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .player-card.expanded .mini-progress {
@@ -2332,7 +2332,7 @@ onUnmounted(() => stopDrag?.());
   height: 44px;
   border-radius: 50%;
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-size: 18px;
   display: flex;
@@ -2354,7 +2354,7 @@ onUnmounted(() => stopDrag?.());
 }
 
 .play-btn:hover {
-  background: var(--accent-strong);
+  background: var(--accent-fill-strong, var(--accent-strong));
 }
 
 .play-btn:disabled {
@@ -2409,7 +2409,7 @@ onUnmounted(() => stopDrag?.());
   flex: 1;
   height: 6px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(var(--lift-rgb), 0.14);
   cursor: pointer;
   touch-action: none;
   transition: height 0.15s ease;
@@ -2439,7 +2439,7 @@ onUnmounted(() => stopDrag?.());
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .time {

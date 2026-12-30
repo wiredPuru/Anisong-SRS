@@ -571,7 +571,7 @@ img.inspector-cover-art {
   padding: 10px 22px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--outline);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-size: 15px;

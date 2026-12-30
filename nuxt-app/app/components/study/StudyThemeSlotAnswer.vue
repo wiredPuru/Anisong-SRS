@@ -238,7 +238,7 @@ onMounted(focusIfPrimary);
 
 .seg-btn.on {
   background: var(--accent-secondary);
-  color: var(--accent-ink);
+  color: var(--accent-secondary-ink);
 }
 
 .seg-btn:disabled {
@@ -320,7 +320,7 @@ onMounted(focusIfPrimary);
 
 .primary-actions .submit-btn {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 

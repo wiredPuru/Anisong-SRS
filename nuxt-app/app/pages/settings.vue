@@ -672,7 +672,7 @@ async function importDeck() {
 }
 
 .update-link:hover {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
@@ -694,12 +694,12 @@ async function importDeck() {
 }
 
 .update-download {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
 .update-download:hover {
-  background: var(--accent-strong);
+  background: var(--accent-fill-strong, var(--accent-strong));
 }
 
 .release-notes {
@@ -810,7 +810,7 @@ async function importDeck() {
   padding: 11px 20px;
   border-radius: var(--radius-sm);
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
   font-family: var(--font-sans);
   font-weight: 800;

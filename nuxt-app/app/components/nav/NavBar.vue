@@ -272,7 +272,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     background: var(--tabbar-surface);
     border-right: 0;
     border-top: 1px solid var(--outline);
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 -8px 24px rgba(var(--shade-rgb), 0.35);
   }
 
   .nav-logo {
@@ -336,7 +336,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   }
 
   .nav-link.active .nav-icon {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(var(--lift-rgb), 0.14);
   }
 
   .nav-label {
@@ -383,7 +383,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   }
 
   .more-link.active {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(var(--lift-rgb), 0.08);
     color: var(--text);
   }
 

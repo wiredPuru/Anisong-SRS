@@ -88,25 +88,25 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 }
 
 .fail {
-  border: 1px solid rgba(255, 138, 138, 0.3);
-  background: rgba(255, 138, 138, 0.08);
+  border: 1px solid color-mix(in srgb, var(--fail) 30%, transparent);
+  background: color-mix(in srgb, var(--fail) 8%, transparent);
   color: var(--fail);
 }
 
 .fail:hover:not(:disabled) {
-  background: rgba(255, 138, 138, 0.16);
+  background: color-mix(in srgb, var(--fail) 16%, transparent);
 }
 
 .pass,
 .reveal {
   border: 0;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
 .pass:hover:not(:disabled),
 .reveal:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 91%, #000);
+  background: color-mix(in srgb, var(--accent-fill, var(--accent)) 91%, #000);
 }
 
 /* Phones: the buttons split the bar's width between them, so each is a large

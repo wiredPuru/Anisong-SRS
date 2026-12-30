@@ -575,7 +575,7 @@ h2 {
 	padding: 8px 16px;
 	border-radius: var(--radius-pill);
 	border: none;
-	background: var(--accent);
+	background: var(--accent-fill, var(--accent));
 	color: var(--accent-ink);
 	font-family: var(--font-sans);
 	font-weight: 700;
@@ -680,7 +680,7 @@ h2 {
 
 .done-btn {
 	border: none;
-	background: var(--accent);
+	background: var(--accent-fill, var(--accent));
 	color: var(--accent-ink);
 }
 </style>

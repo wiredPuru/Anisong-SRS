@@ -357,19 +357,19 @@ function monthCellTitle(cell: MonthHeatmapCell): string | undefined {
 /* Mixed into the surface rather than faded with opacity, which also faded
    each month cell's day number. */
 .heat-1 {
-  background: color-mix(in srgb, var(--accent) 30%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent-fill, var(--accent)) 30%, var(--surface-raised));
 }
 
 .heat-2 {
-  background: color-mix(in srgb, var(--accent) 52%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent-fill, var(--accent)) 52%, var(--surface-raised));
 }
 
 .heat-3 {
-  background: color-mix(in srgb, var(--accent) 76%, var(--surface-raised));
+  background: color-mix(in srgb, var(--accent-fill, var(--accent)) 76%, var(--surface-raised));
 }
 
 .heat-4 {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .heatmap-legend {

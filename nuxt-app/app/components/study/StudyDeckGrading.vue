@@ -112,7 +112,7 @@ const addVersion = () => apply((criterion) => addToMyDecks({ type: props.deck.ty
 
 .grading-btn.primary {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 

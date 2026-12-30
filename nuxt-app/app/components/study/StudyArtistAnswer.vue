@@ -268,7 +268,7 @@ li.active {
 
 .primary-actions .submit-btn {
   color: var(--accent-ink);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   border-color: var(--accent);
 }
 

@@ -45,14 +45,14 @@ watch(() => props.coverImageUrl, () => (coverFailed.value = false));
   border-radius: 22px;
   border: 1px solid var(--border);
   background: var(--surface-card);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 22px 48px rgba(var(--shade-rgb), 0.55);
 }
 
 .details-art {
   position: relative;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--lift-rgb), 0.04);
   color: var(--faint);
   font: 700 64px var(--font-display);
 }

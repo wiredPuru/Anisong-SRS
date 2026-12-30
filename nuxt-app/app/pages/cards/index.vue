@@ -1131,7 +1131,7 @@ h1 {
 
 .pane-resizer:hover::after,
 .pane-resizer.dragging::after {
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
 }
 
 .list-pane {

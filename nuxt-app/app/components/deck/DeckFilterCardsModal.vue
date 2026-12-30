@@ -724,7 +724,7 @@ h2 {
 
 .done-btn {
   border: none;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 

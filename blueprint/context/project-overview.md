@@ -3692,6 +3692,12 @@ amount that sets its share of the songs, in and outside the library. No
     (`cardSourceSwitch.ts`, `POST /api/cards/switch-source`). Downloads give up after 30 seconds with nothing arriving, not 30
     seconds in all (`stallLimit.ts`), are not fetched twice while also playing, and stop cleanly when the page is closed.
 
+173. **Halloween and Pastel themes** - done 2026-12-29. Two more choices beside Christmas (still the default) and Midnight
+    (`app-halloween.css`, `app-pastel.css`, `app-skies.css`, drawn by `AppThemeDecor.vue`). Pastel is the only light theme: it swaps
+    `--lift-rgb` and `--shade-rgb`, which hover fills and shadows use instead of plain white and black, and gives buttons a paler
+    `--accent-fill` than the accent used for text.
+    "Classic" (2000s fan site) and "Late Night" (a city at 1 a.m.) were tried and dropped.
+
 ## Data model
 
 ### Listen request queue (session-only)

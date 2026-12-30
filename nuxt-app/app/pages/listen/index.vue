@@ -1040,7 +1040,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 .primary-btn {
   padding: 8px 18px;
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 
@@ -1079,7 +1079,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   /* No wash behind the header: every control carries its own dark pill, and
      on an ultrawide screen a wash would end in a hard edge where the content
      column is capped. */
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
+  text-shadow: var(--text-halo);
 }
 
 .header-left,
@@ -1143,7 +1143,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   border-radius: 22px;
   box-shadow:
     0 0 110px 20px rgba(var(--amb-rgb, 150, 150, 165), 0.28),
-    0 22px 48px rgba(0, 0, 0, 0.5);
+    0 22px 48px rgba(var(--shade-rgb), 0.5);
 }
 
 .np-wrap {
@@ -1182,7 +1182,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   padding: 0 20px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--lift-rgb), 0.06);
   color: var(--text);
   font: 700 15px var(--font-sans);
   cursor: pointer;
@@ -1205,7 +1205,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .transport-btn.next {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--accent-fill, var(--accent));
   color: var(--accent-ink);
 }
 

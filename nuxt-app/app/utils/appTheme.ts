@@ -1,5 +1,5 @@
 export const APP_THEME_KEY = "gaqSrs:appTheme";
-export const APP_THEME_IDS = ["christmas", "midnight"] as const;
+export const APP_THEME_IDS = ["christmas", "halloween", "pastel", "midnight"] as const;
 export type AppThemeId = (typeof APP_THEME_IDS)[number];
 export const DEFAULT_APP_THEME: AppThemeId = "christmas";
 
@@ -23,6 +23,22 @@ export const APP_THEMES: readonly AppTheme[] = [
     fonts: ["Mochiy Pop One"],
     chrome: "#0b2e1c",
     swatch: ["#0b2e1c", "#17492f", "#ffd25e", "#fffaf0"],
+  },
+  {
+    id: "halloween",
+    label: "Halloween",
+    hint: "A purple night with pumpkins, bats and a full moon.",
+    fonts: ["Reggae One"],
+    chrome: "#170d28",
+    swatch: ["#170d28", "#311e50", "#ff9a3c", "#fff6ea"],
+  },
+  {
+    id: "pastel",
+    label: "Pastel",
+    hint: "Light and soft: pink gingham, clouds and falling petals.",
+    fonts: ["Mochiy Pop One"],
+    chrome: "#fff0f7",
+    swatch: ["#fdeff6", "#fffafd", "#ff9ac8", "#8a7aa0"],
   },
   { id: "midnight", label: "Midnight", hint: "Plain black and white.", fonts: [], chrome: "#0b0b0d", swatch: ["#0b0b0d", "#1b1b1f", "#ffffff", "#ffffff"] },
 ];

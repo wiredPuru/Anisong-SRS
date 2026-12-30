@@ -101,7 +101,7 @@ const native = computed(() =>
   border-radius: 22px;
   border: 1px solid var(--border);
   background: var(--glass-surface-panel);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 18px 40px rgba(var(--shade-rgb), 0.45);
   color: var(--text);
 }
 
@@ -112,7 +112,7 @@ const native = computed(() =>
   height: 68px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--lift-rgb), 0.06);
   color: var(--muted);
   font: 700 28px var(--font-display);
   overflow: hidden;
@@ -231,14 +231,14 @@ const native = computed(() =>
   padding: 5px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(var(--lift-rgb), 0.06);
   color: var(--text);
   font: 700 13px var(--font-sans);
   cursor: pointer;
 }
 
 .np-watch:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(var(--lift-rgb), 0.12);
 }
 
 .np-watch kbd {
@@ -259,7 +259,7 @@ const native = computed(() =>
 }
 
 .np-reveal:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(var(--lift-rgb), 0.05);
 }
 
 .np-main {

@@ -158,7 +158,7 @@ defineExpose({ close: () => (open.value = false) });
     background: var(--bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 -12px 40px rgba(var(--shade-rgb), 0.55);
   }
 
   .menu-panel :deep(.display-toggles .tooltip) {

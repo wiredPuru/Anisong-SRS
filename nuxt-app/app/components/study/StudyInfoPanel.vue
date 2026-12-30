@@ -505,7 +505,7 @@ watch(
 
 .lang-btn.on {
   background: var(--accent-secondary);
-  color: var(--accent-ink);
+  color: var(--accent-secondary-ink);
 }
 
 .lang-btn:disabled {
