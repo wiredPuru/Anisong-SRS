@@ -109,6 +109,7 @@ export function useStudySession(
   const criterion = ref<GradingCriterion>("title");
   // The deck's own schedule, sent back with each review; null for the shared one.
   const schedule = ref<string | null>(null);
+  const hasOwnProgress = ref(false);
   // How this deck hides the picture (null shows it), set in My decks.
   const pictureStyle = ref<AudioFirstStyle | null>(null);
   // This deck's own Random start and Auto Reveal.
@@ -139,6 +140,7 @@ export function useStudySession(
         inMyDecks: boolean;
         criterion: GradingCriterion;
         schedule: string | null;
+        hasOwnProgress: boolean;
         pictureStyle: AudioFirstStyle | null;
         randomStart: boolean;
         autoReveal: MyDeckPlayback["autoReveal"];
@@ -167,6 +169,7 @@ export function useStudySession(
       inMyDecks.value = result.inMyDecks;
       criterion.value = result.criterion;
       schedule.value = result.schedule;
+      hasOwnProgress.value = result.hasOwnProgress;
       pictureStyle.value = result.pictureStyle;
       deckPlayback.value = { randomStart: result.randomStart, autoReveal: result.autoReveal };
       practice.value = result.practice === true;
@@ -317,6 +320,8 @@ export function useStudySession(
     withheldNewCount,
     day,
     criterion,
+    schedule,
+    hasOwnProgress,
     pictureStyle,
     deckPlayback,
     infinite,

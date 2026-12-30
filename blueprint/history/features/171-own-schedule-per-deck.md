@@ -15,6 +15,8 @@ Let one deck keep its own progress, so studying its songs elsewhere does not use
 - Such a deck is left out of Study all, where the same song would come up twice, but still counts on Home and in the forecast.
 - Each review records its schedule, so undo and the daily numbers stay with the right one.
 
+- Added the same day: an "Own schedule" tag on such a deck in My decks and in Study, and the option in the gear in Study, since small text was easy to miss.
+
 ## Verification
 
 - Unit tests; on a copy of the library, turning it on from zero gave 10 new cards and left other decks alone, and a pass and its undo changed only that deck's progress.

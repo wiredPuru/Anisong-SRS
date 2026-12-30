@@ -3685,6 +3685,7 @@ amount that sets its share of the songs, in and outside the library. No
 171. **Own schedule per deck** - done 2026-12-29. Under a My decks entry's gear, off by default: the deck keeps its own progress
     (`deck_track`, migration `0068`), copied from the shared one or from zero. It is left out of Study all, but counts on Home
     and in the forecast. Reviews say which schedule they were for (`ReviewLog.schedule`), so undo restores the right one.
+    Same day: such a deck wears an "Own schedule" tag in My decks and in Study, and the gear in Study has the option too.
 
 172. **Change a slow song at once** - done 2026-12-29. Audio only and Switch source show as soon as a remote clip is loading or
     downloading, and when it fails. Switch source tries the other site, then another of AMQ's three servers

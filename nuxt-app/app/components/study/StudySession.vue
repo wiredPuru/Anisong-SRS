@@ -153,6 +153,8 @@ const {
   withheldNewCount,
   day,
   criterion,
+  schedule,
+  hasOwnProgress,
   pictureStyle,
   deckPlayback,
   infinite,
@@ -1604,7 +1606,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :title="`Open the ${scopeChipLabel} deck page in a new tab`"
           >{{ scopeChipLabel }}</NuxtLink>
           <strong v-else class="scope-name" :title="scopeChipLabel">{{ scopeChipLabel }}</strong>
+          <StudyOwnScheduleTag v-if="schedule" />
           <StudyDeckSettings v-if="studyDeck && inMyDecks" :deck-name="scopeChipLabel" class="header-settings">
+            <StudyDeckSchedule :deck="{ ...studyDeck, label: scopeChipLabel, ownSchedule: schedule !== null, hasOwnProgress }" @changed="refreshStudySession()" />
             <StudyDeckPicture :deck="studyDeck" :deck-name="scopeChipLabel" :model-value="pictureStyle" @changed="pictureStyle = $event" />
             <StudyDeckPlayback :deck="studyDeck" :deck-name="scopeChipLabel" :random-start="randomStart" :auto-reveal="autoReveal" @changed="deckPlayback = { ...deckPlayback, ...$event }" />
             <DeckNewCardsControl v-if="newCardsToday" :deck="studyDeck" :deck-name="scopeChipLabel" :per-day="newCardsToday.limit" @saved="refreshStudySession()" />

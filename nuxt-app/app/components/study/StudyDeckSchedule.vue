@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { MyDeck, MyDeckSchedule } from "~/composables/useMyDecks";
+import type { MyDeck, MyDeckRef, MyDeckSchedule } from "~/composables/useMyDecks";
 
 // Whether a deck shares progress with the other decks or keeps its own.
-const props = defineProps<{ deck: MyDeck }>();
+const props = defineProps<{ deck: MyDeckRef & Pick<MyDeck, "label" | "ownSchedule" | "hasOwnProgress"> }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const choosing = ref(false);

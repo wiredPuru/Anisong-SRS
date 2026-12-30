@@ -38,7 +38,7 @@ function describeSettings(deck: MyDeck): string {
   const picture = deck.pictureStyle && `picture ${pictureStyleName(deck.pictureStyle)}`;
   const { mode, seconds } = autoRevealOf(deck);
   const reveal = mode !== "off" && `reveals after ${seconds}s`;
-  return [deck.ownSchedule && "own schedule", `${deck.newCardsPerDay} new a day`, picture, deck.randomStart && "random start", reveal].filter(Boolean).join(" · ");
+  return [`${deck.newCardsPerDay} new a day`, picture, deck.randomStart && "random start", reveal].filter(Boolean).join(" · ");
 }
 
 const openShared = ref<string | null>(null);
@@ -134,6 +134,7 @@ onMounted(() => {
               <span class="deck-text">
                 <span class="deck-name">{{ deck.label }}</span>
                 <small>{{ describeDeck(deck) }}</small>
+                <StudyOwnScheduleTag v-if="deck.ownSchedule" />
                 <span v-if="deck.dueBy.length > 1 && !deck.day" class="due-by">
                   <span v-for="part in deck.dueBy" :key="part.category" class="due-part">
                     {{ describeCriterion(part.category).track }}

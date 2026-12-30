@@ -8,6 +8,7 @@ import {
 } from "../../utils/cards.ts";
 import { listFeeds } from "../../utils/newCards.ts";
 import { getAnimeLabel, getArtistLabel, getManualDeckLabel } from "../../utils/decks.ts";
+import { hasOwnProgress } from "../../utils/deckSchedule.ts";
 import { getMyDeckOptions, NO_DECK_OPTIONS, isInMyDecks, resolveStudyCriterion } from "../../utils/myDecks.ts";
 import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
 import { parseGradingCriterion } from "../../utils/gradingCriterion.ts";
@@ -78,6 +79,7 @@ export default defineEventHandler((event) => {
       practice: false,
       criterion,
       schedule: null,
+      hasOwnProgress: false,
       ...NO_DECK_OPTIONS,
       offlineHidden: 0,
       newCardsToday: { introduced: 0, limit: 0 },
@@ -100,6 +102,7 @@ export default defineEventHandler((event) => {
     practice: practiceCard !== undefined,
     criterion,
     schedule: listFeeds(criterion, scope.type === "all" ? null : scope)[0]?.schedule ?? null,
+    hasOwnProgress: scope.type !== "all" && hasOwnProgress(scope, criterion),
     ...(scope.type === "all" ? NO_DECK_OPTIONS : getMyDeckOptions({ ...scope, criterion })),
     offlineHidden: offlineHiddenCount(),
     newCardsToday: getNewCardsTodayInfo(scope, criterion),
