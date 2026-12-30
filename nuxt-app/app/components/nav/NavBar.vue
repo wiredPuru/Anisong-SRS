@@ -221,6 +221,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   display: none;
 }
 
+/* Without the logo every link still fits, down to the icon-only rail below. */
+@media (min-width: 821px) and (max-height: 660px) {
+  .nav-logo {
+    display: none;
+  }
+}
+
 /* Icon-only rail for a short window (a phone on its side): eight labelled
    links would not fit its height. --rail-width shrinks to match in main.css. */
 @media (min-width: 821px) and (max-height: 560px) {
