@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, card, cardTrack, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
 import { getDueCardCount, getDueCounts, getNewCardsTodayInfo, getNextDueCard, getPracticeCard } from "./cards.ts";
+import { studyDayStart } from "./dayStart.ts";
 import { deleteManualDeck, listArtistDecks } from "./decks.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import {
@@ -286,7 +287,6 @@ describe("a finished day", () => {
   const passes = (id: number, category: "title" | "artist" = "title") => {
     for (let i = 0; i < 3; i++) recordReview(id, "pass", category);
   };
-  const tomorrow = () => new Date(new Date().setHours(24, 0, 0, 0));
 
   it("is null while anything is due, then counts today's cards and says when more comes", () => {
     const first = addCard("Yui");
@@ -295,19 +295,19 @@ describe("a finished day", () => {
     passes(first.id);
     const day = getStudyDay(first.artist, "title")!;
     expect(day.studied).toBe(1);
-    expect(day.nextAt!.getTime()).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+    expect(day.nextAt!.getTime()).toBe(studyDayStart(db.select().from(card).get()!.nextReviewAt).getTime());
     expect(listMyDecks()).toMatchObject({ decks: [{ day: { studied: 1 } }], allDay: { studied: 1 } });
   });
 
-  it("brings held back new cards at midnight, unless the deck adds none", () => {
+  it("brings held back new cards when the next day starts, unless the deck adds none", () => {
     const first = addCard("Yui");
     addCard("Yui");
     addMyDeck(first.artist);
     setMyDeckNewCards({ ...first.artist, criterion: "title" }, 1);
     passes(getNextDueCard(first.artist)!.id);
-    expect(getStudyDay(first.artist, "title")).toEqual({ studied: 1, nextAt: tomorrow() });
+    expect(getStudyDay(first.artist, "title")).toEqual({ studied: 1, nextAt: studyDayStart(new Date(), 1) });
     setMyDeckNewCards({ ...first.artist, criterion: "title" }, 0);
-    expect(getStudyDay(first.artist, "title")!.nextAt).not.toEqual(tomorrow());
+    expect(getStudyDay(first.artist, "title")!.nextAt).not.toEqual(studyDayStart(new Date(), 1));
   });
 
   it("reads each grading's own schedule, and skips known cards", () => {
@@ -315,7 +315,7 @@ describe("a finished day", () => {
     addMyDeck(artist, "artist");
     passes(id, "artist");
     const { nextReviewAt } = db.select().from(cardTrack).get()!;
-    expect(getStudyDay(artist, "artist")).toEqual({ studied: 1, nextAt: nextReviewAt });
+    expect(getStudyDay(artist, "artist")).toEqual({ studied: 1, nextAt: studyDayStart(nextReviewAt) });
     db.update(card).set({ known: true }).run();
     expect(getStudyDay(artist, "artist")).toEqual({ studied: 1, nextAt: null });
   });

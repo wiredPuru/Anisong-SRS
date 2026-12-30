@@ -1,0 +1,1 @@
+ALTER TABLE `media_library_settings` ADD `day_start_hour` integer DEFAULT 4 NOT NULL;

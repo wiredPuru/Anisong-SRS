@@ -8,7 +8,6 @@ import { getBoxOneStreakRequired } from "./mediaLibrary.ts";
 
 const MAX_BOX = 5;
 const INTERVAL_DAYS: Record<number, number> = { 1: 0, 2: 1, 3: 3, 4: 7, 5: 14 };
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function computeNextBoxState(
   currentBox: number,
@@ -36,7 +35,9 @@ export function computeNextBoxState(
     streak = 0;
   }
 
-  const nextReviewAt = new Date(Date.now() + (INTERVAL_DAYS[box] ?? 0) * DAY_MS);
+  // Same clock time some days on; the card comes due when that study day begins.
+  const nextReviewAt = new Date();
+  nextReviewAt.setDate(nextReviewAt.getDate() + (INTERVAL_DAYS[box] ?? 0));
   return { box, nextReviewAt, streak };
 }
 

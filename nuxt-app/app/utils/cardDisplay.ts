@@ -12,17 +12,20 @@ const DAY_MS = 86_400_000;
  * Compared at day granularity so a card due in a few hours still reads "Today"
  * rather than "in 0d".
  */
-export function dueLabel(card: { nextReviewAt: string }): string {
-  const due = new Date(card.nextReviewAt).getTime();
-  if (!Number.isFinite(due)) return "-";
-  const startOfToday = new Date().setHours(0, 0, 0, 0);
-  const days = Math.round((new Date(due).setHours(0, 0, 0, 0) - startOfToday) / DAY_MS);
-  if (days <= 0) return "Today";
-  return `in ${days}d`;
+/** Study days from now until the card's own, which begins at `hour`; 0 or less is due. */
+function daysUntilDue(card: { nextReviewAt: string }, hour: number): number {
+  const dayOf = (at: Date) => Date.UTC(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < hour ? 1 : 0)) / DAY_MS;
+  return dayOf(new Date(card.nextReviewAt)) - dayOf(new Date());
 }
 
-export function isDueNow(card: { nextReviewAt: string }): boolean {
-  return new Date(card.nextReviewAt).getTime() <= Date.now();
+export function dueLabel(card: { nextReviewAt: string }, dayStartHour: number): string {
+  const days = daysUntilDue(card, dayStartHour);
+  if (!Number.isFinite(days)) return "-";
+  return days <= 0 ? "Today" : `in ${days}d`;
+}
+
+export function isDueNow(card: { nextReviewAt: string }, dayStartHour: number): boolean {
+  return daysUntilDue(card, dayStartHour) <= 0;
 }
 
 /**

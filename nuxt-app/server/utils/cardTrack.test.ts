@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { db } from "../db/client.ts";
 import { card } from "../db/schema.ts";
+import { studyDayStart } from "./dayStart.ts";
 import {
   trackBoxExpr,
   trackDueBeforeCondition,
@@ -56,14 +57,14 @@ describe("trackDueCondition", () => {
 
   it("compares the card's own column on the title criterion", () => {
     const { sql: text } = conditionSql("title", NOW);
-    expect(text).toContain(`"card"."next_review_at" <=`);
+    expect(text).toContain(`"card"."next_review_at" <`);
     expect(text).not.toContain("card_track");
   });
 
-  it.each(NON_TITLE)("compares the %s track against the same instant in unix seconds", (criterion) => {
+  it.each(NON_TITLE)("compares the %s track against the start of the next study day in unix seconds", (criterion) => {
     const { sql: text, params } = conditionSql(criterion, NOW);
     expect(text).toContain("card_track");
-    expect(params).toContain(Math.floor(NOW.getTime() / 1000));
+    expect(params).toContain(studyDayStart(NOW, 1).getTime() / 1000);
   });
 });
 

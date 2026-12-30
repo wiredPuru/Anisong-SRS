@@ -1,7 +1,8 @@
-import { asc, count, eq, inArray, lte } from "drizzle-orm";
+import { asc, count, eq, inArray, lt } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { card, kanjiCard } from "../db/schema.ts";
 import type { KanjiEntry } from "./kanjiData.ts";
+import { studyDayStart } from "./dayStart.ts";
 import { extractKanji, lookupKanji } from "./kanjiLookup.ts";
 import { getCardWithDetails, type CardWithDetails } from "./cards.ts";
 import { getBoxOneStreakRequired } from "./mediaLibrary.ts";
@@ -74,7 +75,7 @@ function withEntry(row: KanjiCardRow): KanjiStudyItem | null {
 }
 
 export function countDueKanji(now: Date = new Date()): number {
-  return db.select({ value: count() }).from(kanjiCard).where(lte(kanjiCard.nextReviewAt, now)).get()?.value ?? 0;
+  return db.select({ value: count() }).from(kanjiCard).where(lt(kanjiCard.nextReviewAt, studyDayStart(now, 1))).get()?.value ?? 0;
 }
 
 export function addKanjiCards(chars: string[], sourceCardId?: number): { added: number; alreadyAdded: number } {
@@ -113,7 +114,7 @@ export function getNextKanji(now: Date = new Date()): {
   const row = db
     .select()
     .from(kanjiCard)
-    .where(lte(kanjiCard.nextReviewAt, now))
+    .where(lt(kanjiCard.nextReviewAt, studyDayStart(now, 1)))
     .orderBy(asc(kanjiCard.nextReviewAt), asc(kanjiCard.createdAt))
     .get();
   const kanji = row ? withEntry(row) : null;

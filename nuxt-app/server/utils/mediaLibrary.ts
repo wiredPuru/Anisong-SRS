@@ -97,6 +97,25 @@ export function setBoxOneStreakRequired(required: number): { error: string } | {
   return { boxOneStreakRequired: required };
 }
 
+export const DEFAULT_DAY_START_HOUR = 4;
+
+/** The local hour a new study day begins: due cards, daily new cards and stats all turn over then. */
+export function getDayStartHour(): number {
+  const row = db.select({ hour: mediaLibrarySettings.dayStartHour }).from(mediaLibrarySettings).where(eq(mediaLibrarySettings.id, SETTINGS_ID)).get();
+  return row?.hour ?? DEFAULT_DAY_START_HOUR;
+}
+
+export function setDayStartHour(hour: unknown): { error: string } | { dayStartHour: number } {
+  if (typeof hour !== "number" || !Number.isInteger(hour) || hour < 0 || hour > 23) {
+    return { error: "The day must start at a whole hour from 0 to 23." };
+  }
+  db.insert(mediaLibrarySettings)
+    .values({ id: SETTINGS_ID, dayStartHour: hour })
+    .onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { dayStartHour: hour } })
+    .run();
+  return { dayStartHour: hour };
+}
+
 export function getStreamCacheMaxBytes(): number {
   const row = db
     .select()

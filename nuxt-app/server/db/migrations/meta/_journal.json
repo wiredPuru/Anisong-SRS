@@ -505,6 +505,13 @@
       "when": 1798649726576,
       "tag": "0071_discover_dismissed",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1798650297358,
+      "tag": "0072_day_start_hour",
+      "breakpoints": true
     }
   ]
 }

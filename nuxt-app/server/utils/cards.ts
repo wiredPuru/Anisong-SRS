@@ -8,7 +8,8 @@ import { animeCoverUrl } from "./animeCoverSql.ts";
 import type { AudioFirstStyle } from "./cardAudioFirst.ts";
 import { cardStatusExpr, type CardStatus } from "./cardStatus.ts";
 import { offlinePlayableCondition } from "./offlinePlayable.ts";
-import { getThemesOnly, isPathWithinLibrary } from "./mediaLibrary.ts";
+import { getDayStartHour, getThemesOnly, isPathWithinLibrary } from "./mediaLibrary.ts";
+import { studyDayNumber } from "./dayStart.ts";
 import { trackBoxExpr, trackDueCondition, trackNextReviewAtExpr, trackStreakExpr, type ScheduleKey } from "./cardTrack.ts";
 import { criterionCategories, DEFAULT_GRADING_CRITERION, GRADING_CATEGORIES, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
 import { getOrCreateArtist } from "./lookup.ts";
@@ -339,7 +340,7 @@ function allowedNewItems(feeds: readonly DeckFeed[], filters: StudyFilters | nul
           .map(({ cardId }) => ({ deckId: feed.id, cardId, category, schedule: feed.schedule })),
       ),
     );
-  const dayKey = Math.floor(Date.now() / DAY_MS);
+  const dayKey = studyDayNumber(new Date(), getDayStartHour());
   const drawn = drawNewCards(feeds, introducedTodayByFeed(feeds), candidates, (id) => dailyTieBreakRank(id, dayKey));
   return new Set(drawn.map(({ schedule, category, cardId }) => itemKey(schedule, category, cardId)));
 }
@@ -408,8 +409,6 @@ function notBuried(excludedIds: readonly number[]) {
   return excludedIds.length > 0 ? notInArray(card.id, [...excludedIds]) : undefined;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function mix32(value: number): number {
   let x = value >>> 0;
   x ^= x >>> 16;
@@ -431,7 +430,7 @@ function dailyTieBreakRank(id: number, dayKey: number): number {
 
 // Cards due together (e.g. a bulk import, or several box-1 fails from the
 // same session) share the same nextReviewAt. Ties break by a per-card rank
-// seeded on the calendar day (UTC) rather than Math.random(): a genuinely
+// seeded on the study day rather than Math.random(): a genuinely
 // more-overdue card (an earlier day) still wins, and same-day ties get a
 // pseudo-random order that only changes when the day rolls over - instead of
 // the same fixed row-insertion order forever, without reshuffling on every
@@ -445,17 +444,18 @@ export function pickRandomDueOrder<T extends { id: number; nextReviewAt: Date }>
   pool: readonly T[],
   count: number,
   now: Date = new Date(),
+  hour = getDayStartHour(),
 ): T[] {
-  const dayKey = Math.floor(now.getTime() / DAY_MS);
+  const dayKey = studyDayNumber(now, hour);
   const remaining = [...pool];
   const picks: T[] = [];
 
   while (remaining.length > 0 && picks.length < count) {
-    const earliestDay = Math.floor(remaining[0].nextReviewAt.getTime() / DAY_MS);
+    const earliestDay = studyDayNumber(remaining[0].nextReviewAt, hour);
     let chosenIndex = -1;
     let chosenRank = -1;
     for (let index = 0; index < remaining.length; index += 1) {
-      if (Math.floor(remaining[index].nextReviewAt.getTime() / DAY_MS) !== earliestDay) continue;
+      if (studyDayNumber(remaining[index].nextReviewAt, hour) !== earliestDay) continue;
       const rank = dailyTieBreakRank(remaining[index].id, dayKey);
       if (chosenIndex === -1 || rank < chosenRank) {
         chosenIndex = index;
@@ -478,18 +478,19 @@ function pickNextDue<T extends DuePoolEntry>(
   learningIds: ReadonlySet<number>,
   recentIds: readonly number[],
   now: Date,
+  hour: number,
 ): T | undefined {
   const reviews = remaining.filter((entry) => entry.box >= 2);
-  if (reviews.length > 0) return pickRandomDueOrder(reviews, 1, now)[0];
+  if (reviews.length > 0) return pickRandomDueOrder(reviews, 1, now, hour)[0];
 
   const recent = new Set(recentIds);
   const learning = remaining.filter((entry) => entry.box === 1 && learningIds.has(entry.id));
   const settled = learning.filter((entry) => !recent.has(entry.id));
-  if (settled.length > 0) return pickRandomDueOrder(settled, 1, now)[0];
+  if (settled.length > 0) return pickRandomDueOrder(settled, 1, now, hour)[0];
 
   if (learning.length < LEARNING_BACKLOG_CAP) {
     const fresh = remaining.filter((entry) => entry.box === 1 && !learningIds.has(entry.id));
-    if (fresh.length > 0) return pickRandomDueOrder(fresh, 1, now)[0];
+    if (fresh.length > 0) return pickRandomDueOrder(fresh, 1, now, hour)[0];
   }
   return [...learning].sort((a, b) => recentIds.lastIndexOf(a.id) - recentIds.lastIndexOf(b.id))[0];
 }
@@ -514,6 +515,7 @@ export function orderDueQueue<T extends DuePoolEntry>(
   recentIds: readonly number[],
   count: number,
   now: Date = new Date(),
+  hour = getDayStartHour(),
 ): T[] {
   const remaining = [...pool];
   const recent = [...recentIds];
@@ -521,7 +523,7 @@ export function orderDueQueue<T extends DuePoolEntry>(
   const picks: T[] = [];
 
   while (picks.length < count) {
-    const next = pickNextDue(remaining, learningIds, recent, now);
+    const next = pickNextDue(remaining, learningIds, recent, now, hour);
     if (!next) break;
     picks.push(next);
     remaining.splice(remaining.indexOf(next), 1);
@@ -600,9 +602,10 @@ export function pickPracticeId(
   recentIds: readonly number[],
   preferId: number | null = null,
   now: Date = new Date(),
+  hour = getDayStartHour(),
 ): number | undefined {
   if (preferId !== null && pool.some((entry) => entry.id === preferId)) return preferId;
-  const dayKey = Math.floor(now.getTime() / DAY_MS);
+  const dayKey = studyDayNumber(now, hour);
   const recent = new Set(recentIds);
   const byAge = (a: PracticeEntry, b: PracticeEntry) =>
     a.lastReviewedAt - b.lastReviewedAt || dailyTieBreakRank(a.id, dayKey) - dailyTieBreakRank(b.id, dayKey);

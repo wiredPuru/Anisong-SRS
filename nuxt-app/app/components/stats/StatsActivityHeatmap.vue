@@ -17,16 +17,14 @@ function heatmapCellTitle(day: ReviewHeatmapDay): string {
 
 const heatmapView = ref<"month" | "year">("month");
 
-const monthHeatmap = computed(() => {
-  const allDays = props.heatmap.weeks.flatMap((week) => week.days);
-  return buildMonthHeatmap(allDays, currentMonthKey());
-});
+const allDays = computed(() => props.heatmap.weeks.flatMap((week) => week.days));
 
-const monthSummary = computed(() => {
-  const today = new Date();
-  const todayKey = `${currentMonthKey(today)}-${String(today.getDate()).padStart(2, "0")}`;
-  return summarizeMonth(monthHeatmap.value, todayKey);
-});
+// The server's today, since the day starts at the hour set in Settings.
+const todayKey = computed(() => allDays.value.findLast((day) => !day.future)?.date ?? "");
+
+const monthHeatmap = computed(() => buildMonthHeatmap(allDays.value, todayKey.value.slice(0, 7) || currentMonthKey()));
+
+const monthSummary = computed(() => summarizeMonth(monthHeatmap.value, todayKey.value));
 
 function monthCellClass(cell: MonthHeatmapCell): string {
   if (!cell.date || cell.future || cell.count === 0) return "heat-0";

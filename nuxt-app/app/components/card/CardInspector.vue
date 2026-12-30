@@ -109,6 +109,8 @@ function onKeydown(event: KeyboardEvent) {
   playRequested.value = true;
 }
 
+const { hour: dayStartHour, load: loadDayStartHour } = useDayStartHour();
+onMounted(loadDayStartHour);
 onMounted(() => window.addEventListener("keydown", onKeydown));
 onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
@@ -356,8 +358,8 @@ async function toggleAudioFirst(target: CardWithDetails) {
 
         <div v-if="showSchedule" class="inspector-tiles">
           <div class="tile">
-            <span class="tile-value" :class="{ 'due-now': isDueNow(card) }">{{
-              dueLabel(card)
+            <span class="tile-value" :class="{ 'due-now': isDueNow(card, dayStartHour) }">{{
+              dueLabel(card, dayStartHour)
             }}</span>
             <span class="tile-label">Due</span>
           </div>

@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { card, cardTrack, deckCard, deckTrack, myDeck, reviewLog, song } from "../db/schema.ts";
+import { studyDayStart } from "./dayStart.ts";
 import { trackBoxExpr, trackStreakExpr, type ScheduleKey } from "./cardTrack.ts";
 import { criterionCategories, isTitleCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
 
@@ -121,7 +122,7 @@ export function trackPopulationCondition(criterion: GradingCriterion) {
 
 /** Cards whose first review on this track was today. */
 function firstReviewedToday(criterion: GradingCriterion, schedule: ScheduleKey) {
-  const startOfToday = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
+  const startOfToday = Math.floor(studyDayStart().getTime() / 1000);
   if (schedule) {
     // A review of a card with no row yet was logged with the empty due date 0.
     // The row has to be there still: starting the deck over clears it.

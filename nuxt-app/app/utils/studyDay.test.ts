@@ -12,9 +12,10 @@ describe("describeStudyDay", () => {
     expect(describeStudyDay({ studied: 2, nextAt: null }, now).detail).toBe("2 cards studied");
   });
 
-  it("does not call the day done while cards are still coming today", () => {
-    expect(describeStudyDay({ studied: 3, nextAt: at(29, 22) }, now)).toEqual({ done: false, title: "Done for now", detail: "3 cards studied · more at 10:00 PM" });
-    expect(describeStudyDay({ studied: 0, nextAt: at(29, 22) }, now).title).toBe("Nothing due yet");
+  it("gives the time after midnight, while the study day still runs", () => {
+    const lateNight = new Date(2026, 11, 29, 2);
+    expect(describeStudyDay({ studied: 3, nextAt: at(29, 4) }, lateNight)).toEqual({ done: true, title: "Done for today", detail: "3 cards studied · more at 4:00 AM" });
+    expect(describeStudyDay({ studied: 0, nextAt: at(30, 4) }, lateNight).detail).toBe("more tomorrow");
   });
 
   it("does not claim study that never happened", () => {

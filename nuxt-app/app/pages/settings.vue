@@ -3,6 +3,7 @@ const { data, pending, error, refresh } = await useFetch<{
   libraryPaths: string[];
   defaultDownloadFolder: string | null;
   boxOneStreakRequired: number;
+  dayStartHour: number;
   streamCacheMaxBytes: number;
   streamCachePath: string;
   playbackMode: "auto" | "audioOnly";
@@ -410,9 +411,10 @@ async function importDeck() {
 
             <template v-else-if="activeSection === 'study'">
               <p class="section-hint">
-                Choose how many never-studied cards each of My decks adds per day, and how many correct answers a new card
-                needs before it graduates.
+                Choose when a new day starts, how many never-studied cards each of My decks adds per day, and how many
+                correct answers a new card needs before it graduates.
               </p>
+              <SettingsDayStartControl :hour="data.dayStartHour" @saved="refresh" />
               <SettingsDeckNewCards />
               <SettingsBoxOneStreakControl :required="data.boxOneStreakRequired" @saved="refresh" />
             </template>

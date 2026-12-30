@@ -191,19 +191,19 @@ describe("pickRandomDueOrder", () => {
     expect(new Set(picks.map((c) => c.id)).size).toBe(4);
   });
 
-  it("treats two timestamps just minutes apart but on different calendar days as different buckets", () => {
+  it("treats two timestamps just minutes apart but on different study days as different buckets", () => {
     const pool: Pooled[] = [
-      { id: 1, nextReviewAt: new Date("2026-09-04T23:59:00.000Z") },
-      { id: 2, nextReviewAt: new Date("2026-09-05T00:01:00.000Z") },
+      { id: 1, nextReviewAt: new Date(2026, 8, 5, 3, 59) },
+      { id: 2, nextReviewAt: new Date(2026, 8, 5, 4, 1) },
     ];
     const [first] = pickRandomDueOrder(pool, 1, seedDay);
     expect(first.id).toBe(1);
   });
 
-  it("treats two timestamps far apart but on the same calendar day as tied", () => {
+  it("treats two timestamps far apart but on the same study day as tied", () => {
     const pool: Pooled[] = [
-      { id: 1, nextReviewAt: new Date("2026-09-05T00:01:00.000Z") },
-      { id: 2, nextReviewAt: new Date("2026-09-05T23:59:00.000Z") },
+      { id: 1, nextReviewAt: new Date(2026, 8, 5, 4, 1) },
+      { id: 2, nextReviewAt: new Date(2026, 8, 6, 3, 59) },
     ];
     const pickedOnSeedDay = pickRandomDueOrder(pool, 1, seedDay)[0].id;
     const pickedOnNextSeedDay = pickRandomDueOrder(pool, 1, nextSeedDay)[0].id;
@@ -217,7 +217,7 @@ describe("rotationCondition grading criterion", () => {
 
   it("reads the title track from the card row", () => {
     const { sql: text } = dueSql("title");
-    expect(text).toContain(`"card"."next_review_at" <=`);
+    expect(text).toContain(`"card"."next_review_at" <`);
     expect(text).not.toContain("card_track");
   });
 

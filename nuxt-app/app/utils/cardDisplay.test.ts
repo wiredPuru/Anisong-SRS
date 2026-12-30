@@ -22,23 +22,27 @@ describe("dueLabel / isDueNow", () => {
     ({ nextReviewAt: new Date(parts[0], parts[1], parts[2], parts[3] ?? 0).toISOString() });
 
   it("reads Today for a card overdue by days", () => {
-    expect(dueLabel(at(2026, 8, 20))).toBe("Today");
-    expect(isDueNow(at(2026, 8, 20))).toBe(true);
+    expect(dueLabel(at(2026, 8, 20), 4)).toBe("Today");
+    expect(isDueNow(at(2026, 8, 20), 4)).toBe(true);
   });
 
-  it("reads Today for a card due later today, which is not yet due now", () => {
-    expect(dueLabel(at(2026, 8, 26, 18))).toBe("Today");
-    expect(isDueNow(at(2026, 8, 26, 18))).toBe(false);
+  it("is due all through the study day it falls in, up to the start of the next", () => {
+    for (const card of [at(2026, 8, 26, 18), at(2026, 8, 27, 3)]) {
+      expect(dueLabel(card, 4)).toBe("Today");
+      expect(isDueNow(card, 4)).toBe(true);
+    }
+    expect(dueLabel(at(2026, 8, 27, 4), 4)).toBe("in 1d");
+    expect(isDueNow(at(2026, 8, 27, 4), 4)).toBe(false);
+    expect(dueLabel(at(2026, 8, 27, 3), 0)).toBe("in 1d");
   });
 
-  it("counts whole calendar days ahead", () => {
-    expect(dueLabel(at(2026, 8, 27, 1))).toBe("in 1d");
-    expect(dueLabel(at(2026, 9, 10))).toBe("in 14d");
+  it("counts whole study days ahead", () => {
+    expect(dueLabel(at(2026, 9, 10, 5), 4)).toBe("in 14d");
   });
 
   it("reads - for an unparseable date", () => {
-    expect(dueLabel({ nextReviewAt: "not a date" })).toBe("-");
-    expect(isDueNow({ nextReviewAt: "not a date" })).toBe(false);
+    expect(dueLabel({ nextReviewAt: "not a date" }, 4)).toBe("-");
+    expect(isDueNow({ nextReviewAt: "not a date" }, 4)).toBe(false);
   });
 });
 

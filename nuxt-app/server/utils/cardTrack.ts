@@ -1,7 +1,8 @@
-import { and, eq, getTableName, lt, lte, sql } from "drizzle-orm";
+import { and, eq, getTableName, lt, sql } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { db } from "../db/client.ts";
 import { card, cardTrack, deckTrack } from "../db/schema.ts";
+import { studyDayStart } from "./dayStart.ts";
 import { isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 
 // A card with no row for the criterion being studied is new and immediately
@@ -64,16 +65,14 @@ export function trackNextReviewAtExpr(criterion: GradingCriterion, schedule: Sch
 // The comparison lives here rather than at the call sites because a raw SQL
 // expression carries no timestamp mapper, so the Date has to be converted to
 // unix seconds explicitly on the way in.
-export function trackDueCondition(criterion: GradingCriterion, now: Date = new Date(), schedule: ScheduleKey = null) {
-  if (isTitleCriterion(criterion) && !schedule) return lte(card.nextReviewAt, now);
-  return sql`${trackNextReviewAtExpr(criterion, schedule)} <= ${Math.floor(now.getTime() / 1000)}`;
-}
-
-// Strictly before, for a forecast window's exclusive end; same seconds
-// conversion as trackDueCondition above.
 export function trackDueBeforeCondition(criterion: GradingCriterion, before: Date, schedule: ScheduleKey = null) {
   if (isTitleCriterion(criterion) && !schedule) return lt(card.nextReviewAt, before);
   return sql`${trackNextReviewAtExpr(criterion, schedule)} < ${Math.floor(before.getTime() / 1000)}`;
+}
+
+/** Due at any time in the current study day, so everything for a day comes up as it begins. */
+export function trackDueCondition(criterion: GradingCriterion, now: Date = new Date(), schedule: ScheduleKey = null) {
+  return trackDueBeforeCondition(criterion, studyDayStart(now, 1), schedule);
 }
 
 export type StoredTrackState = TrackState & { nextReviewAt: Date };

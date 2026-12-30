@@ -25,9 +25,9 @@ export function describeStudyDay({ studied, nextAt }: StudyDay, now: Date = new 
   const next = nextAt === null ? null : new Date(nextAt);
   const dayOf = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
   const days = next ? dayOf(next) - dayOf(now) : null;
-  const laterToday = days !== null && days <= 0;
-  const done = studied > 0 && !laterToday;
-  const title = done ? "Done for today" : laterToday ? (studied > 0 ? "Done for now" : "Nothing due yet") : "Nothing due today";
+  // Everything for a study day is due from its start, so nothing more can come in this one.
+  const done = studied > 0;
+  const title = done ? "Done for today" : "Nothing due today";
   const count = studied > 0 && `${studied} ${studied === 1 ? "card" : "cards"} studied`;
   return { done, title, detail: [count, next && describeNext(next, days!)].filter(Boolean).join(" · ") };
 }

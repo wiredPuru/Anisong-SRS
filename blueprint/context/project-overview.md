@@ -4092,6 +4092,11 @@ and the original archive at
 | 4 | 7 days |
 | 5 (max) | 14 days |
 
+A card is due from the start of the study day its date falls in, not from the exact time
+(`study-day-start-hour` fix, 2026-12-30). A study day starts at `dayStartHour` in
+`MediaLibrarySettings` (integer, default `4`, migration `0072`, Settings > Study pacing), which daily
+new cards, My decks, Kanji Study, streaks and stats also follow (`server/utils/dayStart.ts`).
+
 Box 1's 0-day interval is what lets a failed card resurface later in the
 same study session purely by calling `/api/study/next` again - there is no
 stored session queue.

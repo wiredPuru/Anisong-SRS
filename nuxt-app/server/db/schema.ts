@@ -212,6 +212,8 @@ export const mediaLibrarySettings = sqliteTable("media_library_settings", {
   // Unused since new cards are paced per deck (myDeck.newCardsPerDay).
   dailyNewCardLimit: integer("daily_new_card_limit"),
   boxOneStreakRequired: integer("box_one_streak_required").notNull().default(2),
+  // The local hour a new study day begins, 0 to 23.
+  dayStartHour: integer("day_start_hour").notNull().default(4),
   streamCacheMaxBytes: integer("stream_cache_max_bytes").notNull().default(1_073_741_824),
   playbackMode: text("playback_mode").$type<"auto" | "audioOnly">().notNull().default("auto"),
   autoDownload: integer("auto_download", { mode: "boolean" }).notNull().default(false),

@@ -9,6 +9,7 @@ import {
   trackNextReviewAtExpr,
   trackStreakExpr,
 } from "./cardTrack.ts";
+import { studyDateExpr, studyDayStart } from "./dayStart.ts";
 import { getCardsByIds, getDueCardCount, getOwnScheduleDue, studyMembers } from "./cards.ts";
 import { anyDeckMembers, bySchedule, listOwnFeeds, trackPopulationCondition } from "./newCards.ts";
 import { isInsertSlot } from "./themeSlot.ts";
@@ -105,11 +106,6 @@ export function getOverallStats(criterion: GradingCriterion = DEFAULT_GRADING_CR
   return { ...deriveCounts(row.totalReviews, row.passCount), streakDays: getStudyStreak(criterion) };
 }
 
-// SQLite's date() treats a bare integer as a Julian day, not unix seconds, so
-// the 'unixepoch' modifier is required; 'localtime' matches how a single
-// local user reads "today" rather than the UTC calendar day.
-const reviewDateExpr = sql<string>`date(${reviewLog.reviewedAt}, 'unixepoch', 'localtime')`;
-
 export function toLocalDateKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -147,14 +143,15 @@ export function currentStreakFromDates(dates: Iterable<string>, todayKey: string
 }
 
 export function getStudyStreak(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): number {
+  const reviewDate = studyDateExpr(reviewLog.reviewedAt);
   const rows = db
-    .selectDistinct({ date: reviewDateExpr })
+    .selectDistinct({ date: reviewDate })
     .from(reviewLog)
     .where(reviewsFor(criterion))
     .all();
   return currentStreakFromDates(
     rows.map((r) => r.date),
-    toLocalDateKey(new Date()),
+    toLocalDateKey(studyDayStart()),
   );
 }
 
@@ -162,17 +159,18 @@ export function getReviewTimeline(
   range: ReviewTimelineRange,
   criterion: GradingCriterion = DEFAULT_GRADING_CRITERION,
 ): ReviewTimelineEntry[] {
+  const reviewDate = studyDateExpr(reviewLog.reviewedAt);
   const query = db
-    .select({ date: reviewDateExpr, totalReviews: count(reviewLog.id), passCount: passCountExpr })
+    .select({ date: reviewDate, totalReviews: count(reviewLog.id), passCount: passCountExpr })
     .from(reviewLog);
 
   const rows =
     range === "all"
-      ? query.where(reviewsFor(criterion)).groupBy(reviewDateExpr).orderBy(reviewDateExpr).all()
+      ? query.where(reviewsFor(criterion)).groupBy(reviewDate).orderBy(reviewDate).all()
       : query
           .where(and(reviewsFor(criterion), gte(reviewLog.reviewedAt, daysAgo(Number(range) - 1))))
-          .groupBy(reviewDateExpr)
-          .orderBy(reviewDateExpr)
+          .groupBy(reviewDate)
+          .orderBy(reviewDate)
           .all();
 
   return rows.map((row) => ({
@@ -225,10 +223,7 @@ export function rollingPassRates(entries: ReviewTimelineEntry[], windowDays: num
 }
 
 function daysAgo(days: number): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - days);
-  return d;
+  return studyDayStart(new Date(), -days);
 }
 
 export function listArtistStats(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): ArtistStats[] {
@@ -521,10 +516,8 @@ export function shapeForecast(input: ReviewForecastInput): ReviewForecast {
 }
 
 export function getReviewForecast(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): ReviewForecast {
-  const dayKeys = forecastDayKeys(new Date(), FORECAST_DAYS);
-  const endExclusive = new Date();
-  endExclusive.setHours(0, 0, 0, 0);
-  endExclusive.setDate(endExclusive.getDate() + FORECAST_DAYS);
+  const dayKeys = forecastDayKeys(studyDayStart(), FORECAST_DAYS);
+  const endExclusive = studyDayStart(new Date(), FORECAST_DAYS);
   // Study only serves the title track from My decks, so the forecast stays inside them.
   const population = isTitleCriterion(criterion) ? studyMembers(criterion) : trackPopulationCondition(criterion);
   // Suspended and known cards are never served, so the forecast leaves them out
@@ -535,7 +528,7 @@ export function getReviewForecast(criterion: GradingCriterion = DEFAULT_GRADING_
   const own = listOwnFeeds().filter((feed) => feed.schedule && (feed.serves as string[]).includes(criterion));
   const groups = [{ schedule: null as string | null, population }, ...bySchedule(own).map(([schedule, feeds]) => ({ schedule, population: anyDeckMembers(feeds) }))];
   const dueByDate = groups.flatMap(({ schedule, population }) => {
-    const dueDateExpr = sql<string>`date(${trackNextReviewAtExpr(criterion, schedule)}, 'unixepoch', 'localtime')`;
+    const dueDateExpr = studyDateExpr(sql`${trackNextReviewAtExpr(criterion, schedule)}`);
     return db
       .select({ date: dueDateExpr, count: count(card.id) })
       .from(card)
@@ -903,16 +896,17 @@ export function shapeReviewHeatmap(input: ReviewHeatmapInput): ReviewHeatmap {
 const HEATMAP_WEEKS = 53;
 
 export function getReviewHeatmap(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): ReviewHeatmap {
-  const today = new Date();
+  const reviewDate = studyDateExpr(reviewLog.reviewedAt);
+  const today = studyDayStart();
   const dayKeys = heatmapDayKeys(today, HEATMAP_WEEKS);
   const [y, m, d] = dayKeys[0]!.split("-").map(Number);
-  const startDate = new Date(y!, m! - 1, d);
+  const startDate = new Date(y!, m! - 1, d, today.getHours());
 
   const countsByDate = db
-    .select({ date: reviewDateExpr, count: count(reviewLog.id) })
+    .select({ date: reviewDate, count: count(reviewLog.id) })
     .from(reviewLog)
     .where(and(reviewsFor(criterion), gte(reviewLog.reviewedAt, startDate)))
-    .groupBy(reviewDateExpr)
+    .groupBy(reviewDate)
     .all();
 
   return shapeReviewHeatmap({ countsByDate, dayKeys, todayKey: toLocalDateKey(today) });
@@ -979,14 +973,15 @@ export function shapeStudyRecords(input: StudyRecordsInput): StudyRecords {
 }
 
 export function getStudyRecords(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): StudyRecords {
+  const reviewDate = studyDateExpr(reviewLog.reviewedAt);
   const dayCounts = db
-    .select({ date: reviewDateExpr, count: count(reviewLog.id) })
+    .select({ date: reviewDate, count: count(reviewLog.id) })
     .from(reviewLog)
     .where(reviewsFor(criterion))
-    .groupBy(reviewDateExpr)
+    .groupBy(reviewDate)
     .all();
 
-  return shapeStudyRecords({ dayCounts, todayKey: toLocalDateKey(new Date()) });
+  return shapeStudyRecords({ dayCounts, todayKey: toLocalDateKey(studyDayStart()) });
 }
 
 export const RHYTHM_MIN_REVIEWS = 5;
@@ -1050,10 +1045,8 @@ export function shapeStudyRhythm(input: StudyRhythmInput): StudyRhythm {
 }
 
 export function getStudyRhythm(criterion: GradingCriterion = DEFAULT_GRADING_CRITERION): StudyRhythm {
-  const clockPart = (format: "%H" | "%w") =>
-    sql<number>`cast(strftime(${format}, ${reviewLog.reviewedAt}, 'unixepoch', 'localtime') as integer)`;
-  const hourExpr = clockPart("%H");
-  const weekdayExpr = clockPart("%w");
+  const hourExpr = sql<number>`cast(strftime('%H', ${reviewLog.reviewedAt}, 'unixepoch', 'localtime') as integer)`;
+  const weekdayExpr = sql<number>`cast(strftime('%w', ${studyDateExpr(reviewLog.reviewedAt)}) as integer)`;
 
   const hourRows = db
     .select({ hour: hourExpr, totalReviews: count(reviewLog.id), passCount: passCountExpr })
