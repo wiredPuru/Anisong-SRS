@@ -73,3 +73,26 @@ export function listenDeckProgress(queue: ListenRequestQueue): { played: number;
     total: queue.entries.filter((entry) => entry.origin === "deck").length,
   };
 }
+
+/** Adds songs to the end, leaving out any still waiting or playing. A queue that had run out carries on with the first new one. */
+export function appendDeckTracks(queue: ListenRequestQueue, tracks: ListenTrack[]): ListenRequestQueue {
+  const waiting = new Set(queue.finished ? [] : queue.entries.slice(queue.index).map((entry) => entry.track.key));
+  const added = tracks.filter((track) => !waiting.has(track.key) && waiting.add(track.key));
+  if (!added.length) return queue;
+  return {
+    entries: [...queue.entries, ...added.map((track, i) => ({ entryId: queue.nextEntryId + i, origin: "deck" as const, track }))],
+    index: queue.finished ? queue.entries.length : queue.index,
+    finished: false,
+    nextEntryId: queue.nextEntryId + added.length,
+  };
+}
+
+export function upcomingDeckEntries(queue: ListenRequestQueue): ListenQueueEntry[] {
+  return queue.finished ? [] : queue.entries.slice(queue.index + 1).filter((entry) => entry.origin === "deck");
+}
+
+/** Drops the deck's songs still to come; the current song and requests stay. */
+export function dropUpcomingDeck(queue: ListenRequestQueue): ListenRequestQueue {
+  if (!upcomingDeckEntries(queue).length) return queue;
+  return { ...queue, entries: queue.entries.filter((entry, i) => i <= queue.index || entry.origin === "request") };
+}

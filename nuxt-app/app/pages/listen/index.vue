@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import type { StudyFilters } from "~/utils/studyFilters";
-import type { CardWithDetails, StudyScope } from "~/composables/useStudySession";
+import type { CardWithDetails } from "~/composables/useStudySession";
 import { buildSourceLinks } from "~/utils/sourceLinks";
 import { scopeToQuery, type ScopePick } from "~/utils/scopePick";
 import type { HotkeyActionId } from "~/utils/hotkeys";
 import type { ListenMediaTime } from "~/composables/useListenLyrics";
 import { lyricsBandMode } from "~/utils/listenLyrics";
+import { difficultyLabel, readStoredDifficulties, type ListenScope } from "~/utils/discover";
+import type { PartyDifficulties } from "~/utils/endlessDifficulties";
 import { listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
 
 const route = useRoute();
 
-type ScopeResult = { valid: true; scope: StudyScope } | { valid: false };
+type ScopeResult = { valid: true; scope: ListenScope } | { valid: false };
 
 // The same ?type=&id= links /study reads; a bare /listen plays every card.
 const scopeResult = computed<ScopeResult>(() => {
   const type = route.query.type;
   if (type === undefined || type === "all") return { valid: true, scope: { type: "all" } };
+  if (type === "discover") return { valid: true, scope: { type: "discover" } };
   if (type === "artist" || type === "anime" || type === "created") {
     const idRaw = route.query.id;
     const id = Number(idRaw);
@@ -25,7 +28,8 @@ const scopeResult = computed<ScopeResult>(() => {
   }
   return { valid: false };
 });
-const scope = computed<StudyScope | null>(() => (scopeResult.value.valid ? scopeResult.value.scope : null));
+const scope = computed<ListenScope | null>(() => (scopeResult.value.valid ? scopeResult.value.scope : null));
+const deckScope = computed(() => (scope.value?.type === "discover" ? null : scope.value));
 
 // Resolved before the session is created: its first fetch fires during setup
 // and prefetches against these values.
@@ -71,6 +75,24 @@ function applyFilters(next: StudyFilters) {
   showFilters.value = false;
 }
 
+const DISCOVER_STORAGE_KEY = "gaqSrs:discoverDifficulties";
+function loadDifficulties(): PartyDifficulties {
+  if (!import.meta.client) return null;
+  try {
+    return readStoredDifficulties(localStorage.getItem(DISCOVER_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+const difficulties = ref<PartyDifficulties>(loadDifficulties());
+watch(difficulties, (value) => {
+  try {
+    localStorage.setItem(DISCOVER_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // The mix still works for this visit.
+  }
+});
+
 const shuffle = ref(true);
 const editingCard = shallowRef<CardWithDetails | null>(null);
 const showSongSearch = ref(false);
@@ -108,7 +130,10 @@ const {
   previous,
   restart,
   patchCard,
-} = useListenSession(scope, filters, shuffle, audioOnly, clipSource);
+  discover,
+} = useListenSession(scope, filters, shuffle, audioOnly, clipSource, difficulties);
+const discovering = discover.active;
+const { offlineMode } = useNetworkMode();
 
 const pendingKeys = computed(() => pendingRequests.value.map((entry) => entry.track.key));
 function openSongSearch() {
@@ -252,7 +277,7 @@ const currentSourceLinks = computed(() => (currentCard.value ? buildSourceLinks(
 const deckLabel = ref<string | null>(null);
 async function fetchDeckLabel() {
   const result = scopeResult.value;
-  if (!result.valid || result.scope.type === "all") {
+  if (!result.valid || result.scope.type === "all" || result.scope.type === "discover") {
     deckLabel.value = null;
     return;
   }
@@ -267,10 +292,22 @@ async function fetchDeckLabel() {
 }
 watch(scopeResult, fetchDeckLabel, { immediate: true });
 
-const scopeChipLabel = computed(() => (scope.value?.type === "all" ? "All decks" : (deckLabel.value ?? "...")));
+const scopeChipLabel = computed(() => {
+  if (discovering.value) return "Discover";
+  return scope.value?.type === "all" ? "All decks" : (deckLabel.value ?? "...");
+});
+const positionText = computed(() => {
+  const requested = currentEntry.value?.origin === "request";
+  if (discovering.value) return requested ? "Request" : `Song ${deckProgress.value.played}`;
+  if (requested) return total.value ? `Deck ${deckProgress.value.played} / ${total.value}` : "Request";
+  return positionLabel(index.value, total.value);
+});
 
 function switchScope(pick: ScopePick) {
   return navigateTo({ path: route.path, query: scopeToQuery(pick) });
+}
+function switchToDiscover() {
+  return navigateTo({ path: route.path, query: { type: "discover" } });
 }
 const canGoBack = canGoPrevious;
 
@@ -331,6 +368,7 @@ function onPlaybackStarted() {
     playback.setHeld(true);
     return;
   }
+  discover.markPlaying();
   autoReveal.onPlaybackStarted();
   playLimit.onPlaybackStarted();
   void playback.foregroundResumed();
@@ -498,6 +536,40 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <ActivityStatus label="Loading your playlist" />
     </div>
     <div v-else-if="error" class="state state-error">{{ error }}</div>
+    <template v-else-if="discovering && !currentCard">
+      <header class="listen-header">
+        <div class="header-left">
+          <StudyScopePicker :scope="null" :label="scopeChipLabel" discover="current" @select="switchScope" />
+        </div>
+      </header>
+      <div class="state">
+        <template v-if="offlineMode">
+          <MascotKai pose="sleepy" class="state-mascot" />
+          <strong class="state-title">You're offline</strong>
+          <OfflineNotice message="Discover finds songs online, so it needs online mode." />
+        </template>
+        <template v-else-if="discover.blocked.value === 'clipSource'">
+          <MascotKai pose="think" class="state-mascot" />
+          <strong class="state-title">Clip source is in the way</strong>
+          <span>Discover's clips come from AnisongDB, but Clip source is set to AnimeThemes.moe only. <NuxtLink to="/settings?section=playback">Change it in Settings</NuxtLink></span>
+        </template>
+        <template v-else-if="discover.error.value">
+          <MascotKai pose="slump" class="state-mascot" />
+          <strong class="state-title">Couldn't find new songs</strong>
+          <span role="alert">{{ discover.error.value }}</span>
+          <div class="state-actions">
+            <button type="button" class="primary-btn" @click="discover.retry()">Try again</button>
+          </div>
+        </template>
+        <template v-else-if="discover.exhausted.value">
+          <MascotKai pose="surprised" class="state-mascot" />
+          <strong class="state-title">No new songs at this difficulty</strong>
+          <span>You've heard or already have them all. Try another mix.</span>
+          <DifficultyMixPicker v-model="difficulties" outside-library class="state-mix" />
+        </template>
+        <ActivityStatus v-else :label="total ? 'Finding more songs' : 'Finding new songs'" />
+      </div>
+    </template>
     <div v-else-if="total === 0 && !currentCard" class="state">
       <MascotKai pose="surprised" class="state-mascot" />
       <strong class="state-title">No songs match</strong>
@@ -524,11 +596,12 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     <template v-else-if="currentCard">
       <header class="listen-header on-picture">
         <div class="header-left">
-          <StudyScopePicker :scope="scope" :label="scopeChipLabel" @select="switchScope" />
+          <StudyScopePicker :scope="deckScope" :label="scopeChipLabel" :discover="discovering ? 'current' : 'offered'" @select="switchScope" @discover="switchToDiscover" />
+          <ListenDifficultyMenu v-if="discovering" v-model="difficulties" :label="difficultyLabel(difficulties)" />
         </div>
         <div class="header-right">
           <span v-if="currentEntry?.origin === 'request'" class="request-label">Requested song</span>
-          <span v-if="currentEntry?.track.kind === 'catalog'" class="catalog-source">Online catalog</span>
+          <span v-if="currentEntry?.track.kind === 'catalog' && !discovering" class="catalog-source">Online catalog</span>
           <button ref="songSearchTrigger" type="button" class="transport-btn" data-listen-search @click="openSongSearch">Search songs</button>
           <button ref="queueTrigger" type="button" class="transport-btn" @click="openRequestQueue">Queue ({{ pendingRequests.length }})</button>
           <button v-if="currentLibraryCard" type="button" class="transport-btn" @click="openEditor">
@@ -558,6 +631,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               @update:auto-reveal-seconds="autoReveal.setSeconds"
             />
             <button
+              v-if="!discovering"
               type="button"
               class="menu-toggle"
               :class="{ on: shuffle }"
@@ -678,6 +752,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               </select>
           </StudyDisplayMenu>
           <button
+            v-if="!discovering"
             type="button"
             class="icon-btn"
             :class="{ active: activeFilterCount > 0 }"
@@ -892,7 +967,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               <span v-if="nextInSeconds !== null" class="next-in" aria-live="off">
                 Next in <strong>{{ nextInSeconds }}s</strong>
               </span>
-              <span class="position">{{ currentEntry?.origin === 'request' ? (total ? `Deck ${deckProgress.played} / ${total}` : 'Request') : positionLabel(index, total) }}</span>
+              <span class="position">{{ positionText }}</span>
               <button type="button" class="transport-btn next" @click="next">
                 Next <kbd v-if="hotkeyHint('listenNext')">{{ hotkeyHint("listenNext") }}</kbd>
               </button>
@@ -1012,6 +1087,11 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 
 .state-mascot {
   margin: 0 auto 8px;
+}
+
+.state-mix {
+  margin-top: 14px;
+  text-align: left;
 }
 
 .state-actions {

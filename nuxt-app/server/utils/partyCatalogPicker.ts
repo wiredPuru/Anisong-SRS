@@ -37,6 +37,8 @@ export interface CatalogPickRequest {
   seasons: AnimeSeason[] | null;
   /** AMQ song ids already in the queue. */
   queued: ReadonlySet<number>;
+  /** Songs never to give; not checked when a show filter or popularity is set. */
+  skip?: (song: AnisongRandomSong) => boolean;
   count: number;
   /** What was played or queued before, oldest first; the shows last handed out when left out. */
   heard?: readonly HeardSong[];
@@ -243,7 +245,7 @@ async function pickOneFromGrid(tier: EndlessTier | null, ranking: RankedAnime[] 
   const mix = request.filters?.themeMix ?? null;
   const draw = (songs: AnisongRandomSong[], freshOnly = false) =>
     drawMixed(
-      songs.filter((song) => matchesSeasons(song.animeVintage, seasons) && (!popular || isPopular(popular, song))).map((song) => ({ ...song, themeType: typeOfSongType(song.songType), tier: tier ?? undefined })),
+      songs.filter((song) => matchesSeasons(song.animeVintage, seasons) && (!popular || isPopular(popular, song)) && !request.skip?.(song)).map((song) => ({ ...song, themeType: typeOfSongType(song.songType), tier: tier ?? undefined })),
       { queued, seriesOf, heard, freshOnly, count, mix, random },
     );
   // A mix needs enough of each type to choose from, however few songs are wanted.

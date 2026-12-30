@@ -1,7 +1,10 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type ComputedRef, type Ref } from "vue";
-import type { CardWithDetails, StudyScope } from "./useStudySession";
+import type { CardWithDetails } from "./useStudySession";
 import { extractErrorMessage } from "./useApiError";
 import type { ClipSource } from "../utils/clipSource";
+import type { ListenScope } from "../utils/discover";
+import type { PartyDifficulties } from "../utils/endlessDifficulties";
+import { useDiscoverQueue } from "./useDiscoverQueue";
 import { filtersQueryValue, type StudyFilters } from "../utils/studyFilters";
 import { isPlayableCard } from "../utils/listenQueue";
 import { resolveRemotePrefetchUrl } from "../utils/mediaSource";
@@ -17,11 +20,12 @@ interface ListenQueueResponse {
 }
 
 export function useListenSession(
-  scope: ComputedRef<StudyScope | null>,
+  scope: ComputedRef<ListenScope | null>,
   filters: Ref<StudyFilters>,
   shuffle: Ref<boolean>,
   audioOnly: ComputedRef<boolean>,
   clipSource: ComputedRef<ClipSource>,
+  difficulties: Ref<PartyDifficulties> = ref(null),
 ) {
   const { canUseRemote } = useNetworkMode();
   const queue = shallowRef(createListenRequestQueue());
@@ -36,6 +40,18 @@ export function useListenSession(
   let loadToken = 0;
   let disposed = false;
 
+  const discover = useDiscoverQueue({
+    active: computed(() => scope.value?.type === "discover"),
+    queue,
+    difficulties,
+    clipSource,
+    canUseRemote,
+    onStarted: () => {
+      startOnMount.value = true;
+      presentationKey.value += 1;
+    },
+  });
+
   const currentEntry = computed(() => currentListenEntry(queue.value));
   const nextEntry = computed(() => queue.value.finished ? null : (queue.value.entries[queue.value.index + 1] ?? null));
   const currentCard = computed(() => currentEntry.value ? listenCard(currentEntry.value) : null);
@@ -45,7 +61,7 @@ export function useListenSession(
   const deckProgress = computed(() => listenDeckProgress(queue.value));
   const total = computed(() => deckProgress.value.total);
   const index = computed(() => Math.max(0, deckProgress.value.played - 1));
-  const finished = computed(() => queue.value.finished);
+  const finished = computed(() => queue.value.finished && !discover.active.value);
   const canGoPrevious = computed(() => queue.value.finished || queue.value.index > 0);
 
   async function load() {
@@ -59,6 +75,11 @@ export function useListenSession(
     capped.value = false;
     offlineHidden.value = 0;
     if (!scope.value) { loading.value = false; return; }
+    if (scope.value.type === "discover") {
+      loading.value = false;
+      discover.restart();
+      return;
+    }
     loading.value = true;
     try {
       const result = await $fetch<ListenQueueResponse>("/api/listen/queue", {
@@ -134,6 +155,6 @@ export function useListenSession(
     pendingRequests, deckProgress, queueKey, index, total, finished,
     loading, error, skippedCount, capped, offlineHidden, presentationKey,
     startOnMount, canGoPrevious, next, advance, previous, request, removeRequest, clearRequests,
-    restart: load, patchCurrent, patchCard,
+    discover, restart: load, patchCurrent, patchCard,
   };
 }

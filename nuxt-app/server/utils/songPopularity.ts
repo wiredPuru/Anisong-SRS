@@ -26,7 +26,7 @@ export interface PopularSongs {
 }
 
 // AnimeThemes writes the particle "wo" where AnisongDB writes "o".
-const titleKey = (title: string) => foldTitle(title.replace(/\bwo\b/gi, "o"));
+export const titleKey = (title: string) => foldTitle(title.replace(/\bwo\b/gi, "o"));
 
 /** Matched on show and title, never on slot: AnisongDB and AnimeThemes number openings differently. */
 export function popularSongs(themes: PlaylistTheme[]): PopularSongs {

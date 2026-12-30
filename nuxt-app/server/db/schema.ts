@@ -1,3 +1,4 @@
+import type { DiscoverSong } from "../utils/discoverRules.ts";
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts";
@@ -317,6 +318,14 @@ export const partyEndlessPlay = sqliteTable("party_endless_play", {
   aniListId: integer("ani_list_id"),
   title: text("title").notNull(),
   artist: text("artist").notNull(),
+  playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+});
+
+// The songs Discover played in Listen, one row each, the last played newest.
+export const discoverPlay = sqliteTable("discover_play", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  annSongId: integer("ann_song_id").notNull().unique(),
+  song: text("song", { mode: "json" }).$type<DiscoverSong>().notNull(),
   playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
 });
 

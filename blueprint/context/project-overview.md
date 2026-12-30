@@ -3698,6 +3698,19 @@ amount that sets its share of the songs, in and outside the library. No
     `--accent-fill` than the accent used for text.
     "Classic" (2000s fan site) and "Late Night" (a city at 1 a.m.) were tried and dropped.
 
+174. **Discover in Listen** - added to `build-plan.md` 2026-12-30, in two sub-features; 174a is built. A Discover choice in Listen
+    plays online songs that are not in the library, without end, by party's difficulty mix (136) or Random. Decided at intake:
+    inside Listen rather than its own tab; difficulty is the only control (no popularity, show filters or theme mix); a song from
+    a show in the library is fine; a song rests for 500 songs, a series for 100 and an artist for 10, kept apart from party's
+    history. Online only; nothing becomes a card unless asked.
+    - **174a. Endless new songs** - done 2026-12-30. `/listen?type=discover`, from the deck picker. `useDiscoverQueue` keeps 4 songs
+      ahead through `POST /api/listen/discover/next` (`discover.ts`, over party's `pickCatalogSongs`), and `played` saves each song
+      that starts in `discover_play` (migration `0070`, newest 500). A song counts as owned by show and title, or by title and
+      artist in any show (`discoverRules.ts`). The mix is saved in `gaqSrs:discoverDifficulties`; party and Listen share
+      `DifficultyMixPicker.vue`. Not available offline or with Clip source on AnimeThemes only.
+    - **174b. Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested (never again, can
+      be taken back), and a Recently played list that does not name the current song while it is hidden.
+
 ## Data model
 
 ### Listen request queue (session-only)

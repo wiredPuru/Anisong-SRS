@@ -14,8 +14,9 @@ interface PickerRow {
 
 // `adding` collects decks one after another: no "All decks" row, the list stays
 // open, and the ones in `added` ("artist:12") are marked instead of offered.
-const props = defineProps<{ scope: ScopePick | null; label: string; disabled?: boolean; adding?: boolean; added?: string[] }>();
-const emit = defineEmits<{ select: [ScopePick] }>();
+// `discover` adds Listen's row for songs outside the library.
+const props = defineProps<{ scope: ScopePick | null; label: string; disabled?: boolean; adding?: boolean; added?: string[]; discover?: "offered" | "current" }>();
+const emit = defineEmits<{ select: [ScopePick]; discover: [] }>();
 
 const TABS: { type: DeckScopeType; label: string }[] = [
   { type: "anime", label: "By title" },
@@ -97,6 +98,11 @@ function choose(pick: ScopePick) {
   if (!isSameScope(props.scope, pick)) emit("select", pick);
 }
 
+function chooseDiscover() {
+  close();
+  if (props.discover !== "current") emit("discover");
+}
+
 function onWindowMouseDown(event: MouseEvent) {
   if (open.value && rootRef.value && !rootRef.value.contains(event.target as Node)) close();
 }
@@ -151,6 +157,9 @@ onBeforeUnmount(() => {
         @click="choose({ type: 'all' })"
       >
         All decks
+      </button>
+      <button v-if="discover" type="button" class="all-row" :class="{ current: discover === 'current' }" @click="chooseDiscover">
+        Discover new songs
       </button>
 
       <div class="tab-seg" role="tablist">
