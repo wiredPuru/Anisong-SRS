@@ -1,3 +1,4 @@
+import { NO_DECK_TARGET, type DeckTarget } from "./deckTarget";
 import type { StudyScope } from "../composables/useStudySession";
 import { ENDLESS_TIERS, parseAmount, tickedTiers, TIER_LABELS, tierShare, type PartyDifficulties, type PartyEndlessTier } from "./endlessDifficulties";
 import type { ListenCatalogSong, ListenQueueEntry } from "./listenRequests";
@@ -46,4 +47,22 @@ export function difficultyLabel(difficulties: PartyDifficulties): string {
   if (!ticked.length) return "Random";
   if (ticked.length === 1) return TIER_LABELS[ticked[0]!];
   return ticked.map((tier) => `${TIER_LABELS[tier]} ${tierShare(difficulties, tier)}%`).join(", ");
+}
+
+/** Mirrors the server's DiscoverHistorySong. */
+export interface DiscoverHistorySong {
+  song: DiscoverSong;
+  inLibrary: boolean;
+  dismissed: boolean;
+}
+
+/** The current song when Discover found it, one played again from the history included. */
+export function discoveredSong(entry: ListenQueueEntry | null): DiscoverSong | null {
+  return entry?.track.kind === "catalog" && "annSongId" in entry.track.song ? (entry.track.song as DiscoverSong) : null;
+}
+
+/** The remembered deck; anything unreadable is No deck. */
+export function readStoredDeck(stored: string | null): DeckTarget {
+  const deckId = Number(stored);
+  return Number.isSafeInteger(deckId) && deckId > 0 ? { mode: "existing", deckId } : NO_DECK_TARGET;
 }

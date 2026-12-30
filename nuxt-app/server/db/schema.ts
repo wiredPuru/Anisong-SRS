@@ -329,6 +329,14 @@ export const discoverPlay = sqliteTable("discover_play", {
   playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
 });
 
+// Songs Discover never plays again, until they are taken back.
+export const discoverDismissed = sqliteTable("discover_dismissed", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  annSongId: integer("ann_song_id").notNull().unique(),
+  song: text("song", { mode: "json" }).$type<DiscoverSong>().notNull(),
+  dismissedAt: integer("dismissed_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+});
+
 // The shows AniList relates to a show, by AniList id, for telling which belong to one series.
 export const animeRelation = sqliteTable("anime_relation", {
   aniListId: integer("ani_list_id").primaryKey(),

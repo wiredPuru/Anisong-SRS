@@ -61,7 +61,8 @@ export type ThemeSong = { settings: ThemeSongSettings } & (
   | { song: ThemeCatalogSong; slotTakenBy: string | null }
 );
 
-function slotTakenBy(pick: HistoryPick): string | null {
+/** A different song with a card in this show's slot, by title. */
+export function slotTakenBy(pick: Pick<HistoryPick, "aniListId" | "slot" | "song">): string | null {
   const taken = db
     .select({ title: song.title })
     .from(card)

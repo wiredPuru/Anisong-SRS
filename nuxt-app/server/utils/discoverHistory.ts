@@ -1,7 +1,7 @@
 import { desc, eq, notInArray } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, artist, card, discoverPlay, song } from "../db/schema.ts";
-import { SONG_WAIT, type DiscoverSong, type OwnedSong } from "./discoverRules.ts";
+import { anime, artist, card, discoverDismissed, discoverPlay, song } from "../db/schema.ts";
+import { ownedSongs, SONG_WAIT, type DiscoverSong, type OwnedSong } from "./discoverRules.ts";
 
 /** What Discover played, oldest first. */
 export function listDiscoverPlays(): DiscoverSong[] {
@@ -16,6 +16,38 @@ export function storeDiscoverPlay(played: DiscoverSong): void {
     const kept = tx.select({ id: discoverPlay.id }).from(discoverPlay).orderBy(desc(discoverPlay.id)).limit(SONG_WAIT);
     tx.delete(discoverPlay).where(notInArray(discoverPlay.id, kept)).run();
   });
+}
+
+/** Songs marked Not interested, oldest first. */
+export function listDismissed(): DiscoverSong[] {
+  return db.select({ song: discoverDismissed.song }).from(discoverDismissed).orderBy(discoverDismissed.id).all().map((row) => row.song);
+}
+
+export function setDismissed(unwanted: DiscoverSong, dismissed: boolean): void {
+  if (dismissed) {
+    db.insert(discoverDismissed).values({ annSongId: unwanted.annSongId, song: unwanted }).onConflictDoNothing().run();
+  } else {
+    db.delete(discoverDismissed).where(eq(discoverDismissed.annSongId, unwanted.annSongId)).run();
+  }
+}
+
+export interface DiscoverHistorySong {
+  song: DiscoverSong;
+  inLibrary: boolean;
+  dismissed: boolean;
+}
+
+/** Everything to look back on, newest first. */
+export function discoverHistory(): { played: DiscoverHistorySong[]; dismissed: DiscoverHistorySong[] } {
+  const isOwned = ownedSongs(listOwnedSongs());
+  const dismissed = listDismissed();
+  const ids = new Set(dismissed.map((unwanted) => unwanted.annSongId));
+  const rows = (songs: DiscoverSong[]) => songs.reverse().map((entry) => ({
+    song: entry,
+    inLibrary: isOwned({ ...entry, aniListId: entry.animeAniListId }),
+    dismissed: ids.has(entry.annSongId),
+  }));
+  return { played: rows(listDiscoverPlays()), dismissed: rows(dismissed) };
 }
 
 /** Every song with a card, suspended and known ones included. */

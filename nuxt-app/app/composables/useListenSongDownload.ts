@@ -15,9 +15,13 @@ interface SongImport {
 
 // Where a catalog song becomes a library card: only on an explicit Add or
 // Download click. Play now and Play next never create one (feature 122).
-export async function addCatalogSong(song: ListenCatalogSong): Promise<CardWithDetails> {
-  const imported = await $fetch<SongImport>("/api/lookup/song-import", { method: "POST", body: song });
-  if (imported.noAnimethemesMatch) throw new Error("Not on AnimeThemes.moe, so Themes only mode won't add it.");
+// `keepExisting` refuses a song whose slot a different library song holds.
+export async function addCatalogSong(song: ListenCatalogSong, keepExisting = false): Promise<CardWithDetails> {
+  const imported = await $fetch<SongImport>("/api/lookup/song-import", { method: "POST", body: keepExisting ? { ...song, keepExisting } : song });
+  if (imported.noAnimethemesMatch) {
+    const statusMessage = "Not on AnimeThemes.moe, so Themes only mode won't add it.";
+    throw Object.assign(new Error(statusMessage), { data: { statusMessage } });
+  }
   if (imported.existingCard) return imported.existingCard;
   const created = await $fetch<{ card: CardWithDetails }>("/api/cards", {
     method: "POST",

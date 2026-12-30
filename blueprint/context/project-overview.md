@@ -3698,7 +3698,7 @@ amount that sets its share of the songs, in and outside the library. No
     `--accent-fill` than the accent used for text.
     "Classic" (2000s fan site) and "Late Night" (a city at 1 a.m.) were tried and dropped.
 
-174. **Discover in Listen** - added to `build-plan.md` 2026-12-30, in two sub-features; 174a is built. A Discover choice in Listen
+174. **Discover in Listen** - added to `build-plan.md` 2026-12-30, in two sub-features, both built 2026-12-30. A Discover choice in Listen
     plays online songs that are not in the library, without end, by party's difficulty mix (136) or Random. Decided at intake:
     inside Listen rather than its own tab; difficulty is the only control (no popularity, show filters or theme mix); a song from
     a show in the library is fine; a song rests for 500 songs, a series for 100 and an artist for 10, kept apart from party's
@@ -3708,8 +3708,12 @@ amount that sets its share of the songs, in and outside the library. No
       that starts in `discover_play` (migration `0070`, newest 500). A song counts as owned by show and title, or by title and
       artist in any show (`discoverRules.ts`). The mix is saved in `gaqSrs:discoverDifficulties`; party and Listen share
       `DifficultyMixPicker.vue`. Not available offline or with Clip source on AnimeThemes only.
-    - **174b. Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested (never again, can
-      be taken back), and a Recently played list that does not name the current song while it is hidden.
+    - **174b. Keep, hide and look back** - done 2026-12-30. Under the player, `ListenDiscoverBar.vue`: Add to library with an optional
+      deck that stays picked (`gaqSrs:discoverDeck`), and Not interested, which moves on with an Undo and keeps that song out in any
+      show (`discover_dismissed`, migration `0071`). "Recently played" opens `ListenDiscoverHistory.vue`: played songs and the Not
+      interested ones, with Play again, Add and Take back; the current song has no name there while it is hidden
+      (`useDiscoverKeep`, `GET /api/listen/discover/history`, `POST .../dismiss`). Adding a song whose slot another library song
+      holds is refused (`keepExisting` on `/api/lookup/song-import`), since the import would overwrite that song.
 
 ## Data model
 
@@ -3722,6 +3726,11 @@ amount that sets its share of the songs, in and outside the library. No
 - No persisted queue, catalog-card creation, migration, scheduling, or
   review-history write. See `blueprint/history/features/122-listen-song-requests.md`
   for the playback contracts.
+
+### DiscoverPlay and DiscoverDismissed
+
+Feature 174 (migrations `0070`, `0071`). Songs Discover played (newest 500) and songs it never plays again. Both hold the whole
+online song as JSON (`DiscoverSong`), unique by `annSongId`, with a timestamp; neither refers to a card.
 
 ### Anime
 

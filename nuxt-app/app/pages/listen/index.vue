@@ -6,9 +6,9 @@ import { scopeToQuery, type ScopePick } from "~/utils/scopePick";
 import type { HotkeyActionId } from "~/utils/hotkeys";
 import type { ListenMediaTime } from "~/composables/useListenLyrics";
 import { lyricsBandMode } from "~/utils/listenLyrics";
-import { difficultyLabel, readStoredDifficulties, type ListenScope } from "~/utils/discover";
+import { difficultyLabel, discoveredSong, readStoredDifficulties, type DiscoverSong, type ListenScope } from "~/utils/discover";
 import type { PartyDifficulties } from "~/utils/endlessDifficulties";
-import { listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
+import { catalogListenTrack, listenCard, listenTrackUnavailableReason, type ListenTrack } from "~/utils/listenRequests";
 
 const route = useRoute();
 
@@ -134,6 +134,14 @@ const {
 } = useListenSession(scope, filters, shuffle, audioOnly, clipSource, difficulties);
 const discovering = discover.active;
 const { offlineMode } = useNetworkMode();
+
+const discovered = computed(() => (discovering.value ? discoveredSong(currentEntry.value) : null));
+const keep = useDiscoverKeep({ current: discovered, next: () => next() });
+const showHistory = ref(false);
+function playAgain(song: DiscoverSong) {
+  if (request(catalogListenTrack(song), "now") === "playing") showHistory.value = false;
+}
+watch(queueKey, () => { showHistory.value = false; });
 
 const pendingKeys = computed(() => pendingRequests.value.map((entry) => entry.track.key));
 function openSongSearch() {
@@ -508,7 +516,7 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
 };
 
 function onKeydown(event: KeyboardEvent) {
-  if (editingCard.value || showSongSearch.value || fixingLyrics.value) return;
+  if (editingCard.value || showSongSearch.value || showHistory.value || fixingLyrics.value) return;
   if (isTypingTarget(event)) return;
   const action = hotkeys.actionFor("listen", event);
   if (showThemes.value) {
@@ -540,6 +548,9 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       <header class="listen-header">
         <div class="header-left">
           <StudyScopePicker :scope="null" :label="scopeChipLabel" discover="current" @select="switchScope" />
+        </div>
+        <div class="header-right">
+          <button type="button" class="transport-btn" @click="showHistory = true">Recently played</button>
         </div>
       </header>
       <div class="state">
@@ -604,6 +615,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <span v-if="currentEntry?.track.kind === 'catalog' && !discovering" class="catalog-source">Online catalog</span>
           <button ref="songSearchTrigger" type="button" class="transport-btn" data-listen-search @click="openSongSearch">Search songs</button>
           <button ref="queueTrigger" type="button" class="transport-btn" @click="openRequestQueue">Queue ({{ pendingRequests.length }})</button>
+          <button v-if="discovering" type="button" class="transport-btn" @click="showHistory = true">Recently played</button>
           <button v-if="currentLibraryCard" type="button" class="transport-btn" @click="openEditor">
             Edit card <kbd v-if="hotkeyHint('editCard')">{{ hotkeyHint("editCard") }}</kbd>
           </button>
@@ -810,7 +822,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             ref="listenPlayer"
             hotkey-scope="listen"
             :playback-held="Boolean(editingCard) || previewing"
-            :keyboard-blocked="showSongSearch"
+            :keyboard-blocked="showSongSearch || showHistory"
             :presentation-key="presentationKey"
             :card="currentCard"
             :managed-mode="playback.managedMode.value"
@@ -973,6 +985,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
               </button>
             </div>
           </StudyNowPlaying>
+          <ListenDiscoverBar v-if="discovered" :keep="keep" :song="discovered" :offline="offlineMode === true" />
         </div>
       </div>
     </template>
@@ -992,6 +1005,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       @remove="removeSongRequest"
       @clear="clearSongRequests"
       @close="closeSongSearch"
+    />
+    <ListenDiscoverHistory
+      v-if="showHistory"
+      :keep="keep"
+      :current="discovered"
+      :hide-current="infoHidden"
+      :clip-source="clipSource"
+      :offline="offlineMode === true"
+      @play="playAgain"
+      @close="showHistory = false"
     />
     <CardPreviewModal
       v-if="editingCard"

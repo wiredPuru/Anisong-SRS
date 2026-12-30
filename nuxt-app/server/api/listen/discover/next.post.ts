@@ -1,4 +1,4 @@
-import { listDiscoverPlays, listOwnedSongs } from "../../../utils/discoverHistory.ts";
+import { listDiscoverPlays, listDismissed, listOwnedSongs } from "../../../utils/discoverHistory.ts";
 import { parseDiscoverRequest } from "../../../utils/discoverRules.ts";
 import { pickDiscoverSongs } from "../../../utils/discover.ts";
 import { getIncludeInsertSongs } from "../../../utils/mediaLibrary.ts";
@@ -10,6 +10,6 @@ export default defineEventHandler(async (event) => {
   if ("error" in request) {
     throw createError({ statusCode: 400, statusMessage: request.error });
   }
-  const songs = await pickDiscoverSongs({ ...request, plays: listDiscoverPlays(), owned: listOwnedSongs(), includeInserts: getIncludeInsertSongs() });
+  const songs = await pickDiscoverSongs({ ...request, plays: listDiscoverPlays(), owned: listOwnedSongs(), dismissed: listDismissed(), includeInserts: getIncludeInsertSongs() });
   return { songs };
 });

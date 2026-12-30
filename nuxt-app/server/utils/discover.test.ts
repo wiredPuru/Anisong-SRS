@@ -12,7 +12,7 @@ const catalog = (annSongId: number, change: Partial<TieredSong> = {}): TieredSon
 const played = (annSongId: number): DiscoverSong => parseDiscoverSong({
   annSongId, animeAniListId: annSongId, themeSlot: "OP1", animeTitleRomaji: `Show ${annSongId}`, songTitle: `Song ${annSongId}`, videoUrl: "https://naedist.animemusicquiz.com/a.webm",
 })!;
-const input = (change: Partial<DiscoverInput> = {}): DiscoverInput => ({ difficulties: null, upcoming: [], plays: [], owned: [], includeInserts: false, ...change });
+const input = (change: Partial<DiscoverInput> = {}): DiscoverInput => ({ difficulties: null, upcoming: [], plays: [], owned: [], dismissed: [], includeInserts: false, ...change });
 
 // Gives songs in order, as the real picker would after its own checks.
 function setup(songs: TieredSong[], series: Record<number, number> = {}) {
@@ -36,6 +36,13 @@ describe("pickDiscoverSongs", () => {
     const { deps } = setup([catalog(1), catalog(2, { aniListId: null }), catalog(3, { videoUrl: null }), catalog(4)]);
     const songs = await pickDiscoverSongs(input({ owned: [{ aniListId: 1, title: "song 1", titleNative: null, artistName: "Someone", themeSlot: "ED3" }] }), deps);
     expect(ids(songs)).toEqual([4]);
+  });
+
+  it("never picks a song marked Not interested, in another show either", async () => {
+    const unwanted = { ...played(1), artistName: "Artist 1" };
+    const { deps } = setup([catalog(1), catalog(2, { songTitle: "song 1", artistName: "Artist 1" }), catalog(3)]);
+    expect(ids(await pickDiscoverSongs(input({ dismissed: [unwanted] }), deps))).toEqual([3]);
+    expect(ids(await pickDiscoverSongs(input(), deps))).toEqual([1, 2, 3]);
   });
 
   it("leaves out songs heard lately and songs already waiting", async () => {

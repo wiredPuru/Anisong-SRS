@@ -1,7 +1,7 @@
 import type { AnisongRandomSong } from "../lib/anisongdb.ts";
 import { toThemeSlot } from "../lib/anisongdb.ts";
 import { loadSeries, seriesOfShow } from "./animeSeries.ts";
-import { ownedSongs, SHORT_SONG_WAIT, SONG_WAIT, type DiscoverRequest, type DiscoverSong, type OwnedSong } from "./discoverRules.ts";
+import { dismissedSongs, ownedSongs, SHORT_SONG_WAIT, SONG_WAIT, type DiscoverRequest, type DiscoverSong, type OwnedSong } from "./discoverRules.ts";
 import { artistKey, SERIES_WAIT, type HeardSong } from "./endlessSpacing.ts";
 import { catalogSongFilters } from "./partyCatalogFilters.ts";
 import { pickCatalogSongs, type TieredSong } from "./partyCatalogPicker.ts";
@@ -22,6 +22,8 @@ export interface DiscoverInput extends DiscoverRequest {
   /** What was played before, oldest first. */
   plays: readonly DiscoverSong[];
   owned: readonly OwnedSong[];
+  /** Songs marked Not interested. */
+  dismissed: readonly DiscoverSong[];
   includeInserts: boolean;
 }
 
@@ -54,8 +56,12 @@ function toDiscoverSong(song: TieredSong): DiscoverSong | null {
 async function pickBatch(input: DiscoverInput, resting: readonly DiscoverSong[], deps: DiscoverDeps): Promise<DiscoverSong[]> {
   const { seriesOf } = deps;
   const isOwned = ownedSongs(input.owned);
-  const skip = (song: AnisongRandomSong) =>
-    song.aniListId === null || (!song.videoUrl && !song.audioUrl) || isOwned({ annSongId: song.annSongId, aniListId: song.aniListId, songTitle: song.songTitle, artistName: song.artistName });
+  const isDismissed = dismissedSongs(input.dismissed);
+  const skip = (song: AnisongRandomSong) => {
+    if (song.aniListId === null || (!song.videoUrl && !song.audioUrl)) return true;
+    const found = { annSongId: song.annSongId, aniListId: song.aniListId, songTitle: song.songTitle, artistName: song.artistName };
+    return isOwned(found) || isDismissed(found);
+  };
   const { options } = catalogSongFilters(null, input.includeInserts);
   const heardOf = (song: DiscoverSong): HeardSong => ({
     series: seriesOf(song.animeAniListId, song.animeTitleRomaji),

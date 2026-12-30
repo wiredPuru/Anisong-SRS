@@ -5,6 +5,7 @@ import { getOrCreateArtist, setAnimeAnimethemesSlug, upsertAnime, upsertSong } f
 import { getClipSource, getThemesOnly } from "../../utils/mediaLibrary.ts";
 import { findThemeMatch, isMissingAnimeThemesMatch, loadAnimeThemesMatchIndex, matchLinkSlugs } from "../../utils/themeSource.ts";
 import { saveAnimeCoverInBackground } from "../../utils/animeCoverSave.ts";
+import { slotTakenBy } from "../../utils/themeHistoryPick.ts";
 import { assertOnline } from "../../utils/networkMode.ts";
 
 export default defineEventHandler(async (event) => {
@@ -13,6 +14,11 @@ export default defineEventHandler(async (event) => {
 
   if (!body || typeof body.animeAniListId !== "number" || typeof body.themeSlot !== "string" || !body.themeSlot.trim()) {
     throw createError({ statusCode: 400, statusMessage: "Invalid song import request" });
+  }
+
+  // Named by no show or title: Discover may be hiding which song this is.
+  if (body.keepExisting === true && slotTakenBy({ aniListId: body.animeAniListId, slot: body.themeSlot, song: String(body.songTitle ?? "") })) {
+    throw createError({ statusCode: 409, statusMessage: "Can't be added: another song in your library already has its opening or ending number." });
   }
 
   // An AnisongDB result carries neither id. Both columns tolerate null, and

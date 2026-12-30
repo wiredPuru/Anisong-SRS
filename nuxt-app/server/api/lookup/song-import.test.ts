@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   getCardsBySongIds: vi.fn(),
   loadMatchIndex: vi.fn(),
   setAnimeAnimethemesSlug: vi.fn(),
+  slotTakenBy: vi.fn(),
 }));
+vi.mock("../../utils/themeHistoryPick.ts", () => ({ slotTakenBy: mocks.slotTakenBy }));
 vi.mock("../../utils/animeMetadata.ts", () => ({ createAnimeMetadataResolver: () => mocks }));
 vi.mock("../../utils/cards.ts", () => ({ getCardsBySongIds: mocks.getCardsBySongIds }));
 vi.mock("../../utils/themeSource.ts", async (importActual) => ({
@@ -66,6 +68,21 @@ beforeEach(() => {
   mocks.loadMatchIndex.mockResolvedValue(matchIndex(1502, { kaibutsu: 9139 }, { 9139: "OP1-NCBD1080" }));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a slot another library song holds", () => {
+  it("is refused before anything is written when asked to keep it", async () => {
+    mocks.slotTakenBy.mockReturnValue("Another song");
+    await expect(importSong({ ...anisongBody, keepExisting: true })).rejects.toMatchObject({ statusCode: 409 });
+    expect(mocks.slotTakenBy).toHaveBeenCalledWith({ aniListId: 114194, slot: "OP1", song: "Kaibutsu" });
+    expect(mocks.upsertSong).not.toHaveBeenCalled();
+    expect(mocks.upsertAnime).not.toHaveBeenCalled();
+  });
+
+  it("is left to every other caller as before", async () => {
+    mocks.slotTakenBy.mockReturnValue("Another song");
+    await expect(importSong(anisongBody)).resolves.toMatchObject({ songId: 42 });
+  });
+});
 
 describe("song import request validation", () => {
   it("accepts an AnisongDB result that carries neither AnimeThemes id", async () => {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
-import { card, discoverPlay } from "../db/schema.ts";
-import { listDiscoverPlays, listOwnedSongs, storeDiscoverPlay } from "./discoverHistory.ts";
+import { card, discoverDismissed, discoverPlay } from "../db/schema.ts";
+import { discoverHistory, listDiscoverPlays, listDismissed, listOwnedSongs, setDismissed, storeDiscoverPlay } from "./discoverHistory.ts";
 import { parseDiscoverSong, SONG_WAIT } from "./discoverRules.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 
@@ -19,7 +19,7 @@ const song = (annSongId: number) => parseDiscoverSong({
 })!;
 const ids = () => listDiscoverPlays().map((played) => played.annSongId);
 
-beforeEach(() => { db.delete(discoverPlay).run(); });
+beforeEach(() => { db.delete(discoverPlay).run(); db.delete(discoverDismissed).run(); });
 
 describe("Discover's history", () => {
   it("lists plays oldest first and moves a song heard again to the end", () => {
@@ -33,6 +33,27 @@ describe("Discover's history", () => {
     for (let id = 2; id <= SONG_WAIT + 1; id++) storeDiscoverPlay(song(id));
     expect(ids()).toHaveLength(SONG_WAIT);
     expect(ids()[0]).toBe(2);
+  });
+
+  it("dismisses a song once and takes it back", () => {
+    setDismissed(song(1), true);
+    setDismissed(song(1), true);
+    setDismissed(song(2), true);
+    expect(listDismissed().map((unwanted) => unwanted.annSongId)).toEqual([1, 2]);
+    setDismissed(song(1), false);
+    expect(listDismissed().map((unwanted) => unwanted.annSongId)).toEqual([2]);
+  });
+
+  it("looks back newest first, saying what is unwanted and what has a card", () => {
+    const show = upsertAnime({ aniListId: 3, animethemesId: null, titleRomaji: "Show 3", titleEnglish: null, titleNative: null });
+    const kept = upsertSong({ animeId: show.id, artistId: getOrCreateArtist("Singer").id, title: "Song", themeSlot: "OP9", animethemesThemeId: null });
+    db.insert(card).values({ songId: kept.id, animethemesAudioUrl: "https://a/x.ogg" }).run();
+    for (const id of [1, 2, 3]) storeDiscoverPlay(song(id));
+    for (const id of [2, 9]) setDismissed(song(id), true);
+    const { played, dismissed } = discoverHistory();
+    expect(played.map((row) => [row.song.annSongId, row.inLibrary, row.dismissed])).toEqual([[3, true, false], [2, false, true], [1, false, false]]);
+    expect(dismissed.map((row) => row.song.annSongId)).toEqual([9, 2]);
+    db.delete(card).run();
   });
 
   it("owns only songs with a card, a suspended one included", () => {

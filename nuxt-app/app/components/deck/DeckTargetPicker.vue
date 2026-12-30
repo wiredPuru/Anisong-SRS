@@ -2,7 +2,7 @@
 import type { DeckTarget } from "~/utils/deckTarget";
 
 const target = defineModel<DeckTarget>({ required: true });
-defineProps<{ disabled?: boolean }>();
+withDefaults(defineProps<{ disabled?: boolean; label?: string }>(), { label: "Also add the cards to a deck" });
 
 interface DeckOption {
   id: number;
@@ -15,21 +15,33 @@ const NO_DECK = "none";
 const decks = ref<DeckOption[]>([]);
 const loadError = ref<string | null>(null);
 
-onMounted(async () => {
+const isListed = (deckId: number) => decks.value.some((deck) => deck.id === deckId);
+const pickedId = () => (target.value.mode === "existing" ? target.value.deckId : null);
+
+async function loadDecks() {
+  const picked = pickedId();
   try {
-    decks.value = (await $fetch<{ decks: DeckOption[] }>("/api/decks", { query: { type: "created" } })).decks;
+    const all: DeckOption[] = [];
+    for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+      const reply = await $fetch<{ decks: DeckOption[]; totalPages: number }>("/api/decks", { query: { type: "created", page } });
+      all.push(...reply.decks);
+      totalPages = reply.totalPages;
+    }
+    decks.value = all;
+    loadError.value = null;
   } catch (err) {
     loadError.value = extractErrorMessage(err, "Could not load your decks.");
+    return;
   }
-});
+  // A remembered deck can have been deleted since.
+  if (picked !== null && picked === pickedId() && !isListed(picked)) target.value = { mode: "none" };
+}
 
-// A deck made by this picker is not in the fetched list yet, so it is added.
+onMounted(loadDecks);
+
+// A deck made by this picker is not in the fetched list yet.
 watch(target, (value) => {
-  if (value.mode === "existing" && !decks.value.some((deck) => deck.id === value.deckId)) {
-    void $fetch<{ decks: DeckOption[] }>("/api/decks", { query: { type: "created" } })
-      .then((reply) => { decks.value = reply.decks; })
-      .catch(() => {});
-  }
+  if (value.mode === "existing" && !isListed(value.deckId)) void loadDecks();
 });
 
 const selected = computed(() => {
@@ -47,7 +59,7 @@ function onSelect(value: string) {
 <template>
   <div class="deck-target">
     <label class="deck-target-label">
-      <span>Also add the cards to a deck</span>
+      <span>{{ label }}</span>
       <select :value="selected" :disabled="disabled" aria-label="Deck to add the cards to" @change="onSelect(($event.target as HTMLSelectElement).value)">
         <option :value="NO_DECK">No deck</option>
         <option v-for="deck in decks" :key="deck.id" :value="String(deck.id)">{{ deck.name }}</option>

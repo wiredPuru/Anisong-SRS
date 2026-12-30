@@ -1716,9 +1716,9 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 171. **Own schedule per deck** - A deck in My decks can keep its own progress instead of sharing it with other decks, starting from its current progress or from zero.
 - [x] 172. **Change a slow song at once** - Audio only and Switch source show as soon as a song starts loading or downloading. A download gives up only when nothing arrives for 30 seconds.
 - [x] 173. **Halloween and Pastel themes** - Two more looks in Settings > Appearance: a purple night with pumpkins and bats, and a light pink one with clouds and petals. Christmas stays the default.
-- [ ] 174. **Discover in Listen** - A Discover choice in Listen that keeps playing songs you don't have, by a remembered mix of Very easy, Easy, Medium and Hard, or Random. A song you like can be added to the library, and to a deck, while it plays.
+- [x] 174. **Discover in Listen** - A Discover choice in Listen that keeps playing songs you don't have, by a remembered mix of Very easy, Easy, Medium and Hard, or Random. A song you like can be added to the library, and to a deck, while it plays.
   - [x] 174a. **Endless new songs** - Discover beside All decks in Listen, the difficulty mix, and songs, series and artists resting between plays, remembered between visits.
-  - [ ] 174b. **Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested, and a Recently played list with Play again, Add and taking back Not interested.
+  - [x] 174b. **Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested, and a Recently played list with Play again, Add and taking back Not interested.
 
 ## Plan maintenance
 

@@ -498,6 +498,13 @@
       "when": 1798648978259,
       "tag": "0070_discover_play",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1798649726576,
+      "tag": "0071_discover_dismissed",
+      "breakpoints": true
     }
   ]
 }

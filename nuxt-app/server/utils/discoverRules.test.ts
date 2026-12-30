@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownedSongs, parseDiscoverRequest, parseDiscoverSong } from "./discoverRules.ts";
+import { dismissedSongs, ownedSongs, parseDiscoverRequest, parseDiscoverSong } from "./discoverRules.ts";
 
 const song = {
   annSongId: 5, animeAniListId: 10, themeSlot: "OP1", animeTitleRomaji: "Show", songTitle: "Song", artistName: "Singer",
@@ -54,5 +54,14 @@ describe("ownedSongs", () => {
     expect(owned({ annSongId: 1, aniListId: 99, songTitle: "Kaze wo Atsumete", artistName: null })).toBe(false);
     expect(owned({ annSongId: 1, aniListId: 12, songTitle: "!!!", artistName: null })).toBe(false);
     expect(owned({ annSongId: 1, aniListId: 10, songTitle: null, artistName: null })).toBe(false);
+  });
+});
+
+describe("dismissedSongs", () => {
+  it("knows a song with no title by its id alone", () => {
+    const untitled = parseDiscoverSong({ annSongId: 5, animeAniListId: 7, themeSlot: "OP1", animeTitleRomaji: "Show", audioUrl: "https://a/x.mp3" })!;
+    const isDismissed = dismissedSongs([untitled]);
+    expect(isDismissed({ annSongId: 5, aniListId: 7, songTitle: null, artistName: null })).toBe(true);
+    expect(isDismissed({ annSongId: 6, aniListId: 7, songTitle: null, artistName: null })).toBe(false);
   });
 });

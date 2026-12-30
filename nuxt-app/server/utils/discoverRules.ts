@@ -113,3 +113,16 @@ export function ownedSongs(rows: readonly OwnedSong[]): (song: { annSongId: numb
     return titles.has(`${aniListId}:${key}`) || (recording !== null && recordings.has(recording));
   };
 }
+
+/** Tells whether an online song was marked Not interested, in this show or another. */
+export function dismissedSongs(dismissed: readonly DiscoverSong[]): ReturnType<typeof ownedSongs> {
+  const ids = new Set(dismissed.map((song) => song.annSongId));
+  const isSame = ownedSongs(dismissed.map((song) => ({
+    aniListId: song.animeAniListId,
+    title: song.songTitle ?? "",
+    titleNative: song.songTitleNative,
+    artistName: song.artistName ?? "",
+    themeSlot: song.themeSlot,
+  })));
+  return (song) => ids.has(song.annSongId) || isSame(song);
+}
