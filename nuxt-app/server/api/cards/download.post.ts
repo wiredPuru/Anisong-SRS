@@ -17,5 +17,8 @@ export default defineEventHandler(async (event) => {
 
   const job = prepareCardDownload(body.cardId, body.kind);
   setResponseHeader(event, "content-type", "application/x-ndjson");
-  return sendStream(event, Readable.from(streamDownloadResponse(job)));
+  const events = Readable.from(streamDownloadResponse(job));
+  // A tab closed halfway would otherwise leave the card marked as downloading for good.
+  event.node.res.once("close", () => events.destroy());
+  return sendStream(event, events);
 });

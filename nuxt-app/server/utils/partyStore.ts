@@ -950,7 +950,7 @@ async function lookUpSeries(aniListId: number): Promise<Series> {
   let { shows, names, complete } = await loadSeriesShows(aniListId);
   if (!complete && !getOfflineMode()) {
     await new Promise((resolve) => setTimeout(resolve, SERIES_RETRY_MS));
-    const again = await loadSeriesShows(aniListId);
+    const again = await loadSeriesShows(aniListId, true);
     if (again.complete || again.shows.length >= shows.length) ({ shows, names, complete } = again);
   }
   // An incomplete list is tried again the next time the show comes up.

@@ -60,6 +60,10 @@ function onLocalPathUpdated({ kind, localPath }: { kind: "video" | "audio"; loca
   });
 }
 
+function onSourceSwitched({ videoUrl, audioUrl }: { videoUrl: string | null; audioUrl: string | null }) {
+  if (props.card) emit("updated", { ...props.card, animethemesVideoUrl: videoUrl, animethemesAudioUrl: audioUrl });
+}
+
 function onLocalPathCleared({ kind }: { kind: "video" | "audio" }) {
   if (!props.card) return;
   emit("updated", {
@@ -321,6 +325,8 @@ watch(
         v-model:immersive="immersive"
         @local-path-updated="onLocalPathUpdated"
         @local-path-cleared="onLocalPathCleared"
+        can-switch-source
+        @source-switched="onSourceSwitched"
       />
 
       <form v-if="editing" class="edit-form" @submit.prevent="saveEdit">

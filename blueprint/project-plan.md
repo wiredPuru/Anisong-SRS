@@ -61,7 +61,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   deck that asks for it. A deck asking for several asks a card only for what is
   still due, and marks each part separately. A deck can hide or obscure the
   picture until the answer is shown, without marking its cards, and keeps its
-  own random start and auto reveal.
+  own random start and auto reveal. A deck can also keep a schedule of its own
+  instead of sharing progress.
 - **Study session** - Leitner-box spaced repetition, scoped to one deck at a
   time with an "all decks" option to pull from every due card across decks.
   Two outcomes per card: pass/fail, presented as left arrow (fail) / right
@@ -88,6 +89,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   grading, scheduling or score and never changes a card's review state.
   Study's filters narrow it. A casual way to run a guess-the-anime session
   from a deck.
+  Study and Listen can both list the openings and endings of a song's series,
+  saved locally, to preview, add to the library or download.
   Songs can also be requested from the library or online song catalog
   with Play now or Play next. A temporary request queue plays ahead of
   the remaining deck, then resumes it without changing its order.
@@ -163,7 +166,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
 - Decks: derived groupings by Artist and by Anime Title, plus manually-created
   decks stored as their own entity with a many-to-many link to cards (a card
   can belong to zero or more manual decks). Each My decks entry
-  stores what its cards are asked for and how Study plays them.
+  stores what its cards are asked for, how Study plays them, and whether it
+  keeps its own schedule.
 - Song metadata gains a native-Japanese title field, alongside its existing
   title.
 - Review history / stats: per-card pass/fail log, used to compute guess rate by

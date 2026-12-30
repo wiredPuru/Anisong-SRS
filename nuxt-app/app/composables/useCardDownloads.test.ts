@@ -176,3 +176,19 @@ describe("useCardDownloads offline refusal", () => {
     expect(downloadError[3]).toBe("Disk full");
   });
 });
+
+describe("cancelDownload", () => {
+  it("stops a download without an error, leaving a second one started since alone", async () => {
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) => new Promise((_resolve, reject) =>
+      init.signal!.addEventListener("abort", () => reject(new DOMException("", "AbortError")))));
+    const downloads = useCardDownloads();
+    const first = downloads.downloadMedia(1, 1, "video");
+    downloads.cancelDownload(1, "video");
+    const second = downloads.downloadMedia(1, 1, "video");
+    expect(await first).toBeNull();
+    expect([downloads.downloadError[1], downloads.downloading["1:video"]]).toEqual([null, true]);
+    downloads.cancelDownload(1, "video");
+    await second;
+    expect(downloads.downloading["1:video"]).toBe(false);
+  });
+});

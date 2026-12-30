@@ -13,9 +13,9 @@ interface SongImport {
   noAnimethemesMatch: boolean;
 }
 
-// The one place a Listen catalog result becomes a library card: an explicit
+// Where a catalog song becomes a library card: only on an explicit Add or
 // Download click. Play now and Play next never create one (feature 122).
-async function cardForCatalogSong(song: ListenCatalogSong): Promise<CardWithDetails> {
+export async function addCatalogSong(song: ListenCatalogSong): Promise<CardWithDetails> {
   const imported = await $fetch<SongImport>("/api/lookup/song-import", { method: "POST", body: song });
   if (imported.noAnimethemesMatch) throw new Error("Not on AnimeThemes.moe, so Themes only mode won't add it.");
   if (imported.existingCard) return imported.existingCard;
@@ -53,7 +53,7 @@ export function useListenSongDownload(audioOnly: Ref<boolean>, clipSource: Ref<C
     } else {
       preparing[track.key] = true;
       try {
-        card = await cardForCatalogSong(track.song);
+        card = await addCatalogSong(track.song);
       } catch (error) {
         downloadError[track.key] = extractErrorMessage(error, "Couldn't add the song to your library.");
         return null;

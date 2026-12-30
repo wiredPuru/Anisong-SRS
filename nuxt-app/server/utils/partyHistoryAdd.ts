@@ -15,7 +15,7 @@ const animethemesSongId = (themeId: number, version: number) => ANIMETHEMES_ID_B
 
 export type HistorySong = { cardId: number } | { catalog: CatalogSong; fixedClip: boolean };
 
-function libraryCard(pick: HistoryPick): number | null {
+export function libraryCard(pick: HistoryPick): number | null {
   const rows = db
     .select({ cardId: card.id, slot: song.themeSlot, title: song.title, native: song.titleNative })
     .from(card)
@@ -26,7 +26,7 @@ function libraryCard(pick: HistoryPick): number | null {
   return matchHistoryPick(rows, pick, (row) => ({ slot: row.slot, titles: [row.title, row.native] }))?.cardId ?? null;
 }
 
-async function fromAnisongDb(pick: HistoryPick): Promise<HistorySong | null> {
+export async function fromAnisongDb(pick: HistoryPick): Promise<HistorySong | null> {
   const show = await fetchAnimeFromAniList(pick.aniListId);
   if (!show?.malId) return null;
   const songs = (await fetchSongsByMalIds([show.malId])).filter((entry) => entry.aniListId === null || entry.aniListId === pick.aniListId);
@@ -35,7 +35,7 @@ async function fromAnisongDb(pick: HistoryPick): Promise<HistorySong | null> {
   return { catalog: { ...found, aniListId: pick.aniListId, themeSlot: pick.slot }, fixedClip: false };
 }
 
-async function fromAnimeThemes(pick: HistoryPick): Promise<HistorySong | null> {
+export async function fromAnimeThemes(pick: HistoryPick): Promise<HistorySong | null> {
   const show = await fetchThemeVersionsByAniListId(pick.aniListId);
   const themes = (show?.themes ?? []).filter((theme) => (pick.version === null || theme.version === pick.version) && (theme.videoUrl || theme.audioUrl));
   const found = matchHistoryPick(themes, pick, (theme) => ({ slot: theme.themeSlot, titles: theme.titles }));

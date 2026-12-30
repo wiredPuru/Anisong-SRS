@@ -477,6 +477,20 @@
       "when": 1798571416388,
       "tag": "0067_my_deck_playback",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1798588528859,
+      "tag": "0068_deck_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1798588707990,
+      "tag": "0069_series_themes",
+      "breakpoints": true
     }
   ]
 }

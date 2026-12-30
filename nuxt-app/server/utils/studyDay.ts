@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { card, reviewLog } from "../db/schema.ts";
 import { getDueCardCount, getWithheldNewCount, inRotation, type StudyScope } from "./cards.ts";
@@ -19,23 +19,24 @@ export function getStudyDay(scope: StudyScope, criterion: GradingCriterion, now:
   if (getDueCardCount(scope, false, criterion) > 0) return null;
   const feeds = listFeeds(criterion, scope.type === "all" ? null : scope);
   const categories = criterionCategories(criterion);
+  const schedule = feeds[0]?.schedule ?? null;
   const midnight = (offset: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
 
   const { studied } = db
     .select({ studied: sql<number>`count(distinct ${reviewLog.cardId})`.mapWith(Number) })
     .from(reviewLog)
     .innerJoin(card, eq(reviewLog.cardId, card.id))
-    .where(and(gte(reviewLog.reviewedAt, midnight(0)), inArray(reviewLog.criterion, categories), anyDeckMembers(feeds)))
+    .where(and(gte(reviewLog.reviewedAt, midnight(0)), inArray(reviewLog.criterion, categories), schedule ? eq(reviewLog.schedule, schedule) : isNull(reviewLog.schedule), anyDeckMembers(feeds)))
     .get()!;
 
   const upcoming = categories.flatMap((category) => {
     const decks = feeds.filter((feed) => feed.serves.includes(category));
-    const nextAt = trackNextReviewAtExpr(category);
+    const nextAt = trackNextReviewAtExpr(category, schedule);
     const isLater = gt(sql`${nextAt}`, Math.floor(now.getTime() / 1000));
     const row = db
       .select({ nextAt })
       .from(card)
-      .where(and(anyDeckMembers(decks), inRotation(), sql`not (${isNewCondition(category)})`, isLater))
+      .where(and(anyDeckMembers(decks), inRotation(), sql`not (${isNewCondition(category, schedule)})`, isLater))
       .orderBy(asc(nextAt))
       .limit(1)
       .get();

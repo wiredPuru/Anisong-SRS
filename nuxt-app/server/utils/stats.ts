@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, lt, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, cardTrack, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
@@ -9,8 +9,8 @@ import {
   trackNextReviewAtExpr,
   trackStreakExpr,
 } from "./cardTrack.ts";
-import { getCardsByIds, getDueCardCount, studyMembers } from "./cards.ts";
-import { trackPopulationCondition } from "./newCards.ts";
+import { getCardsByIds, getDueCardCount, getOwnScheduleDue, studyMembers } from "./cards.ts";
+import { anyDeckMembers, bySchedule, listOwnFeeds, trackPopulationCondition } from "./newCards.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 import type { CardWithDetails } from "./cards.ts";
 import { criterionCategories, DEFAULT_GRADING_CRITERION, GRADING_CRITERIA, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
@@ -446,7 +446,7 @@ export function getCollectionHealth(criterion: GradingCriterion = DEFAULT_GRADIN
     .groupBy(streakExpr)
     .all();
 
-  const reviewedCardIds = db.selectDistinct({ id: reviewLog.cardId }).from(reviewLog).where(reviewsFor(criterion));
+  const reviewedCardIds = db.selectDistinct({ id: reviewLog.cardId }).from(reviewLog).where(and(reviewsFor(criterion), isNull(reviewLog.schedule)));
   const neverReviewed = db
     .select({ count: count(card.id) })
     .from(card)
@@ -531,29 +531,34 @@ export function getReviewForecast(criterion: GradingCriterion = DEFAULT_GRADING_
   // the same way rotationCondition does for dueNow.
   const inRotation = and(eq(card.suspended, false), eq(card.known, false));
 
-  const dueDateExpr = sql<string>`date(${trackNextReviewAtExpr(criterion)}, 'unixepoch', 'localtime')`;
-  const dueByDate = db
-    .select({ date: dueDateExpr, count: count(card.id) })
-    .from(card)
-    .where(and(population, inRotation, trackDueBeforeCondition(criterion, endExclusive)))
-    .groupBy(dueDateExpr)
-    .all();
+  // A deck with its own schedule comes on top: its cards are due there by its own dates.
+  const own = listOwnFeeds().filter((feed) => feed.schedule && (feed.serves as string[]).includes(criterion));
+  const groups = [{ schedule: null as string | null, population }, ...bySchedule(own).map(([schedule, feeds]) => ({ schedule, population: anyDeckMembers(feeds) }))];
+  const dueByDate = groups.flatMap(({ schedule, population }) => {
+    const dueDateExpr = sql<string>`date(${trackNextReviewAtExpr(criterion, schedule)}, 'unixepoch', 'localtime')`;
+    return db
+      .select({ date: dueDateExpr, count: count(card.id) })
+      .from(card)
+      .where(and(population, inRotation, trackDueBeforeCondition(criterion, endExclusive, schedule)))
+      .groupBy(dueDateExpr)
+      .all();
+  });
 
-  const backlog = db
-    .select({ count: count(card.id) })
-    .from(card)
-    .where(and(population, inRotation, trackDueCondition(criterion)))
-    .get()!.count;
+  const backlog = groups.reduce(
+    (total, { schedule, population }) =>
+      total + db.select({ count: count(card.id) }).from(card).where(and(population, inRotation, trackDueCondition(criterion, new Date(), schedule))).get()!.count,
+    0,
+  );
 
   return shapeForecast({
     dueByDate,
     dayKeys,
-    // For the title track, the one number Study itself answers with, so the
+    // For the title track, the number Study itself answers with, so the
     // two surfaces cannot disagree about what is due: it honours the daily
     // new-card cap, which a plain nextReviewAt count does not. Other tracks
     // are only studied deck by deck, so there is no such session to agree
     // with and the uncapped backlog is the honest answer.
-    dueNow: criterion === DEFAULT_GRADING_CRITERION ? getDueCardCount({ type: "all" }) : backlog,
+    dueNow: criterion === DEFAULT_GRADING_CRITERION ? getDueCardCount({ type: "all" }) + getOwnScheduleDue(criterion) : backlog,
     backlog,
   });
 }

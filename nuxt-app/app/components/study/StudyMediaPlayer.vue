@@ -52,6 +52,8 @@ const props = defineProps<{
   // A slot that has left the foreground but whose picture stays on screen: it
   // is shown, inert and without chrome, until its owner removes it.
   ghost?: boolean;
+  // The page takes `source-switched`, so the clip can be moved to the other site.
+  canSwitchSource?: boolean;
   playbackHeld?: boolean;
 }>();
 const emit = defineEmits<{
@@ -62,6 +64,7 @@ const emit = defineEmits<{
   "playback-ended": [eventKey?: number];
   "local-path-updated": [{ kind: "video" | "audio"; localPath: string }];
   "local-path-cleared": [{ kind: "video" | "audio" }];
+  "source-switched": [{ videoUrl: string | null; audioUrl: string | null }];
   "managed-state": [ManagedPlaybackSnapshot];
   "update:master-volume": [number];
 }>();
@@ -568,7 +571,49 @@ const {
   canRetryDownload,
   hasAnyDownloadableSource,
   downloadMedia,
+  cancelDownload,
 } = useCardDownloads();
+
+// The ways out of a slow clip, offered as soon as it shows as loading or
+// downloading. A file already on disk has nowhere else to come from.
+const loadsRemotely = computed(() => canUseRemote.value && !(mediaKind.value === "video" ? localVideoPath.value : localAudioPath.value));
+const canUseAudio = computed(() => mediaKind.value === "video" && hasAudioSource.value);
+const canSwitch = computed(() => Boolean(props.canSwitchSource) && writableCard.value && props.clipSource !== "animethemes" && loadsRemotely.value);
+const switchingSource = ref(false);
+const switchError = ref<string | null>(null);
+const switchNote = ref<string | null>(null);
+watch(() => props.card.id, () => { switchError.value = switchNote.value = null; });
+
+function useAudio() {
+  const wasSaving = savingForAutoplay.value !== null;
+  audioFallbackChosen.value = true;
+  cancelDownload(props.card.id, "video");
+  // A download being waited on plays the clip itself once it stops.
+  if (!wasSaving) void nextTick(playIfPaused);
+}
+
+async function switchSource() {
+  const cardId = props.card.id;
+  const kind = mediaKind.value;
+  if (switchingSource.value) return;
+  switchingSource.value = true;
+  switchError.value = switchNote.value = null;
+  try {
+    const { card, note } = await $fetch<{ card: { animethemesVideoUrl: string | null; animethemesAudioUrl: string | null }; note: string | null }>(
+      "/api/cards/switch-source", { method: "POST", body: { cardId } });
+    if (disposed || managedStopped.value || props.card.id !== cardId) return;
+    switchNote.value = note;
+    const wasSaving = savingForAutoplay.value !== null;
+    emit("source-switched", { videoUrl: card.animethemesVideoUrl, audioUrl: card.animethemesAudioUrl });
+    loadedSrc.value = null;
+    cancelDownload(cardId, kind);
+    if (!wasSaving) void nextTick(playIfPaused);
+  } catch (error) {
+    if (!disposed && props.card.id === cardId) switchError.value = extractErrorMessage(error, "Couldn't switch the source.");
+  } finally {
+    switchingSource.value = false;
+  }
+}
 
 async function runDownload(kind: "video" | "audio"): Promise<string | null> {
   const cardId = mediaLibraryCardId(props.card, props.readOnly);
@@ -1622,11 +1667,15 @@ onUnmounted(() => stopDrag?.());
             v-if="failedKind === 'video' && hasAudioSource"
             type="button"
             class="download-btn"
-            @click="audioFallbackChosen = true"
+            @click="useAudio"
           >
-            Use audio
+            Audio only
+          </button>
+          <button v-if="canSwitch" type="button" class="download-btn" :disabled="switchingSource" @click="switchSource">
+            {{ switchingSource ? "Switching..." : "Switch source" }}
           </button>
         </div>
+        <p v-if="switchError" class="download-error" role="alert">{{ switchError }}</p>
         <!-- Only the kind that actually failed is offered here. Rendering both
              is what put "Download audio" under a video failure whose audio was
              never the problem. -->
@@ -1691,23 +1740,23 @@ onUnmounted(() => stopDrag?.());
           <StudyPlayerKai mood="loading">
             <ActivityStatus :label="loadingLabel" :request-key="loadAttempt" />
           </StudyPlayerKai>
-          <div v-if="loadIsSlow" class="failure-actions">
-            <button type="button" class="download-btn" @click.stop="retryLoad">Try again</button>
-            <button
-              v-if="mediaKind === 'video' && hasAudioSource"
-              type="button"
-              class="download-btn"
-              @click.stop="audioFallbackChosen = true"
-            >
-              Use audio
-            </button>
-          </div>
         </template>
         <StudyPlayerKai
           v-else-if="!hideListeningLabel && (musicPlayer ? !isPlaying : !showCoverArt)"
           :mood="idleMood"
           :text="IDLE_TEXT[idleMood]"
         />
+        <template v-if="savingForAutoplay || showLoadingMessage">
+          <div v-if="loadIsSlow || (loadsRemotely && (canUseAudio || canSwitch))" class="failure-actions">
+            <button v-if="loadIsSlow && !savingForAutoplay" type="button" class="download-btn" @click.stop="retryLoad">Try again</button>
+            <button v-if="canUseAudio && (loadsRemotely || loadIsSlow)" type="button" class="download-btn" @click.stop="useAudio">Audio only</button>
+            <button v-if="canSwitch" type="button" class="download-btn" :disabled="switchingSource" @click.stop="switchSource">
+              {{ switchingSource ? "Switching..." : "Switch source" }}
+            </button>
+          </div>
+          <p v-if="switchError" class="download-error" role="alert">{{ switchError }}</p>
+          <p v-else-if="switchNote" class="download-hint" role="status">{{ switchNote }}</p>
+        </template>
       </div>
 
       <div class="mini-progress" aria-hidden="true">

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { resolveDbPath } from "../db/dataDir.ts";
 import { getStreamCacheMaxBytes } from "./mediaLibrary.ts";
 import { DOWNLOAD_TIMEOUT_MS, USER_AGENT } from "./mediaDownload.ts";
+import { stallLimit } from "./stallLimit.ts";
 import { assertOnline } from "./networkMode.ts";
 
 // Lives alongside the DB and the seeded "themes" library folder, both of
@@ -67,26 +68,35 @@ function touchAccess(path: string): void {
   }
 }
 
+interface FetchProgress {
+  loaded: number;
+  total: number;
+}
+
 function isTimeout(err: unknown): boolean {
   return err instanceof Error && err.name === "TimeoutError";
 }
 
-async function fetchToTempFile(url: string, tempPath: string): Promise<{ size: number } | { error: string }> {
+async function fetchToTempFile(url: string, tempPath: string, progress: FetchProgress): Promise<{ size: number } | { error: string }> {
   assertOnline();
+  const limit = stallLimit(DOWNLOAD_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetch(url, {
       headers: { "user-agent": USER_AGENT },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      signal: limit.signal,
     });
   } catch (err) {
+    limit.done();
     return { error: isTimeout(err) ? "Fetch timed out." : "Failed to fetch the file." };
   }
 
   if (!response.ok || !response.body) {
+    limit.done();
     return { error: "Failed to fetch the file." };
   }
 
+  progress.total = Number(response.headers.get("content-length")) || 0;
   const fileHandle = await open(tempPath, "w");
   const reader = response.body.getReader();
 
@@ -94,21 +104,25 @@ async function fetchToTempFile(url: string, tempPath: string): Promise<{ size: n
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      limit.alive();
       await fileHandle.write(value);
+      progress.loaded += value.byteLength;
     }
   } catch (err) {
     await fileHandle.close();
     if (existsSync(tempPath)) unlinkSync(tempPath);
     return { error: isTimeout(err) ? "Fetch timed out." : "Failed to fetch the file." };
+  } finally {
+    limit.done();
   }
 
   await fileHandle.close();
   return { size: statSync(tempPath).size };
 }
 
-async function fetchAndCache(url: string, destPath: string): Promise<{ path: string } | { error: string }> {
+async function fetchAndCache(url: string, destPath: string, progress: FetchProgress): Promise<{ path: string } | { error: string }> {
   const tempPath = `${destPath}.tmp-${process.pid}-${Date.now()}`;
-  const result = await fetchToTempFile(url, tempPath);
+  const result = await fetchToTempFile(url, tempPath, progress);
   if ("error" in result) return result;
 
   const maxBytes = getStreamCacheMaxBytes();
@@ -127,7 +141,17 @@ async function fetchAndCache(url: string, destPath: string): Promise<{ path: str
   return { path: destPath };
 }
 
-const inFlight = new Map<string, Promise<{ path: string } | { error: string }>>();
+interface CacheFetch {
+  result: Promise<{ path: string } | { error: string }>;
+  progress: FetchProgress;
+}
+
+const inFlight = new Map<string, CacheFetch>();
+
+/** The fetch already bringing this clip in for playback, so a download can wait for it instead of fetching it twice. */
+export function runningCacheFetch(url: string): CacheFetch | undefined {
+  return inFlight.get(cacheKey(url));
+}
 
 export async function resolveCachedPath(url: string): Promise<{ path: string } | { error: string }> {
   ensureCacheDir();
@@ -141,13 +165,14 @@ export async function resolveCachedPath(url: string): Promise<{ path: string } |
   assertOnline();
   const key = cacheKey(url);
   const existing = inFlight.get(key);
-  if (existing) return existing;
+  if (existing) return existing.result;
 
-  const promise = fetchAndCache(url, destPath).finally(() => {
+  const progress: FetchProgress = { loaded: 0, total: 0 };
+  const result = fetchAndCache(url, destPath, progress).finally(() => {
     inFlight.delete(key);
   });
-  inFlight.set(key, promise);
-  return promise;
+  inFlight.set(key, { result, progress });
+  return result;
 }
 
 // Peek-only lookup, never fetches. Lets a caller reuse an already-cached

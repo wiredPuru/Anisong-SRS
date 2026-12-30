@@ -48,6 +48,7 @@ describe("HOTKEY_ACTIONS defaults", () => {
     ambient: ["a", null],
     flipCard: ["d", null],
     flipJapanese: ["j", null],
+    themeHistory: ["h", null],
     previousCard: ["p", null],
     sessionLog: ["l", null],
     editCard: ["e", null],

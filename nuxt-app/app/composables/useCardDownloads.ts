@@ -41,6 +41,7 @@ export function useCardDownloads() {
   const downloading = reactive<Record<string, boolean>>({});
   const downloadProgress = reactive<Record<string, DownloadProgress>>({});
   const downloadError = reactive<Record<string | number, string | null>>({});
+  const running = new Map<string, AbortController>();
 
   function downloadKey(key: string | number, kind: "video" | "audio"): string {
     return `${key}:${kind}`;
@@ -75,12 +76,15 @@ export function useCardDownloads() {
     downloadError[key] = null;
     downloading[progressKey] = true;
     delete downloadProgress[progressKey];
+    const abort = new AbortController();
+    running.set(progressKey, abort);
 
     try {
       const response = await fetch("/api/cards/download", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ cardId, kind }),
+        signal: abort.signal,
       });
 
       if (!response.ok || !response.body) {
@@ -118,12 +122,22 @@ export function useCardDownloads() {
       if (!result) throw new Error("Download ended unexpectedly.");
       return result;
     } catch (err) {
+      if (abort.signal.aborted) return null;
       downloadError[key] = err instanceof Error ? err.message : "Failed to download the file.";
       return null;
     } finally {
-      downloading[progressKey] = false;
-      delete downloadProgress[progressKey];
+      // One started since for the same file keeps its own state.
+      if (running.get(progressKey) === abort) {
+        running.delete(progressKey);
+        downloading[progressKey] = false;
+        delete downloadProgress[progressKey];
+      }
     }
+  }
+
+  /** Stops a running download without calling it a failure; the server drops the half file. */
+  function cancelDownload(key: string | number, kind: "video" | "audio") {
+    running.get(downloadKey(key, kind))?.abort();
   }
 
   return {
@@ -135,5 +149,6 @@ export function useCardDownloads() {
     canRetryDownload,
     hasAnyDownloadableSource,
     downloadMedia,
+    cancelDownload,
   };
 }

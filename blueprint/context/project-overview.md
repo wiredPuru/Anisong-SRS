@@ -3637,6 +3637,8 @@ amount that sets its share of the songs, in and outside the library. No
     Only these decks count as due anywhere (Study, Home, tiles, the `/stats` forecast). Study all covers the ones graded on the
     anime title. An artist or anime always covers all its cards. Replaces 137's per-deck number and its settings. `myDecks.ts`,
     `/api/my-decks`, migration `0063`. Listen and Party still use the whole library.
+    Same week: when songs started today are in another of My decks too, the deck says so ("3 already started today, also in
+    Want To Learn") and lists them (`sharedToday.ts`), since they use up new cards in both.
 
 164. **Grading per deck in My decks** - done 2026-12-29. What a deck is graded on is chosen in My decks, not on the Decks page
     (replaces 71b/72b's control), for artist and anime decks too. The same deck can be added once per grading, each with its own
@@ -3673,6 +3675,21 @@ amount that sets its share of the songs, in and outside the library. No
     (`gaqSrs:appTheme`, `useAppTheme`, `app/utils/appTheme.ts`). A boot script sets `data-theme` before the first paint;
     `app-christmas.css` overrides `main.css`'s variables under it, and `AppThemeDecor.vue` draws the snow and lights
     (`xmas-sky.css`, shared with party's Christmas display). Party pages never take it (`themeForPage`).
+
+170. **Openings and endings on Study and Listen** - done 2026-12-29. Party's series list, in Details and in a popup (`themeHistory`
+    hotkey, H), hidden until the answer is shown. Each show's list is saved in `series_themes` (migration `0069`), used first, and
+    refreshed in the background after 30 days (6 hours if a site didn't answer); offline uses the saved one. A row opens a preview
+    in place, which pauses the song and resumes it on closing, with Add to library and Download (`StudyThemePreview.vue`,
+    `POST /api/theme-history/song`). A song whose slot another library song holds cannot be added.
+
+171. **Own schedule per deck** - done 2026-12-29. Under a My decks entry's gear, off by default: the deck keeps its own progress
+    (`deck_track`, migration `0068`), copied from the shared one or from zero. It is left out of Study all, but counts on Home
+    and in the forecast. Reviews say which schedule they were for (`ReviewLog.schedule`), so undo restores the right one.
+
+172. **Change a slow song at once** - done 2026-12-29. Audio only and Switch source show as soon as a remote clip is loading or
+    downloading, and when it fails. Switch source tries the other site, then another of AMQ's three servers
+    (`cardSourceSwitch.ts`, `POST /api/cards/switch-source`). Downloads give up after 30 seconds with nothing arriving, not 30
+    seconds in all (`stallLimit.ts`), are not fetched twice while also playing, and stop cleanly when the page is closed.
 
 ## Data model
 
@@ -3836,6 +3853,8 @@ Backs the guess-rate stats feature (7) and is written by every
 - `streakBefore` (integer, nullable) and `nextReviewAtBefore` (datetime,
   nullable) - feature 88 (migration `0025`). The reviewed track's streak and due date
   before this review, so it can be undone. Null on rows logged before 88.
+- `schedule` (text, nullable) - feature 171 (migration `0068`). The deck whose own schedule it advanced, such as
+  `"created:90"`; null is the shared one.
 
 ### CardTrack
 
@@ -3986,6 +4005,14 @@ Feature 163 (migration `0063`). A deck chosen for Study; no row means its cards 
 - `newCardsPerDay` (integer) - replaces `Deck.newCardsPerDay`, which is unused since
 - `pictureStyle` (text, nullable) - feature 166 (migration `0066`). An `audioFirstStyle` value; null shows the picture
 - `randomStart` (boolean, default `false`) and `autoReveal` (JSON `{ mode, seconds }`, nullable) - feature 168 (migration `0067`). Null uses the browser's own setting
+- `ownSchedule` (boolean, default `false`) - feature 171 (migration `0068`). The deck's progress lives in `deck_track`, one row per
+  `(schedule, cardId, criterion)` shaped like `CardTrack`
+
+### SeriesThemes
+
+Feature 170 (migration `0069`). A show's finished openings and endings list, saved so it is not looked up each time.
+
+- `aniListId` (integer, PK), `shows` and `names` (JSON), `complete` (false when a site didn't answer), `fetchedAt`
 
 ### DeckCard
 

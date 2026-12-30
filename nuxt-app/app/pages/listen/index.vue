@@ -78,7 +78,7 @@ const songSearchTrigger = ref<HTMLButtonElement | null>(null);
 const queueTrigger = ref<HTMLButtonElement | null>(null);
 const focusQueue = ref(false);
 const requestNotice = ref<string | null>(null);
-const listenPlayer = ref<{ pause(): void; mediaTime(cardId: number): ListenMediaTime | null } | null>(null);
+const listenPlayer = ref<{ pause(): void; resume(): void; mediaTime(cardId: number): ListenMediaTime | null } | null>(null);
 
 const {
   currentCard,
@@ -325,7 +325,8 @@ const dissolveOpacityNow = useMixDissolve({
 });
 
 function onPlaybackStarted() {
-  if (editingCard.value) {
+  songPlaying = true;
+  if (editingCard.value || previewing.value) {
     listenPlayer.value?.pause();
     playback.setHeld(true);
     return;
@@ -336,6 +337,7 @@ function onPlaybackStarted() {
 }
 
 function onPlaybackPaused() {
+  songPlaying = false;
   autoReveal.onPlaybackPaused();
   playLimit.onPlaybackPaused();
   playback.foregroundPaused();
@@ -364,6 +366,12 @@ const stageStyle = usePlayerFrameBox(playerPaneRef, presentationKey);
 
 const DETAILS_STORAGE_KEY = "gaqSrs:listenDetails";
 const showDetails = ref(false);
+let songPlaying = false;
+const { showThemes, themeRow, previewing, setPreviewing, openThemes, closeThemes, resetThemes } = useThemePreview(
+  () => songPlaying,
+  () => listenPlayer.value?.resume(),
+);
+watch(previewing, (on) => playback.setHeld(on || Boolean(editingCard.value)), { flush: "sync" });
 
 onMounted(() => {
   try {
@@ -439,6 +447,7 @@ function toggleJapanese() {
 watch(presentationKey, () => {
   showDetails.value = false;
   showJapanese.value = false;
+  resetThemes();
 });
 
 const { isTypingTarget } = useHotkeyGuard();
@@ -456,6 +465,7 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
   reveal,
   flipCard: () => { showDetails.value = !showDetails.value; },
   flipJapanese: toggleJapanese,
+  themeHistory: () => openThemes(),
   editCard: openEditor,
 };
 
@@ -463,6 +473,10 @@ function onKeydown(event: KeyboardEvent) {
   if (editingCard.value || showSongSearch.value || fixingLyrics.value) return;
   if (isTypingTarget(event)) return;
   const action = hotkeys.actionFor("listen", event);
+  if (showThemes.value) {
+    if (action === "themeHistory" && !event.repeat) closeThemes();
+    return;
+  }
   const run = action && PAGE_ACTIONS[action];
   if (!run) return;
   hotkeys.claimSpace(event);
@@ -686,6 +700,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <span class="tooltip">Details &middot; D</span>
           </button>
           <button
+            type="button"
+            class="icon-btn"
+            :class="{ active: showThemes }"
+            aria-label="Openings and endings"
+            aria-haspopup="dialog"
+            @click="openThemes()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
+            <span class="tooltip">Openings and endings<template v-if="hotkeyHint('themeHistory')"> &middot; {{ hotkeyHint("themeHistory") }}</template></span>
+          </button>
+          <button
             v-if="japaneseBreakdown"
             type="button"
             class="icon-btn"
@@ -709,7 +734,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
           <ListenMediaPlayer
             ref="listenPlayer"
             hotkey-scope="listen"
-            :playback-held="Boolean(editingCard)"
+            :playback-held="Boolean(editingCard) || previewing"
             :keyboard-blocked="showSongSearch"
             :presentation-key="presentationKey"
             :card="currentCard"
@@ -740,6 +765,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             @report="playback.report"
             @local-path-updated="onLocalPathUpdated"
             @local-path-cleared="onLocalPathCleared"
+            @source-switched="patchCard($event.cardId, { animethemesVideoUrl: $event.videoUrl, animethemesAudioUrl: $event.audioUrl })"
             @update:media-kind="currentMediaKind = $event"
           >
             <template #error-actions>
@@ -783,6 +809,16 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 @click="reveal"
               />
             </div>
+            <StudyThemeHistory
+              compact
+              :ani-list-id="currentCard.animeAniListId"
+              :anime-title="currentCard.animeTitleRomaji"
+              :song-title="currentCard.songTitle"
+              :artist-name="currentCard.artistName"
+              :theme-slot="currentCard.themeSlot"
+              :hidden="infoHidden"
+              @expand="openThemes"
+            />
           </StudyDetailsCard>
           <StudyDetailsCard
             v-if="japaneseBreakdown"
@@ -898,6 +934,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
       :clip-duration-sec="fixClipDuration"
       @update="lyrics.setReply"
       @close="fixingLyrics = false"
+    />
+    <StudyThemeHistoryModal
+      v-if="showThemes && currentCard"
+      :ani-list-id="currentCard.animeAniListId"
+      :anime-title="currentCard.animeTitleRomaji"
+      :song-title="currentCard.songTitle"
+      :artist-name="currentCard.artistName"
+      :theme-slot="currentCard.themeSlot"
+      :hidden="infoHidden"
+      :start-row="themeRow"
+      @previewing="setPreviewing"
+      @close="closeThemes"
     />
     <StudyFiltersModal
       :open="showFilters"

@@ -20,6 +20,7 @@ const emit = defineEmits<{
   "report": [id: number, snapshot: ManagedPlaybackSnapshot];
   "local-path-updated": [{ cardId: number; kind: "video" | "audio"; localPath: string }];
   "local-path-cleared": [{ cardId: number; kind: "video" | "audio" }];
+  "source-switched": [{ cardId: number; videoUrl: string | null; audioUrl: string | null }];
   "update:media-kind": ["video" | "audio"];
   "playback-started": [key: number];
   "playback-paused": [key: number];
@@ -40,15 +41,15 @@ onMounted(() => {
 });
 
 type MediaTime = { currentTime: number; duration: number | null };
-type ClockSource = { getMediaTime(): MediaTime | null };
+type ClockSource = { getMediaTime(): MediaTime | null; playIfPaused(): void };
 
-const slotClocks = new Map<number, ClockSource>();
+const slotPlayers = new Map<number, ClockSource>();
 function bindPort(slot: ListenSlot, instance: unknown) {
   if (!instance) {
-    slotClocks.delete(slot.id);
+    slotPlayers.delete(slot.id);
     return;
   }
-  slotClocks.set(slot.id, instance as ClockSource);
+  slotPlayers.set(slot.id, instance as ClockSource);
   emit("attach", slot.id, instance as ListenPlayerPort);
 }
 
@@ -61,10 +62,15 @@ function mediaTime(cardId: number): MediaTime | null {
   if (!props.managedMode) return props.card.id === cardId ? (plainPlayer.value?.getMediaTime() ?? null) : null;
   const matching = props.slots.filter((candidate) => candidate.card.id === cardId && candidate.role !== "tail");
   const slot = matching.find((candidate) => candidate.role === "foreground") ?? matching[0];
-  return slot ? (slotClocks.get(slot.id)?.getMediaTime() ?? null) : null;
+  return slot ? (slotPlayers.get(slot.id)?.getMediaTime() ?? null) : null;
 }
 
-defineExpose({ pause: () => plainPlayer.value?.pause(), mediaTime });
+function resume() {
+  if (!props.managedMode) return plainPlayer.value?.playIfPaused();
+  const front = props.slots.find((slot) => slot.role === "foreground");
+  if (front) slotPlayers.get(front.id)?.playIfPaused();
+}
+defineExpose({ pause: () => plainPlayer.value?.pause(), resume, mediaTime });
 function veil(slot: ListenSlot, name: "hideVideo" | "hideCover") {
   if (slot.role === "tail") return name === "hideVideo" ? props.tailHideVideo : props.tailHideCover;
   const kebab = name === "hideVideo" ? "hide-video" : "hide-cover";
@@ -96,6 +102,8 @@ function adopt(slot: ListenSlot) {
     :read-only="card.libraryCardId === null"
     @local-path-updated="emit('local-path-updated', { cardId: card.id, ...$event })"
     @local-path-cleared="emit('local-path-cleared', { cardId: card.id, ...$event })"
+    can-switch-source
+    @source-switched="emit('source-switched', { cardId: card.id, ...$event })"
     @update:media-kind="emit('update:media-kind', $event)"
   >
     <template #error-actions><slot name="error-actions" /></template>
@@ -130,6 +138,8 @@ function adopt(slot: ListenSlot) {
       @update:master-volume="masterVolume = $event"
       @local-path-updated="emit('local-path-updated', { cardId: slot.card.id, ...$event })"
       @local-path-cleared="emit('local-path-cleared', { cardId: slot.card.id, ...$event })"
+      can-switch-source
+      @source-switched="emit('source-switched', { cardId: slot.card.id, ...$event })"
       @update:media-kind="adopt(slot) && emit('update:media-kind', $event)"
     >
       <template #error-actions><slot name="error-actions" /></template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyHistoryShow, PartyHistoryTheme } from "~/composables/usePartyDisplay";
 import type { QueuePosition } from "~/composables/usePartyQueueAdd";
-import { type PartyHistoryAdd, splitHistory, versionChoices, versionsLabel } from "~/utils/partyThemeHistory";
+import { historyRowKey, type PartyHistoryAdd, splitHistory, versionChoices, versionsLabel } from "~/utils/partyThemeHistory";
 
 const props = defineProps<{
   shows: PartyHistoryShow[];
@@ -13,8 +13,19 @@ const props = defineProps<{
   past?: boolean;
   // The display: nobody there can open a group, so all of them are.
   unfolded?: boolean;
+  // Study and Listen: a click on a row opens it, filling the `row` slot under it.
+  openable?: boolean;
+  openRow?: string | null;
 }>();
-const emit = defineEmits<{ add: [song: PartyHistoryAdd, position: QueuePosition] }>();
+const emit = defineEmits<{ add: [song: PartyHistoryAdd, position: QueuePosition]; open: [row: string] }>();
+defineSlots<{ row?(props: { show: PartyHistoryShow; theme: PartyHistoryTheme }): unknown }>();
+
+const canOpen = (show: PartyHistoryShow, theme: PartyHistoryTheme) => Boolean(props.openable && historyRowKey(show, theme));
+const isOpen = (show: PartyHistoryShow, theme: PartyHistoryTheme) => canOpen(show, theme) && historyRowKey(show, theme) === props.openRow;
+function openTheme(show: PartyHistoryShow, theme: PartyHistoryTheme) {
+  const row = historyRowKey(show, theme);
+  if (props.openable && row) emit("open", row);
+}
 
 const rowKey = (group: string, show: number, row: number) => `${group}-${show}-${row}`;
 const versions = ref<Record<string, number>>({});
@@ -35,7 +46,11 @@ function pickVersion(key: string, value: string) {
   versions.value = value ? { ...rest, [key]: Number(value) } : rest;
 }
 
-const parts = computed(() => splitHistory(props.shows));
+// A group the open row is in is unfolded too.
+const parts = computed(() => splitHistory(props.shows).map((group) => ({
+  ...group,
+  open: group.open || group.shows.some((show) => show.themes.some((theme) => isOpen(show, theme))),
+})));
 </script>
 
 <template>
@@ -45,13 +60,15 @@ const parts = computed(() => splitHistory(props.shows));
       <template v-for="(show, index) in group.shows" :key="index">
         <p v-if="group.id === 'other'" class="history-show">{{ show.title }}<span v-if="show.year"> ({{ show.year }})</span></p>
         <ul class="history-list">
-          <li v-for="(theme, row) in show.themes" :key="row" class="history-row" :class="theme.match">
+          <li v-for="(theme, row) in show.themes" :key="row" class="history-row" :class="[theme.match, { 'row-clickable': canOpen(show, theme) }]" @click="openTheme(show, theme)">
             <span class="history-slot">{{ formatThemeSlotLabel(theme.slot) }}</span>
             <span class="history-text">
-              <span class="history-song">{{ theme.song }}</span>
+              <button v-if="canOpen(show, theme)" type="button" class="history-song history-open" :aria-expanded="isOpen(show, theme)" @click.stop="openTheme(show, theme)">{{ theme.song }}</button>
+              <span v-else class="history-song">{{ theme.song }}</span>
               <small><span class="history-artist">{{ theme.artist }}</span>{{ theme.artist && versionsLabel(theme.versions) ? " · " : "" }}{{ versionsLabel(theme.versions) }}</small>
             </span>
             <span v-if="theme.match" class="history-tag">{{ theme.match === "playing" ? (past ? "Played" : "Playing") : "Same song" }}</span>
+            <span v-if="theme.library" class="history-library">{{ theme.library === "saved" ? "Downloaded" : "In library" }}</span>
             <span v-if="canQueue(show, theme)" class="history-actions">
               <select
                 v-if="versionChoices(theme.versions).length"
@@ -74,6 +91,9 @@ const parts = computed(() => splitHistory(props.shows));
               </button>
             </span>
             <span v-if="queueable && lastAdded === rowKey(group.id, index, row)" class="history-note" role="status">{{ busy ? "Finding the clip..." : note }}</span>
+            <div v-if="isOpen(show, theme)" class="history-detail" @click.stop>
+              <slot name="row" :show="show" :theme="theme" />
+            </div>
           </li>
         </ul>
       </template>
@@ -149,6 +169,29 @@ const parts = computed(() => splitHistory(props.shows));
 
 .history-song {
   font-weight: 700;
+}
+
+.history-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-library {
+  flex: none;
+  color: var(--accent-secondary);
+  font-size: 0.86em;
+  font-weight: 700;
+}
+
+.history-detail {
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .history-text small {

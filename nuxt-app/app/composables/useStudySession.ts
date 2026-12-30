@@ -107,6 +107,8 @@ export function useStudySession(
   // Everything this session learns. What the card on screen is due for right
   // now is its own `asks`, which may be less.
   const criterion = ref<GradingCriterion>("title");
+  // The deck's own schedule, sent back with each review; null for the shared one.
+  const schedule = ref<string | null>(null);
   // How this deck hides the picture (null shows it), set in My decks.
   const pictureStyle = ref<AudioFirstStyle | null>(null);
   // This deck's own Random start and Auto Reveal.
@@ -136,6 +138,7 @@ export function useStudySession(
         card: StudyCard | null;
         inMyDecks: boolean;
         criterion: GradingCriterion;
+        schedule: string | null;
         pictureStyle: AudioFirstStyle | null;
         randomStart: boolean;
         autoReveal: MyDeckPlayback["autoReveal"];
@@ -163,6 +166,7 @@ export function useStudySession(
       currentCard.value = result.card;
       inMyDecks.value = result.inMyDecks;
       criterion.value = result.criterion;
+      schedule.value = result.schedule;
       pictureStyle.value = result.pictureStyle;
       deckPlayback.value = { randomStart: result.randomStart, autoReveal: result.autoReveal };
       practice.value = result.practice === true;
@@ -206,7 +210,7 @@ export function useStudySession(
     try {
       const saved = await $fetch<{ reviewLogIds: number[] }>("/api/study/review", {
         method: "POST",
-        body: { cardId, results },
+        body: { cardId, results, schedule: schedule.value },
       });
       lastReviewLogIds.value = saved.reviewLogIds;
       reviewedCount.value += 1;

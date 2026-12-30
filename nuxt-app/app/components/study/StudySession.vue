@@ -377,6 +377,7 @@ function toggleJapanese() {
 watch(presentationKey, () => {
   showDetails.value = false;
   showJapanese.value = false;
+  resetThemes();
 });
 // A graded round, typed or manual, right or wrong, shows the details until the next song.
 watch(roundResult, (shown) => {
@@ -424,7 +425,7 @@ function regradeManualPart(category: GradingCategory) {
 }
 
 async function submitReview(results: RoundResults) {
-  if (submissionBusy.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value || !currentCard.value) return;
+  if (submissionBusy.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value || !currentCard.value) return;
   const reviewedCard = currentCard.value;
   const presentation = presentationKey.value;
   const scopeKey = JSON.stringify(scope.value);
@@ -584,7 +585,7 @@ function gradeBonusCategories(reviewedCard: CardWithDetails): BonusCategoryResul
 }
 
 async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: string | null) {
-  if (submissionBusy.value || quizResult.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value || !currentCard.value) return;
+  if (submissionBusy.value || quizResult.value || loading.value || cardEditing.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value || !currentCard.value) return;
   const reviewedCard = currentCard.value;
   const results = gradeTypedRound(asked.value, {
     anime: selectedTitle === null ? null : animeResult,
@@ -639,7 +640,7 @@ async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: stri
 }
 
 function submitTypedAnswer(selection: AnimeAnswerOption) {
-  if (!typedAnswers.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value) return;
+  if (!typedAnswers.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value) return;
   const result = evaluateAnimeAnswer(currentCard.value?.animeAniListId, selection.aniListId);
   if (result !== "unavailable") void saveTypedAnswer(result, selection.titleEnglish || selection.titleRomaji || selection.titleNative);
 }
@@ -647,7 +648,7 @@ function submitTypedAnswer(selection: AnimeAnswerOption) {
 // The song, artist or OP/ED box as the main answer: no anime is asked, so the
 // result passed here is never read by gradeTypedRound.
 function submitMainAnswer() {
-  if (!typedAnswers.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value) return;
+  if (!typedAnswers.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value) return;
   void saveTypedAnswer("fail", null);
 }
 
@@ -720,6 +721,10 @@ function revealAndFlip() {
 }
 
 const mediaPlayerRef = ref<{ pause: () => void; playIfPaused: () => void } | null>(null);
+const { showThemes, themeRow, previewing, setPreviewing, openThemes, closeThemes, resetThemes } = useThemePreview(
+  () => isPlaybackActive.value,
+  () => mediaPlayerRef.value?.playIfPaused(),
+);
 const viewedHistoryEntry = ref<SessionHistoryEntry | null>(null);
 const showSessionLog = ref(false);
 const showFilters = ref(false);
@@ -737,7 +742,7 @@ function clearStudyFilters() {
 // the bonus controls can never disagree about whether the round is answerable.
 const answerControlsDisabled = computed(() =>
   cardEditing.value || submissionBusy.value || awaitingNextCard.value || loading.value
-  || viewedHistoryEntry.value !== null || showSessionLog.value || showFilters.value || showFindSource.value,
+  || viewedHistoryEntry.value !== null || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value,
 );
 
 function openHistoryCard(entry: SessionHistoryEntry) {
@@ -748,7 +753,7 @@ function openHistoryCard(entry: SessionHistoryEntry) {
 
 const canUndo = computed(() =>
   sessionHistory.value.length > 0 && !cardEditing.value && !submissionBusy.value && !loading.value
-  && viewedHistoryEntry.value === null && !showSessionLog.value && !showFilters.value && !showFindSource.value,
+  && viewedHistoryEntry.value === null && !showSessionLog.value && !showThemes.value && !showFilters.value && !showFindSource.value,
 );
 
 // The entry is dropped only once the server has undone it, so a refused undo
@@ -1132,7 +1137,7 @@ onUnmounted(() => {
 
 async function markRandomAudioFirst() {
   const cardNow = currentCard.value;
-  if (!cardNow || markingAudioFirst || loading.value || viewedHistoryEntry.value || showSessionLog.value || showFilters.value || showFindSource.value) return;
+  if (!cardNow || markingAudioFirst || loading.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || showFilters.value || showFindSource.value) return;
   const { body, note } = nextRandomAudioFirst(cardNow);
   markingAudioFirst = true;
   try {
@@ -1426,7 +1431,7 @@ onUnmounted(() => setAmbientGlass(false));
 const { isTypingTarget } = useHotkeyGuard();
 
 function toggleEditFromKey() {
-  if (loading.value || submissionBusy.value || viewedHistoryEntry.value || showSessionLog.value || !currentCard.value) return;
+  if (loading.value || submissionBusy.value || viewedHistoryEntry.value || showSessionLog.value || showThemes.value || !currentCard.value) return;
   showDetails.value = true;
   cardEditPanelRef.value?.toggle();
 }
@@ -1441,6 +1446,7 @@ const PAGE_ACTIONS: Partial<Record<HotkeyActionId, () => void>> = {
   sessionLog: () => { showSessionLog.value = !showSessionLog.value; },
   flipCard: () => { showDetails.value = !showDetails.value; },
   flipJapanese: toggleJapanese,
+  themeHistory: () => openThemes(),
   editCard: toggleEditFromKey,
   audioFirstRandom: () => { void markRandomAudioFirst(); },
 };
@@ -1457,27 +1463,32 @@ onUnmounted(() => window.removeEventListener("keydown", onGiveUpKeydown, true));
 
 function onKeydown(event: KeyboardEvent) {
   if (isTypingTarget(event) || showFilters.value || showFindSource.value) return;
-  if (roundResult.value && event.key === "Enter" && !shouldIgnoreAnswerKey(false, event.isComposing, false, event.repeat)) {
+  if (roundResult.value && !showThemes.value && event.key === "Enter" && !shouldIgnoreAnswerKey(false, event.isComposing, false, event.repeat)) {
     event.preventDefault();
     void continueTypedAnswer();
     return;
   }
   const action = hotkeys.actionFor("study", event);
   if (!action) return;
+  if (showThemes.value) {
+    if (action === "themeHistory" && !event.repeat) closeThemes();
+    return;
+  }
   if (action === "undo") {
     if (event.repeat) return;
     hotkeys.claimSpace(event);
     void undoLastReview();
     return;
   }
-  // Once a round has a result, only flip card, flip Japanese, edit card and
-  // undo stay live, so the result stays put.
+  // Once a round has a result, only flip card, flip Japanese, openings and
+  // endings, edit card and undo stay live, so the result stays put.
   if (roundResult.value) {
     if (action === "flipCard" && !event.repeat) {
       hotkeys.claimSpace(event);
       showDetails.value = !showDetails.value;
     }
     if (action === "flipJapanese" && !event.repeat) toggleJapanese();
+    if (action === "themeHistory" && !event.repeat) openThemes();
     if (action === "editCard" && !event.repeat) toggleEditFromKey();
     if (action === "audioFirstRandom" && !event.repeat) void markRandomAudioFirst();
     return;
@@ -1720,6 +1731,17 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <span class="tooltip">Details &middot; D</span>
           </button>
           <button
+            type="button"
+            class="icon-btn"
+            :class="{ active: showThemes }"
+            aria-label="Openings and endings"
+            aria-haspopup="dialog"
+            @click="openThemes()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg>
+            <span class="tooltip">Openings and endings<template v-if="hotkeyHint('themeHistory')"> &middot; {{ hotkeyHint("themeHistory") }}</template></span>
+          </button>
+          <button
             v-if="japaneseBreakdown"
             type="button"
             class="icon-btn"
@@ -1740,6 +1762,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             hotkey-scope="study"
             :key="presentationKey"
             :card="currentCard"
+            :playback-held="previewing"
             :hide-video="pictureVeiled"
             :music-player="musicShown"
             :obscure="audioFirstObscureMode"
@@ -1760,6 +1783,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             @playback-paused="onPlaybackPaused"
             @local-path-updated="onLocalPathUpdated"
             @local-path-cleared="onLocalPathCleared"
+            can-switch-source
+            @source-switched="onSourceFound({ id: currentCard.id, animethemesVideoUrl: $event.videoUrl, animethemesAudioUrl: $event.audioUrl })"
             @update:media-kind="currentMediaKind = $event"
           >
             <template #error-actions>
@@ -1817,12 +1842,22 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 type="button"
                 class="info-reveal-target"
                 aria-label="Reveal card information"
-                :disabled="cardEditing || submissionBusy || awaitingNextCard || loading || viewedHistoryEntry !== null || showSessionLog || showFilters || showFindSource"
+                :disabled="cardEditing || submissionBusy || awaitingNextCard || loading || viewedHistoryEntry !== null || showSessionLog || showThemes || showFilters || showFindSource"
                 @click="revealCurrentCard"
                 @keydown.enter.stop
                 @keydown.space.stop
               />
             </div>
+            <StudyThemeHistory
+              compact
+              :ani-list-id="currentCard.animeAniListId"
+              :anime-title="currentCard.animeTitleRomaji"
+              :song-title="currentCard.songTitle"
+              :artist-name="currentCard.artistName"
+              :theme-slot="currentCard.themeSlot"
+              :hidden="detailsHidden"
+              @expand="openThemes"
+            />
             <StudyCardEditPanel
               ref="cardEditPanelRef"
               :key="presentationKey"
@@ -1868,6 +1903,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                   <span v-if="hotkeyHint('audioFirstRandom')"><kbd>{{ hotkeyHint("audioFirstRandom") }}</kbd> audio first (random)</span>
                   <span v-if="hotkeyHint('flipCard')"><kbd>{{ hotkeyHint("flipCard") }}</kbd> flip card</span>
                   <span v-if="japaneseBreakdown && hotkeyHint('flipJapanese')"><kbd>{{ hotkeyHint("flipJapanese") }}</kbd> Japanese breakdown</span>
+                  <span v-if="hotkeyHint('themeHistory')"><kbd>{{ hotkeyHint("themeHistory") }}</kbd> openings and endings</span>
                 </template>
               </p>
             </template>
@@ -1913,7 +1949,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
                 :key="JSON.stringify(scope)"
                 overlay
                 :presentation-key="presentationKey"
-                :context-key="`${viewedHistoryEntry?.card.id ?? ''}:${showSessionLog}:${showFilters}:${cardEditing}`"
+                :context-key="`${viewedHistoryEntry?.card.id ?? ''}:${showSessionLog}:${showThemes}:${showFilters}:${cardEditing}`"
                 :available="evaluateAnimeAnswer(currentCard.animeAniListId, currentCard.animeAniListId) !== 'unavailable'"
                 :disabled="answerControlsDisabled"
                 @answer="submitTypedAnswer"
@@ -2059,6 +2095,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         @select="openHistoryCard"
       />
     </div>
+    <StudyThemeHistoryModal
+      v-if="showThemes && currentCard"
+      :ani-list-id="currentCard.animeAniListId"
+      :anime-title="currentCard.animeTitleRomaji"
+      :song-title="currentCard.songTitle"
+      :artist-name="currentCard.artistName"
+      :theme-slot="currentCard.themeSlot"
+      :hidden="detailsHidden"
+      :start-row="themeRow"
+      @previewing="setPreviewing"
+      @close="closeThemes"
+    />
     <StudyFindSourceModal
       v-if="currentCard"
       :open="showFindSource"

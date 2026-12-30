@@ -6,7 +6,9 @@ import { AUDIO_FIRST_STYLES, isAudioFirstStyle, type AudioFirstStyle } from "./c
 import { getDueCounts, getDueCountsByCategory, getOwnDueCounts, type DueCounts, type StudyScope } from "./cards.ts";
 import { deckImageUrl } from "./deckImageStore.ts";
 import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
-import { deckMembers, type DeckRef } from "./newCards.ts";
+import { deckMembers, listOwnFeeds, type DeckRef } from "./newCards.ts";
+import { hasOwnProgress, isScheduleChoice, SCHEDULE_CHOICES, type ScheduleChoice } from "./deckSchedule.ts";
+import { getStartedToday, type SharedSong } from "./sharedToday.ts";
 import { getStudyDay, type StudyDay } from "./studyDay.ts";
 
 export const DEFAULT_NEW_CARDS_PER_DAY = 5;
@@ -38,11 +40,19 @@ export interface MyDeck extends MyDeckRef, MyDeckOptions {
   coverImageUrl: string | null;
   cardCount: number;
   newCardsPerDay: number;
+  /** Keeps its own progress instead of sharing it with the other decks. */
+  ownSchedule: boolean;
+  /** Has progress of its own to go back to while it shares. */
+  hasOwnProgress: boolean;
   due: DueCounts;
   /** The same counts for each thing it learns. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
   /** Null while anything is due. */
   day: StudyDay | null;
+  /** New things started today, whichever deck they were studied in. */
+  startedToday: number;
+  /** The ones that are in another of My decks too, and where. */
+  sharedToday: (Omit<SharedSong, "alsoIn"> & { alsoIn: { label: string; criterion: GradingCriterion }[] })[];
 }
 
 export interface MyDecksOverview {
@@ -76,19 +86,23 @@ const sumCounts = (counts: readonly DueCounts[]): DueCounts => ({
 });
 
 export function listMyDecks(): MyDecksOverview {
-  const decks = db
-    .select()
-    .from(myDeck)
-    .orderBy(asc(myDeck.id))
-    .all()
-    .flatMap(({ type, refId, gradingCriterion: criterion, newCardsPerDay, pictureStyle, randomStart, autoReveal }): MyDeck[] => {
+  const rows = db.select().from(myDeck).orderBy(asc(myDeck.id)).all();
+  const started = getStartedToday(listOwnFeeds());
+  const nameEntry = (id: number) => {
+    const { type, refId, gradingCriterion: criterion } = rows.find((row) => row.id === id)!;
+    return { label: describeDeck({ type, id: refId })?.label ?? "", criterion };
+  };
+  const decks = rows
+    .flatMap(({ id: entryId, type, refId, gradingCriterion: criterion, newCardsPerDay, pictureStyle, randomStart, autoReveal, ownSchedule }): MyDeck[] => {
       const ref = { type, id: refId };
       const described = describeDeck(ref);
       if (!described) return [];
       const cardCount = db.select({ count: count(card.id) }).from(card).where(deckMembers(ref)).get()!.count;
       const { label, coverImageUrl } = described;
       const dueBy = getDueCountsByCategory(ref, criterion);
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy, day: getStudyDay(ref, criterion) }];
+      const today = started.get(entryId)!;
+      const sharedToday = today.shared.map((row) => ({ ...row, alsoIn: row.alsoIn.map(nameEntry) }));
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, ownSchedule, hasOwnProgress: hasOwnProgress(ref, criterion), pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy, day: getStudyDay(ref, criterion), startedToday: today.started, sharedToday }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }), allDay: getStudyDay({ type: "all" }, DEFAULT_GRADING_CRITERION) };
@@ -176,7 +190,7 @@ export function parseMyDeckRef(body: unknown): MyDeckRef | { error: string } {
   return criterion ? { ...ref, criterion } : { error: CRITERION_ERROR };
 }
 
-export type MyDeckChange = { newCardsPerDay: number } | { newCriterion: GradingCriterion } | { options: Partial<MyDeckOptions> };
+export type MyDeckChange = { schedule: ScheduleChoice } | { newCardsPerDay: number } | { newCriterion: GradingCriterion } | { options: Partial<MyDeckOptions> };
 
 function parseAutoReveal(value: unknown): AutoRevealSetting | null {
   const { mode, seconds } = (value ?? {}) as { mode?: unknown; seconds?: unknown };
@@ -184,11 +198,14 @@ function parseAutoReveal(value: unknown): AutoRevealSetting | null {
   return typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 1 && seconds <= 30 ? { mode, seconds } : null;
 }
 
-/** PATCH /api/my-decks changes one thing at a time: the daily number, the grading or how it plays. */
-export function parseMyDeckChange(body: Partial<Record<"newCardsPerDay" | "newCriterion" | keyof MyDeckOptions, unknown>>): MyDeckChange | { error: string } {
+/** PATCH /api/my-decks changes one thing at a time: the daily number, the grading, the schedule or how it plays. */
+export function parseMyDeckChange(body: Partial<Record<"newCardsPerDay" | "newCriterion" | "schedule" | keyof MyDeckOptions, unknown>>): MyDeckChange | { error: string } {
   if (body.newCriterion !== undefined) {
     const newCriterion = parseGradingCriterion(body.newCriterion);
     return newCriterion ? { newCriterion } : { error: CRITERION_ERROR };
+  }
+  if (body.schedule !== undefined) {
+    return isScheduleChoice(body.schedule) ? { schedule: body.schedule } : { error: `schedule must be one of ${SCHEDULE_CHOICES.join(", ")}` };
   }
   if (body.pictureStyle !== undefined) {
     if (body.pictureStyle === null || isAudioFirstStyle(body.pictureStyle)) return { options: { pictureStyle: body.pictureStyle } };

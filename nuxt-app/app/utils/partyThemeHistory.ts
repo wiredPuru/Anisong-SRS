@@ -1,4 +1,4 @@
-import type { PartyHistoryShow, PartyThemeVersion } from "~/composables/usePartyDisplay";
+import type { PartyHistoryShow, PartyHistoryTheme, PartyThemeVersion } from "~/composables/usePartyDisplay";
 import { formatThemeSlotLabel } from "./themeSlotAnswer";
 
 /** A history row as the host asks for it to be queued. */
@@ -8,6 +8,11 @@ export interface PartyHistoryAdd {
   song: string;
   version: number | null;
   exactSlot: boolean;
+}
+
+/** Names a row wherever the list is shown; null when the song cannot be looked up. */
+export function historyRowKey(show: PartyHistoryShow, theme: PartyHistoryTheme): string | null {
+  return show.aniListId === null ? null : `${show.aniListId}:${theme.slot}:${theme.song}`;
 }
 
 /** "eps 1-47", or "v1 eps 1-47, v2 ep 1000" when the theme changed along the way. */

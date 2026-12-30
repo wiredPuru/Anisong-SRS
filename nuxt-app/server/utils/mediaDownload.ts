@@ -1,11 +1,13 @@
 import { existsSync, unlinkSync } from "node:fs";
 import { copyFile, open, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { cachedFilePathIfPresent } from "./streamCache.ts";
+import { cachedFilePathIfPresent, runningCacheFetch } from "./streamCache.ts";
 import { assertOnline, OfflineModeError } from "./networkMode.ts";
+import { stallLimit } from "./stallLimit.ts";
 
 // animethemes.moe blocks Node's default fetch User-Agent with a bare 403; matches server/lib/animethemes.ts.
 export const USER_AGENT = "GAQ-SRS/1.0 (personal AMQ study app)";
+/** How long a download may go without receiving anything. */
 export const DOWNLOAD_TIMEOUT_MS = 30_000;
 
 export function sanitizeSegment(value: string): string {
@@ -46,6 +48,8 @@ export function resolveUniquePath(destDir: string, baseName: string, ext: string
   return candidate;
 }
 
+const PROGRESS_EVERY_MS = 250;
+
 function isTimeout(err: unknown): boolean {
   return err instanceof Error && err.name === "TimeoutError";
 }
@@ -68,7 +72,18 @@ export async function* downloadMediaFile(
   // bytes the app already has on disk. Falls through to the network fetch
   // below if there is no cached copy, or the copy itself fails (e.g. the
   // entry was evicted between the check and the copy).
-  const cachedPath = cachedFilePathIfPresent(url);
+  // One still being fetched for playback is waited for, not fetched a second time.
+  let cachedPath = cachedFilePathIfPresent(url);
+  const running = cachedPath ? undefined : runningCacheFetch(url);
+  if (running) {
+    let result: Awaited<typeof running.result> | undefined;
+    const settled = running.result.then((value) => { result = value; }, () => { result = { error: "" }; });
+    while (!result) {
+      if (running.progress.loaded) yield { type: "progress", ...running.progress };
+      await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, PROGRESS_EVERY_MS))]);
+    }
+    if ("path" in result) cachedPath = result.path;
+  }
   if (cachedPath) {
     try {
       await copyFile(cachedPath, destPath);
@@ -81,14 +96,16 @@ export async function* downloadMediaFile(
     }
   }
 
+  const limit = stallLimit(DOWNLOAD_TIMEOUT_MS);
   let response: Response;
   try {
     assertOnline();
     response = await fetch(url, {
       headers: { "user-agent": USER_AGENT },
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      signal: limit.signal,
     });
   } catch (err) {
+    limit.done();
     if (err instanceof OfflineModeError) {
       yield { type: "error", message: err.statusMessage, code: "OFFLINE_MODE" };
       return;
@@ -98,6 +115,7 @@ export async function* downloadMediaFile(
   }
 
   if (!response.ok || !response.body) {
+    limit.done();
     yield { type: "error", message: "Failed to download the file." };
     return;
   }
@@ -106,22 +124,30 @@ export async function* downloadMediaFile(
   let loaded = 0;
   const fileHandle = await open(destPath, "w");
   const reader = response.body.getReader();
+  let complete = false;
 
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      limit.alive();
       await fileHandle.write(value);
       loaded += value.byteLength;
       yield { type: "progress", loaded, total };
     }
+    complete = true;
   } catch (err) {
-    await fileHandle.close();
-    if (existsSync(destPath)) unlinkSync(destPath);
     yield { type: "error", message: isTimeout(err) ? "Download timed out." : "Failed to download the file." };
     return;
+  } finally {
+    // Also reached when whoever asked for the file has gone.
+    limit.done();
+    await fileHandle.close();
+    if (!complete) {
+      void reader.cancel().catch(() => {});
+      if (existsSync(destPath)) unlinkSync(destPath);
+    }
   }
 
-  await fileHandle.close();
   yield { type: "success", path: destPath };
 }

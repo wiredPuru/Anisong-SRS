@@ -1,6 +1,6 @@
 import { db } from "../db/client.ts";
 import { reviewLog } from "../db/schema.ts";
-import { readTrackState, writeTrackState } from "./cardTrack.ts";
+import { readTrackState, writeTrackState, type ScheduleKey } from "./cardTrack.ts";
 import { getCardWithDetails } from "./cards.ts";
 import type { CardWithDetails } from "./cards.ts";
 import { DEFAULT_GRADING_CRITERION, GRADING_CATEGORIES, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
@@ -46,14 +46,15 @@ export function recordReview(
   cardId: number,
   result: "pass" | "fail",
   criterion: GradingCriterion = DEFAULT_GRADING_CRITERION,
+  schedule: ScheduleKey = null,
 ): RecordReviewResult {
   const requiredStreak = getBoxOneStreakRequired();
   const reviewLogId = db.transaction(() => {
-    const existing = readTrackState(cardId, criterion);
+    const existing = readTrackState(cardId, criterion, schedule);
     if (!existing) return undefined;
 
     const next = computeNextBoxState(existing.box, existing.streak, result, requiredStreak);
-    writeTrackState(cardId, criterion, next);
+    writeTrackState(cardId, criterion, next, schedule);
     return db
       .insert(reviewLog)
       .values({
@@ -64,26 +65,27 @@ export function recordReview(
         criterion,
         streakBefore: existing.streak,
         nextReviewAtBefore: existing.nextReviewAt,
+        schedule,
       })
       .returning({ id: reviewLog.id })
       .get().id;
   });
 
   if (reviewLogId === undefined) return { notFound: true };
-  return { card: getCardWithDetails(cardId, criterion)!, reviewLogId };
+  return { card: getCardWithDetails(cardId, criterion, schedule)!, reviewLogId };
 }
 
 /** How each thing a card was asked went. */
 export type RoundResults = Partial<Record<GradingCategory, "pass" | "fail">>;
 
 /** Saves one round, each category on its own schedule: a wrong artist never sets the anime title back. */
-export function recordRound(cardId: number, results: RoundResults): { notFound: true } | { reviewLogIds: number[] } {
+export function recordRound(cardId: number, results: RoundResults, schedule: ScheduleKey = null): { notFound: true } | { reviewLogIds: number[] } {
   return db.transaction(() => {
     const reviewLogIds: number[] = [];
     for (const category of GRADING_CATEGORIES) {
       const result = results[category];
       if (!result) continue;
-      const saved = recordReview(cardId, result, category);
+      const saved = recordReview(cardId, result, category, schedule);
       if ("notFound" in saved) return saved;
       reviewLogIds.push(saved.reviewLogId);
     }

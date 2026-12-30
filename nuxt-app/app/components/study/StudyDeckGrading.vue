@@ -24,7 +24,8 @@ const hint = computed(() => {
   if (draft.value !== props.deck.criterion && !isFree.value) return "This deck is already in the list with that grading.";
   const parts = criterionCategories(draft.value);
   const shown = parts.includes("slot") && !parts.includes("title") ? " The anime is shown, since the number means nothing without it." : "";
-  if (parts.length === 1) return `Asks only this. Progress is shared with every deck that asks ${describeCriterion(draft.value).spoken}.${shown}`;
+  const sharing = props.deck.ownSchedule ? "" : ` Progress is shared with every deck that asks ${describeCriterion(draft.value).spoken}.`;
+  if (parts.length === 1) return `Asks only this.${sharing}${shown}`;
   return `Each is learned on its own, so a song only asks for what you still have due.${shown}`;
 });
 

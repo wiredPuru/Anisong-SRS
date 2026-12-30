@@ -1,7 +1,7 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { cardTrack, reviewLog } from "../db/schema.ts";
-import { writeTrackState } from "./cardTrack.ts";
+import { deleteDeckTrack, isUnstartedAt, writeTrackState, type ScheduleKey } from "./cardTrack.ts";
 import { getCardWithDetails, type CardWithDetails } from "./cards.ts";
 import { GRADING_CATEGORIES, isTitleCriterion, type GradingCriterion } from "./gradingCriterion.ts";
 
@@ -19,11 +19,11 @@ export function parseUndoBody(body: unknown): { reviewLogIds: number[] } | { err
   return { reviewLogIds: ids };
 }
 
-function latestLogIdForTrack(cardId: number, criterion: GradingCriterion) {
+function latestLogIdForTrack(cardId: number, criterion: GradingCriterion, schedule: ScheduleKey) {
   return db
     .select({ id: reviewLog.id })
     .from(reviewLog)
-    .where(and(eq(reviewLog.cardId, cardId), eq(reviewLog.criterion, criterion)))
+    .where(and(eq(reviewLog.cardId, cardId), eq(reviewLog.criterion, criterion), schedule ? eq(reviewLog.schedule, schedule) : isNull(reviewLog.schedule)))
     .orderBy(desc(reviewLog.id))
     .limit(1)
     .get()?.id;
@@ -39,24 +39,26 @@ export function undoReview(reviewLogId: number): UndoReviewResult {
     const row = db.select().from(reviewLog).where(eq(reviewLog.id, reviewLogId)).get();
     if (!row) return { notFound: true };
     if (row.streakBefore === null || row.nextReviewAtBefore === null) return { conflict: UNDO_PRE_FEATURE_MESSAGE };
-    if (latestLogIdForTrack(row.cardId, row.criterion) !== row.id) return { conflict: UNDO_NOT_LATEST_MESSAGE };
+    if (latestLogIdForTrack(row.cardId, row.criterion, row.schedule) !== row.id) return { conflict: UNDO_NOT_LATEST_MESSAGE };
 
     db.delete(reviewLog).where(eq(reviewLog.id, row.id)).run();
 
     // A non-title track with no reviews left never existed before this one, so
     // it goes back to having no row rather than a lookalike that stats would
     // count as part of the track's population.
-    if (!isTitleCriterion(row.criterion) && latestLogIdForTrack(row.cardId, row.criterion) === undefined) {
+    if (row.schedule && isUnstartedAt(row.nextReviewAtBefore)) {
+      deleteDeckTrack(row.cardId, row.criterion, row.schedule);
+    } else if (!row.schedule && !isTitleCriterion(row.criterion) && latestLogIdForTrack(row.cardId, row.criterion, row.schedule) === undefined) {
       db.delete(cardTrack).where(and(eq(cardTrack.cardId, row.cardId), eq(cardTrack.criterion, row.criterion))).run();
     } else {
       writeTrackState(row.cardId, row.criterion, {
         box: row.boxBefore,
         streak: row.streakBefore,
         nextReviewAt: row.nextReviewAtBefore,
-      });
+      }, row.schedule);
     }
 
-    return { card: getCardWithDetails(row.cardId, row.criterion)! };
+    return { card: getCardWithDetails(row.cardId, row.criterion, row.schedule)! };
   });
 }
 

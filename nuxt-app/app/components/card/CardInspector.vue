@@ -120,6 +120,10 @@ function onLocalPathUpdated({ kind, localPath }: { kind: "video" | "audio"; loca
   });
 }
 
+function onSourceSwitched({ videoUrl, audioUrl }: { videoUrl: string | null; audioUrl: string | null }) {
+  if (props.card) emit("updated", { ...props.card, animethemesVideoUrl: videoUrl, animethemesAudioUrl: audioUrl });
+}
+
 function onLocalPathCleared({ kind }: { kind: "video" | "audio" }) {
   if (!props.card) return;
   emit("updated", {
@@ -324,6 +328,8 @@ async function toggleAudioFirst(target: CardWithDetails) {
         v-model:immersive="immersive"
         @local-path-updated="onLocalPathUpdated"
         @local-path-cleared="onLocalPathCleared"
+        can-switch-source
+        @source-switched="onSourceSwitched"
       />
       <div v-else class="inspector-cover">
         <CoverArt :src="card.animeCoverImageUrl" :label="card.animeTitleRomaji" :seed="card.animeId" class="inspector-cover-art" />

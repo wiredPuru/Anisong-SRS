@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: parsed.error });
   }
 
-  const saved = recordRound(parsed.cardId, parsed.results);
+  const saved = recordRound(parsed.cardId, parsed.results, parsed.schedule);
   if ("notFound" in saved) {
     throw createError({ statusCode: 404, statusMessage: "Card not found" });
   }

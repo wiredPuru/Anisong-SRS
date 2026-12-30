@@ -6,6 +6,7 @@ import {
   getUpcomingDueCards,
   getWithheldNewCount,
 } from "../../utils/cards.ts";
+import { listFeeds } from "../../utils/newCards.ts";
 import { getAnimeLabel, getArtistLabel, getManualDeckLabel } from "../../utils/decks.ts";
 import { getMyDeckOptions, NO_DECK_OPTIONS, isInMyDecks, resolveStudyCriterion } from "../../utils/myDecks.ts";
 import { offlineHiddenCount } from "../../utils/offlinePlayable.ts";
@@ -76,6 +77,7 @@ export default defineEventHandler((event) => {
       inMyDecks: false,
       practice: false,
       criterion,
+      schedule: null,
       ...NO_DECK_OPTIONS,
       offlineHidden: 0,
       newCardsToday: { introduced: 0, limit: 0 },
@@ -97,6 +99,7 @@ export default defineEventHandler((event) => {
     inMyDecks: true,
     practice: practiceCard !== undefined,
     criterion,
+    schedule: listFeeds(criterion, scope.type === "all" ? null : scope)[0]?.schedule ?? null,
     ...(scope.type === "all" ? NO_DECK_OPTIONS : getMyDeckOptions({ ...scope, criterion })),
     offlineHidden: offlineHiddenCount(),
     newCardsToday: getNewCardsTodayInfo(scope, criterion),

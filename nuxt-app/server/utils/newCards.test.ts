@@ -6,6 +6,7 @@ import { getDueCardCount, getDueCounts, getNewCardsTodayInfo, getNextDueCard, ge
 import type { GradingCriterion } from "./gradingCriterion.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { drawNewCards } from "./newCards.ts";
+import { listMyDecks } from "./myDecks.ts";
 import { recordReview } from "./study.ts";
 
 vi.mock("../db/client.ts", async () => {
@@ -121,5 +122,24 @@ describe("drawNewCards", () => {
 
   it("takes nothing from a deck that is past its number", () => {
     expect(drawNewCards([{ id: 1, newCardsPerDay: 1 }], new Map([[1, 4]]), candidates, (id) => id)).toEqual([]);
+  });
+});
+
+describe("songs started today that other decks share", () => {
+  it("names the other deck and accounts for the new cards that are gone", () => {
+    const [both, , onlyMine] = addCards(3);
+    addDeck("Other", 5, [both!]);
+    addDeck("Mine", 2, [both!, onlyMine!]);
+    addDeck("Artists", 2, [both!], "artist");
+    recordReview(both!, "pass", "title");
+    const byLabel = Object.fromEntries(listMyDecks().decks.map((entry) => [entry.label, entry]));
+
+    expect(byLabel.Mine!.due.new + byLabel.Mine!.startedToday).toBe(2);
+    expect(byLabel.Mine!.sharedToday).toMatchObject([{ cardId: both, songTitle: "S", themeSlot: "OP1", parts: ["title"], alsoIn: [{ label: "Other", criterion: "title" }] }]);
+    expect(byLabel.Artists).toMatchObject({ startedToday: 0, sharedToday: [] });
+
+    recordReview(onlyMine!, "pass", "title");
+    const mine = listMyDecks().decks.find((entry) => entry.label === "Mine")!;
+    expect([mine.startedToday, mine.sharedToday.length]).toEqual([2, 1]);
   });
 });

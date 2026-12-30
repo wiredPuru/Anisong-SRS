@@ -57,6 +57,8 @@ export interface PartyHistoryTheme {
   versions: PartyThemeVersion[];
   match: "playing" | "same" | null;
   slotMatters: boolean;
+  /** Study and Listen only: whether the song is in the library, and downloaded. */
+  library?: "saved" | "linked" | null;
 }
 export interface PartyHistoryShow {
   aniListId: number | null;

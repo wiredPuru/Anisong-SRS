@@ -1,9 +1,9 @@
 import { and, asc, count, countDistinct, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { anime, artist, card, deck, deckCard, myDeck, reviewLog, song } from "../db/schema.ts";
+import { anime, artist, card, deck, deckCard, deckTrack, myDeck, reviewLog, song } from "../db/schema.ts";
 import { animeCoverUrl } from "./animeCoverSql.ts";
 import { getOwnDueCounts, type Paginated } from "./cards.ts";
-import type { DeckRef } from "./newCards.ts";
+import { scheduleKey, type DeckRef } from "./newCards.ts";
 import type { DeckSource } from "./deckMembership.ts";
 import { criterionCategories, DEFAULT_GRADING_CRITERION, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckImageUrl, deleteDeckImageFile } from "./deckImageStore.ts";
@@ -321,6 +321,7 @@ export function deleteManualDeck(id: number): boolean {
   const imagePath = db.select({ imagePath: deck.imagePath }).from(deck).where(eq(deck.id, id)).get()?.imagePath ?? null;
   const result = db.delete(deck).where(eq(deck.id, id)).run();
   db.delete(myDeck).where(and(eq(myDeck.type, "created"), eq(myDeck.refId, id))).run();
+  db.delete(deckTrack).where(eq(deckTrack.schedule, scheduleKey({ type: "created", id }))).run();
   if (result.changes > 0) deleteDeckImageFile(imagePath);
   return result.changes > 0;
 }

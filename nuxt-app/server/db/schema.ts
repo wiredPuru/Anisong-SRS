@@ -8,6 +8,7 @@ import type { ClipSource } from "../utils/clipSource.ts";
 import type { PartyOptions } from "../utils/partyOptions.ts";
 import type { PartyEffects } from "../utils/partyGame.ts";
 import type { LootSetup } from "../utils/partyLootSetup.ts";
+import type { SeriesShow } from "../utils/partyThemeHistory.ts";
 import type { PartyPoints } from "../utils/partyPoints.ts";
 import type { ScanLevel } from "../utils/scanLevels.ts";
 import type { GradingCriterion } from "../utils/gradingCriterion.ts";
@@ -105,6 +106,9 @@ export const reviewLog = sqliteTable("review_log", {
   // rows written before feature 88, which therefore cannot be undone.
   streakBefore: integer("streak_before"),
   nextReviewAtBefore: integer("next_review_at_before", { mode: "timestamp" }),
+  // The deck whose own schedule this review moved (deckTrack.schedule); null
+  // for the schedule every deck shares.
+  schedule: text("schedule"),
 });
 
 // One Leitner track per (card, category), for anything but the title: the
@@ -125,6 +129,25 @@ export const cardTrack = sqliteTable(
       .default(sql`(unixepoch())`),
   },
   (table) => [unique("card_track_unique").on(table.cardId, table.criterion)],
+);
+
+// The progress of a deck that keeps its own schedule, the title included. A
+// card is new to that deck until it has a row. `schedule` names the deck
+// ("artist:4"), not its my_deck row, so taking it out of My decks keeps this.
+export const deckTrack = sqliteTable(
+  "deck_track",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    schedule: text("schedule").notNull(),
+    cardId: integer("card_id")
+      .notNull()
+      .references(() => card.id, { onDelete: "cascade" }),
+    criterion: text("criterion").$type<GradingCriterion>().notNull(),
+    box: integer("box").notNull(),
+    streak: integer("streak").notNull(),
+    nextReviewAt: integer("next_review_at", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [unique("deck_track_unique").on(table.schedule, table.cardId, table.criterion)],
 );
 
 export const deck = sqliteTable("deck", {
@@ -156,6 +179,7 @@ export const myDeck = sqliteTable(
     randomStart: integer("random_start", { mode: "boolean" }).notNull().default(false),
     // Null until chosen for this deck; Study then uses the browser's own setting.
     autoReveal: text("auto_reveal", { mode: "json" }).$type<{ mode: "off" | "info" | "both"; seconds: number }>(),
+    ownSchedule: integer("own_schedule", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
       .notNull()
       .default(sql`(unixepoch())`),
@@ -235,6 +259,17 @@ export const partyHost = sqliteTable("party_host", {
 });
 
 export type PartyHost = typeof partyHost.$inferSelect;
+
+// The openings and endings of a show and its other seasons, so opening the list
+// does not ask the sites again. One row per show, whichever season was asked for.
+export const seriesThemes = sqliteTable("series_themes", {
+  aniListId: integer("ani_list_id").primaryKey(),
+  shows: text("shows", { mode: "json" }).$type<SeriesShow[]>().notNull(),
+  names: text("names", { mode: "json" }).$type<string[][]>().notNull(),
+  // False when a site did not answer, so songs may be missing.
+  complete: integer("complete", { mode: "boolean" }).notNull(),
+  fetchedAt: integer("fetched_at", { mode: "timestamp" }).notNull(),
+});
 
 export const apiCache = sqliteTable("api_cache", {
   key: text("key").primaryKey(),

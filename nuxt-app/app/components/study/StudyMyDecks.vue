@@ -2,6 +2,7 @@
 import type { MyDeck } from "~/composables/useMyDecks";
 import { coverInitial, coverTint } from "~/utils/coverFallback";
 import type { ScopePick } from "~/utils/scopePick";
+import { describeSharedToday, otherDeckNames } from "~/utils/sharedToday";
 import { countActiveFilters, readStoredFilters, STUDY_FILTERS_STORAGE_KEY } from "~/utils/studyFilters";
 
 const { data, error, refresh } = await useMyDecks();
@@ -14,6 +15,8 @@ const keyOf = (deck: MyDeck) => `${deckKey(deck)}:${deck.criterion}`;
 const added = computed(() => decks.value.map(deckKey));
 const gradingsOf = (deck: MyDeck) => decks.value.filter((entry) => deckKey(entry) === deckKey(deck)).map((entry) => entry.criterion);
 const hasOwnGrading = computed(() => decks.value.some((deck) => !criterionCategories(deck.criterion).includes("title")));
+
+const hasOwnSchedule = computed(() => decks.value.some((deck) => deck.ownSchedule));
 
 const COUNT_COLUMNS = [
   { key: "new", label: "New" },
@@ -35,8 +38,11 @@ function describeSettings(deck: MyDeck): string {
   const picture = deck.pictureStyle && `picture ${pictureStyleName(deck.pictureStyle)}`;
   const { mode, seconds } = autoRevealOf(deck);
   const reveal = mode !== "off" && `reveals after ${seconds}s`;
-  return [`${deck.newCardsPerDay} new a day`, picture, deck.randomStart && "random start", reveal].filter(Boolean).join(" · ");
+  return [deck.ownSchedule && "own schedule", `${deck.newCardsPerDay} new a day`, picture, deck.randomStart && "random start", reveal].filter(Boolean).join(" · ");
 }
+
+const openShared = ref<string | null>(null);
+const toggleShared = (key: string) => (openShared.value = openShared.value === key ? null : key);
 
 const brokenCovers = ref(new Set<string>());
 const listRef = ref<HTMLElement | null>(null);
@@ -150,9 +156,17 @@ onMounted(() => {
               <span class="deck-summary">
                 {{ describeCriterion(deck.criterion).chip }}
                 <small>{{ describeSettings(deck) }}</small>
+                <button
+                  v-if="describeSharedToday(deck)"
+                  type="button"
+                  class="shared-btn"
+                  :aria-expanded="openShared === keyOf(deck)"
+                  @click="toggleShared(keyOf(deck))"
+                >{{ describeSharedToday(deck) }}</button>
               </span>
               <StudyDeckSettings v-slot="{ close }" :deck-name="deck.label">
                 <StudyDeckGrading :deck="deck" :in-use="gradingsOf(deck)" @changed="close(); refresh()" />
+                <StudyDeckSchedule :deck="deck" @changed="refresh()" />
                 <div class="setting">
                   <strong>While studying</strong>
                   <StudyDeckPicture :deck="deck" :deck-name="deck.label" :model-value="deck.pictureStyle" @changed="refresh()" />
@@ -174,11 +188,29 @@ onMounted(() => {
                 </button>
               </StudyDeckSettings>
             </div>
+            <div v-if="openShared === keyOf(deck) && describeSharedToday(deck)" class="shared-today">
+              <p>A song counts once for all your decks, so starting it in one uses up a new card in the others.</p>
+              <ul>
+                <li v-for="song in deck.sharedToday" :key="song.cardId">
+                  <strong>{{ song.songTitle }}</strong>
+                  <span>{{ song.animeTitle }} · {{ formatThemeSlotLabel(song.themeSlot) }}</span>
+                  <span>
+                    <template v-if="deck.dueBy.length > 1">{{ song.parts.map((part) => describeCriterion(part).chip).join(", ") }} · </template>also in {{ otherDeckNames(deck.label, song).join(", ") }}
+                  </span>
+                </li>
+              </ul>
+            </div>
           </li>
         </ul>
+        <p class="note">
+          <strong>Songs in more than one deck:</strong> your progress on a song is shared. Answer its anime title in one deck and it comes back
+          on the same day in every deck that asks for the title. Song name, artist and OP/ED number each keep a schedule of their own.
+          To keep a deck apart from the others, open its gear and give it its own schedule.
+        </p>
         <p v-if="hasOwnGrading" class="note">
           Study all asks for anime titles only. Open a deck to study its song names, artists or OP/ED numbers.
         </p>
+        <p v-if="hasOwnSchedule" class="note">Study all leaves out decks with their own schedule. Open one to study it.</p>
         <p v-if="activeFilters" class="note">
           {{ activeFilters }} study {{ activeFilters === 1 ? "filter is" : "filters are" }} on, so a session may have fewer cards than this.
           Change that under Filters while studying.
@@ -411,6 +443,50 @@ h1 {
   font-weight: 400;
 }
 
+.shared-btn {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 500 13px/1.35 var(--font-sans);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.shared-today {
+  grid-column: 1 / -1;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.shared-today p {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+.shared-today ul {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.shared-today li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.shared-today li span {
+  color: var(--muted);
+}
+
 .setting {
   display: grid;
   gap: 8px;
@@ -436,6 +512,10 @@ h1 {
   margin-top: 14px;
   color: var(--muted);
   font-size: 14px;
+}
+
+.note strong {
+  color: var(--text);
 }
 
 @media (max-width: 820px) {

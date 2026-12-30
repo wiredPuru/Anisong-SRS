@@ -1712,6 +1712,9 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 167. **Music player on Listen and Study** - Party mode's music player as bars moving with the song: a remembered toggle in Listen's Display menu, and in Study whenever the picture is hidden.
 - [x] 168. **Random start and Auto reveal per deck** - Both are set under a deck's gear and remembered for that version of the deck; the Display menu changes the same setting.
 - [x] 169. **Christmas theme** - The main app takes party mode's holiday look by default: snow, lights, green plaid and candy-cane stripes. Settings > Appearance switches to Midnight, the black look.
+- [x] 170. **Openings and endings on Study and Listen** - The list of a series' openings and endings, in Details and in a popup (H). Lists are saved on this computer, and a row can be previewed, added to the library or downloaded.
+- [x] 171. **Own schedule per deck** - A deck in My decks can keep its own progress instead of sharing it with other decks, starting from its current progress or from zero.
+- [x] 172. **Change a slow song at once** - Audio only and Switch source show as soon as a song starts loading or downloading. A download gives up only when nothing arrives for 30 seconds.
 
 ## Plan maintenance
 

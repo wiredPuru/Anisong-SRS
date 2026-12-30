@@ -2,6 +2,7 @@ import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { AutoRevealSetting } from "~/utils/listenReveal";
 import type { GradingCategory, GradingCriterion } from "~/utils/criterionGrading";
 import type { DeckScopeType } from "~/utils/scopePick";
+import type { SharedSong } from "~/utils/sharedToday";
 import type { StudyDay } from "~/utils/studyDay";
 
 /** One entry of My decks. The same deck can be there once for each grading. */
@@ -28,6 +29,10 @@ export interface MyDeck extends MyDeckRef, MyDeckPlayback {
   coverImageUrl: string | null;
   cardCount: number;
   newCardsPerDay: number;
+  /** Keeps its own progress instead of sharing it with the other decks. */
+  ownSchedule: boolean;
+  /** Has progress of its own to go back to while it shares. */
+  hasOwnProgress: boolean;
   /** How Study hides the picture, or null to show it. */
   pictureStyle: AudioFirstStyle | null;
   due: DueCounts;
@@ -35,6 +40,10 @@ export interface MyDeck extends MyDeckRef, MyDeckPlayback {
   dueBy: { category: GradingCategory; due: DueCounts }[];
   /** Null while anything is due. */
   day: StudyDay | null;
+  /** New things started today, whichever deck they were studied in. */
+  startedToday: number;
+  /** The ones that are in another of My decks too, and where. */
+  sharedToday: SharedSong[];
 }
 
 export function useMyDecks() {
@@ -48,6 +57,13 @@ export function addToMyDecks({ type, id, criterion }: Omit<MyDeckRef, "criterion
 
 export function setMyDeckGrading({ type, id, criterion }: MyDeckRef, newCriterion: GradingCriterion) {
   return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, newCriterion } });
+}
+
+/** "resume" picks up the deck's earlier own progress, "copy" starts from the shared one, "fresh" from nothing. */
+export type MyDeckSchedule = "shared" | "resume" | "copy" | "fresh";
+
+export function setMyDeckSchedule({ type, id, criterion }: MyDeckRef, schedule: MyDeckSchedule) {
+  return $fetch("/api/my-decks", { method: "PATCH", body: { type, id, criterion, schedule } });
 }
 
 export function setMyDeckPicture({ type, id, criterion }: MyDeckRef, pictureStyle: AudioFirstStyle | null) {
