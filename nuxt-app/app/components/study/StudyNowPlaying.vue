@@ -117,6 +117,57 @@ const native = computed(() =>
   color: var(--text);
 }
 
+.bar-reveal .np-text {
+  isolation: isolate;
+}
+
+.bar-reveal .np-text::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -7px -8px;
+  border-radius: 10px;
+  border-inline-start: 5px solid var(--accent);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 30%, transparent), var(--accent-glow));
+  pointer-events: none;
+}
+
+.bar-reveal::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 28px var(--accent-glow), var(--shadow-accent);
+}
+
+.bar-reveal::after,
+.bar-reveal .np-text::before {
+  opacity: 0;
+  animation: answer-glow 1600ms ease-in-out;
+}
+
+@keyframes answer-glow {
+  0%, 45% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar-reveal .np-text {
+    animation: answer-rise 440ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+  }
+
+  @keyframes answer-rise {
+    from { transform: translateY(12px); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-reveal::after,
+  .bar-reveal .np-text::before {
+    animation-timing-function: step-end;
+  }
+}
+
 .np-art {
   display: grid;
   place-items: center;

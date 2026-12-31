@@ -1095,8 +1095,11 @@ watch(presentationKey, () => {
   audioFirstAnswerRevealed.value = false;
   audioFirstShownByUser.value = false;
 });
-watch(detailsHidden, (hidden, wasHidden) => {
-  if (isAnswerReveal(hidden, wasHidden)) audioFirstAnswerRevealed.value = true;
+const barReveal = ref(false);
+watch([detailsHidden, presentationKey], ([hidden, key], [wasHidden, previousKey]) => {
+  const revealed = isAnswerReveal(hidden, wasHidden);
+  if (revealed) audioFirstAnswerRevealed.value = true;
+  barReveal.value = revealed && key === previousKey && afterAnswer.value === "bar" && !showDetails.value && !japaneseOpen.value;
 });
 const awaitingReveal = computed(() => hideInfo.value && !autoRevealedThisCard.value);
 // Below 820px (the phone layout) the picture is too small to cover.
@@ -2000,6 +2003,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         <div class="np-wrap">
           <StudyNowPlaying
             class="on-picture"
+            :class="{ 'bar-reveal': barReveal }"
             :theme-slot="currentCard.themeSlot"
             :anime-title-english="currentCard.animeTitleEnglish"
             :anime-title-native="currentCard.animeTitleNative"
