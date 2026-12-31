@@ -13,7 +13,7 @@ import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
 import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, sessionPoints, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
 import { changeEffects, changeKept, rollBubbles, rollEffects, unrolled } from "./partyEffectRules.ts";
-import { DEFAULT_PARTY_OPTIONS, parsePartyOptions, type PartyBubbles, type PartyOptions } from "./partyOptions.ts";
+import { DEFAULT_PARTY_OPTIONS, parseBubbles, parsePartyOptions, type PartyBubbles, type PartyOptions } from "./partyOptions.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { themeNote, type PartyThemeNote } from "./partyThemeNote.ts";
 import { parseSongPopularity, type SongPopularity } from "./songPopularity.ts";
@@ -450,6 +450,8 @@ export type PartyCommand =
   // The token keeps a late scroll off the next song's list.
   | { type: "showListScroll"; token: string; line: number }
   | { type: "options"; options: PartyOptions }
+  // Changes the look this song rolled; the next song rolls its own.
+  | { type: "bubbleLook"; bubbles: PartyBubbles }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
   | { type: "censorSettings"; settings: PartyCensorSettings }
   | { type: "censorScan"; index: number }
@@ -1146,6 +1148,10 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     case "options": {
       const options = parsePartyOptions((body as { options?: unknown }).options);
       return "error" in options ? options : { type, options };
+    }
+    case "bubbleLook": {
+      const bubbles = parseBubbles((body as { bubbles?: unknown }).bubbles);
+      return "error" in bubbles ? bubbles : { type, bubbles };
     }
     case "censorSettings": {
       const settings = parseCensorSettings((body as { settings?: unknown }).settings);
@@ -2030,6 +2036,9 @@ export function applyPartyCommand(
       break;
     case "options":
       next = { ...state, options: command.options };
+      break;
+    case "bubbleLook":
+      if (hasItem) next = { ...state, bubbleLook: command.bubbles };
       break;
     case "censorSettings":
       next = { ...state, censorSettings: command.settings };

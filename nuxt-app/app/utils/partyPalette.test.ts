@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { buildHostAction, hostActionById, type HostActionContext } from "./partyHostActions";
-import { NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
+import { LOOTING_OFF, NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
 import { sampleHostState } from "./testing/partyHostState";
 
 const idle = sampleHostState({ index: -1, queue: [] });
@@ -120,7 +120,7 @@ describe("availability", () => {
     const [song] = sampleHostState().queue;
     const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
-      if (entry.id === "showList") continue;
+      if (entry.id === "showList" || entry.id === "looting") continue;
       expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
@@ -201,6 +201,11 @@ describe("commandStatus", () => {
   it("gives no on/off for actions and panels", () => {
     expect(commandStatus(byId("next"), sampleHostState(), local).on).toBeNull();
     expect(commandStatus(byId("panel-effects"), sampleHostState(), local).on).toBeNull();
+  });
+
+  it("keeps looting listed but turned off, connected or not", () => {
+    expect(commandStatus(byId("looting"), sampleHostState(), local).reason).toBe(LOOTING_OFF);
+    expect(commandStatus(byId("looting"), null, local).reason).not.toBeNull();
   });
 
   it("turns off what a team event decides for itself", () => {

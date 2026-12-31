@@ -215,6 +215,7 @@ export type PartyHostCommand =
   | { type: "endless"; config: PartyEndless | null; filters?: string }
   | { type: "endlessDownloaded"; enabled: boolean }
   | { type: "options"; options: PartyOptions }
+  | { type: "bubbleLook"; bubbles: PartyBubbles }
   | { type: "queueClear" }
   | { type: "revealFields"; fields: PartyRevealFields }
   | { type: "autoAdvance"; enabled: boolean }

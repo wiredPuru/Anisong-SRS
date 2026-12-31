@@ -25,6 +25,19 @@ describe("rollBubbles", () => {
     expect(new Set(looks.map((look) => JSON.stringify(look))).size).toBeGreaterThan(1000);
     expect(looks.some((look) => look.pulse === 0) && looks.some((look) => look.pulse > 50)).toBe(true);
   });
+
+  it("mostly gives fast circles a small size and slow ones a big one, but not always", () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const looks = Array.from({ length: 4000 }, () => rollBubbles(random));
+    const shareBig = (some: typeof looks) => some.filter((look) => look.size > 180).length / some.length;
+    const fast = shareBig(looks.filter((look) => look.speed >= 240));
+    const slow = shareBig(looks.filter((look) => look.speed <= 100));
+    expect(fast).toBeGreaterThan(0.05);
+    expect(fast).toBeLessThan(0.3);
+    expect(slow).toBeGreaterThan(0.7);
+    expect(slow).toBeLessThan(0.95);
+  });
 });
 
 describe("changeEffects", () => {

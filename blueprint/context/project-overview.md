@@ -3594,6 +3594,8 @@ amount that sets its share of the songs, in and outside the library. No
     - **158f. Terrain** - done 2026-12-28. Every box has rivers crossed only on bridges, plus ponds and rocks. `shared/lootTerrain.ts` draws the map from a seed (one to three rivers by size, every side reachable) and holds the walking rules the phone, the server and the lab bots share; a phone gets the map once, by id. The display shows the map with its cards and towers but never where players are; each phone has a small map with only its own player.
       Same day: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) in five colour themes
       (night, meadow, desert, snow, volcano), never the same layout or theme twice in a row (`terrainLook`, `newMapSeed`).
+    2026-12-30: turned off for now, at the user's request, until it is reworked. Its button is grayed out on the host panel, in
+    More options and in Shift+P (`LOOTING_OFF`); the code and the lab's box button stay.
 
 159. **Party random effects** - done 2026-12-28. Random in the Effects panel picks blur, pixelate or bubbles. The
     `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every
@@ -3605,6 +3607,8 @@ amount that sets its share of the songs, in and outside the library. No
     boxes keep what is being typed while the page updates (`PartyNumberInput.vue`).
     Same day: with Keep for every song on, a change made for the next song (the panel or the Up next chips) lasts for the
     songs after too; the Shift letter keys still change one song only (`once`), and Reset for the next song turns Keep off.
+    2026-12-30: with a random look the sliders start from what the song rolled and change that song only (`bubbleLook`); fast
+    circles are mostly small and slow ones big.
 
 160. **Party end of the game** - done 2026-12-28. "End game" replaces Show results: it reveals the song, shows the
     results, and lets the song play to its end, where it pauses (a YouTube video pauses at once). Nothing moves on

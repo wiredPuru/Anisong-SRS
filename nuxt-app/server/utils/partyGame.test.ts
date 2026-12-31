@@ -646,6 +646,19 @@ describe("effects", () => {
     expect(toHostState(random).bubbles).toEqual(state.bubbleLook);
   });
 
+  it("lets the host change the look a song rolled, for that song only", () => {
+    const bubbles = { speed: 40, size: 300, count: 50, pulse: 10 };
+    const command = parsePartyCommand({ type: "bubbleLook", bubbles: { ...bubbles, speed: 1 } });
+    expect(command).toEqual({ type: "bubbleLook", bubbles: { ...bubbles, speed: 25 } });
+    expect(parsePartyCommand({ type: "bubbleLook", bubbles: { size: 100 } })).toHaveProperty("error");
+    const playing = loaded(3);
+    const random = { ...playing, options: { ...playing.options, randomBubbles: true } };
+    const changed = applyPartyCommand(random, { type: "bubbleLook", bubbles });
+    expect(toDisplayState(changed).bubbles).toEqual(bubbles);
+    expect(changed.options.bubbles).toEqual(random.options.bubbles);
+    expect(toDisplayState(applyPartyCommand(changed, { type: "next" })).bubbles).not.toEqual(bubbles);
+  });
+
   it("counts Clear over from an effect turned on late, and from the start of the next song", () => {
     const clearing = { ...NO_EFFECTS, decay: true, decaySeconds: 20 };
     const state = applyPartyCommand(loaded(), { type: "effectsKeep", effects: clearing });

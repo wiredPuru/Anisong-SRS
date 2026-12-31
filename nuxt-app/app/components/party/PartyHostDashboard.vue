@@ -2,7 +2,7 @@
 import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
 import { clockLabel } from "~/utils/partyVideoCopy";
-import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
+import { LOOTING_OFF, PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>();
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
 
@@ -293,7 +293,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                 <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
                 <button type="button" class="link-btn" @click="videosOpen = true">YouTube</button>
                 <button type="button" class="link-btn" @click="setListsOpen = true">Set lists</button>
-                <button type="button" class="link-btn" @click="lootingOpen = true">Looting</button>
+                <button type="button" class="link-btn" disabled :title="LOOTING_OFF">Looting</button>
                 <button v-if="!state.teamEvent" type="button" class="link-btn" @click="teamEventOpen = true">Team event</button>
               </div>
               <div v-show="addSongsOpen" class="add-songs-body">
@@ -513,6 +513,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
+}
+
+.link-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .loot-chip {

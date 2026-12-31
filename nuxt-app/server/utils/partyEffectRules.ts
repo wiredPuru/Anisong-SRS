@@ -25,14 +25,22 @@ const STEP = 5;
 const LOOK = { speed: [40, 300], size: [60, 300] } as const;
 /** How much of the picture shows, where 1 is the usual bubbles. Keeps big circles few and small ones many. */
 const SHOWN = [0.6, 4] as const;
+/** How often speed decides the size: fast circles small, slow ones big. The rest are any size. */
+const PAIRED = 0.75;
+/** How far a paired size can stray from what its speed asks for. */
+const STRAY = 0.4;
 
 /** A bubble look for one song that neither gives the picture away nor hides it all. */
 export function rollBubbles(random: Roll): PartyBubbles {
-  const between = ([min, max]: readonly [number, number]) => min + random() * (max - min);
+  const at = ([min, max]: readonly [number, number], share: number) => min + share * (max - min);
+  const between = (range: readonly [number, number]) => at(range, random());
   const stepped = (value: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, Math.round(value / STEP) * STEP));
-  const size = stepped(between(LOOK.size), BUBBLE_RANGES.size);
+  const fast = random();
+  const paired = random() < PAIRED;
+  const big = random();
+  const size = stepped(at(LOOK.size, paired ? (1 - fast) * (1 - STRAY) + big * STRAY : big), BUBBLE_RANGES.size);
   return {
-    speed: stepped(between(LOOK.speed), BUBBLE_RANGES.speed),
+    speed: stepped(at(LOOK.speed, fast), BUBBLE_RANGES.speed),
     size,
     count: stepped((between(SHOWN) / (size / 100) ** 2) * 100, BUBBLE_RANGES.count),
     // Half the looks do not pulse at all.

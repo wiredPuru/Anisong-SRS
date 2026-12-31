@@ -46,6 +46,8 @@ export interface PartyPaletteCommand {
 
 export const NEEDS_GAME = "Start a game first";
 
+/** Why Looting cannot be opened, until it is reworked. */
+export const LOOTING_OFF = "Looting is turned off for now";
 const needsGame = (host: PartyHostState): string | null => (hostHasGame(host) ? null : NEEDS_GAME);
 
 function fromHostAction(
@@ -358,6 +360,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["loot", "box", "battle royale", "collect", "cards", "minigame"],
     kind: "action",
     local: "looting",
+    available: () => LOOTING_OFF,
   },
   {
     id: "teamEvent",

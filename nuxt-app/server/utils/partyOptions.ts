@@ -53,6 +53,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const within = (value: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, value)));
 
+/** Each number is clamped into its slider's range. */
+export function parseBubbles(raw: unknown): PartyBubbles | { error: string } {
+  if (!isRecord(raw)) return { error: "bubbles must be an object" };
+  const bubbles = { ...DEFAULT_PARTY_OPTIONS.bubbles };
+  for (const key of Object.keys(BUBBLE_RANGES) as (keyof PartyBubbles)[]) {
+    const value = raw[key];
+    if (!isNumber(value)) return { error: `bubbles.${key} must be a number` };
+    bubbles[key] = within(value, BUBBLE_RANGES[key].min, BUBBLE_RANGES[key].max);
+  }
+  return bubbles;
+}
+
 /** Numbers are clamped into range; anything of the wrong type is an error. */
 export function parsePartyOptions(raw: unknown): PartyOptions | { error: string } {
   if (!isRecord(raw)) return { error: "options must be an object" };
@@ -60,13 +72,8 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
   if (typeof songArtistColors !== "boolean") return { error: "songArtistColors must be a boolean" };
   if (!isNumber(rulesSize)) return { error: "rulesSize must be a number" };
   if (!isRecord(songPart) || typeof songPart.enabled !== "boolean" || !isNumber(songPart.seconds)) return { error: "songPart needs enabled and seconds" };
-  if (!isRecord(bubbles)) return { error: "bubbles must be an object" };
-  const parsedBubbles = { ...DEFAULT_PARTY_OPTIONS.bubbles };
-  for (const key of Object.keys(BUBBLE_RANGES) as (keyof PartyBubbles)[]) {
-    const value = bubbles[key];
-    if (!isNumber(value)) return { error: `bubbles.${key} must be a number` };
-    parsedBubbles[key] = within(value, BUBBLE_RANGES[key].min, BUBBLE_RANGES[key].max);
-  }
+  const parsedBubbles = parseBubbles(bubbles);
+  if ("error" in parsedBubbles) return parsedBubbles;
   if (typeof randomBubbles !== "boolean") return { error: "randomBubbles must be a boolean" };
   if (!isRecord(buzzLock) || (buzzLock.mode !== "song" && buzzLock.mode !== "time")) return { error: "buzzLock.mode must be 'song' or 'time'" };
   if (!isNumber(buzzLock.seconds)) return { error: "buzzLock.seconds must be a number" };
