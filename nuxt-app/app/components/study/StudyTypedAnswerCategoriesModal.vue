@@ -13,6 +13,7 @@ const props = withDefaults(
     categories: TypedAnswerCategories;
     required?: RequiredCategories;
     lock?: CategoryLock;
+    retypeMissed: boolean;
   }>(),
   { required: () => ({ anime: true, songName: false, themeSlot: false, artist: false }), lock: "none" },
 );
@@ -52,6 +53,7 @@ function toggle(key: ToggleKey) {
 
 const emit = defineEmits<{
   "update:categories": [TypedAnswerCategories];
+  "update:retypeMissed": [boolean];
   close: [];
 }>();
 
@@ -71,7 +73,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     <div class="backdrop" @click.self="emit('close')">
       <div class="panel">
         <button type="button" class="close-btn" aria-label="Close" @click="emit('close')">✕</button>
-        <h2 class="title">Answer categories</h2>
+        <h2 class="title">Typed answers</h2>
         <template v-if="lock !== 'deck'">
           <p v-if="animeLocked" class="hint">This deck is graded on the anime title. Its grading is set in My decks.</p>
           <p v-else class="hint">Choose what you guess each round, at least one. Turn Anime name off to grade on the song or artist instead, on their own schedule.</p>
@@ -99,6 +101,21 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             <span class="locked-badge">{{ row.required ? "Learned in this deck" : "Not asked by this deck" }}</span>
           </div>
         </template>
+        <hr class="divider" />
+        <div class="category-row">
+          <span class="category-label">Type missed answers</span>
+          <button
+            type="button"
+            class="category-toggle"
+            :class="{ on: retypeMissed }"
+            :aria-pressed="retypeMissed"
+            aria-label="Type missed answers"
+            @click="emit('update:retypeMissed', !retypeMissed)"
+          >
+            {{ retypeMissed ? "On" : "Off" }}
+          </button>
+        </div>
+        <p class="hint">After a miss, type the correct answer in full before the next song. Your grade stays a miss.</p>
       </div>
     </div>
   </Teleport>
@@ -151,6 +168,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   font-size: 18px;
   font-weight: 800;
   color: var(--text);
+}
+
+.divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
 .hint {

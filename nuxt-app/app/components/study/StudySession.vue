@@ -12,11 +12,14 @@ import { buildBurstPlan, COMBO_SHAKE_FROM } from "~/utils/scoreBurst";
 import { buildSourceLinks } from "~/utils/sourceLinks";
 import { eventKey, type HotkeyActionId } from "~/utils/hotkeys";
 import { typedGiveUpApplies } from "~/utils/hotkeyTarget";
+import { RETYPE_MISSED_STORAGE_KEY, retypeParts } from "~/utils/retypeAnswer";
 
 const route = useRoute();
 const typedAnswers = ref(false);
 const TYPED_ANSWERS_STORAGE_KEY = "gaqSrs:typedAnswers";
 const typedAnswerCategories = ref<TypedAnswerCategories>({ ...DEFAULT_TYPED_ANSWER_CATEGORIES });
+// After a miss, the right answer has to be typed out before the next song.
+const retypeMissed = ref(false);
 // A deck is studied on the grading it was opened with. In Study all, Anime name
 // switched off moves the session onto the track for what is still asked, while
 // manual Pass/Fail always grades the anime title.
@@ -34,6 +37,11 @@ onMounted(() => {
     // Storage can be unavailable; the toggle still works for this visit.
   }
   try {
+    retypeMissed.value = localStorage.getItem(RETYPE_MISSED_STORAGE_KEY) === "1";
+  } catch {
+    // Storage can be unavailable; the setting still works for this visit.
+  }
+  try {
     const stored = localStorage.getItem(TYPED_ANSWER_CATEGORIES_STORAGE_KEY);
     if (stored) typedAnswerCategories.value = { ...DEFAULT_TYPED_ANSWER_CATEGORIES, ...JSON.parse(stored) };
   } catch {
@@ -44,6 +52,14 @@ onMounted(() => {
 watch(typedAnswers, (value) => {
   try {
     localStorage.setItem(TYPED_ANSWERS_STORAGE_KEY, value ? "1" : "0");
+  } catch {
+    // Keep the current session usable when persistence is blocked.
+  }
+});
+
+watch(retypeMissed, (value) => {
+  try {
+    localStorage.setItem(RETYPE_MISSED_STORAGE_KEY, value ? "1" : "0");
   } catch {
     // Keep the current session usable when persistence is blocked.
   }
@@ -246,6 +262,7 @@ interface SessionHistoryEntry {
 interface QuizResultPhase {
   presentationKey: number;
   result: "pass" | "fail";
+  results: RoundResults;
   selectedTitle: string | null;
   correctTitle: string;
   mainCorrect: boolean;
@@ -260,6 +277,13 @@ interface QuizResultPhase {
 const sessionHistory = ref<SessionHistoryEntry[]>([]);
 const quizScore = ref(createQuizScore());
 const quizResult = ref<QuizResultPhase | null>(null);
+const missedParts = computed(() =>
+  retypeMissed.value && quizResult.value && currentCard.value
+    ? retypeParts(currentCard.value, missedCategories(quizResult.value.results))
+    : [],
+);
+const retypeDone = ref(false);
+const quizResultRef = ref<{ focusRetype: () => void } | null>(null);
 // A manual Pass/Fail holds on the card until Next.
 const manualResult = ref<{ presentationKey: number; result: "pass" | "fail"; results: RoundResults } | null>(null);
 // A card due for several things is graded one at a time. These are the ones
@@ -636,6 +660,7 @@ async function saveTypedAnswer(animeResult: "pass" | "fail", selectedTitle: stri
     quizResult.value = {
       presentationKey: presentation,
       result,
+      results,
       selectedTitle: shown.selected,
       correctTitle: shown.correct,
       mainCorrect,
@@ -694,6 +719,10 @@ function isGiveUpKey(event: KeyboardEvent): boolean {
 
 async function continueTypedAnswer() {
   if (!roundResult.value || submissionBusy.value || loading.value) return;
+  if (missedParts.value.length && !retypeDone.value) {
+    quizResultRef.value?.focusRetype();
+    return;
+  }
   awaitingNextCard.value = true;
   submissionBusy.value = true;
   try {
@@ -1674,8 +1703,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             :categories="typedAnswerCategories"
             :required-categories="sessionCategories"
             :lock="categoryLockState"
+            :retype-missed="retypeMissed"
             @toggle="typedAnswers = !typedAnswers"
             @update:categories="typedAnswerCategories = $event"
+            @update:retype-missed="retypeMissed = $event"
           />
           <StudyDisplayMenu label="Display">
             <StudyDisplayToggles
@@ -2048,7 +2079,10 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             </div>
             <div v-else-if="typedAnswers && quizResult" class="result-slot">
               <StudyQuizResult
+                ref="quizResultRef"
+                v-model:retype-done="retypeDone"
                 bar
+                :retype-parts="missedParts"
                 :main-label="MAIN_LABELS[mainAnswer]"
                 :main-correct="quizResult.mainCorrect"
                 :result="quizResult.result"

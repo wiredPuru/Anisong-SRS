@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BonusCategoryResult } from "~/utils/quizScore";
+import type { RetypePart } from "~/utils/retypeAnswer";
 
 const { hint } = useHotkeys();
 const props = defineProps<{
@@ -20,8 +21,17 @@ const props = defineProps<{
   // this right.
   mainCorrect: boolean;
   canUndo: boolean;
+  // Bar only: answers to type out before Next unlocks, empty when there are none.
+  retypeParts?: RetypePart[];
+  retypeDone?: boolean;
 }>();
-const emit = defineEmits<{ continue: []; undo: [] }>();
+const emit = defineEmits<{ continue: []; undo: []; "update:retypeDone": [boolean] }>();
+const retyping = computed(() => Boolean(props.bar && props.retypeParts?.length));
+// A missed part with a box below needs no pill saying so.
+const barBonuses = computed(() => props.bonusResults.filter((bonus) => !(retyping.value && bonus.required && !bonus.correct)));
+const nextLocked = computed(() => retyping.value && !props.retypeDone);
+const retypeRef = ref<{ focus: () => void } | null>(null);
+defineExpose({ focusRetype: () => retypeRef.value?.focus() });
 const resultPanel = ref<HTMLElement | null>(null);
 const continueButton = ref<HTMLButtonElement | null>(null);
 
@@ -50,7 +60,7 @@ const BONUS_CATEGORY_LABELS: Record<BonusCategoryResult["category"], string> = {
 
 onMounted(() => nextTick(() => {
   if (!props.overlay && !props.bar) resultPanel.value?.scrollIntoView({ block: "start", behavior: "auto" });
-  continueButton.value?.focus({ preventScroll: true });
+  if (!retyping.value) continueButton.value?.focus({ preventScroll: true });
 }));
 </script>
 
@@ -60,9 +70,9 @@ onMounted(() => nextTick(() => {
     <span class="bar-points" :class="{ empty: pointsAwarded === 0 }">
       +{{ pointsAwarded }}<template v-if="combo > 1"> &middot; {{ combo }}x</template>
     </span>
-    <span class="bar-pill" :class="mainCorrect ? 'ok' : 'no'">{{ mainCorrect ? "✓" : "✕" }} {{ mainLabel ?? "Anime" }}</span>
+    <span v-if="mainCorrect || !retyping" class="bar-pill" :class="mainCorrect ? 'ok' : 'no'">{{ mainCorrect ? "✓" : "✕" }} {{ mainLabel ?? "Anime" }}</span>
     <span
-      v-for="bonus in bonusResults"
+      v-for="bonus in barBonuses"
       :key="bonus.category"
       class="bar-pill"
       :class="bonus.correct ? 'ok' : 'no'"
@@ -75,10 +85,19 @@ onMounted(() => nextTick(() => {
     </span>
     <span class="bar-spacer" />
     <button type="button" class="bar-btn ghost" :disabled="busy || !canUndo" @click="emit('undo')">Undo</button>
-    <button ref="continueButton" type="button" class="bar-btn primary" :disabled="busy" @click="emit('continue')">
+    <button ref="continueButton" type="button" class="bar-btn primary" :disabled="busy || nextLocked" @click="emit('continue')">
       {{ retry ? "Retry" : "Next" }}
       <kbd>&#9166;</kbd>
     </button>
+    <StudyRetype
+      v-if="retyping"
+      ref="retypeRef"
+      class="bar-retype"
+      :parts="retypeParts ?? []"
+      :disabled="busy"
+      @update:done="emit('update:retypeDone', $event)"
+      @continue="emit('continue')"
+    />
   </section>
   <section v-else ref="resultPanel" class="quiz-result" :class="[result, { overlay }]" role="status" aria-live="polite" aria-atomic="true">
     <div class="result-kai" aria-hidden="true">
@@ -192,6 +211,7 @@ onMounted(() => nextTick(() => {
 }
 
 .bar-spacer { flex: 1; }
+.bar-retype { flex: 1 0 100%; }
 
 .result-bar .bar-btn {
   min-width: 0;

@@ -8,10 +8,12 @@ defineProps<{
   categories: TypedAnswerCategories;
   requiredCategories?: RequiredCategories;
   lock?: CategoryLock;
+  retypeMissed: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
   "update:categories": [TypedAnswerCategories];
+  "update:retypeMissed": [boolean];
 }>();
 
 const showCategories = ref(false);
@@ -34,19 +36,21 @@ const showCategories = ref(false);
       v-if="typedAnswers"
       type="button"
       class="categories-btn"
-      aria-label="Answer categories"
+      aria-label="Typed answer settings"
       :disabled="locked"
       @click="showCategories = true"
     >
       <span aria-hidden="true">⚙</span>
-      <span class="tooltip">Choose what you guess each round</span>
+      <span class="tooltip">Typed answer settings</span>
     </button>
     <StudyTypedAnswerCategoriesModal
       v-if="showCategories"
       :categories="categories"
       :required="requiredCategories"
       :lock="lock"
+      :retype-missed="retypeMissed"
       @update:categories="emit('update:categories', $event)"
+      @update:retype-missed="emit('update:retypeMissed', $event)"
       @close="showCategories = false"
     />
   </div>

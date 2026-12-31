@@ -73,7 +73,9 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   anime answers (feature 65) use a wider online catalogue with filtering
   suggestions, then automatically grade and save Pass/Fail. Submission reveals
   a lively result state with points and combo feedback while the song keeps
-  playing; the user advances separately with a Continue action or Enter.
+  playing; the user advances separately with a Continue action or Enter. An
+  optional setting asks for each missed answer to be typed out in full first
+  (feature 176).
   A session can be narrowed by anime year and season, format, AniList score,
   genres and tags, OP/ED, and a user's AniList/MAL list; filters narrow what
   is served and never change scheduling. The most recent reviews of a

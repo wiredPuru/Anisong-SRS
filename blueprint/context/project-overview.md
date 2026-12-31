@@ -3727,6 +3727,11 @@ amount that sets its share of the songs, in and outside the library. No
     bigger; double-click resets; kept in that browser (`gaqSrs:answerCardSize`). At 820px and below the same facts sit in the
     bar under the video instead (`StudyAnswerPanel.vue`), with no resizing.
 
+176. **Type missed answers** - built 2026-12-31. A choice behind the gear beside Typed Answers, off by default and kept in the
+    browser (`gaqSrs:retypeMissed`). After a typed round with a miss or a give up, Next stays locked until each missed part is
+    typed in full (`StudyRetype.vue`, `retypeAnswer.ts`): any of the show's titles counts, and case, spacing, punctuation and
+    accents don't matter. Only graded parts are asked, not bonuses. The grade, score and schedule are unchanged.
+
 ## Data model
 
 ### Listen request queue (session-only)
