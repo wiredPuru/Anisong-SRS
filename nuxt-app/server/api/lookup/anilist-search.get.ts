@@ -8,6 +8,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "q is required" });
   }
 
-  const results = await createAnimeMetadataResolver().search(q);
+  const results = await createAnimeMetadataResolver().search(q, query.order === "popular");
   return { results };
 });

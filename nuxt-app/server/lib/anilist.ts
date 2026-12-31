@@ -85,9 +85,9 @@ export async function requestAniList<T>(
 }
 
 const SEARCH_QUERY = `
-  query ($search: String, $perPage: Int) {
+  query ($search: String, $perPage: Int, $sort: [MediaSort]) {
     Page(perPage: $perPage) {
-      media(search: $search, type: ANIME) {
+      media(search: $search, type: ANIME, sort: $sort) {
         id
         title { romaji english native }
       }
@@ -182,8 +182,9 @@ function toAniListAnime(media: unknown): AniListAnime {
   };
 }
 
-export async function searchAnimeOnAniList(query: string): Promise<AniListAnime[]> {
-  return requestAniList(SEARCH_QUERY, { search: query, perPage: 10 }, (data) => {
+/** `popularFirst` puts the best-known show on top; otherwise AniList's own order is kept. */
+export async function searchAnimeOnAniList(query: string, popularFirst = false): Promise<AniListAnime[]> {
+  return requestAniList(SEARCH_QUERY, { search: query, perPage: 10, ...(popularFirst ? { sort: ["POPULARITY_DESC"] } : {}) }, (data) => {
     if (!isRecord(data?.Page) || !Array.isArray(data.Page.media)) throw new ProviderUnavailableError("AniList");
     return data.Page.media.map(toAniListAnime);
   }, false, DAY_MS);

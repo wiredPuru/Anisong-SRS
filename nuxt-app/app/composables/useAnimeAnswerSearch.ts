@@ -10,12 +10,15 @@ export interface AnimeAnswerOption {
 
 type Search = (query: string) => Promise<AnimeAnswerOption[]>;
 
-export function useAnimeAnswerSearch(search?: Search) {
+/** `popularFirst` asks for the best-known show on top, for when Enter picks the first one. */
+export function useAnimeAnswerSearch(search?: Search, popularFirst: () => boolean = () => false) {
   // Only the default route needs the network mode; an injected search stays free of Nuxt.
   const offlineMode = search ? null : useNetworkMode().offlineMode;
   const run: Search = search ?? (async (q) => {
     const route = answerSearchRoute("anime", offlineMode!.value, "/api/lookup/anilist-search", q);
-    const response = await $fetch<{ results: AnimeAnswerOption[] }>(route.path, { query: route.query });
+    const response = await $fetch<{ results: AnimeAnswerOption[] }>(route.path, {
+      query: { ...route.query, ...(popularFirst() ? { order: "popular" } : {}) },
+    });
     return response.results;
   });
   return useAnswerSearch<AnimeAnswerOption>({

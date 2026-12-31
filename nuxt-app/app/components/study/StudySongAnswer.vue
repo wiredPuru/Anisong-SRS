@@ -8,6 +8,7 @@ const props = defineProps<{
   disabled: boolean;
   required?: boolean;
   primary?: boolean;
+  enterPicksTop: boolean;
   // Set when Artist is also an answer this round, so a song suggestion
   // cannot hand it over.
   hideArtist?: boolean;
@@ -56,6 +57,12 @@ function choose(option: SongAnswerOption) {
   publish();
 }
 
+const { holdEnter } = useEnterPicksTop({
+  enabled: () => props.enterPicksTop, query, results, loading, open, active,
+  names: (option) => [option.songTitle],
+  choose,
+});
+
 function onKeydown(event: KeyboardEvent) {
   if (shouldIgnoreAnswerKey(props.disabled, event.isComposing, composing.value, event.repeat)) return;
   if (props.primary && event.key === " " && !query.value) {
@@ -79,6 +86,7 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault();
     const option = results.value[active.value];
     if (open.value && option) choose(option);
+    else if (holdEnter()) return;
     else if (props.primary) emit(query.value.trim() ? "answer" : "giveUp");
     else emit("submitRound");
   }

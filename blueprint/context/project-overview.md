@@ -3732,6 +3732,10 @@ amount that sets its share of the songs, in and outside the library. No
     typed in full (`StudyRetype.vue`, `retypeAnswer.ts`): any of the show's titles counts, and case, spacing, punctuation and
     accents don't matter. Only graded parts are asked, not bonuses. The grade, score and schedule are unchanged.
 
+177. **Enter picks the top match** - built 2026-12-31. A choice behind the same gear, off by default (`gaqSrs:enterPicksTop`). The
+    first suggestion is highlighted as you type an anime, song or artist (`useEnterPicksTop`), so Enter fills it in and Enter again
+    submits. Anime suggestions then come most popular first, so "kaguya" gives Kaguya-sama. A name typed in full is left alone, Esc keeps the typed text, and Enter pressed while suggestions load picks once they arrive.
+
 ## Data model
 
 ### Listen request queue (session-only)

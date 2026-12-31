@@ -1,4 +1,4 @@
-import { eq, like, or } from "drizzle-orm";
+import { desc, eq, like, or } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, song } from "../db/schema.ts";
 import { toArtistAnswerOptions, type ArtistAnswerOption } from "./artistAnswerOptions.ts";
@@ -34,6 +34,7 @@ export function searchLocalAnimeAnswers(q: string): LocalAnimeAnswerOption[] {
     .innerJoin(song, eq(card.songId, song.id))
     .innerJoin(anime, eq(song.animeId, anime.id))
     .where(or(like(anime.titleRomaji, pattern), like(anime.titleEnglish, pattern), like(anime.titleNative, pattern)))
+    .orderBy(desc(anime.popularity))
     .limit(10)
     .all();
 }

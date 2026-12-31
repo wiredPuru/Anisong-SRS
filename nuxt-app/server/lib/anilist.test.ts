@@ -49,6 +49,16 @@ describe("fresh AniList metadata requests", () => {
   });
 });
 
+describe("AniList search order", () => {
+  it("asks for popularity order only when told to", async () => {
+    fetch.mockImplementation(async () => Response.json({ data: { Page: { media: [] } } }));
+    await client.searchAnimeOnAniList("kaguya");
+    await client.searchAnimeOnAniList("kaguya", true);
+    const sent = fetch.mock.calls.map((call) => JSON.parse(String((call[1] as RequestInit).body)).variables);
+    expect(sent).toEqual([{ search: "kaguya", perPage: 10 }, { search: "kaguya", perPage: 10, sort: ["POPULARITY_DESC"] }]);
+  });
+});
+
 describe("AniList availability and recovery", () => {
   it("preserves successful metadata, empty searches and genuine not-found results", async () => {
     fetch.mockResolvedValueOnce(Response.json({ data: { Media: media } }))

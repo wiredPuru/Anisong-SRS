@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, artist, card, song } from "../db/schema.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
@@ -36,6 +37,11 @@ describe("local answer search", () => {
   it("suggests only anime the library has cards for", () => {
     expect(searchLocalAnimeAnswers("Higu").map((o) => o.aniListId).sort()).toEqual([1, 2]);
     expect(searchLocalAnimeAnswers("Hidden")).toEqual([]);
+  });
+
+  it("puts the most popular anime first, and ones without a count last", () => {
+    db.update(anime).set({ popularity: 900 }).where(eq(anime.aniListId, 2)).run();
+    expect(searchLocalAnimeAnswers("Higu").map((o) => o.aniListId)).toEqual([2, 1]);
   });
 
   it("matches an English title and carries all three titles (native falls back to romaji, as on import)", () => {

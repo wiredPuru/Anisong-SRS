@@ -1721,6 +1721,7 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 174b. **Keep, hide and look back** - Add to library with an optional deck that stays picked, Not interested, and a Recently played list with Play again, Add and taking back Not interested.
 - [x] 175. **Answer card on Study** - After each answer Study can show party mode's reveal card over the video, see-through, resizable, in one of party's themes, instead of turning to the details. On a phone it sits under the video. Full details stays the default; Just the bar shows neither.
 - [x] 176. **Type missed answers** - An off-by-default choice in Typed Answers' settings: after a miss, each missed part has to be typed out in full before the next song. The grade stays a miss.
+- [x] 177. **Enter picks the top match** - An off-by-default choice in Typed Answers' settings: Enter fills in the first suggestion without an arrow key, and Enter again submits.
 
 ## Plan maintenance
 

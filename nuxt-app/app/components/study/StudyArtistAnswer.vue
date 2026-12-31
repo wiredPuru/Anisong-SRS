@@ -9,6 +9,7 @@ import type { ArtistAnswerOption } from "~/composables/useArtistAnswerSearch";
 const props = defineProps<{
   disabled: boolean;
   primary?: boolean;
+  enterPicksTop: boolean;
 }>();
 const emit = defineEmits<{ "update:answer": [string | null]; answer: []; giveUp: []; typingStarted: []; submitRound: [] }>();
 const query = ref("");
@@ -54,6 +55,12 @@ function choose(option: ArtistAnswerOption) {
   publish();
 }
 
+const { holdEnter } = useEnterPicksTop({
+  enabled: () => props.enterPicksTop, query, results, loading, open, active,
+  names: (option) => [option.artistName],
+  choose,
+});
+
 // A highlighted suggestion takes Enter first. Otherwise, outside primary mode,
 // Enter submits the whole round as it stands, like StudySongAnswer.
 function onKeydown(event: KeyboardEvent) {
@@ -76,6 +83,7 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault();
     const option = results.value[active.value];
     if (open.value && option) choose(option);
+    else if (holdEnter()) return;
     else if (props.primary) emit(query.value.trim() ? "answer" : "giveUp");
     else emit("submitRound");
   }

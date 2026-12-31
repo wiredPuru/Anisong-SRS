@@ -14,6 +14,7 @@ const props = withDefaults(
     required?: RequiredCategories;
     lock?: CategoryLock;
     retypeMissed: boolean;
+    enterPicksTop: boolean;
   }>(),
   { required: () => ({ anime: true, songName: false, themeSlot: false, artist: false }), lock: "none" },
 );
@@ -54,6 +55,7 @@ function toggle(key: ToggleKey) {
 const emit = defineEmits<{
   "update:categories": [TypedAnswerCategories];
   "update:retypeMissed": [boolean];
+  "update:enterPicksTop": [boolean];
   close: [];
 }>();
 
@@ -103,6 +105,20 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         </template>
         <hr class="divider" />
         <div class="category-row">
+          <span class="category-label">Enter picks the top match</span>
+          <button
+            type="button"
+            class="category-toggle"
+            :class="{ on: enterPicksTop }"
+            :aria-pressed="enterPicksTop"
+            aria-label="Enter picks the top match"
+            @click="emit('update:enterPicksTop', !enterPicksTop)"
+          >
+            {{ enterPicksTop ? "On" : "Off" }}
+          </button>
+        </div>
+        <p class="hint">Enter fills in the first suggestion, and Enter again submits. Press Esc first to keep what you typed.</p>
+        <div class="category-row">
           <span class="category-label">Type missed answers</span>
           <button
             type="button"
@@ -138,6 +154,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   position: relative;
   width: 100%;
   max-width: 360px;
+  max-height: 100%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;

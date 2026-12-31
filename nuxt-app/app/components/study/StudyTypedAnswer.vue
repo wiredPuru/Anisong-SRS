@@ -7,6 +7,7 @@ const props = defineProps<{
   disabled: boolean;
   available: boolean;
   overlay?: boolean;
+  enterPicksTop: boolean;
 }>();
 const emit = defineEmits<{ answer: [selection: AnimeAnswerOption]; giveUp: []; typingStarted: [] }>();
 const query = ref("");
@@ -17,7 +18,7 @@ const composing = ref(false);
 const playbackRequested = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 const listId = useId();
-const { results, loading, error, update, reset } = useAnimeAnswerSearch();
+const { results, loading, error, update, reset } = useAnimeAnswerSearch(undefined, () => props.enterPicksTop);
 
 function label(option: AnimeAnswerOption) {
   return option.titleEnglish || option.titleRomaji || option.titleNative || String(option.aniListId);
@@ -49,6 +50,12 @@ function choose(option: AnimeAnswerOption) {
   reset();
 }
 
+const { holdEnter } = useEnterPicksTop({
+  enabled: () => props.enterPicksTop, query, results, loading, open, active,
+  names: (option) => [option.titleRomaji, option.titleEnglish, option.titleNative],
+  choose,
+});
+
 function onKeydown(event: KeyboardEvent) {
   if (shouldIgnoreAnswerKey(props.disabled, event.isComposing, composing.value, event.repeat)) return;
   if (event.key === " " && !query.value && props.available) {
@@ -69,7 +76,7 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault();
     const option = results.value[active.value];
     if (open.value && option) choose(option);
-    else submitTyped();
+    else if (!holdEnter()) submitTyped();
   }
 }
 

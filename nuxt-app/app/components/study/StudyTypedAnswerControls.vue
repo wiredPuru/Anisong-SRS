@@ -9,11 +9,13 @@ defineProps<{
   requiredCategories?: RequiredCategories;
   lock?: CategoryLock;
   retypeMissed: boolean;
+  enterPicksTop: boolean;
 }>();
 const emit = defineEmits<{
   toggle: [];
   "update:categories": [TypedAnswerCategories];
   "update:retypeMissed": [boolean];
+  "update:enterPicksTop": [boolean];
 }>();
 
 const showCategories = ref(false);
@@ -49,8 +51,10 @@ const showCategories = ref(false);
       :required="requiredCategories"
       :lock="lock"
       :retype-missed="retypeMissed"
+      :enter-picks-top="enterPicksTop"
       @update:categories="emit('update:categories', $event)"
       @update:retype-missed="emit('update:retypeMissed', $event)"
+      @update:enter-picks-top="emit('update:enterPicksTop', $event)"
       @close="showCategories = false"
     />
   </div>

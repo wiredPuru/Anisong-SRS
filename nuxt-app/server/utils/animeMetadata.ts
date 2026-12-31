@@ -73,11 +73,11 @@ export function createAnimeMetadataResolver() {
     }
   }
 
-  async function search(query: string): Promise<AniListAnime[]> {
+  async function search(query: string, popularFirst = false): Promise<AniListAnime[]> {
     assertOnline();
     if (!primaryUnavailable) {
       try {
-        return await searchAnimeOnAniList(query);
+        return await searchAnimeOnAniList(query, popularFirst);
       } catch (error) {
         if (!(error instanceof ProviderUnavailableError)) throw error;
         primaryUnavailable = true;
