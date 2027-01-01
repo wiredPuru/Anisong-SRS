@@ -153,6 +153,18 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (host) => host.options.songArtistColors,
     run: (host) => ({ type: "options", options: { ...host.options, songArtistColors: !host.options.songArtistColors } }),
   },
+  {
+    id: "snow",
+    title: "Falling snow",
+    group: "Screen",
+    keywords: ["christmas", "theme", "snowflakes", "winter"],
+    kind: "toggle",
+    target: "option-snow",
+    tab: "themes",
+    available: (host) => (host.displayTheme === "christmas" ? null : "Only with the Christmas theme"),
+    state: (host) => host.options.snow,
+    run: (host) => ({ type: "options", options: { ...host.options, snow: !host.options.snow } }),
+  },
   fromHostAction("scoreboard", {
     title: "Show scoreboard",
     group: "Players",

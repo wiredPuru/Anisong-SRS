@@ -9,6 +9,7 @@ export interface PartyBubbles {
 }
 export interface PartyOptions {
   songArtistColors: boolean;
+  snow: boolean;
   rulesSize: number;
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;

@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
     @click="onClick"
     @dblclick="onDoubleClick"
   >
-    <PartyThemeDecor :decor="theme.decor" :lobby="!started || !state?.item" />
+    <PartyThemeDecor :decor="theme.decor" :snow="state?.snow ?? false" :lobby="!started || !state?.item" />
 
     <button v-if="!started" type="button" class="display-start" @click="start">
       <MascotKai pose="wave" size="hero" />

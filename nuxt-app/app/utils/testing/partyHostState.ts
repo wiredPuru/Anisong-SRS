@@ -55,6 +55,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
     skipVote: null,
     options: {
       songArtistColors: false,
+      snow: true,
       rulesSize: 100,
       songPart: { enabled: false, seconds: 30 },
       bubbles: { speed: 100, size: 100, count: 100, pulse: 0 },

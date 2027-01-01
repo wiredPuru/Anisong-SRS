@@ -3754,6 +3754,10 @@ amount that sets its share of the songs, in and outside the library. No
     sideways (wheel, trackpad or touch), fading at an edge that has more, and More... stays at the end. Its height can no longer be
     dragged. More options starts with Pinned, where a click on one unpins it. Client only.
 
+179. **Snow on/off** - built 2026-12-31. The Christmas theme's falling snow can be turned off; the lights stay. In the app it is under
+    the theme cards in Settings > Appearance, kept in the browser (`gaqSrs:appSnow`, read by the boot script so it never flashes). For
+    the party display it is in the host's Settings > Themes, More options and Shift+P (`PartyOptions.snow`, on by default).
+
 ## Data model
 
 ### Listen request queue (session-only)

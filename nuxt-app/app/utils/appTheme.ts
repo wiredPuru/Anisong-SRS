@@ -1,4 +1,6 @@
 export const APP_THEME_KEY = "gaqSrs:appTheme";
+/** "0" turns the Christmas theme's snow off; anything else leaves it falling. */
+export const APP_SNOW_KEY = "gaqSrs:appSnow";
 export const APP_THEME_IDS = ["christmas", "halloween", "pastel", "midnight"] as const;
 export type AppThemeId = (typeof APP_THEME_IDS)[number];
 export const DEFAULT_APP_THEME: AppThemeId = "christmas";
@@ -56,5 +58,5 @@ export function themeForPage(path: string, chosen: AppThemeId): AppThemeId {
   return /^\/party(\/|$)/.test(path) ? "midnight" : chosen;
 }
 
-/** Runs in <head>, so the theme is there before the first paint. */
-export const APP_THEME_BOOT_SCRIPT = `(function(){var t=null;try{t=localStorage.getItem("${APP_THEME_KEY}")}catch(e){}document.documentElement.dataset.theme=/^\\/party(\\/|$)/.test(location.pathname)?"midnight":${JSON.stringify(APP_THEME_IDS)}.indexOf(t)<0?"${DEFAULT_APP_THEME}":t})()`;
+/** Runs in <head>, so the theme and the snow choice are there before the first paint. */
+export const APP_THEME_BOOT_SCRIPT = `(function(){var t=null,s=null;try{t=localStorage.getItem("${APP_THEME_KEY}");s=localStorage.getItem("${APP_SNOW_KEY}")}catch(e){}document.documentElement.dataset.snow=s==="0"?"off":"on";document.documentElement.dataset.theme=/^\\/party(\\/|$)/.test(location.pathname)?"midnight":${JSON.stringify(APP_THEME_IDS)}.indexOf(t)<0?"${DEFAULT_APP_THEME}":t})()`;

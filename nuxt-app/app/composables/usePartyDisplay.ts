@@ -162,6 +162,7 @@ export interface PartyDisplayState {
   /** Who looted the song; null until the reveal. */
   lootOwner: string | null;
   songArtistColors: boolean;
+  snow: boolean;
   rulesSize: number;
   /** Seconds into the song that "Clear over" counts from. */
   clearFrom: number;

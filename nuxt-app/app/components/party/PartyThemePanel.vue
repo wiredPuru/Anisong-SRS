@@ -40,6 +40,10 @@ const groups = computed(() => {
           <span class="theme-hint">{{ theme.hint }}</span>
         </button>
       </div>
+      <label v-if="state.displayTheme === 'christmas' && group.themes.some((theme) => theme.id === 'christmas')" class="themes-snow" data-palette-target="option-snow">
+        <input type="checkbox" :checked="state.options.snow" @change="emit('command', { type: 'options', options: { ...state.options, snow: ($event.target as HTMLInputElement).checked } })" />
+        Falling snow
+      </label>
     </div>
   </section>
 </template>
@@ -81,6 +85,15 @@ const groups = computed(() => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px;
+}
+
+.themes-snow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .theme-card {

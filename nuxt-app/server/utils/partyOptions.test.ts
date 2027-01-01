@@ -15,6 +15,7 @@ describe("parsePartyOptions", () => {
     for (const bad of [
       null,
       { ...base, songArtistColors: 1 },
+      { ...base, snow: "heavy" },
       { ...base, rulesSize: "small" },
       { ...base, randomBubbles: "yes" },
       { ...base, buzzLock: { mode: "forever", seconds: 5 } },

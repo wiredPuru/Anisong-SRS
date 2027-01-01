@@ -561,6 +561,7 @@ export interface PartyDisplayState {
   /** Who looted the song; null until the reveal. */
   lootOwner: string | null;
   songArtistColors: boolean;
+  snow: boolean;
   rulesSize: number;
   clearFrom: number;
   bubbles: PartyBubbles;
@@ -2693,6 +2694,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     themeNote: revealedNote(state),
     lootOwner: revealedOwner(state),
     songArtistColors: state.options.songArtistColors,
+    snow: state.options.snow,
     rulesSize: state.options.rulesSize,
     clearFrom: state.clearFrom,
     bubbles: bubbleLook(state),

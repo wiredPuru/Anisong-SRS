@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { APP_THEMES } from "~/utils/appTheme";
 
-const { id, setTheme } = useAppTheme();
+const { id, snow, setTheme, setSnow } = useAppTheme();
 </script>
 
 <template>
@@ -27,6 +27,10 @@ const { id, setTheme } = useAppTheme();
       <small>{{ theme.hint }}</small>
     </button>
   </div>
+  <label v-if="id === 'christmas'" class="snow">
+    <input type="checkbox" :checked="snow" @change="setSnow(($event.target as HTMLInputElement).checked)" />
+    Falling snow
+  </label>
 </template>
 
 <style scoped>
@@ -34,6 +38,14 @@ const { id, setTheme } = useAppTheme();
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 14px;
+}
+
+.snow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  cursor: pointer;
 }
 
 .theme-card {

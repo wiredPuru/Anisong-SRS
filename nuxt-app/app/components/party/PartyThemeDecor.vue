@@ -5,7 +5,7 @@ import { SNOWFLAKES, snowflakeStyle } from "~/utils/snowflakes";
 
 // The layer a theme draws behind every piece: Moe's sparkle sky and ticker,
 // Christmas's snowfall and lights. Never catches the pointer.
-const props = defineProps<{ decor: PartyThemeDecor; lobby: boolean }>();
+const props = defineProps<{ decor: PartyThemeDecor; lobby: boolean; snow: boolean }>();
 
 // The lobby ticker repeats its phrase so one copy always fills the band while
 // the other scrolls in behind it.
@@ -13,7 +13,7 @@ const TICKER = "♪ GAQ PARTY ☆ GUESS THE ANIME ☆ アニソン クイズ ☆
 const tickerRun = Array.from({ length: 6 }, () => TICKER);
 
 // Fewer, smaller flakes fall over a playing clip than over the lobby.
-const flakes = computed(() => (props.lobby ? SNOWFLAKES : SNOWFLAKES.slice(0, 20)));
+const flakes = computed(() => (!props.snow ? [] : props.lobby ? SNOWFLAKES : SNOWFLAKES.slice(0, 20)));
 </script>
 
 <template>

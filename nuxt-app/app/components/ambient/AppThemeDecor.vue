@@ -3,7 +3,7 @@ import "~/assets/css/xmas-sky.css";
 import "~/assets/css/app-skies.css";
 import { SNOWFLAKES, snowflakeStyle } from "~/utils/snowflakes";
 
-const { id } = useAppTheme();
+const { id, snow } = useAppTheme();
 const flakes = SNOWFLAKES.slice(0, 50);
 // Fewer than snowflakes, since each is a shape the eye follows.
 const falling = SNOWFLAKES.slice(0, 22);
@@ -34,7 +34,9 @@ const hasLights = computed(() => {
 <template>
   <div v-if="id === 'christmas'" class="xmas-sky app-sky" aria-hidden="true">
     <div v-if="hasLights" class="xmas-lights" />
-    <i v-for="(flake, index) in flakes" :key="index" class="xmas-flake" :style="snowflakeStyle(flake)" />
+    <template v-if="snow">
+      <i v-for="(flake, index) in flakes" :key="index" class="xmas-flake" :style="snowflakeStyle(flake)" />
+    </template>
   </div>
   <div v-else-if="id === 'halloween' || id === 'pastel'" class="theme-sky app-sky" :class="`${id}-sky`" aria-hidden="true">
     <div v-if="id === 'halloween'" class="sky-moon" />
@@ -52,8 +54,9 @@ const hasLights = computed(() => {
   z-index: -1;
 }
 
-/* The server draws the default theme; another saved one must not flash snow. */
-:root:not([data-theme="christmas"]) .xmas-sky {
+/* The server draws the default theme; another saved one, or snow turned off, must not flash snow. */
+:root:not([data-theme="christmas"]) .xmas-sky,
+:root[data-snow="off"] .xmas-flake {
   display: none;
 }
 

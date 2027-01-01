@@ -124,11 +124,16 @@ describe("availability", () => {
     const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
       if (entry.id === "showList") continue;
-      expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
+      expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz, displayTheme: "christmas" })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("panel-queue").available?.(idle)).toBe(NEEDS_GAME);
     expect(command("summary").available?.(idle)).toBe(NEEDS_GAME);
+  });
+
+  it("offers the snow only with the Christmas theme", () => {
+    expect(command("snow").available?.(sampleHostState())).toBe("Only with the Christmas theme");
+    expect(command("snow").available?.(sampleHostState({ displayTheme: "christmas" }))).toBeNull();
   });
 
   it("offers the openings and endings on screen only after the reveal", () => {
