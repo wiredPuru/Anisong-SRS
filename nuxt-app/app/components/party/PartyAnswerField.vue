@@ -2,6 +2,7 @@
 import { lastPart, replaceLastPart } from "~/utils/lastPart";
 import type { TypedField } from "~/utils/partyMarks";
 
+const api = usePartyPlayerApi();
 const props = defineProps<{ field: Exclude<TypedField, "slot">; label: string; points: number }>();
 const text = defineModel<string>({ required: true });
 const emit = defineEmits<{ enter: [] }>();
@@ -38,7 +39,7 @@ function search() {
   loading.value = true;
   timer = setTimeout(async () => {
     try {
-      const found = await $fetch<{ results: string[] }>("/api/party/player/suggest", { query: { field: props.field, q: query } });
+      const found = await $fetch<{ results: string[] }>(api("suggest"), { query: { field: props.field, q: query } });
       if (run === request) results.value = found.results;
     } catch {
       // Suggestions are only a help; what was typed still counts.

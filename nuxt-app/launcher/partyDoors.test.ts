@@ -38,12 +38,14 @@ describe("decideDoorRequest", () => {
     }
   });
 
-  it("keeps the player page and player API off the display and control doors", () => {
+  it("keeps the player page and joining off the display and control doors", () => {
     for (const door of ["display", "control"] as const) {
-      for (const path of ["/party/play", "/api/party/player/join", "/api/party/player/stream"]) {
+      for (const path of ["/party/play", "/api/party/player/join"]) {
         expect(decideDoorRequest(door, path)).toEqual({ kind: "notFound" });
       }
     }
+    expect(decideDoorRequest("display", "/api/party/player/stream")).toEqual({ kind: "notFound" });
+    expect(decideDoorRequest("control", "/api/party/player/stream")).toEqual({ kind: "proxy" });
   });
 
   it("limits the player door to the player page and player API", () => {

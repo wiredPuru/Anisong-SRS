@@ -3,7 +3,7 @@ import { bigViewForKey, bigViewForPanel, opensBigView } from "./partyBigViews";
 
 describe("big views", () => {
   it("finds a view by its letter in either case", () => {
-    expect(["Q", "i", "S", "C", "b", ""].map(bigViewForKey)).toEqual(["queue", "songInfo", "scoreboard", "controls", null, null]);
+    expect(["Q", "i", "S", "C", "F", "b", ""].map(bigViewForKey)).toEqual(["queue", "songInfo", "scoreboard", "controls", "phones", null, null]);
   });
 
   it("puts the controls and effects in one view, and gives other panels none", () => {

@@ -3768,6 +3768,13 @@ amount that sets its share of the songs, in and outside the library. No
     center is nearest (`snapAxis`): to other pieces and the screen's middle and edges within 8 pixels, otherwise to the grid, with a
     line showing what it lined up with. The side bars snap too; Alt places freely.
 
+182. **Phone view: join and grid** - built 2026-12-31. In Phone view on `/party/host`, "Add a player" joins someone the host plays right there
+    (`joinSeat` in `partyPlayers.ts`, `/api/party/host/seats`). Their phone is the real one, sending `?as=<player id>` with the host's login
+    (`seat` in `partyRouteAccess`); every other phone stays look-only. One phone or a Grid of everyone or the players picked; Shift+F or "Open
+    large" gives it the window. Grid phones ask for the game instead of streaming, since a browser allows six connections to one address. "Hide
+    answers while I play" (on by default, only while the host has a player) keeps song info, queue names and the others' answers hidden until
+    the reveal (`partyHideAnswers.ts`).
+
 ## Data model
 
 ### Listen request queue (session-only)

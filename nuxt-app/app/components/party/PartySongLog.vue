@@ -6,6 +6,7 @@ import { revealFactLine } from "~/utils/partyRevealFacts";
 import { signedPoints } from "~/utils/partyRoundPoints";
 import { downloadSongLog } from "~/utils/partySongExport";
 
+const api = usePartyPlayerApi();
 defineProps<{ entries: PartyLogEntry[]; myId: number | null }>();
 
 const PART_LABELS = { wrongBuzz: "Wrong buzz", other: "Points" };
@@ -55,7 +56,7 @@ async function load(entry: PartyLogEntry) {
   if (details.value[key]) return;
   failed.value = null;
   try {
-    details.value[key] = await $fetch<SongDetail>("/api/party/player/song", { query: { number: entry.number } });
+    details.value[key] = await $fetch<SongDetail>(api("song"), { query: { number: entry.number } });
   } catch {
     if (openKey.value === key) failed.value = key;
   }

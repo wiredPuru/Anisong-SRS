@@ -23,7 +23,7 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Shift+V", action: "Next song: bubbles on / off" },
   { keys: "Shift+L", action: "Next song: music player on / off" },
   { keys: "Shift+M", action: "Next song: mute on / off" },
-  { keys: "Shift+Q / I / S / C", action: "Big view: queue, song info, scoreboard, controls and effects" },
+  { keys: "Shift+Q / I / S / C / F", action: "Big view: queue, song info, scoreboard, controls and effects, phones" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
   { keys: "S", action: "Show / hide the scoreboard" },
   { keys: "1-6", action: "Settings: Round, Screen, Players, New game, Themes, Layout" },

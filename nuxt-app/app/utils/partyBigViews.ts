@@ -13,6 +13,7 @@ export const BIG_VIEWS = {
   songInfo: { key: "i", title: "Song info", panels: ["songInfo"], needsGame: true },
   scoreboard: { key: "s", title: "Scoreboard", panels: ["scoreboard"], needsGame: false },
   controls: { key: "c", title: "Controls and effects", panels: ["pinned", "transport", "effects"], needsGame: false },
+  phones: { key: "f", title: "Phone view", panels: ["phone"], needsGame: false },
 } as const satisfies Record<string, BigView>;
 export type BigViewId = keyof typeof BIG_VIEWS;
 

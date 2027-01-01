@@ -47,6 +47,8 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
   // Where each player last joined from, and the addresses the host has banned.
   const addressOf = new Map<number, string>();
   const banned = new Map<string, PartyBan>();
+  // Players the host plays from the host panel, and the token each one uses.
+  const seats = new Map<number, string>();
 
   const find = (id: number) => getPlayers().find((p) => p.id === id) ?? null;
   const playerFor = (token: string | undefined | null): PartyPlayer | null => {
@@ -76,8 +78,50 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
     return true;
   };
 
+  function join({ name, token, ip }: { name: unknown; token?: string | null; ip?: string | null }): PlayerJoinResult {
+    const address = normalizeIp(ip);
+    if (address && banned.has(address)) return { ok: false, ...JOIN_ERRORS.banned };
+    const remember = (playerId: number) => {
+      if (address) addressOf.set(playerId, address);
+      else addressOf.delete(playerId);
+    };
+
+    const existing = playerFor(token);
+    if (existing && token) {
+      remember(existing.id);
+      return { ok: true, token, player: existing };
+    }
+
+    const plan = planJoin(getPlayers(), name);
+    if ("error" in plan) return { ok: false, ...JOIN_ERRORS[plan.error] };
+    const trimmed = (name as string).trim();
+    if ("claimId" in plan) revokeFor(plan.claimId);
+    apply({ type: "playerJoin", name: trimmed, claimId: "claimId" in plan ? plan.claimId : null });
+
+    const joined = "claimId" in plan
+      ? find(plan.claimId)
+      : getPlayers().find((p) => p.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase()) ?? null;
+    if (!joined) return { ok: false, ...JOIN_ERRORS.full };
+    remember(joined.id);
+    return { ok: true, token: startSession(joined.id), player: joined };
+  }
+
   return {
     playerFor,
+    join,
+
+    /** Joins a player the host plays themself. It has no address, so banning someone never touches it. */
+    joinSeat(name: unknown): PlayerJoinResult {
+      const joined = join({ name });
+      if (joined.ok) seats.set(joined.player.id, joined.token);
+      return joined;
+    },
+
+    /** Kept after a kick, so that phone can still be told why it stopped. */
+    seatToken: (playerId: number): string | null => seats.get(playerId) ?? null,
+
+    /** The players the host still holds; a phone that joined with the name has taken it over. */
+    seats: (): number[] => [...seats].filter(([id, token]) => playerFor(token)?.id === id).map(([id]) => id),
 
     wasKicked: (playerId: number): boolean => kicked.has(playerId),
 
@@ -129,34 +173,6 @@ export function createPlayerRegistry({ getPlayers, apply }: RegistryDeps) {
     },
 
     unban: (ip: string): boolean => banned.delete(normalizeIp(ip) ?? ""),
-
-    join({ name, token, ip }: { name: unknown; token?: string | null; ip?: string | null }): PlayerJoinResult {
-      const address = normalizeIp(ip);
-      if (address && banned.has(address)) return { ok: false, ...JOIN_ERRORS.banned };
-      const remember = (playerId: number) => {
-        if (address) addressOf.set(playerId, address);
-        else addressOf.delete(playerId);
-      };
-
-      const existing = playerFor(token);
-      if (existing && token) {
-        remember(existing.id);
-        return { ok: true, token, player: existing };
-      }
-
-      const plan = planJoin(getPlayers(), name);
-      if ("error" in plan) return { ok: false, ...JOIN_ERRORS[plan.error] };
-      const trimmed = (name as string).trim();
-      if ("claimId" in plan) revokeFor(plan.claimId);
-      apply({ type: "playerJoin", name: trimmed, claimId: "claimId" in plan ? plan.claimId : null });
-
-      const joined = "claimId" in plan
-        ? find(plan.claimId)
-        : getPlayers().find((p) => p.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase()) ?? null;
-      if (!joined) return { ok: false, ...JOIN_ERRORS.full };
-      remember(joined.id);
-      return { ok: true, token: startSession(joined.id), player: joined };
-    },
 
     rename(token: string | undefined | null, name: unknown): { ok: true; name: string } | { ok: false; status: 400 | 401 | 409; message: string } {
       const me = playerFor(token);

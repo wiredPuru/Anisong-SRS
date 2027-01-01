@@ -39,8 +39,8 @@ export function decideDoorRequest(door: Door, path: string): DoorDecision {
   }
 
   if (path === "/party/host" || path === "/party/phone") return { kind: "proxy" };
-  const otherDoorsApi = path.startsWith("/api/party/display/") || path.startsWith("/api/party/player/");
-  if (path.startsWith("/api/party/") && !otherDoorsApi) return { kind: "proxy" };
+  // The player API is for players the host plays from Phone view; the app asks for the host login as well.
+  if (path.startsWith("/api/party/") && !path.startsWith("/api/party/display/") && path !== "/api/party/player/join") return { kind: "proxy" };
   return { kind: "notFound" };
 }
 

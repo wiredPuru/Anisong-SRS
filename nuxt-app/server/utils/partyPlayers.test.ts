@@ -21,6 +21,40 @@ function setup() {
   };
 }
 
+describe("players the host holds", () => {
+  it("joins one, and ends the seat when the player is removed", () => {
+    const { registry } = setup();
+    const joined = registry.joinSeat("Host");
+    if (!joined.ok) throw new Error("join failed");
+    const { id } = joined.player;
+    expect(registry.seats()).toEqual([id]);
+    expect(registry.playerFor(registry.seatToken(id))?.name).toBe("Host");
+    expect(registry.ban(id)).toEqual({ ok: false, reason: "noAddress" });
+    registry.kick(id);
+    expect(registry.seats()).toEqual([]);
+    expect(registry.wasTokenKicked(registry.seatToken(id))).toBe(true);
+  });
+
+  it("gives no token for a player on their own phone, and refuses a name in use", () => {
+    const { registry } = setup();
+    const phone = registry.join({ name: "Aki", ip: "10.0.0.2" });
+    if (!phone.ok) throw new Error("join failed");
+    registry.streamOpened(phone.player.id);
+    expect(registry.seatToken(phone.player.id)).toBeNull();
+    expect(registry.seatToken(NaN)).toBeNull();
+    expect(registry.joinSeat("aki")).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it("gives up the seat when a phone joins with its name", () => {
+    const { registry } = setup();
+    const joined = registry.joinSeat("Host");
+    if (!joined.ok) throw new Error("join failed");
+    registry.join({ name: "Host", ip: "10.0.0.2" });
+    expect(registry.seats()).toEqual([]);
+    expect(registry.playerFor(registry.seatToken(joined.player.id))).toBeNull();
+  });
+});
+
 describe("createPlayerRegistry kick", () => {
   it("revokes the session, drops the player and remembers why", () => {
     const game = setup();

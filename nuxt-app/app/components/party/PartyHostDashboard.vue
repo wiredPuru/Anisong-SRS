@@ -8,6 +8,7 @@ defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>(
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
 
 const { state, connected, sessionLost, commandError, send } = usePartyHost();
+const { seats, hideOn, setHide, hiding, shown, addSeat } = usePartySeats(state);
 const { endlessSource, sentSource } = usePartyNewGame();
 
 // While endless runs, a source or filter change from any panel applies at once,
@@ -398,13 +399,14 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               </section>
               <template v-else-if="id === 'queue' && state">
                 <section v-if="hasGame" class="panel queue-panel" data-palette-target="queue">
-                  <PartyQueueList :state="state" @jump="send({ type: 'jump', index: $event })" @command="send" />
+                  <PartyQueueList :state="shown ?? state" :hiding="hiding" @jump="send({ type: 'jump', index: $event })" @command="send" />
                 </section>
                 <p v-else class="panel panel-note queue-panel">The queue shows here once a game starts.</p>
               </template>
               <template v-else-if="id === 'songInfo'">
                 <section v-if="state && hasGame" class="panel info-panel" data-palette-target="song-info" aria-label="Current song">
-                  <PartySongInfo :state="state" @command="send" />
+                  <p v-if="hiding && state.phase !== 'revealed'" class="panel-note">Hidden while you play. The answer shows here at the reveal. To see it now, untick "Hide answers" in Phone view.</p>
+                  <PartySongInfo v-else :state="state" @command="send" />
                 </section>
                 <!-- With no game this is where one starts; during a game New game lives in Settings. -->
                 <template v-else>
@@ -430,13 +432,13 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               </section>
               <section v-else-if="id === 'scoreboard' && state" class="panel">
                 <PartyTeamEventPanel v-if="state.teamEvent" :state="state" :event="state.teamEvent" data-palette-target="scoreboard" @command="send" />
-                <PartyScoreboardPanel v-else :state="state" data-palette-target="scoreboard" @command="send" />
+                <PartyScoreboardPanel v-else :state="shown ?? state" data-palette-target="scoreboard" @command="send" />
               </section>
               <section v-else-if="id === 'effects' && state" class="panel">
                 <PartyEffectsPanel :state="state" :unfolded="bigView === 'controls'" data-palette-target="effects" @command="send" />
               </section>
               <section v-else-if="id === 'phone' && state" class="panel" data-palette-target="phone">
-                <PartyPhoneView :state="state" @close="togglePhone" />
+                <PartyPhoneView :state="state" :seats="seats" :hide-on="hideOn" :add-seat="addSeat" :large="bigView === 'phones'" @close="togglePhone" @large="toggleBigView('phones')" @hide="setHide" />
               </section>
               <button
                 v-if="canResize(id)"
@@ -589,6 +591,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 @media (min-width: 1101px) {
   .big-view {
     zoom: 1.2;
+  }
+
+  /* Phones have their own scale, and a second one on top moves taps off target. */
+  .big-phones {
+    zoom: 1;
   }
 
   .big-scoreboard,

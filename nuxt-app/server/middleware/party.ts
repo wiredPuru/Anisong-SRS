@@ -11,10 +11,10 @@ export default defineEventHandler((event) => {
   if (isBannedPlayerRequest(event.path, door, partyPlayers.isBanned(getPartyClientIp(event)))) {
     throw createError({ statusCode: 403, statusMessage: "You can't join this game." });
   }
-  if (access === "session" && !hasPartySession(event)) {
+  if ((access === "session" || access === "seat") && !hasPartySession(event)) {
     throw createError({ statusCode: 401, statusMessage: "Host login required" });
   }
-  if (access === "player" && !hasPlayerSession(event)) {
+  if ((access === "player" || access === "seat") && !hasPlayerSession(event)) {
     if (partyPlayers.wasTokenKicked(getPlayerToken(event))) {
       throw createError({ statusCode: 410, statusMessage: "The host removed you from the game." });
     }

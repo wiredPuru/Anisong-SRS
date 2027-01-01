@@ -5,13 +5,14 @@ import { NO_EFFECTS } from "~/utils/partyEffectOptions";
 import { effectNames, withKeptClear } from "~/utils/partyNextEffects";
 import { downloadSession } from "~/utils/partySongExport";
 
-const props = defineProps<{ state: PartyHostState }>();
+/** `hiding`: the host is playing too, so songs not revealed yet come without their names. */
+const props = defineProps<{ state: PartyHostState; hiding?: boolean }>();
 
 type QueueItem = PartyHostState["queue"][number];
 const statusOf = (item: QueueItem) => queueClipStatus(item);
 const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? queueCensorStatus(item) : null);
 const songLine = (item: QueueItem) =>
-  item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
+  item.answer.themeSlot === "" && !item.video ? "Shown at the reveal" : item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
 /** Names the special round a song belongs to, and who looted it. */
 function roundTag(item: QueueItem): string | null {
   if (item.specialRound === "team") return "Team round";
@@ -201,7 +202,7 @@ function endDrag() {
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
         <span class="up-next-label">Up next</span>
-        <span v-if="upNext.item.video" class="up-next-title" :title="upNext.item.answer.animeTitleEnglish">{{ upNext.item.answer.animeTitleEnglish }}</span>
+        <span v-if="upNext.item.video || hiding" class="up-next-title" :title="upNext.item.answer.animeTitleEnglish">{{ upNext.item.answer.animeTitleEnglish }}</span>
         <PartyMainAppLink
           v-else
           class="up-next-title"

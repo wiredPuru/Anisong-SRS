@@ -48,12 +48,17 @@ describe("partyRouteAccess", () => {
     expect(partyRouteAccess("/api/party/other", "control", true)).toBe("notFound");
   });
 
-  it("keeps the player page and player API off the display and control doors", () => {
+  it("keeps joining and the player page off the display and control doors", () => {
     for (const door of ["display", "control"] as const) {
       expect(partyRouteAccess("/party/play", door, true)).toBe("notFound");
       expect(partyRouteAccess("/api/party/player/join", door, true)).toBe("notFound");
-      expect(partyRouteAccess("/api/party/player/me", door, true)).toBe("notFound");
+      expect(partyRouteAccess("/api/party/player/join/", door, true)).toBe("notFound");
     }
+    expect(partyRouteAccess("/api/party/player/me", "display", true)).toBe("notFound");
+  });
+
+  it("lets the host panel act for a player the host holds", () => {
+    expect(partyRouteAccess("/api/party/player/buzz?as=3", "control", true)).toBe("seat");
   });
 
   it("serves the join page and join route publicly on the player door and gates the rest", () => {

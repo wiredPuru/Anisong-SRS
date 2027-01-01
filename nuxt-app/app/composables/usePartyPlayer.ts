@@ -79,6 +79,8 @@ const RETRY_MAX_MS = 10000;
 // something between here and the host is holding it back.
 const STREAM_SILENT_MS = 2500;
 const POLL_MS = 1000;
+// The host plays against phones that hear at once, and the server is this computer.
+const SEAT_POLL_MS = 300;
 const POLL_TIMEOUT_MS = 8000;
 
 function readStoredName(): string {
@@ -97,8 +99,20 @@ function storeName(name: string): void {
   }
 }
 
-/** A phone's side of the party: joining, then following the player stream. */
-export function usePartyPlayer() {
+const API_KEY = Symbol("partyPlayerApi") as InjectionKey<(route: string) => string>;
+const ownApi = (route: string) => `/api/party/player/${route}`;
+
+/** Where this phone's requests go, for the parts of it that ask for something themselves. */
+export const usePartyPlayerApi = () => inject(API_KEY, ownApi);
+
+/**
+ * A phone's side of the party: joining, then following the player stream.
+ * `seat` is a player the host plays from Phone view, already joined there;
+ * with `ask`, it asks for the game rather than holding a connection open.
+ */
+export function usePartyPlayer(seat: { id: number; ask: boolean } | null = null) {
+  const api = (route: string) => (seat ? `${ownApi(route)}?as=${seat.id}` : ownApi(route));
+  provide(API_KEY, api);
   const view = ref<PartyPlayerView>("checking");
   const state = ref<PartyPlayerState | null>(null);
   const clock = ref<PartyClock | null>(null);
@@ -114,7 +128,7 @@ export function usePartyPlayer() {
   let stopWatching = () => {};
   let silentTimer: ReturnType<typeof setTimeout> | null = null;
   // Set once the stream proves silent, and kept until the page is reloaded.
-  let polling = false;
+  let polling = seat?.ask ?? false;
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   // Goes up whenever the connection is replaced, so a late answer is ignored.
   let pollRun = 0;
@@ -173,7 +187,7 @@ export function usePartyPlayer() {
     pollTimer = null;
     const run = ++pollRun;
     try {
-      const { clock: time, ...next } = await $fetch<PartyPlayerState & { clock: PartyClock | null }>("/api/party/player/state", { timeout: POLL_TIMEOUT_MS, retry: 0 });
+      const { clock: time, ...next } = await $fetch<PartyPlayerState & { clock: PartyClock | null }>(api("state"), { timeout: POLL_TIMEOUT_MS, retry: 0 });
       if (run !== pollRun) return;
       receive(next);
       clock.value = time;
@@ -186,7 +200,7 @@ export function usePartyPlayer() {
       if (status === 403) return enterBanned();
       if (status === 401) return backToJoin("You are no longer in the game. Join again to keep playing.");
     }
-    pollTimer = setTimeout(() => void poll(), POLL_MS);
+    pollTimer = setTimeout(() => void poll(), seat ? SEAT_POLL_MS : POLL_MS);
   }
 
   // After a tap, or on coming back to the page, show the result without the wait.
@@ -211,7 +225,7 @@ export function usePartyPlayer() {
   function openStream() {
     closeStream();
     watchForSilence();
-    source = new EventSource("/api/party/player/stream");
+    source = new EventSource(api("stream"));
     stopWatching = watchStream(source, () => void resume());
     freshConnection = true;
     source.onopen = () => {
@@ -253,7 +267,7 @@ export function usePartyPlayer() {
   // every player session; /me tells the two apart.
   async function resume(): Promise<void> {
     try {
-      await $fetch("/api/party/player/me");
+      await $fetch(api("me"));
       view.value = "joined";
       connect();
     } catch (err) {
@@ -278,11 +292,11 @@ export function usePartyPlayer() {
 
   async function join(name: string): Promise<string | null> {
     try {
-      const result = await $fetch<{ player: { name: string } }>("/api/party/player/join", {
+      const result = await $fetch<{ player: { name: string } }>(api("join"), {
         method: "POST",
         body: { name },
       });
-      storeName(result.player.name);
+      if (!seat) storeName(result.player.name);
       savedName.value = result.player.name;
       notice.value = null;
       view.value = "joined";
@@ -299,8 +313,8 @@ export function usePartyPlayer() {
 
   async function rename(name: string): Promise<string | null> {
     try {
-      const result = await $fetch<{ name: string }>("/api/party/player/name", { method: "POST", body: { name } });
-      storeName(result.name);
+      const result = await $fetch<{ name: string }>(api("name"), { method: "POST", body: { name } });
+      if (!seat) storeName(result.name);
       savedName.value = result.name;
       pollSoon();
       return null;
@@ -316,7 +330,7 @@ export function usePartyPlayer() {
     if (buzzing.value) return;
     buzzing.value = true;
     try {
-      const result = await $fetch<{ accepted: boolean }>("/api/party/player/buzz", { method: "POST" });
+      const result = await $fetch<{ accepted: boolean }>(api("buzz"), { method: "POST" });
       if (result.accepted) navigator.vibrate?.(120);
     } catch {
       // The stream still shows the true state; a lost buzz just stays unanswered.
@@ -339,7 +353,7 @@ export function usePartyPlayer() {
       while (nextPick !== null) {
         const sending: number = nextPick;
         nextPick = null;
-        await $fetch("/api/party/player/choice", { method: "POST", body: { pick: sending } });
+        await $fetch(api("choice"), { method: "POST", body: { pick: sending } });
       }
       navigator.vibrate?.(60);
     } catch {
@@ -359,7 +373,7 @@ export function usePartyPlayer() {
     if (voting.value || !skipVote || !song) return;
     voting.value = true;
     try {
-      await $fetch("/api/party/player/skip", { method: "POST", body: { song: song.number, on: !skipVote.voted, direct: skipVote.direct } });
+      await $fetch(api("skip"), { method: "POST", body: { song: song.number, on: !skipVote.voted, direct: skipVote.direct } });
     } catch {
       // The stream still shows the true state; a lost vote can be tapped again.
     } finally {
@@ -371,7 +385,7 @@ export function usePartyPlayer() {
   /** A year or score guess, which can be sent again to change it; false when it did not get through. */
   async function saveNumber(pick: number): Promise<boolean> {
     try {
-      await $fetch("/api/party/player/choice", { method: "POST", body: { pick }, retry: 0 });
+      await $fetch(api("choice"), { method: "POST", body: { pick }, retry: 0 });
       return true;
     } catch {
       return false;
@@ -383,7 +397,7 @@ export function usePartyPlayer() {
   /** Sends what is typed so far; false when it did not get through. */
   async function saveTyped(song: number, answer: TypedAnswer, ready: boolean): Promise<boolean> {
     try {
-      await $fetch("/api/party/player/answer", { method: "POST", body: { song, answer, ready }, retry: 0 });
+      await $fetch(api("answer"), { method: "POST", body: { song, answer, ready }, retry: 0 });
       return true;
     } catch {
       return false;
@@ -393,7 +407,7 @@ export function usePartyPlayer() {
   /** The captain's name for their team; why not, when it was refused. */
   async function nameTeam(name: string): Promise<string | null> {
     try {
-      await $fetch("/api/party/player/team-name", { method: "POST", body: { name }, retry: 0 });
+      await $fetch(api("team-name"), { method: "POST", body: { name }, retry: 0 });
       return null;
     } catch (err) {
       return extractErrorMessage(err, "That did not go through. Try again.");
@@ -404,10 +418,10 @@ export function usePartyPlayer() {
 
   /** One step around the looting box. Not retried: the next step says the same and more. */
   const lootSync: LootSync = async (target, wish, map) =>
-    (await $fetch<{ box: LootBox | null }>("/api/party/player/loot", { method: "POST", body: { ...target, ...wish, map }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
+    (await $fetch<{ box: LootBox | null }>(api("loot"), { method: "POST", body: { ...target, ...wish, map }, retry: 0, timeout: POLL_TIMEOUT_MS })).box;
 
   onMounted(() => {
-    savedName.value = readStoredName();
+    if (!seat) savedName.value = readStoredName();
     document.addEventListener("visibilitychange", onVisible);
     void resume();
   });

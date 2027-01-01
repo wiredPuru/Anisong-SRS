@@ -16,9 +16,10 @@ const CONTROL_PUBLIC_API = new Set([
  * What a request to the app may do under party mode: `pass` for a non-party
  * path, `notFound` when the route must stay hidden, `public` to serve it,
  * `session` when a host login is required, and `player` when a joined player's
- * session is required.
+ * session is required. `seat` is a player the host plays from the host panel,
+ * which needs both.
  */
-export type PartyAccess = "pass" | "notFound" | "public" | "session" | "player";
+export type PartyAccess = "pass" | "notFound" | "public" | "session" | "player" | "seat";
 
 export function parsePartyDoor(value: string | null | undefined): PartyDoor | null {
   return value === "display" || value === "control" || value === "player" ? value : null;
@@ -43,6 +44,7 @@ export function partyRouteAccess(rawPath: string, door: PartyDoor | null, partyE
 
   if (path === "/party/host" || path === "/party/phone" || CONTROL_PUBLIC_API.has(path)) return "public";
   if (path.startsWith("/api/party/host/")) return "session";
+  if (path.startsWith("/api/party/player/") && path !== "/api/party/player/join") return "seat";
   return "notFound";
 }
 

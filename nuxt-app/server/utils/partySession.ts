@@ -22,7 +22,9 @@ export function getPartyClientIp(event: H3Event): string | null {
   return getHeader(event, PARTY_CLIENT_IP_HEADER) ?? null;
 }
 
+/** A phone brings its cookie; the host panel names which of its own players it is acting for. */
 export function getPlayerToken(event: H3Event): string | null {
+  if (getPartyDoor(event) === "control") return partyPlayers.seatToken(Number(getQuery(event).as));
   return getCookie(event, PARTY_PLAYER_COOKIE) ?? null;
 }
 
