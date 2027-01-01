@@ -3750,9 +3750,8 @@ amount that sets its share of the songs, in and outside the library. No
     first suggestion is highlighted as you type an anime, song or artist (`useEnterPicksTop`), so Enter fills it in and Enter again
     submits. Anime suggestions then come most popular first, so "kaguya" gives Kaguya-sama. A name typed in full is left alone, Esc keeps the typed text, and Enter pressed while suggestions load picks once they arrive.
 
-178. **Thin quick controls and pinned section** - built 2026-12-31. Quick controls on `/party/host` is one slim row: the pins scroll
-    sideways (wheel, trackpad or touch), fading at an edge that has more, and More... stays at the end. Its height can no longer be
-    dragged. More options starts with Pinned, where a click on one unpins it. Client only.
+~~178. **Thin quick controls and pinned section**~~ - built 2026-12-31, taken back 2027-01-01 at the user's request: one row hid most of the
+    controls. Quick controls wraps again so every pin shows, and its height can be dragged. Number retired, not reused.
 
 179. **Snow on/off** - built 2026-12-31. The Christmas theme's falling snow can be turned off; the lights stay. In the app it is under
     the theme cards in Settings > Appearance, kept in the browser (`gaqSrs:appSnow`, read by the boot script so it never flashes). For

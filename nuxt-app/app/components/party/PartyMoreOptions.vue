@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { moreOptionsSections, PIN_LIMIT } from "~/utils/partyHostPins";
-import { commandStatus, paletteCommandById, type PaletteLocal, type PartyPaletteCommand } from "~/utils/partyPalette";
+import { commandStatus, type PaletteLocal, type PartyPaletteCommand } from "~/utils/partyPalette";
 
 const props = defineProps<{ open: boolean; state: PartyHostState | null; local: PaletteLocal }>();
 const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; close: []; command: [command: PartyHostCommand] }>();
@@ -18,7 +18,6 @@ watch(
 );
 
 const pinned = computed(() => new Set(pins.value));
-const pinnedCommands = computed(() => pins.value.map(paletteCommandById).filter((command): command is PartyPaletteCommand => command !== null));
 
 function status(command: PartyPaletteCommand) {
   return commandStatus(command, props.state, props.local);
@@ -43,27 +42,9 @@ function onClick(command: PartyPaletteCommand) {
     </template>
 
     <p v-if="editing" class="mo-note">
-      Click to pin or unpin. Pinned controls appear in Quick controls.
-      <template v-if="full"> Quick controls is full: unpin one to add another.</template>
+      Click to pin or unpin. Pinned controls appear in Quick controls ({{ pins.length }} of {{ PIN_LIMIT }}).
+      <template v-if="full"> The grid is full: unpin one to add another.</template>
     </p>
-
-    <section class="mo-section">
-      <h3 class="mo-title">Pinned ({{ pins.length }} of {{ PIN_LIMIT }})</h3>
-      <div class="mo-buttons">
-        <button
-          v-for="command in pinnedCommands"
-          :key="command.id"
-          type="button"
-          class="mo-unpin"
-          :title="`Unpin ${commandTitle(command, state)}`"
-          :aria-label="`Unpin ${commandTitle(command, state)}`"
-          @click="toggle(command.id)"
-        >
-          {{ commandTitle(command, state) }} <span aria-hidden="true">✕</span>
-        </button>
-        <p v-if="!pinnedCommands.length" class="mo-note">Nothing is pinned. Use Edit pins to add controls.</p>
-      </div>
-    </section>
 
     <section v-for="section in sections" :key="section.id" class="mo-section">
       <h3 class="mo-title">{{ section.title }}</h3>
@@ -81,7 +62,7 @@ function onClick(command: PartyPaletteCommand) {
               panel: command.kind === 'jump',
             }"
             :disabled="!editing && Boolean(status(command).reason)"
-            :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'Quick controls is full' : 'Pin to Quick controls') : (status(command).reason ?? '')"
+            :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'The grid is full' : 'Pin to Quick controls') : (status(command).reason ?? '')"
             :aria-pressed="editing ? pinned.has(command.id) : (status(command).on ?? undefined)"
             @click="onClick(command)"
           >
@@ -154,30 +135,6 @@ function onClick(command: PartyPaletteCommand) {
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
-}
-
-.mo-unpin {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.mo-unpin span {
-  color: var(--muted);
-}
-
-.mo-unpin:hover span,
-.mo-unpin:focus-visible span {
-  color: var(--accent);
 }
 
 .mo-btn.panel {

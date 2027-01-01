@@ -1722,7 +1722,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 175. **Answer card on Study** - After each answer Study can show party mode's reveal card over the video, see-through, resizable, in one of party's themes, instead of turning to the details. On a phone it sits under the video. Full details stays the default; Just the bar shows neither.
 - [x] 176. **Type missed answers** - An off-by-default choice in Typed Answers' settings: after a miss, each missed part has to be typed out in full before the next song. The grade stays a miss.
 - [x] 177. **Enter picks the top match** - An off-by-default choice in Typed Answers' settings: Enter fills in the first suggestion without an arrow key, and Enter again submits.
-- [x] 178. **Thin quick controls and pinned section** - The party host's quick controls become one slim strip, and More options starts with a Pinned section where one click unpins a control.
+- ~~178. **Thin quick controls and pinned section**~~ - abandoned 2027-01-01. Built, then taken back at the user's request: one row hid most of the controls. Number retired, not reused.
 - [x] 179. **Snow on/off** - A switch for the falling snow in the Christmas theme, in the main app and on the party display. The lights stay.
 - [x] 180. **Big panel view** - Shift+Q (queue), Shift+I (song info), Shift+S (scoreboard) and Shift+C (controls and effects together) open that host panel in a large pop-up, as does double-clicking its title or empty space. Esc closes it.
 - [x] 181. **Better snapping on the display** - Arranging the party display gets a finer grid with a choice of spacing, and pieces snap by any edge or their center to the grid, each other, and the middle of the screen.

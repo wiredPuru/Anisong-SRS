@@ -151,7 +151,7 @@ const { languages, toggleLanguage } = usePartyTitleLanguages();
 const panelHeights = usePartyPanelHeights();
 /** A folded panel, or one holding only a note or the New game form, keeps its natural height. */
 function canResize(id: HostPanelId): boolean {
-  if (id === "gameModes" || id === "pinned" || popped.value.includes(id)) return false;
+  if (id === "gameModes" || popped.value.includes(id)) return false;
   if (id === "addSongs") return addSongsOpen.value;
   return hasGame.value || (id !== "queue" && id !== "songInfo" && id !== "transport");
 }
@@ -422,7 +422,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                   <section v-if="state" class="panel" data-palette-target="endless"><PartyEndlessPanel :state="state" :source="endlessSource" @command="send" /></section>
                 </template>
               </template>
-              <section v-else-if="id === 'pinned'" class="panel strip-panel">
+              <section v-else-if="id === 'pinned'" class="panel">
                 <PartyPinnedControls :state="state" :local="paletteLocal" @pick="onMoreOptionsPick" @more="moreOpen = true" @command="send" />
               </section>
               <section v-else-if="id === 'transport'" class="panel" aria-label="Now playing" data-palette-target="now-playing">
@@ -1196,6 +1196,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   padding: 5px 8px;
 }
 
+.slot-pinned :deep(.pin-btn) {
+  font-size: 13px;
+  padding: 4px 6px;
+}
+
 /* Keep dialogs and the single-column touch layout at their normal scale. */
 @media (min-width: 1101px) {
   .dashboard-grid {
@@ -1219,10 +1224,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   padding: 5px 9px;
 }
 
-.slot-pinned > .strip-panel {
-  padding: 5px 9px;
-}
-
 .game-modes .panel-title {
   margin: 0 auto 0 0;
   font-size: 15px;
@@ -1235,21 +1236,18 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
 /* A side grip keeps this single row shallow without covering the buttons. */
 @media (min-width: 1101px) {
-  .slot-gameModes > .game-modes,
-  .slot-pinned > .strip-panel {
+  .slot-gameModes > .game-modes {
     padding-left: 22px;
   }
 
-  .slot-gameModes .panel-grip,
-  .slot-pinned .panel-grip {
+  .slot-gameModes .panel-grip {
     inset: 3px auto 1px 1px;
     width: 20px;
     height: auto;
     margin: 0;
   }
 
-  .slot-gameModes .panel-grip span,
-  .slot-pinned .panel-grip span {
+  .slot-gameModes .panel-grip span {
     width: 4px;
     height: 20px;
   }
