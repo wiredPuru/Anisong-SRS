@@ -2,6 +2,7 @@ import type { DiscoverSong } from "../utils/discoverRules.ts";
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 import type { SavedSessionData } from "../utils/partySavedSessions.ts";
+import type { StatField, StatLabel } from "../utils/partyStats.ts";
 import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts";
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
@@ -382,6 +383,28 @@ export const partySession = sqliteTable("party_session", {
   playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   data: text("data", { mode: "json" }).$type<SavedSessionData>().notNull(),
 });
+
+// A player's name as it should be counted: two names with one target are one person.
+export const partyStatName = sqliteTable("party_stat_name", {
+  key: text("key").primaryKey(),
+  name: text("name").notNull(),
+  target: text("target").notNull(),
+});
+
+// What the host typed over a counted number, kept as the difference so new games still add up.
+export const partyStatChange = sqliteTable(
+  "party_stat_change",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: ["player", "song"] }).notNull(),
+    key: text("key").notNull(),
+    field: text("field").$type<StatField>().notNull(),
+    amount: real("amount").notNull(),
+    // The row still has a name once its sessions are deleted.
+    label: text("label", { mode: "json" }).$type<StatLabel>().notNull(),
+  },
+  (table) => [unique().on(table.kind, table.key, table.field)],
+);
 
 // Title card scans for party videos: where the picture shows the answer, and
 // what the scan used. Keyed by the clip's content, so a cached stream and its

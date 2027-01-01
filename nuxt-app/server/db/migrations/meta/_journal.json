@@ -533,6 +533,13 @@
       "when": 1798789647926,
       "tag": "0075_party_session",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1798790083721,
+      "tag": "0076_party_stats",
+      "breakpoints": true
     }
   ]
 }

@@ -14,9 +14,12 @@ interface SessionRow {
 interface SessionDetail extends SessionRow {
   songs: { number: number; anime: string; song: string; artist: string; slot: string; video: boolean; scorers: PartySongScorer[] }[];
 }
+type Tab = "sessions" | "players" | "songs";
 type When = "now" | "next" | "end";
 
 const BASE = "/api/party/host/sessions";
+const TABS: { id: Tab; label: string }[] = [{ id: "sessions", label: "Sessions" }, { id: "players", label: "Players" }, { id: "songs", label: "Songs" }];
+const tab = ref<Tab>("sessions");
 const rows = ref<SessionRow[]>([]);
 const loaded = ref(false);
 const detail = ref<SessionDetail | null>(null);
@@ -65,6 +68,11 @@ watch(() => props.open, (open) => {
   void act(refresh);
 });
 
+function pick(next: Tab) {
+  tab.value = next;
+  confirming.value = note.value = error.value = null;
+}
+
 const show = (row: SessionRow) =>
   act(async () => {
     detail.value = await $fetch<SessionDetail>(BASE, { query: { id: row.id } });
@@ -105,7 +113,12 @@ function replay(row: SessionRow) {
 </script>
 
 <template>
-  <PartyHostDialog :open="open" title="Past sessions" wide @close="emit('close')">
+  <PartyHostDialog :open="open" title="Past sessions" big @close="emit('close')">
+    <div v-if="!detail" class="tabs" role="group" aria-label="What to show">
+      <button v-for="{ id, label } in TABS" :key="id" type="button" class="tab" :class="{ active: tab === id }" :aria-pressed="tab === id" @click="pick(id)">{{ label }}</button>
+    </div>
+    <PartyStatsSheet v-if="open && tab !== 'sessions'" :kind="tab" />
+    <template v-else>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="note" class="hint" role="status">{{ note }}</p>
 
@@ -166,6 +179,7 @@ function replay(row: SessionRow) {
         </li>
       </ol>
     </template>
+    </template>
   </PartyHostDialog>
 </template>
 
@@ -217,8 +231,33 @@ function replay(row: SessionRow) {
   cursor: default;
 }
 
+.tabs,
 .back {
   align-self: flex-start;
+}
+
+.tabs {
+  flex: none;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.tab {
+  padding: 8px 18px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .hint,

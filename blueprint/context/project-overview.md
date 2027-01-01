@@ -3786,6 +3786,11 @@ amount that sets its share of the songs, in and outside the library. No
       renamed or deleted. Replay, Play next and Add to end queue the same songs in order (`queueSavedSession`): a song whose card is gone plays
       from where its clip was, and one with no clip left is skipped and counted.
 
+    - **183c. Stats sheet** - built 2026-12-31. Players and Songs tabs in Past sessions (`PartyStatsSheet.vue`): sessions, points, average and songs played
+      per player, and how often each song has played. Worked out from the saved sessions on every read (`partyStats.ts`). A number typed over is
+      kept as a difference (`party_stat_change`, migration `0076`), so later games add to it and clearing the cell goes back to the count. Players
+      match by name; typing another player's name combines the two, in later games too, and can be undone (`party_stat_name`).
+
 ## Data model
 
 ### Listen request queue (session-only)
