@@ -91,8 +91,7 @@ function songParts(song: PartySessionSong, id: number): PartySongPart[] {
 }
 
 /** Who got what on each song of this game, by queue token, best first; a video's questions are added up. */
-export function songScorers(state: PartyGameState): Map<string, PartySongScorer[]> {
-  const { game, songs, names } = currentSession(state);
+export function songScorers({ game, songs, names }: PartySession): Map<string, PartySongScorer[]> {
   const totals = new Map<string, Map<number, Map<PartySongPart["mark"], number>>>();
   for (const song of songs) {
     if (song.game !== game) continue;

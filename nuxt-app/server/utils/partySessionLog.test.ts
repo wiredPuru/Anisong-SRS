@@ -62,7 +62,7 @@ describe("session log", () => {
       { ...song, token: "t1#2", points: { 1: 3 }, marks: { 1: { anime: 2 } } },
       { ...song, game: 0, token: "t2", points: { 1: 9 }, marks: {} },
     ];
-    const scorers = songScorers({ ...base, session: { ...base.session, songs } });
+    const scorers = songScorers(currentSession({ ...base, session: { ...base.session, songs } }));
     expect(scorers.get("t2")).toBeUndefined();
     expect(scorers.get("t1")).toEqual([
       { id: 1, name: "Aki", points: 5, parts: [{ mark: "anime", points: 4 }, { mark: "other", points: 1 }] },

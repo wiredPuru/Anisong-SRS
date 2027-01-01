@@ -2903,7 +2903,7 @@ function playerTyping(state: PartyGameState, playerId: number): PartyPlayerState
 }
 
 function buildPhoneLog(state: PartyGameState, playerId: number): PartyPlayerState["log"] {
-  const scorers = songScorers(state);
+  const scorers = songScorers(currentSession(state));
   return state.queue
     .slice(0, playedCount(state))
     .map((item, i) => {

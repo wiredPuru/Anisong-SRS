@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { partySession } from "../db/schema.ts";
 import { applyPartyCommand, initialPartyState, toQueueItem, type PartyGameState } from "./partyGame.ts";
-import { sessionExists, storeSession, toSavedSession } from "./partySavedSessions.ts";
+import { deleteSavedSession, getSavedSession, listSavedSessions, playedSongs, renameSavedSession, sessionExists, storeSession, toSavedSession } from "./partySavedSessions.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -58,5 +58,35 @@ describe("storeSession", () => {
     db.delete(partySession).run();
     expect(sessionExists(id)).toBe(false);
     expect(sessionExists(storeSession(id, data))).toBe(true);
+  });
+});
+
+describe("looking back", () => {
+  const played = () => toSavedSession(run(game(), reveal, { type: "score", op: "mark", id: 2, mark: "anime", on: true }, { type: "next" }, reveal))!;
+
+  it("lists the newest first and shows who got what on each song", () => {
+    const first = storeSession(null, played());
+    const second = storeSession(null, played());
+    expect(listSavedSessions().map((row) => row.id)).toEqual([second, first]);
+    const detail = getSavedSession(first)!;
+    expect(detail).toMatchObject({ songCount: 2, players: [{ name: "Bea", score: 1 }, { name: "Aki", score: 0 }] });
+    expect(detail.songs.map((song) => [song.number, song.song, song.scorers.map((by) => `${by.name} ${by.points}`)])).toEqual([[1, "Song 1", ["Bea 1"]], [2, "Song 2", []]]);
+    expect(getSavedSession(999)).toBeNull();
+  });
+
+  it("counts a video's questions as one song", () => {
+    const data = played();
+    const [one, two] = data.songs;
+    expect(playedSongs({ ...data, songs: [one!, { ...one!, token: `${one!.token}#2` }, two!] })).toEqual([one, two]);
+  });
+
+  it("renames, clears the name, and deletes", () => {
+    const id = storeSession(null, played());
+    renameSavedSession(id, "  New   Year ");
+    expect(getSavedSession(id)!.name).toBe("New Year");
+    renameSavedSession(id, " ");
+    expect(getSavedSession(id)!.name).toBeNull();
+    expect(deleteSavedSession(id)).toBe(true);
+    expect(renameSavedSession(id, "x")).toBe(false);
   });
 });

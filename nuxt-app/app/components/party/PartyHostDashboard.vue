@@ -241,6 +241,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "ambient") toggleAmbient();
   else if (command.local === "phone") togglePhone();
   else if (command.local === "addToDeck") addToDeckOpen.value = true;
+  else if (command.local === "pastSessions") historyOpen.value = true;
   else if (command.local === "library") libraryOpen.value = true;
   else if (command.local === "videos") videosOpen.value = true;
   else if (command.local === "setLists") setListsOpen.value = true;
@@ -272,10 +273,11 @@ function editPins() {
 const libraryOpen = ref(false);
 const videosOpen = ref(false);
 const setListsOpen = ref(false);
+const historyOpen = ref(false);
 const lootingOpen = ref(false);
 const teamEventOpen = ref(false);
 // One window at a time, so Esc never closes two.
-watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, lootingOpen, teamEventOpen, addToDeckOpen, commandBar.open], (open) => {
+watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, historyOpen, lootingOpen, teamEventOpen, addToDeckOpen, commandBar.open], (open) => {
   if (open.some(Boolean)) bigView.value = null;
 });
 const loot = usePartyLootRound(() => Boolean(state.value?.loot));
@@ -390,6 +392,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                   <button type="button" class="link-btn" @click="libraryOpen = true">Browse library</button>
                   <button type="button" class="link-btn" @click="videosOpen = true">YouTube</button>
                   <button type="button" class="link-btn" @click="setListsOpen = true">Set lists</button>
+                  <button type="button" class="link-btn" @click="historyOpen = true">Past sessions</button>
                 </div>
                 <div v-show="addSongsOpen" class="add-songs-body">
                   <PartyQueueSearch :state="state" />
@@ -548,6 +551,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
     </PartyHostDialog>
 
     <PartySetListPanel :open="setListsOpen" :has-game="hasGame" :start-with="freshSetList" @close="closeSetLists" @youtube="closeSetLists(); videosOpen = true" />
+    <PartyHistoryPanel :open="historyOpen" :has-game="hasGame" @close="historyOpen = false" />
     <PartyAddToDeck v-if="addToDeckOpen && deckCard" :card-id="deckCard.cardId" @close="addToDeckOpen = false" />
     <PartyLootPanel :open="lootingOpen" :status="state?.loot ?? null" :loot="loot" :player-count="state?.scoreboard.players.length ?? 0" @close="lootingOpen = false" />
     <PartyTeamEventSetup v-if="state" :open="teamEventOpen" :state="state" @close="teamEventOpen = false" @opened="teamEventOpen = false; jumpTo({ id: 'panel-scoreboard', target: 'scoreboard', kind: 'toggle' })" />

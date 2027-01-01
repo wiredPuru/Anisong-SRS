@@ -3781,6 +3781,11 @@ amount that sets its share of the songs, in and outside the library. No
       saves of the same game: its songs as the session log holds them, with what it takes to play them again (`replay`), and everyone's score
       (`partySavedSessions.ts`). Resetting the scores starts a new game. A failed automatic save is only logged.
 
+    - **183b. Past sessions** - built 2026-12-31. "Past sessions" (Add songs, More options, Shift+P) lists saved games with the date, songs, players
+      and winner (`PartyHistoryPanel.vue`, `/api/party/host/sessions`). One opens to its final scores and who got what on every song, and can be
+      renamed or deleted. Replay, Play next and Add to end queue the same songs in order (`queueSavedSession`): a song whose card is gone plays
+      from where its clip was, and one with no clip left is skipped and counted.
+
 ## Data model
 
 ### Listen request queue (session-only)

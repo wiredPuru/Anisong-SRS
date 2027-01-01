@@ -1729,7 +1729,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 182. **Phone view: join and grid** - The host can add a player from Phone view, play as them there, and see every phone in a grid or only the ones picked.
 - [ ] 183. **Saved sessions** - Party sessions are kept and can be looked back on. History starts once this is built.
   - [x] 183a. **Save a session** - Saved by itself on reaching the "Thanks for playing" screen, or any time with a Save button.
-  - [ ] 183b. **Past sessions** - A list of saved sessions with their songs, scores and who got what, and Replay to play the same songs again.
+  - [x] 183b. **Past sessions** - A list of saved sessions with their songs, scores and who got what, and Replay to play the same songs again.
   - [ ] 183c. **Stats sheet** - A spreadsheet-like tab with editable values: sessions and average points per player, songs played, and how often each song has played. Players are matched by name, and two names can be merged.
 - [ ] 184. **New "Thanks for playing" screen** - One large scoreboard fills in from last place to first, confetti bursts when the winner lands, and the fun stats rotate along the bottom, with all-time stats from 183.
 

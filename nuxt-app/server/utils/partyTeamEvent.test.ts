@@ -6,7 +6,7 @@ import {
 import { EMPTY_ANSWER_FACTS } from "./partyAnswerFacts.ts";
 import { EMPTY_DETAILS } from "./partyLightning.ts";
 import { DEFAULT_POINTS, type PartyMark } from "./partyPoints.ts";
-import { songScorers } from "./partySessionLog.ts";
+import { currentSession, songScorers } from "./partySessionLog.ts";
 import { teamEventProgress, teamScore, winningTeams } from "./partyTeamEvent.ts";
 
 const [MIKA, REN, YUI, AOI, KEN] = [1, 2, 3, 4, 5] as const;
@@ -104,7 +104,7 @@ describe("team event scoring", () => {
 
   it("logs points on the song they were given on, not when they are paid out", () => {
     const done = run(started(), mark(MIKA), NEXT, mark(AOI), NEXT, CONTINUE, CONTINUE);
-    const log = songScorers(done);
+    const log = songScorers(currentSession(done));
     expect(log.get("t11")!.map(({ name, points }) => [name, points])).toEqual([["Mika", 2], ["Ren", 2], ["Yui", 2]]);
     expect(log.get("t12")!.map(({ name, points }) => [name, points])).toEqual([["Aoi", 2], ["Ken", 2]]);
   });

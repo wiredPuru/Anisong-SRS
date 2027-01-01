@@ -47,8 +47,9 @@ import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import type { EndlessPresetSettings } from "./partyEndlessPresets.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadKeptEffects, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeKeptEffects, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
-import { sessionExists, storeSession, toSavedSession } from "./partySavedSessions.ts";
-import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
+import type { PartySessionSong } from "./partySessionLog.ts";
+import { playedSongs, sessionExists, storeSession, toSavedSession, type SavedSessionData } from "./partySavedSessions.ts";
+import { getPartyVideo, partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
 import { parentShowNames, type TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
@@ -513,13 +514,50 @@ function placeItems(cardIds: number[], found: (PartyQueueItem | null)[], positio
 }
 
 /** Plays a set list in its own order as a new game, or puts it in the queue; songs with no clip are left out. */
-export function queueSetList(songs: SetListEntry[], when: "now" | PartyAddPosition): { loaded: number; moved: number; skipped: number } {
+export function queueSetList(songs: SetListEntry[], when: QueueWhen): QueueResult {
   ensureRulesLoaded();
-  const cards = new Map(resolveQueue(songs.flatMap((song) => song.cardId ?? []), false).items.map((item) => [item.cardId, item]));
-  const items = songs
-    .map((song) => (song.cardId !== null ? (cards.get(song.cardId) ?? null) : catalogItem({ ...song.song, annSongId: setSongCatalogId(song) })))
-    .filter((item): item is PartyQueueItem => item !== null);
-  const skipped = songs.length - items.length;
+  const cards = libraryItems(songs.flatMap((song) => song.cardId ?? []));
+  return queueInOrder(songs.map((song) => (song.cardId !== null ? (cards.get(song.cardId) ?? null) : catalogItem({ ...song.song, annSongId: setSongCatalogId(song) }))), when);
+}
+
+// Above the ids set lists use and below the videos', for a song whose card is gone.
+const LOST_CARD_ID_BASE = 6_000_000_000;
+
+/** Plays a saved game's songs again, in the order they were played. */
+export function queueSavedSession(data: SavedSessionData, when: QueueWhen): QueueResult {
+  ensureRulesLoaded();
+  const songs = playedSongs(data);
+  const cards = libraryItems(songs.flatMap((song) => (song.cardId > 0 ? song.cardId : [])));
+  return queueInOrder(songs.map((song) => cards.get(song.cardId) ?? replayItem(song)), when);
+}
+
+function replayItem({ cardId, answer, replay: { aniListId, kind, url, videoId } }: PartySessionSong): PartyQueueItem | null {
+  if (videoId !== null) {
+    const video = getPartyVideo(videoId);
+    return video && videoItem(video);
+  }
+  return catalogItem({
+    annSongId: cardId > 0 ? LOST_CARD_ID_BASE + cardId : -cardId,
+    themeSlot: answer.themeSlot,
+    songTitle: answer.songTitle,
+    artistName: answer.artistName,
+    animeEnglish: answer.animeTitleEnglish,
+    animeRomaji: answer.animeTitleRomaji,
+    videoUrl: kind === "video" ? url : null,
+    audioUrl: kind === "audio" ? url : null,
+    aniListId,
+  });
+}
+
+type QueueWhen = "now" | PartyAddPosition;
+type QueueResult = { loaded: number; moved: number; skipped: number };
+
+const libraryItems = (cardIds: number[]) => new Map(resolveQueue(cardIds, false).items.map((item) => [item.cardId, item]));
+
+/** Queues songs in this order; null stands for one with no clip to play. */
+function queueInOrder(found: (PartyQueueItem | null)[], when: QueueWhen): QueueResult {
+  const items = found.filter((item): item is PartyQueueItem => item !== null);
+  const skipped = found.length - items.length;
   if (!items.length) return { loaded: 0, moved: 0, skipped };
   const cardIds = items.map((item) => item.cardId);
   if (when !== "now") return { ...placeItems(cardIds, items, when), skipped };

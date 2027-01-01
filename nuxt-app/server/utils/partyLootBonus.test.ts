@@ -12,7 +12,7 @@ import {
 } from "./partyGame.ts";
 import { EMPTY_ANSWER_FACTS } from "./partyAnswerFacts.ts";
 import { EMPTY_DETAILS } from "./partyLightning.ts";
-import { sessionCsv, songScorers } from "./partySessionLog.ts";
+import { currentSession, sessionCsv, songScorers } from "./partySessionLog.ts";
 
 const MIKA = 1;
 const REN = 2;
@@ -70,7 +70,7 @@ describe("the own-card bonus", () => {
   it("is paid when the host moves on without a reveal", () => {
     const moved = run(quiz(), mark(MIKA), NEXT);
     expect([scores(moved), moved.index]).toEqual([[4, 0], 1]);
-    expect(songScorers(moved).get("t1")).toMatchObject([{ name: "Mika", points: 4, parts: [{ mark: "anime", points: 1 }, { mark: "own", points: 3 }] }]);
+    expect(songScorers(currentSession(moved)).get("t1")).toMatchObject([{ name: "Mika", points: 4, parts: [{ mark: "anime", points: 1 }, { mark: "own", points: 3 }] }]);
     expect(scores(run(quiz(), NEXT))).toEqual([0, 0]);
   });
 
