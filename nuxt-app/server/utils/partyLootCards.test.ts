@@ -150,6 +150,6 @@ describe("cardsAround", () => {
     expect(takeCard(world, 1, 2, 5, null)).toBe("far");
     world.cards.get(2)!.x = at.x + LOOT_REACH;
     expect(takeCard(world, 1, 2, 5, null)).toBe("taken");
-    expect(cardsAround(world, { x: 0, y: 0 })).toEqual([]);
+    expect(cardsAround(world, { x: -2000, y: -2000 })).toEqual([]);
   });
 });

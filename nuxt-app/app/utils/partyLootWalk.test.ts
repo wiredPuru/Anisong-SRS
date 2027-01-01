@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, lootPreview, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
+import { cardInReach, closeGap, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, lootGrow, lootPreview, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
 import { LOOT_REACH as SERVER_REACH } from "../../server/utils/partyLootWorld";
 import { LOOT_WALL, openLand } from "#shared/lootTerrain";
 
@@ -60,9 +60,22 @@ describe("groupTowers", () => {
 describe("what a player sees", () => {
   it("shows every screen the same amount of the box", () => {
     const area = (w: number, h: number) => (w / lootZoom(w, h)) * (h / lootZoom(w, h));
-    expect(area(390, 844)).toBeCloseTo(620_000 * 1.25);
+    expect(area(390, 844)).toBeCloseTo(2_325_000);
     expect(area(390, 844)).toBeCloseTo(area(1600, 900));
     expect(lootZoom(0, 0)).toBe(1);
+  });
+
+  it("keeps cards and names readable on a small screen only", () => {
+    expect(lootGrow(1)).toBe(1);
+    expect(lootZoom(390, 844) * lootGrow(lootZoom(390, 844))).toBeCloseTo(0.68);
+  });
+
+  it("closes a gap evenly and then stays on the player", () => {
+    const half = closeGap({ x: 40, y: -20 }, 0.2, 0.1);
+    expect(half.x).toBeCloseTo(20);
+    expect(half.y).toBeCloseTo(-10);
+    expect(length(closeGap(half, 0.1, 0.1))).toBe(0);
+    expect(length(closeGap({ x: 5, y: 5 }, 0, 0.016))).toBe(0);
   });
 
   it("previews a loose card or a tower only while visible", () => {

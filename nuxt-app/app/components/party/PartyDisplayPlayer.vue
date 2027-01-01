@@ -105,16 +105,13 @@ const showVeil = computed(() => {
   return picture.value === "blackout" || picture.value === "cover" || picture.value === "music" || props.kind === "audio";
 });
 const showMusic = computed(() => showVeil.value && (picture.value === "music" || props.kind === "audio"));
-// The music player clears by fading off the video under it; a song with no video keeps it.
-const veilFading = computed(() => showMusic.value && props.kind === "video" && hold.value < 1);
-const pictureHidden = computed(() => showVeil.value && !veilFading.value);
 const blurPx = computed(() => (active.value ? faded(fx.value.blur) : 0));
 const pixelBlock = computed(() => (active.value ? visibleBlock(faded(fx.value.pixelate)) : 0));
 // The canvas draws whichever picture is showing; the element itself stays
 // loaded (and the clip keeps playing) underneath it.
 const bubbleSource = computed(() => (picture.value === "bubbles" && !showVeil.value ? media.value : null));
 const pixelSource = computed(() => {
-  if (pixelBlock.value <= 0 || pictureHidden.value || bubbleSource.value) return null;
+  if (pixelBlock.value <= 0 || showVeil.value || bubbleSource.value) return null;
   return showCover.value ? cover.value : media.value;
 });
 // Peek: a round window onto the clip that grows over the guess time and
@@ -152,7 +149,7 @@ const glowCanvas = ref<HTMLCanvasElement | null>(null);
 const clipTime = ref(0);
 const currentAspect = computed(() => aspects.value[slots.value.indexOf(props.token)] ?? 16 / 9);
 const censorBoxes = computed(() => {
-  if (!props.censor || failed.value || pictureHidden.value || showCover.value) return [];
+  if (!props.censor || failed.value || showVeil.value || showCover.value) return [];
   return props.censor.boxes.filter((box) => clipTime.value >= box.start && clipTime.value < box.end);
 });
 
@@ -411,8 +408,8 @@ onBeforeUnmount(() => {
       :key="slotIndex"
       :ref="(element) => registerElement(slotIndex - 1, element)"
       class="party-media"
-      :class="slots[slotIndex - 1] === token && token ? { hidden: pictureHidden || showCover || pixelSource || bubbleSource } : 'preload'"
-      :style="[{ '--clip-aspect': aspects[slotIndex - 1] }, slots[slotIndex - 1] !== token || !token || pictureHidden || showCover || pixelSource || bubbleSource ? {} : visualStyle ?? {}]"
+      :class="slots[slotIndex - 1] === token && token ? { hidden: showVeil || showCover || pixelSource || bubbleSource } : 'preload'"
+      :style="[{ '--clip-aspect': aspects[slotIndex - 1] }, slots[slotIndex - 1] !== token || !token || showVeil || showCover || pixelSource || bubbleSource ? {} : visualStyle ?? {}]"
       :src="slots[slotIndex - 1] ? clipSrc(slots[slotIndex - 1]!) : UNLOCK_SRC"
       preload="auto"
       playsinline
@@ -468,7 +465,7 @@ onBeforeUnmount(() => {
     <div v-else-if="showVeil && loading" class="party-veil">
       <StudyPlayerKai mood="loading"><ActivityStatus label="Loading clip" :request-key="token" /></StudyPlayerKai>
     </div>
-    <PartyMusicVisual v-else-if="showMusic" :playing="playing" :analyser="analyser" :style="veilFading ? { opacity: hold } : undefined" />
+    <PartyMusicVisual v-else-if="showMusic" :playing="playing" :analyser="analyser" />
     <div v-else-if="showVeil" class="party-veil">
       <StudyPlayerKai :mood="playing ? 'listening' : 'paused'" :text="playing ? 'Listen closely!' : 'Paused'" />
     </div>

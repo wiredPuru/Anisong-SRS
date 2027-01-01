@@ -7,7 +7,7 @@ import { signedPoints } from "~/utils/partyRoundPoints";
 
 /** `preview` is the host looking at a player's phone: nothing in it can be pressed. */
 const props = defineProps<{ player: ReturnType<typeof usePartyPlayer>; preview?: boolean }>();
-const { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync } = props.player;
+const { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync, watching } = props.player;
 
 /** A vote before the reveal waits for it. */
 function skipLabel(voted: boolean, revealed: boolean): string {
@@ -194,7 +194,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       </form>
     </section>
 
-    <PartyLootScreen v-else-if="state?.loot" :me="state.me" :sync="lootSync" />
+    <PartyLootScreen v-else-if="state?.loot" :me="state.me" :sync="lootSync" :watching="watching" />
 
     <section v-else class="play-card in-game">
       <p v-if="!connected" class="play-pill" role="status">Reconnecting...</p>

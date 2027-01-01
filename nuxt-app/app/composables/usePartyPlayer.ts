@@ -435,5 +435,5 @@ export function usePartyPlayer(seat: { id: number; ask: boolean } | null = null)
     view.value = "join";
   }
 
-  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync };
+  return { view, state, clock, connected, notice, savedName, join, joinAgain, rename, buzz, buzzing, pickChoice, saveNumber, saveTyped, voteSkip, voting, nameTeam, lootSync, watching: false };
 }

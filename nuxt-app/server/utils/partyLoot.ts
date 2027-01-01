@@ -207,12 +207,12 @@ export function walkLoot(playerId: number, { target, take, drop, map }: LootStep
 }
 
 /** What a player's phone shows, for the host to look at; the middle of the box for someone not in it. */
-export function lookLoot(playerId: number, now = Date.now()): LootPhoneView | null {
+export function lookLoot(playerId: number, map: number | null = null, now = Date.now()): LootPhoneView | null {
   const open = openBox();
   if (!open) return null;
   const { size, walkers } = open.box.world;
   const { x, y } = walkers.get(playerId) ?? { x: size / 2, y: size / 2 };
-  return phoneView(open, playerId, { x, y }, null, now, null);
+  return phoneView(open, playerId, { x, y }, null, now, map);
 }
 
 export function lootStage(now = Date.now()): LootStage | null {

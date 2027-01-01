@@ -52,7 +52,7 @@ describe("walkTo", () => {
     const start = world.size / 2;
     expect(walkTo(world, 1, { x: start + LOOT_SPEED, y: start }, 1000).x).toBe(start + LOOT_SPEED);
     const { x } = walkTo(world, 1, { x: LOOT_WALL, y: start }, 60_000);
-    expect(start + LOOT_SPEED - x).toBeLessThanOrEqual(LOOT_SPEED * 1.5);
+    expect(start + LOOT_SPEED - x).toBeLessThanOrEqual(LOOT_SPEED * 3);
   });
 
   it("keeps players off the walls", () => {

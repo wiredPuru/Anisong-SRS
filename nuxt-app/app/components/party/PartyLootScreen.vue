@@ -1,18 +1,23 @@
 <script setup lang="ts">
-import { groupTowers, lootPreview, lootZoom } from "~/utils/partyLootWalk";
+import { groupTowers, lootGrow, lootPreview, lootZoom } from "~/utils/partyLootWalk";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { STICK_RADIUS, type LootSync } from "~/composables/usePartyLootWalk";
 
-const props = defineProps<{ me: { id: number; name: string } | null; sync: LootSync }>();
+const props = defineProps<{ me: { id: number; name: string } | null; sync: LootSync; watching?: boolean }>();
 
 const field = useTemplateRef<HTMLElement>("field");
+const world = useTemplateRef<HTMLElement>("world");
+const mine = useTemplateRef<HTMLElement>("mine");
+const here = useTemplateRef<HTMLElement>("here");
 const zoom = ref(1);
 
-// Written straight to the element: sixty times a second is too often for a re-render.
+// Written straight to the three things that move: a re-render, or a variable everything in the box inherits, costs too much sixty times a second.
 const { box, terrain, stick, failing, near, nearCard, nearTower, choices, swapFor, notice, pickUp, letDrop, press, drag, release } = usePartyLootWalk(props.sync, ({ x, y }) => {
-  field.value?.style.setProperty("--me-x", String(x));
-  field.value?.style.setProperty("--me-y", String(y));
-});
+  if (world.value) world.value.style.transform = `scale(${zoom.value}) translate(${-x}px, ${-y}px)`;
+  if (mine.value) mine.value.style.transform = `translate(${x}px, ${y}px)`;
+  const size = box.value?.size;
+  if (here.value && size) here.value.style.transform = `translate(${(x / size) * 100}%, ${(y / size) * 100}%)`;
+}, props.watching);
 
 const knob = computed(() => {
   if (!stick.value) return null;
@@ -65,7 +70,7 @@ onBeforeUnmount(() => watcher?.disconnect());
     ref="field"
     class="loot"
     aria-label="Looting box"
-    :style="{ '--zoom': zoom, '--size': box?.size ?? 0 }"
+    :style="{ '--grow': lootGrow(zoom), '--size': box?.size ?? 0 }"
     @pointerover="hoverCard"
     @pointerleave="hovered = null"
     @pointerdown="press"
@@ -74,7 +79,7 @@ onBeforeUnmount(() => watcher?.disconnect());
     @pointercancel="release"
     @contextmenu.prevent
   >
-    <div v-if="box" class="world">
+    <div v-if="box" ref="world" class="world">
       <PartyLootTerrain v-if="terrain" :terrain="terrain" />
       <PartyLootTower
         v-for="tower in ground.towers"
@@ -104,12 +109,12 @@ onBeforeUnmount(() => watcher?.disconnect());
         :away="player.away"
         :style="{ '--x': player.x, '--y': player.y }"
       />
-      <PartyLootWalker v-if="me" :id="me.id" class="mine" :name="me.name" me />
+      <div v-if="me" ref="mine" class="mine"><PartyLootWalker :id="me.id" :name="me.name" me /></div>
     </div>
 
     <div v-if="terrain" class="map" role="img" aria-label="Map of the box with where you are">
       <PartyLootTerrain :terrain="terrain" class="ground" />
-      <span class="here" />
+      <div ref="here" class="here"><span /></div>
     </div>
 
     <p class="message" :class="{ clock: looting && !failing, urgent: secondsLeft !== null && secondsLeft <= 10 }">{{ box || failing ? message : "Dropping you in..." }}</p>
@@ -174,7 +179,6 @@ onBeforeUnmount(() => watcher?.disconnect());
     radial-gradient(circle, color-mix(in srgb, var(--text) 14%, transparent) 0 3px, transparent 4px) 0 0 / 90px 90px,
     var(--surface-raised);
   transform-origin: 0 0;
-  transform: scale(var(--zoom)) translate(calc(var(--me-x) * -1px), calc(var(--me-y) * -1px));
   will-change: transform;
 }
 
@@ -184,13 +188,17 @@ onBeforeUnmount(() => watcher?.disconnect());
 }
 
 .mine {
+  position: absolute;
   z-index: 1;
-  transform: translate(calc(var(--me-x) * 1px), calc(var(--me-y) * 1px));
+}
+
+.mine :deep(.walker) {
+  scale: var(--grow);
 }
 
 /* Positions arrive about eight times a second; this fills in between them. */
 .other {
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px));
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(var(--grow));
   transition: transform 0.16s linear;
 }
 
@@ -198,7 +206,7 @@ onBeforeUnmount(() => watcher?.disconnect());
   position: absolute;
   width: 0;
   height: 0;
-  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px));
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(var(--grow));
 }
 
 .face {
@@ -249,6 +257,11 @@ onBeforeUnmount(() => watcher?.disconnect());
   pointer-events: none;
 }
 
+/* Towers are big enough to see from afar. */
+.world :deep(.tower) {
+  transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) scale(calc((1 + var(--grow)) / 2));
+}
+
 .card.near {
   z-index: 1;
 }
@@ -281,10 +294,16 @@ onBeforeUnmount(() => watcher?.disconnect());
   display: none;
 }
 
+/* As large as the map, so moving it by a share of itself moves the dot across the map. */
 .here {
   position: absolute;
-  left: calc(var(--me-x) / var(--size) * 100%);
-  top: calc(var(--me-y) / var(--size) * 100%);
+  inset: 0;
+}
+
+.here span {
+  position: absolute;
+  left: 0;
+  top: 0;
   width: 11px;
   height: 11px;
   border: 2px solid var(--bg);

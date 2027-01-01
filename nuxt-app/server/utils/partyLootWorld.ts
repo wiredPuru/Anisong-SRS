@@ -3,7 +3,7 @@ import { canReach, LOOT_WALL, makeTerrain, mapLand, nearestLand, openLand, trust
 /** World units a second; the phone walks at the same speed (app/utils/partyLootWalk.ts). */
 export const LOOT_SPEED = 260;
 /** Saved-up walking time, so a phone on a slow connection is not held back. */
-const MAX_SAVED_SECONDS = 1.5;
+const MAX_SAVED_SECONDS = 3;
 /** Room for uneven request timing. */
 const SPEED_SLACK = 1.15;
 /** About two and a half seconds of walking between neighbouring cards. */
@@ -16,7 +16,7 @@ export const LOOT_REACH = 120;
 /** Nearby cards show their titles without a hover or tap. */
 const READ_DISTANCE = 200;
 /** A little past the edge of any screen. */
-const SEE_DISTANCE = 900;
+const SEE_DISTANCE = 1600;
 /** Songs a tower offers at once. */
 export const TOWER_SONGS = 5;
 const CARD_MARGIN = 90;

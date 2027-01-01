@@ -10,7 +10,9 @@ export const LOOT_REACH = 120;
 /** A thumb resting near the middle of the stick stands still. */
 const DEAD_ZONE = 0.18;
 /** World units a screen shows, whatever its shape, so a big window sees no more than a phone. */
-const VISIBLE_AREA = 775_000;
+const VISIBLE_AREA = 2_325_000;
+/** Cards, names and players are drawn no smaller than this much of their full size, so a small screen can still read them. */
+const SMALLEST = 0.68;
 const STILL: LootPoint = { x: 0, y: 0 };
 
 const DIRECTIONS: Record<string, LootPoint> = {
@@ -99,6 +101,17 @@ export function lootPreview(cards: readonly { id: number; tower: number | null; 
 
 export function lootZoom(width: number, height: number): number {
   return width > 0 && height > 0 ? Math.sqrt((width * height) / VISIBLE_AREA) : 1;
+}
+
+/** How much larger to draw what stands in the box, on a screen where the view would make it too small. */
+export function lootGrow(zoom: number): number {
+  return Math.max(1, SMALLEST / zoom);
+}
+
+/** What is left of a gap between where a player is and where they are drawn, closing evenly over `left` seconds. */
+export function closeGap(gap: LootPoint, left: number, seconds: number): LootPoint {
+  const share = left > seconds ? 1 - seconds / left : 0;
+  return { x: gap.x * share, y: gap.y * share };
 }
 
 /** A colour of their own for each player; neighbouring ids land far apart. */

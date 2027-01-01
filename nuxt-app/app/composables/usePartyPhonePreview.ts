@@ -60,9 +60,10 @@ export function usePartyPhonePreview(playerId: number, { ask = false, hide = fal
     view, state, clock, connected,
     notice: ref(null), savedName: ref(""), buzzing: ref(false), voting: ref(false),
     join: noError, rename: noError, nameTeam: noError, joinAgain: () => {}, buzz: nothing, pickChoice: nothing, voteSkip: nothing, saveNumber: saved, saveTyped: saved,
-    lootSync: async () => {
+    watching: true,
+    lootSync: async (_at, _wish, map) => {
       if (ask) await new Promise((resolve) => setTimeout(resolve, ASK_MS));
-      return (await $fetch<{ box: LootBox | null }>("/api/party/host/loot-phone", { query: { player: playerId } })).box;
+      return (await $fetch<{ box: LootBox | null }>("/api/party/host/loot-phone", { query: { player: playerId, ...(map === null ? {} : { map }) } })).box;
     },
   };
 }

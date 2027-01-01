@@ -1,6 +1,6 @@
 import type { PartyLootPhase } from "./usePartyPlayer";
 import { canStand, type LootTerrain } from "#shared/lootTerrain";
-import { cardInReach, corrected, lootPreview, isWalkKey, keyDirection, stickDirection, walk, type LootPoint } from "~/utils/partyLootWalk";
+import { cardInReach, closeGap, corrected, lootPreview, isWalkKey, keyDirection, stickDirection, walk, type LootPoint } from "~/utils/partyLootWalk";
 
 // Hand-kept copy of the server's LootPhoneView (server/utils/partyLoot.ts).
 export interface LootWalker extends LootPoint {
@@ -52,10 +52,14 @@ const NOTICE_MS = 1800;
 const TAP_PIXELS = 10;
 /** Longer than any frame; a tab coming back must not leap across the box. */
 const MAX_STEP_SECONDS = 0.1;
+/** How long the picture takes to catch up when the server moves a player, rather than jumping. */
+const CATCH_UP_SECONDS = 0.15;
+/** Longest wait between two reports that a watched player is still glided across. */
+const MAX_GLIDE_SECONDS = 1.5;
 export const STICK_RADIUS = 56;
 
-/** Walks this player around the box: moves at once here, and lets the server correct it. */
-export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void) {
+/** Walks this player around the box: moves at once here, and lets the server correct it. `watching` only follows someone else. */
+export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void, watching = false) {
   const box = shallowRef<LootBox | null>(null);
   const terrain = shallowRef<LootTerrain | null>(null);
   const stick = ref<{ x: number; y: number; dx: number; dy: number } | null>(null);
@@ -87,6 +91,10 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   const held = new Set<string>();
   let at: LootPoint | null = null;
+  /** How far from `at` the player is drawn, and the seconds left to get there. */
+  let gap: LootPoint = { x: 0, y: 0 };
+  let gapLeft = 0;
+  let heardAt = 0;
   let pointer: number | null = null;
   let alive = false;
   let frame = 0;
@@ -96,11 +104,13 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
   function step(time: number) {
     const seconds = Math.min(MAX_STEP_SECONDS, (time - lastFrame) / 1000);
     lastFrame = time;
-    if (at && box.value && terrain.value && box.value.phase !== "over") {
+    if (!watching && at && box.value && terrain.value && box.value.phase !== "over") {
       at = walk(at, stick.value ? stickDirection(stick.value.dx, stick.value.dy, STICK_RADIUS) : keyDirection(held), box.value.speed, seconds, terrain.value);
     }
     if (at) {
-      onMove(at);
+      gap = closeGap(gap, gapLeft, seconds);
+      gapLeft = Math.max(0, gapLeft - seconds);
+      onMove({ x: at.x + gap.x, y: at.y + gap.y });
       near.value = cardInReach(box.value?.cards ?? [], at)?.id ?? null;
     }
     frame = requestAnimationFrame(step);
@@ -157,7 +167,13 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
       if (wish === asked) wish = null;
       box.value = reply;
       hear(reply, asked);
+      const before = at;
       at = reply && settled(sent, reply);
+      if (before && at && !reply?.terrain && (before.x !== at.x || before.y !== at.y)) {
+        gap = { x: before.x + gap.x - at.x, y: before.y + gap.y - at.y };
+        gapLeft = watching ? Math.min(MAX_GLIDE_SECONDS, (performance.now() - heardAt) / 1000) : CATCH_UP_SECONDS;
+      } else if (reply?.terrain) gapLeft = 0;
+      heardAt = performance.now();
     } catch {
       if (!alive) return;
       failing.value = true;
