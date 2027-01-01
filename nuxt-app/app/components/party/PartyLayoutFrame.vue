@@ -9,13 +9,14 @@ import {
   type PartyPlacement,
   resizePlacement,
   resizeWidth,
-  snapPlacement,
+  snapAxis,
+  spanPoints,
   WIDTH_PIECES,
 } from "~/utils/partyLayout";
 
 const props = defineProps<{ piece: PartyPieceId }>();
 
-const { layout, editing, snap, category, selected, place, save, isHidden } = usePartyLayout();
+const { layout, settings, editing, snap, guides, category, selected, place, save, isHidden } = usePartyLayout();
 const hidden = computed(() => isHidden(props.piece));
 // While arranging, only the chosen category is live; the rest stay put, dimmed.
 const inactive = computed(() =>
@@ -42,9 +43,24 @@ let drag: {
   start: PartyPlacement;
   startX: number;
   startY: number;
+  /** The display, and this piece when the drag began. */
   box: DOMRect;
-  widthPx: number;
+  piece: DOMRect;
+  /** What it can line up with, in pixels from the display's corner. */
+  lines: { x: number[]; y: number[] };
 } | null = null;
+
+/** The edges and centers of the screen and of every other piece on it. */
+function snapLines(box: DOMRect): { x: number[]; y: number[] } {
+  const lines = { x: spanPoints(0, box.width), y: spanPoints(0, box.height) };
+  for (const other of document.querySelectorAll(".layout-frame:not(.ghost)")) {
+    const rect = other.getBoundingClientRect();
+    if (other === frame.value || !rect.width || !rect.height) continue;
+    lines.x.push(...spanPoints(rect.left - box.left, rect.width));
+    lines.y.push(...spanPoints(rect.top - box.top, rect.height));
+  }
+  return lines;
+}
 
 function begin(event: PointerEvent, mode: DragMode) {
   const box = frame.value?.offsetParent?.getBoundingClientRect();
@@ -52,19 +68,34 @@ function begin(event: PointerEvent, mode: DragMode) {
   event.preventDefault();
   selected.value = props.piece;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  drag = { mode, pointerId: event.pointerId, start: layout.value[props.piece], startX: event.clientX, startY: event.clientY, box, widthPx: frame.value!.getBoundingClientRect().width };
+  drag = { mode, pointerId: event.pointerId, start: layout.value[props.piece], startX: event.clientX, startY: event.clientY, box, piece: frame.value!.getBoundingClientRect(), lines: snapLines(box) };
 }
 
 function onMove(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.pointerId) return;
-  const { box, start } = drag;
+  const { box, start, piece, lines } = drag;
+  const snapping = snap.value && !event.altKey;
+  const step = settings.value.gridStep;
+  let dx = event.clientX - drag.startX;
+  let dy = event.clientY - drag.startY;
   if (drag.mode === "move") {
-    const moved = movePlacement(start, (event.clientX - drag.startX) / box.width, (event.clientY - drag.startY) / box.height);
-    place(props.piece, snap.value && !event.altKey ? snapPlacement(moved) : moved);
+    if (snapping) {
+      const x = snapAxis(spanPoints(piece.left - box.left + dx, piece.width), lines.x, step * box.width);
+      const y = snapAxis(spanPoints(piece.top - box.top + dy, piece.height), lines.y, step * box.height);
+      dx += x.shift;
+      dy += y.shift;
+      guides.value = { x: x.line === null ? null : x.line / box.width, y: y.line === null ? null : y.line / box.height };
+    } else guides.value = { x: null, y: null };
+    place(props.piece, movePlacement(start, dx / box.width, dy / box.height));
     return;
   }
   if (drag.mode !== "resize") {
-    place(props.piece, resizeWidth(start, anchor.value, drag.mode, drag.widthPx, event.clientX - drag.startX, box.width));
+    if (snapping) {
+      const { shift, line } = snapAxis([piece[drag.mode] - box.left + dx], lines.x, step * box.width);
+      dx += shift;
+      guides.value = { x: line === null ? null : line / box.width, y: null };
+    } else guides.value = { x: null, y: null };
+    place(props.piece, resizeWidth(start, anchor.value, drag.mode, piece.width, dx, box.width));
     return;
   }
   const anchorPx = { x: box.left + start.x * box.width, y: box.top + start.y * box.height };
@@ -74,6 +105,7 @@ function onMove(event: PointerEvent) {
 function end(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   drag = null;
+  guides.value = { x: null, y: null };
   save();
 }
 </script>

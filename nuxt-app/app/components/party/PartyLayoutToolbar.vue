@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { CHOICE_STYLES, PIECE_CATEGORIES, PIECE_LABELS } from "~/utils/partyLayout";
+import { CHOICE_STYLES, GRID_STEPS, PIECE_CATEGORIES, PIECE_LABELS } from "~/utils/partyLayout";
 
 const emit = defineEmits<{ done: [] }>();
 
-const { reset, snap, category, selected, settings, isHidden, setHidden, setChoiceStyle } = usePartyLayout();
+const { reset, snap, category, selected, settings, isHidden, setHidden, setChoiceStyle, setGridStep } = usePartyLayout();
 
 function pickCategory(id: (typeof PIECE_CATEGORIES)[number]["id"]) {
   category.value = id;
@@ -108,10 +108,25 @@ const active = computed(() => PIECE_CATEGORIES.find((entry) => entry.id === cate
     </div>
 
     <p class="layout-toolbar-hint">
-      Click a piece or its name to edit just that one (click empty space to go back). Drag to move (snaps to the grid, hold Alt to place freely), corner dot to resize, side bars to make the scoreboard wider or narrower, untick to hide.
+      Click a piece or its name to edit just that one (click empty space to go back). Drag to move (snaps to the grid, the other pieces and the middle of the screen; hold Alt to place freely), corner dot to resize, side bars to make the scoreboard wider or narrower, untick to hide.
     </p>
     <div class="layout-actions">
-      <label class="layout-snap"><input v-model="snap" type="checkbox" /> Snap to grid</label>
+      <label class="layout-snap"><input v-model="snap" type="checkbox" /> Snap</label>
+      <div class="layout-styles" role="radiogroup" aria-label="Grid size">
+        <button
+          v-for="{ step, label } in GRID_STEPS"
+          :key="step"
+          type="button"
+          role="radio"
+          class="layout-tab"
+          :class="{ active: settings.gridStep === step }"
+          :aria-checked="settings.gridStep === step"
+          :disabled="!snap"
+          @click="setGridStep(step)"
+        >
+          {{ label }}
+        </button>
+      </div>
       <button type="button" class="layout-toolbar-button" @click="reset">Reset layout</button>
       <button type="button" class="layout-toolbar-button primary" @click="selected = null; emit('done')">Done</button>
     </div>
@@ -178,6 +193,11 @@ const active = computed(() => PIECE_CATEGORIES.find((entry) => entry.id === cate
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.layout-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .layout-tab.active {

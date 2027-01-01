@@ -7,6 +7,7 @@ import {
   type PartyCategoryId,
   type PartyLayoutSettings,
   type ChoiceStyle,
+  type GridStep,
   DEFAULT_SETTINGS,
   parseLayout,
   parseLayoutSettings,
@@ -23,8 +24,10 @@ export function usePartyLayout() {
   const loaded = useState("partyLayoutLoaded", () => false);
   const settings = useState<PartyLayoutSettings>("partyLayoutSettings", () => ({ ...DEFAULT_SETTINGS, hidden: [] }));
   const editing = useState("partyLayoutEditing", () => false);
-  // Session-only: whether dragging snaps to the grid (hold Alt to override once).
+  // Session-only: whether dragging snaps (hold Alt to override once).
   const snap = useState("partyLayoutSnap", () => true);
+  // Where the dragged piece lined up with something, in fractions of the display, for the guide lines.
+  const guides = useState<{ x: number | null; y: number | null }>("partyLayoutGuides", () => ({ x: null, y: null }));
   const category = useState<PartyCategoryId>("partyLayoutCategory", () => "main");
   // The one piece being edited; while set, every other piece waits dimmed.
   const selected = useState<PartyPieceId | null>("partyLayoutSelected", () => null);
@@ -75,5 +78,10 @@ export function usePartyLayout() {
     save();
   }
 
-  return { layout, settings, editing, snap, category, selected, place, save, reset, isHidden, setHidden, setChoiceStyle };
+  function setGridStep(gridStep: GridStep) {
+    settings.value = { ...settings.value, gridStep };
+    save();
+  }
+
+  return { layout, settings, editing, snap, guides, category, selected, place, save, reset, isHidden, setHidden, setChoiceStyle, setGridStep };
 }

@@ -150,21 +150,31 @@ export const CHOICE_STYLES = [
 ] as const;
 export type ChoiceStyle = (typeof CHOICE_STYLES)[number]["id"];
 
+/** Spacing of the alignment grid, as a fraction of the display. */
+export const GRID_STEPS = [
+  { step: 0.01, label: "Fine" },
+  { step: 0.025, label: "Medium" },
+  { step: 0.05, label: "Large" },
+] as const;
+export type GridStep = (typeof GRID_STEPS)[number]["step"];
+
 /** Choices about the pieces that are not where they sit. */
 export interface PartyLayoutSettings {
   hidden: PartyPieceId[];
   choiceStyle: ChoiceStyle;
+  gridStep: GridStep;
 }
-export const DEFAULT_SETTINGS: PartyLayoutSettings = { hidden: [], choiceStyle: "grid" };
+export const DEFAULT_SETTINGS: PartyLayoutSettings = { hidden: [], choiceStyle: "grid", gridStep: 0.01 };
 
 /** The hidden pieces and choice arrangement from a saved layout; defaults for anything unreadable. */
 export function parseLayoutSettings(raw: string | null): PartyLayoutSettings {
   if (!raw) return { ...DEFAULT_SETTINGS, hidden: [] };
   try {
-    const { hidden, choiceStyle } = JSON.parse(raw) as { hidden?: unknown; choiceStyle?: unknown };
+    const { hidden, choiceStyle, gridStep } = JSON.parse(raw) as { hidden?: unknown; choiceStyle?: unknown; gridStep?: unknown };
     return {
       hidden: Array.isArray(hidden) ? PARTY_PIECES.filter((id) => hidden.includes(id)) : [],
       choiceStyle: CHOICE_STYLES.some((style) => style.id === choiceStyle) ? (choiceStyle as ChoiceStyle) : "grid",
+      gridStep: GRID_STEPS.find(({ step }) => step === gridStep)?.step ?? DEFAULT_SETTINGS.gridStep,
     };
   } catch {
     return { ...DEFAULT_SETTINGS, hidden: [] };
@@ -182,6 +192,7 @@ export function serializeLayout(layout: PartyLayout, settings: PartyLayoutSettin
     pieces,
     ...(settings.hidden.length ? { hidden: settings.hidden } : {}),
     ...(settings.choiceStyle !== "grid" ? { choiceStyle: settings.choiceStyle } : {}),
+    ...(settings.gridStep !== DEFAULT_SETTINGS.gridStep ? { gridStep: settings.gridStep } : {}),
   });
 }
 
@@ -190,14 +201,34 @@ export function movePlacement(placement: PartyPlacement, dx: number, dy: number)
   return { ...placement, x: clamp(placement.x + dx, 0, 1), y: clamp(placement.y + dy, 0, 1) };
 }
 
-/** Spacing of the alignment grid, as a fraction of the display (2.5%, so 40 cells across). */
-export const GRID_STEP = 0.025;
+/** How close, in pixels, an edge or center must come to another piece or the screen's middle to line up with it. */
+export const SNAP_PULL_PX = 8;
 
-/** Rounds the anchor to the nearest grid line, so pieces line up with each other. */
-export function snapPlacement(placement: PartyPlacement, step: number = GRID_STEP): PartyPlacement {
-  const snap = (n: number) => clamp(Math.round(Math.round(n / step) * step * 1e6) / 1e6, 0, 1);
-  return { ...placement, x: snap(placement.x), y: snap(placement.y) };
+/** Where a span comes to rest on one axis, and the line it lined up with, if any but the grid. */
+export interface AxisSnap {
+  shift: number;
+  line: number | null;
 }
+
+/**
+ * Moves `points` (a piece's two edges and its center, in pixels) by the least that puts one of
+ * them on a line: one of `lines` when close enough, otherwise the nearest grid line.
+ */
+export function snapAxis(points: readonly number[], lines: readonly number[], cellPx: number, pullPx = SNAP_PULL_PX): AxisSnap {
+  let best: AxisSnap | null = null;
+  for (const line of lines) {
+    for (const point of points) {
+      const shift = line - point;
+      if (Math.abs(shift) <= pullPx && (!best || Math.abs(shift) < Math.abs(best.shift))) best = { shift, line };
+    }
+  }
+  if (best || cellPx <= 0) return best ?? { shift: 0, line: null };
+  const shifts = points.map((point) => Math.round(point / cellPx) * cellPx - point);
+  return { shift: shifts.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)), line: null };
+}
+
+/** Both edges and the center of a span. */
+export const spanPoints = (start: number, size: number): number[] => [start, start + size / 2, start + size];
 
 type Point = { x: number; y: number };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);

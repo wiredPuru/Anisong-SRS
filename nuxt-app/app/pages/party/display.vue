@@ -36,7 +36,7 @@ const { isFullscreen, enter, toggle } = usePartyFullscreen();
 // The same Ambient preference Study uses, kept by this screen's own browser.
 const { enabled: ambient, refresh: readAmbient, setEnabled: setAmbient } = useAmbientPreference();
 const { scores, pops } = usePartySettledScores(state);
-const { editing: arranging, settings, category, selected } = usePartyLayout();
+const { editing: arranging, settings, guides, category, selected } = usePartyLayout();
 // The results replace the song's own cards; while arranging, everything stays in reach.
 const resultsOnly = computed(() => Boolean(state.value?.summary) && !arranging.value);
 const showSummary = computed(() => started.value && Boolean(state.value?.summary || (arranging.value && category.value === 'results')));
@@ -295,7 +295,9 @@ onBeforeUnmount(() => {
       :song-playing="Boolean(state?.item && state.playing)"
     />
 
-    <div v-if="started && arranging" class="display-grid" aria-hidden="true" />
+    <div v-if="started && arranging" class="display-grid" :style="{ '--grid-step': `${settings.gridStep * 100}%`, '--grid-strength': settings.gridStep < 0.02 ? 0.45 : 1 }" aria-hidden="true" />
+    <div v-if="arranging && guides.x !== null" class="display-guide across" :style="{ left: `${guides.x * 100}%` }" aria-hidden="true" />
+    <div v-if="arranging && guides.y !== null" class="display-guide down" :style="{ top: `${guides.y * 100}%` }" aria-hidden="true" />
 
     <PartyLayoutToolbar v-if="started && arranging" @done="arranging = false" />
 
@@ -366,20 +368,43 @@ onBeforeUnmount(() => {
 }
 
 .display-grid {
+  /* Lines this close together would hide the picture at full strength. */
+  --grid-line: color-mix(in srgb, var(--accent) calc(var(--grid-strength) * 100%), transparent);
   position: absolute;
   inset: 0;
   /* Under the pieces and toolbar, never catching the pointer. */
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, var(--accent) 0 1px, transparent 1px),
-    linear-gradient(to bottom, var(--accent) 0 1px, transparent 1px),
+    linear-gradient(to right, var(--grid-line) 0 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 0 1px, transparent 1px),
     linear-gradient(to right, var(--text) 0 2px, transparent 2px),
     linear-gradient(to bottom, var(--text) 0 2px, transparent 2px);
-  background-size: 2.5% 2.5%, 2.5% 2.5%, 50% 50%, 50% 50%;
+  background-size: var(--grid-step) var(--grid-step), var(--grid-step) var(--grid-step), 50% 50%, 50% 50%;
   background-position: 0 0, 0 0, calc(50% - 1px) 0, 0 calc(50% - 1px);
   background-repeat: repeat, repeat, no-repeat, no-repeat;
   opacity: 0.35;
+}
+
+.display-guide {
+  position: absolute;
+  z-index: var(--z-chrome);
+  background: var(--star);
+  pointer-events: none;
+}
+
+.display-guide.across {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+}
+
+.display-guide.down {
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
 }
 
 .display.is-started {

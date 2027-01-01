@@ -3763,6 +3763,11 @@ amount that sets its share of the songs, in and outside the library. No
     a button or a player's row. The same key or Esc closes it. It is the same panel, moved there (`partyBigViews.ts`), so nothing in it
     is lost. This also fixed "Open once" for hidden song info and controls.
 
+181. **Better snapping on the display** - built 2026-12-31. Arranging the party display (L) has a Fine (1%, the default), Medium (2.5%) or
+    Large (5%) grid, remembered in that browser (`gridStep` in `gaqSrs:partyLayout`). A dragged piece snaps by whichever edge or its
+    center is nearest (`snapAxis`): to other pieces and the screen's middle and edges within 8 pixels, otherwise to the grid, with a
+    line showing what it lined up with. The side bars snap too; Alt places freely.
+
 ## Data model
 
 ### Listen request queue (session-only)

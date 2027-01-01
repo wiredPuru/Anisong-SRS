@@ -11,7 +11,8 @@ import {
   parseLayout,
   resizePlacement,
   resizeWidth,
-  snapPlacement,
+  snapAxis,
+  spanPoints,
   serializeLayout,
 } from "./partyLayout";
 
@@ -58,10 +59,22 @@ describe("movePlacement", () => {
   });
 });
 
-describe("snapPlacement", () => {
-  it("rounds the anchor to the nearest grid line and keeps the scale", () => {
-    expect(snapPlacement({ x: 0.52, y: 0.481, scale: 2 })).toEqual({ x: 0.525, y: 0.475, scale: 2 });
-    expect(snapPlacement({ x: 0.995, y: 0.01, scale: 1 })).toEqual({ x: 1, y: 0, scale: 1 });
+describe("snapAxis", () => {
+  it("moves the nearest edge or center onto the grid", () => {
+    expect(snapAxis(spanPoints(102, 51), [], 20)).toEqual({ shift: -2, line: null });
+    expect(snapAxis(spanPoints(90, 51), [], 20)).toEqual({ shift: -1, line: null });
+    expect(snapAxis(spanPoints(91, 20), [], 20)).toEqual({ shift: -1, line: null });
+  });
+
+  it("prefers lining up with another piece, by any edge or the center, over a closer grid line", () => {
+    expect(snapAxis(spanPoints(101, 50), [155], 20)).toEqual({ shift: 4, line: 155 });
+    expect(snapAxis(spanPoints(101, 50), [130, 300], 20)).toEqual({ shift: 4, line: 130 });
+  });
+
+  it("takes the closest line, and only within reach", () => {
+    expect(snapAxis([100], [106, 97], 20)).toEqual({ shift: -3, line: 97 });
+    expect(snapAxis([109], [100], 20)).toEqual({ shift: -9, line: null });
+    expect(snapAxis([109], [100], 0)).toEqual({ shift: 0, line: null });
   });
 });
 
@@ -141,12 +154,12 @@ describe("layout settings", () => {
 
   it("keeps known hidden pieces and a valid choice style only", () => {
     const raw = JSON.stringify({ v: 1, pieces: {}, hidden: ["stake", "mystery", "choices"], choiceStyle: "row" });
-    expect(parseLayoutSettings(raw)).toEqual({ hidden: ["choices", "stake"], choiceStyle: "row" });
-    expect(parseLayoutSettings('{"hidden":"stake","choiceStyle":"diagonal"}')).toEqual(DEFAULT_SETTINGS);
+    expect(parseLayoutSettings(raw)).toEqual({ ...DEFAULT_SETTINGS, hidden: ["choices", "stake"], choiceStyle: "row" });
+    expect(parseLayoutSettings('{"hidden":"stake","choiceStyle":"diagonal","gridStep":0.3}')).toEqual(DEFAULT_SETTINGS);
   });
 
   it("round-trips, writing nothing extra for the defaults", () => {
-    const settings = { hidden: ["join" as const], choiceStyle: "list" as const };
+    const settings = { hidden: ["join" as const], choiceStyle: "list" as const, gridStep: 0.05 as const };
     expect(parseLayoutSettings(serializeLayout(DEFAULT_LAYOUT, settings))).toEqual(settings);
     expect(JSON.parse(serializeLayout(DEFAULT_LAYOUT, DEFAULT_SETTINGS))).toEqual({ v: 1, pieces: {} });
   });
