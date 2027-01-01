@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = withDefaults(defineProps<{ open: boolean; title: string; wide?: boolean }>(), { wide: false });
+const props = withDefaults(defineProps<{ open: boolean; title: string; wide?: boolean; big?: boolean }>(), { wide: false, big: false });
 const emit = defineEmits<{ close: [] }>();
 
 const titleId = useId();
@@ -14,7 +14,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 <template>
   <!-- v-show, not v-if: what is open inside (a half-built game) survives closing. -->
   <div v-show="open" class="backdrop" @click.self="emit('close')">
-    <div class="dialog-box" :class="{ wide }" role="dialog" aria-modal="true" :aria-labelledby="titleId">
+    <div class="dialog-box" :class="{ wide, big }" role="dialog" aria-modal="true" :aria-labelledby="titleId">
       <div class="dialog-head">
         <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
         <slot name="actions" />
@@ -54,6 +54,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 .dialog-box.wide {
   width: min(900px, 100%);
+}
+
+.dialog-box.big {
+  width: min(1400px, 100%);
+  max-height: calc(100vh - 32px);
 }
 
 .dialog-head {

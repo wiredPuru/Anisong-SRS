@@ -3758,6 +3758,11 @@ amount that sets its share of the songs, in and outside the library. No
     the theme cards in Settings > Appearance, kept in the browser (`gaqSrs:appSnow`, read by the boot script so it never flashes). For
     the party display it is in the host's Settings > Themes, More options and Shift+P (`PartyOptions.snow`, on by default).
 
+180. **Big panel view** - built 2026-12-31. On `/party/host`, Shift+Q (queue), Shift+I (song info), Shift+S (scoreboard) and Shift+C
+    (quick controls, now playing and effects) open that panel in a large pop-up, as does double-clicking its title or empty space; never
+    a button or a player's row. The same key or Esc closes it. It is the same panel, moved there (`partyBigViews.ts`), so nothing in it
+    is lost. This also fixed "Open once" for hidden song info and controls.
+
 ## Data model
 
 ### Listen request queue (session-only)

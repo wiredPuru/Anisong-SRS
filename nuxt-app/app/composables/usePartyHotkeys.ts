@@ -1,6 +1,7 @@
 import type { PartyHostCommand, PartyHostState } from "./usePartyHost";
 import { DEFAULT_HIDING_PICTURE } from "~/utils/partyPicture";
 import { buildHostAction, hostActionForKey, type HostActionContext } from "~/utils/partyHostActions";
+import { bigViewForKey, type BigViewId } from "~/utils/partyBigViews";
 import { nextEffectCommand } from "~/utils/partyNextEffects";
 
 export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
@@ -22,6 +23,7 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Shift+V", action: "Next song: bubbles on / off" },
   { keys: "Shift+L", action: "Next song: music player on / off" },
   { keys: "Shift+M", action: "Next song: mute on / off" },
+  { keys: "Shift+Q / I / S / C", action: "Big view: queue, song info, scoreboard, controls and effects" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
   { keys: "S", action: "Show / hide the scoreboard" },
   { keys: "1-6", action: "Settings: Round, Screen, Players, New game, Themes, Layout" },
@@ -44,6 +46,7 @@ export function usePartyHotkeys(
   send: (command: PartyHostCommand) => void,
   toggleHelp: () => void,
   selectTab: (index: number) => void = () => {},
+  toggleBigView: (id: BigViewId) => void = () => {},
 ) {
   const context: HostActionContext = { lastHidingPicture: DEFAULT_HIDING_PICTURE };
 
@@ -70,6 +73,12 @@ export function usePartyHotkeys(
     }
     if (/^[1-9]$/.test(event.key)) {
       selectTab(Number(event.key) - 1);
+      event.preventDefault();
+      return;
+    }
+    const big = event.shiftKey ? bigViewForKey(event.key) : null;
+    if (big) {
+      if (!event.repeat) toggleBigView(big);
       event.preventDefault();
       return;
     }

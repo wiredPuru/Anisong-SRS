@@ -6,7 +6,7 @@ import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, setRando
 import { canScanTitles } from "~/utils/partyHostActions";
 import { effectNames, nextEffectsLabel, withKeptClear } from "~/utils/partyNextEffects";
 
-const props = defineProps<{ state: PartyHostState }>();
+const props = defineProps<{ state: PartyHostState; unfolded?: boolean }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 type Target = "current" | "next";
@@ -31,7 +31,8 @@ const upcoming = computed(() => props.state.nextEffects ?? unset.value ?? NO_EFF
 const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.state.effects }, next: { ...upcoming.value } });
 const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
-const expanded = ref(false);
+const open = ref(false);
+const expanded = computed(() => props.unfolded || open.value);
 const nextLabel = computed(() => nextEffectsLabel(props.state));
 const nextHasOwn = computed(() => nextItem.value?.effectsFrom === "host");
 
@@ -109,7 +110,7 @@ watch(() => props.state.currentToken, () => {
   <section class="effects" aria-labelledby="effects-title">
     <div class="effects-head">
       <h2 id="effects-title" class="effects-title">
-        <button type="button" :aria-expanded="expanded" @click="expanded = !expanded">{{ expanded ? '▾' : '▸' }} Effects</button>
+        <button type="button" :aria-expanded="expanded" @click="open = !open">{{ expanded ? '▾' : '▸' }} Effects</button>
       </h2>
       <span class="effects-note" role="status">{{ effectNames(state.effects) }}</span>
       <div v-if="expanded" class="effects-tabs" role="tablist" aria-label="Apply effects to">

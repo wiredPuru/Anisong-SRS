@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, LAYOUT_PANELS, type HostPanelId } from "~/utils/partyHostLayout";
+import { BIG_VIEWS, bigViewForPanel, opensBigView, type BigViewId } from "~/utils/partyBigViews";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>();
@@ -112,6 +113,28 @@ function openOnce(id: HostPanelId) {
   temporary.value = id;
 }
 
+const bigView = ref<BigViewId | null>(null);
+function toggleBigView(id: BigViewId) {
+  if (BIG_VIEWS[id].needsGame ? !hasGame.value : !state.value) return;
+  temporary.value = null;
+  bigView.value = bigView.value === id ? null : id;
+}
+function onPanelDoubleClick(id: HostPanelId, event: MouseEvent) {
+  const view = bigViewForPanel(id);
+  if (!view || popped.value.includes(id) || !(event.target instanceof Element) || !opensBigView(event.target)) return;
+  // The double-click also selects the title's word.
+  window.getSelection()?.removeAllRanges();
+  toggleBigView(view);
+}
+watch(hasGame, () => { bigView.value = null; });
+watch(temporary, (id) => { if (id) bigView.value = null; });
+/** The panels out of their columns right now, shown in a dialog instead. */
+const popped = computed<readonly HostPanelId[]>(() => (bigView.value ? BIG_VIEWS[bigView.value].panels : temporary.value ? [temporary.value] : []));
+function closePopped() {
+  temporary.value = null;
+  bigView.value = null;
+}
+
 // The controls show while connecting; every other panel needs the game's state.
 function panelShows(id: HostPanelId): boolean {
   if (isHidden(id)) return false;
@@ -120,12 +143,14 @@ function panelShows(id: HostPanelId): boolean {
   return state.value !== null || id === "pinned" || id === "transport" || id === "songInfo";
 }
 const layout = usePartyHostLayout(columnsGrid, panelShows);
+/** Popped panels the layout leaves out because they are hidden; the first column holds them for now. */
+const poppedHidden = computed(() => popped.value.filter((id) => !layout.columns.value.some((ids) => ids.includes(id))));
 
 const { languages, toggleLanguage } = usePartyTitleLanguages();
 const panelHeights = usePartyPanelHeights();
 /** A folded panel, or one holding only a note or the New game form, keeps its natural height. */
 function canResize(id: HostPanelId): boolean {
-  if (id === "gameModes" || id === "pinned" || id === temporary.value) return false;
+  if (id === "gameModes" || id === "pinned" || popped.value.includes(id)) return false;
   if (id === "addSongs") return addSongsOpen.value;
   return hasGame.value || (id !== "queue" && id !== "songInfo" && id !== "transport");
 }
@@ -149,6 +174,7 @@ const { actionContext } = usePartyHotkeys(
     const target = TABS[index];
     if (target) openTab(target.id);
   },
+  toggleBigView,
 );
 
 // Shift+P replaces the shortcuts list rather than opening under it.
@@ -172,6 +198,7 @@ const panelTargets: Partial<Record<string, HostPanelId>> = {
 };
 
 async function jumpTo(command: Pick<PartyPaletteCommand, "id" | "target" | "kind" | "tab">) {
+  bigView.value = null;
   if (command.tab && (command.tab !== "game" || hasGame.value)) {
     tab.value = command.tab;
     settingsOpen.value = true;
@@ -244,6 +271,10 @@ const videosOpen = ref(false);
 const setListsOpen = ref(false);
 const lootingOpen = ref(false);
 const teamEventOpen = ref(false);
+// One window at a time, so Esc never closes two.
+watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, lootingOpen, teamEventOpen, addToDeckOpen, commandBar.open], (open) => {
+  if (open.some(Boolean)) bigView.value = null;
+});
 const loot = usePartyLootRound(() => Boolean(state.value?.loot));
 const lootChip = computed(() => {
   const status = state.value?.loot;
@@ -299,9 +330,10 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <button type="button" class="link-btn" @click="emit('logout')">Log out</button>
     </header>
 
-    <!-- A hidden panel can be used once without changing the saved layout. -->
-    <PartyHostDialog :open="temporary !== null" :title="temporary ? HOST_PANELS[temporary] : ''" @close="temporary = null">
-      <div id="host-panel-once" />
+    <!-- A panel opened large, or a hidden one used once, moves in here. The Teleports below defer,
+         since panels shown from the start mount before this is on the page. -->
+    <PartyHostDialog :open="popped.length > 0" :big="bigView !== null" :title="bigView ? BIG_VIEWS[bigView].title : temporary ? HOST_PANELS[temporary] : ''" @close="closePopped">
+      <div id="host-panel-once" :class="bigView && ['big-view', `big-${bigView}`]" />
     </PartyHostDialog>
 
     <div ref="columnsGrid" class="dashboard-grid" :class="{ resizing: columns.dragging.value !== null, moving: layout.dragging.value !== null, stretching: panelHeights.dragging.value !== null }" :style="columns.columnVars.value">
@@ -319,19 +351,21 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
         />
         <div class="column" :data-host-column="column" :class="{ 'drop-end': layout.drop.value?.column === column && layout.drop.value.before === null }">
           <Teleport
-            v-for="id in column === 0 && temporary ? [...ids, temporary] : ids"
+            v-for="id in column === 0 ? [...ids, ...poppedHidden] : ids"
             :key="id"
+            defer
             to="#host-panel-once"
-            :disabled="temporary !== id"
+            :disabled="!popped.includes(id)"
           >
             <div
               class="panel-slot"
               :class="[`slot-${id}`, { sized: panelHeight(id) !== null, lifted: layout.dragging.value === id, 'drop-before': layout.drop.value?.column === column && layout.drop.value.before === id }]"
               :style="{ '--panel-height': panelHeight(id) === null ? undefined : `${panelHeight(id)}px` }"
               :data-host-panel="id"
+              @dblclick="onPanelDoubleClick(id, $event)"
             >
               <button
-                v-if="temporary !== id"
+                v-if="!popped.includes(id)"
                 type="button"
                 class="panel-grip"
                 :aria-label="`Move ${HOST_PANELS[id]}: drag, or use the arrow keys`"
@@ -399,7 +433,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
                 <PartyScoreboardPanel v-else :state="state" data-palette-target="scoreboard" @command="send" />
               </section>
               <section v-else-if="id === 'effects' && state" class="panel">
-                <PartyEffectsPanel :state="state" data-palette-target="effects" @command="send" />
+                <PartyEffectsPanel :state="state" :unfolded="bigView === 'controls'" data-palette-target="effects" @command="send" />
               </section>
               <section v-else-if="id === 'phone' && state" class="panel" data-palette-target="phone">
                 <PartyPhoneView :state="state" @close="togglePhone" />
@@ -531,6 +565,45 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 #host-panel-once .panel-slot {
   flex: none;
   min-height: 0;
+}
+
+/* Nothing keeps a height of its own here: the window scrolls instead. */
+.big-view .panel-slot {
+  --scores-max: none;
+}
+
+.big-controls {
+  display: grid;
+  gap: 12px;
+  grid-template-areas: "pinned" "transport" "effects";
+}
+
+.big-controls .slot-pinned { grid-area: pinned; }
+.big-controls .slot-transport { grid-area: transport; }
+.big-controls .slot-effects { grid-area: effects; }
+
+.big-controls > * {
+  min-width: 0;
+}
+
+@media (min-width: 1101px) {
+  .big-view {
+    zoom: 1.2;
+  }
+
+  .big-scoreboard,
+  .big-songInfo {
+    zoom: 1.5;
+  }
+
+  .big-queue .slot-queue {
+    height: calc((100vh - 110px) / 1.2);
+  }
+
+  .big-controls {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "pinned pinned" "transport effects";
+  }
 }
 
 .layout-head,

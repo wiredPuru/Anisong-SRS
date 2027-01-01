@@ -1724,7 +1724,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 177. **Enter picks the top match** - An off-by-default choice in Typed Answers' settings: Enter fills in the first suggestion without an arrow key, and Enter again submits.
 - [x] 178. **Thin quick controls and pinned section** - The party host's quick controls become one slim strip, and More options starts with a Pinned section where one click unpins a control.
 - [x] 179. **Snow on/off** - A switch for the falling snow in the Christmas theme, in the main app and on the party display. The lights stay.
-- [ ] 180. **Big panel view** - Shift+Q (queue), Shift+I (song info), Shift+S (scoreboard) and Shift+C (controls and effects together) open that host panel in a large pop-up, as does double-clicking its title or empty space. Esc closes it.
+- [x] 180. **Big panel view** - Shift+Q (queue), Shift+I (song info), Shift+S (scoreboard) and Shift+C (controls and effects together) open that host panel in a large pop-up, as does double-clicking its title or empty space. Esc closes it.
 - [ ] 181. **Better snapping on the display** - Arranging the party display gets a finer grid with a choice of spacing, and pieces snap by any edge or their center to the grid, each other, and the middle of the screen.
 - [ ] 182. **Phone view: join and grid** - The host can add a player from Phone view, play as them there, and see every phone in a grid or only the ones picked.
 - [ ] 183. **Saved sessions** - Party sessions are kept and can be looked back on. History starts once this is built.
