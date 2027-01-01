@@ -33,9 +33,9 @@ const EFFECTS_OF: Record<AutoEffect, PartyEffects | null> = {
 
 const WITH_SOUND: Partial<Record<AutoEffect, AutoEffect>> = { mute: "none", randomMute: "random" };
 
-/** The song with the effect its show's level asks for; a video, or a song the host has set, is left alone. */
+/** The song with the effect its show's level asks for; a video, a song the host has set, or a looted one played music only is left alone. */
 export function markItem(item: PartyQueueItem, auto: AutoEffects, levelOf: LevelOf): PartyQueueItem {
-  if (item.video || item.effectsFrom === "host") return item;
+  if (item.video || item.effectsFrom === "host" || item.loot?.musicOnly) return item;
   const level = auto.enabled ? levelOf(item) : null;
   const chosen = level && auto.levels[level];
   // A song with no picture is nothing but its sound.

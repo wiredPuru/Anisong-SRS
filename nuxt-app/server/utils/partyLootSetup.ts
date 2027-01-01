@@ -11,6 +11,8 @@ export interface LootSetup {
   seconds: number;
   /** Extra points for scoring on a song you collected. */
   bonus: number;
+  /** The collected songs start with the music player in place of their video. */
+  musicOnly: boolean;
   /** Where the songs come from: the same choices as an endless playlist. */
   songs: EndlessPresetSettings;
 }
@@ -21,6 +23,7 @@ export const DEFAULT_LOOT_SETUP: LootSetup = {
   carry: 5,
   seconds: 90,
   bonus: 1,
+  musicOnly: false,
   songs: { difficulties: null, downloadedOnly: false, outsideLibrary: false, popularity: "any", deckId: null, filters: null },
 };
 
@@ -39,5 +42,5 @@ export function parseLootSetup(raw: unknown): LootSetup | { error: string } {
     numbers[key] = Math.round(Math.min(high, Math.max(low, value)));
   }
   const songs = parsePresetSettings(given.songs);
-  return "error" in songs ? { error: songs.error } : { ...numbers, songs: songs.settings };
+  return "error" in songs ? { error: songs.error } : { ...numbers, musicOnly: given.musicOnly === true, songs: songs.settings };
 }

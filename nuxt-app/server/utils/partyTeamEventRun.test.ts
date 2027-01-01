@@ -14,7 +14,7 @@ vi.mock("./partyStore.ts", () => ({
   },
   endlessSongChoices: () => ({ difficulties: null, downloadedOnly: false, outsideLibrary: false, popularity: "any", deckId: null, filters: null }),
 }));
-vi.mock("./partyLootSongs.ts", () => ({ findLootSongs: () => new Promise((give, fail) => finds.push({ give, fail })) }));
+vi.mock("./partyLootSongs.ts", () => ({ findLootSongs: () => new Promise((give, fail) => finds.push({ give: (songs) => give({ songs, titles: [] }), fail })) }));
 
 const { nameOwnTeam, openTeamEvent, reshuffleTeams, startTeamEvent } = await import("./partyTeamEventRun.ts");
 

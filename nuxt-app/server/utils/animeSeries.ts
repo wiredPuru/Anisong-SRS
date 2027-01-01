@@ -10,14 +10,27 @@ const LIBRARY_PAUSE_MS = 2500;
 const LIBRARY_RETRY_MS = 10 * 60 * 1000;
 
 let index: SeriesIndex | null = null;
+// What AniList says alone, with nothing joined because its titles look alike.
+let related: SeriesIndex | null = null;
 let libraryRunning = false;
 let libraryRetryAt = 0;
 
 function series(): SeriesIndex {
   if (index) return index;
   index = createSeriesIndex();
-  for (const { aniListId, related } of db.select().from(animeRelation).all()) index.add(aniListId, related);
+  related = createSeriesIndex();
+  for (const row of db.select().from(animeRelation).all()) {
+    index.add(row.aniListId, row.related);
+    related.add(row.aniListId, row.related);
+  }
   return index;
+}
+
+/** The shows AniList links to this one share a number; null while nothing is known about it. */
+export function familyOfShow(aniListId: number): number | null {
+  series();
+  const family = related!.keyOf(aniListId);
+  return related!.knows(aniListId) || family !== aniListId ? family : null;
 }
 
 export function seriesOfShow(aniListId: number, title?: string): number {
@@ -29,9 +42,10 @@ async function lookUp(aniListIds: number[]): Promise<void> {
   const found = await fetchRelatedAnime(aniListIds);
   for (const aniListId of aniListIds) {
     // A show AniList no longer lists is saved too, or it would be asked about every time.
-    const related = found.get(aniListId) ?? [];
-    db.insert(animeRelation).values({ aniListId, related }).onConflictDoUpdate({ target: animeRelation.aniListId, set: { related } }).run();
-    series().add(aniListId, related);
+    const shows = found.get(aniListId) ?? [];
+    db.insert(animeRelation).values({ aniListId, related: shows }).onConflictDoUpdate({ target: animeRelation.aniListId, set: { related: shows } }).run();
+    series().add(aniListId, shows);
+    related!.add(aniListId, shows);
   }
 }
 

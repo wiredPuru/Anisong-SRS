@@ -8,7 +8,7 @@ const game = vi.hoisted(() => ({
   scoreboard: { players: [{ id: 1, name: "Mika" }, { id: 2, name: "Ren" }] },
 }));
 const quizzes = vi.hoisted(() => [] as PartyQueueItem[][]);
-const finds = vi.hoisted(() => [] as { found: (total: number) => boolean; give: (songs: unknown[]) => void; fail: (error: Error) => void }[]);
+const finds = vi.hoisted(() => [] as { found: (total: number) => boolean; give: (found: ReturnType<typeof songs>) => void; fail: (error: Error) => void }[]);
 
 vi.mock("./partyStore.ts", () => ({ getPartyState: () => game, setPartyLoot: (status: unknown) => (game.loot = status), playLootedSongs: (songs: PartyQueueItem[]) => quizzes.push(songs) }));
 vi.mock("./partySettingsStore.ts", () => ({ loadLootSetup: () => DEFAULT_LOOT_SETUP, storeLootSetup: () => {} }));
@@ -22,9 +22,9 @@ vi.mock("../../shared/lootTerrain.ts", async (load) => {
   return { ...real, makeTerrain: (size: number, seed: number) => ({ ...real.openLand(size), id: (seed ^ size) >>> 0 }) };
 });
 
-const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
+const { closeLoot, finishLoot, lootBags, lootStage, openLoot, setLootMusicOnly, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
 
-const songs = (...titles: string[]) => titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: title, animeTitleRomaji: title } }) as PartyQueueItem);
+const songs = (...titles: string[]) => ({ titles, songs: titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: `${title} Season 2` } }) as PartyQueueItem) });
 const status = () => game.loot as PartyLootStatus | null;
 const step = (id: number, more: { take?: number; drop?: number } = {}, target: { x: number; y: number } | null = null) =>
   walkLoot(id, { target, take: more.take ?? null, drop: more.drop ?? null, map: null })!;
@@ -151,6 +151,17 @@ describe("a looting round", () => {
     expect([lootBags(), startLootQuiz()]).toEqual([null, false]);
   });
 
+  it("starts the collected songs with the music player when asked to, even after the time is up", async () => {
+    await filled("Alpha");
+    startLoot();
+    await reach(1, 0);
+    step(1, { take: 0 });
+    finishLoot();
+    setLootMusicOnly(true);
+    startLootQuiz();
+    expect(quizzes.at(-1)).toMatchObject([{ effects: { picture: "music", blur: 0 }, effectsFrom: "auto", loot: { musicOnly: true } }]);
+  });
+
   it("has no quiz when nobody collected anything, and keeps the box open", async () => {
     await filled("Alpha");
     startLoot();
@@ -191,7 +202,7 @@ describe("a looting round", () => {
     await settle();
     expect(status()).toMatchObject({ phase: "ready", found: 0, error: "Provider down" });
     openLoot();
-    finds.at(-1)!.give([]);
+    finds.at(-1)!.give(songs());
     await settle();
     expect(status()!.error).toBe("No songs match these choices.");
     expect(startLoot()).toBe(false);

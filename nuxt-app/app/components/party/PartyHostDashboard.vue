@@ -3,7 +3,6 @@ import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, layoutPanels, type HostPanelId } from "~/utils/partyHostLayout";
 import { HOST_STYLES } from "~/utils/partyHostStyle";
 import { BIG_VIEWS, bigViewForPanel, opensBigView, type BigViewId } from "~/utils/partyBigViews";
-import { clockLabel } from "~/utils/partyVideoCopy";
 import { PALETTE_SHORTCUT_LABEL, type PartyPaletteCommand } from "~/utils/partyPalette";
 defineProps<{ displayUrl: string; controlUrls: string[]; isLoopback: boolean }>();
 const emit = defineEmits<{ logout: []; sessionLost: [] }>();
@@ -323,12 +322,6 @@ watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, 
   if (open.some(Boolean)) closePopped();
 });
 const loot = usePartyLootRound(() => Boolean(state.value?.loot));
-const lootChip = computed(() => {
-  const status = state.value?.loot;
-  if (!status) return null;
-  if (status.phase === "looting") return `Looting: ${clockLabel(loot.round.value?.msLeft == null ? null : Math.ceil(loot.round.value.msLeft / 1000))}`;
-  return status.phase === "over" ? "Looting: time's up" : "Looting box open";
-});
 /** The set list a video was just made into, for the window to open on. */
 const freshSetList = ref<number | null>(null);
 function openSetList(id: number) {
@@ -367,7 +360,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <button v-if="focused && state" type="button" class="link-btn" :aria-pressed="bigView === 'scoreboard'" title="Scores, points and players (Shift+S)" @click="toggleBigView('scoreboard')">
         Scoreboard<span class="player-count">{{ state.scoreboard.players.length }}</span>
       </button>
-      <button v-if="lootChip" type="button" class="link-btn loot-chip" @click="lootingOpen = true">{{ lootChip }}</button>
       <PartyOnlineControl v-if="state" :state="state" />
       <span v-if="commandError && (focused ? !hasGame : isHidden('transport') && temporary !== 'transport')" class="panel-error" role="alert">{{ commandError }}</span>
       <span v-if="sessionSave.note.value" class="status-chip" role="status">{{ sessionSave.note.value }}</span>
@@ -394,6 +386,8 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
         <button type="button" class="link-btn" @click="emit('logout')">Log out</button>
       </template>
     </header>
+
+    <PartyLootBanner v-if="state?.loot" :status="state.loot" :round="loot.round.value" @open="lootingOpen = true" />
 
     <!-- A panel opened large, or a hidden one used once, moves in here. The Teleports below defer,
          since panels shown from the start mount before this is on the page. -->
@@ -899,12 +893,6 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 .settings-btn span {
   font-size: 18px;
   line-height: 1;
-}
-
-.loot-chip {
-  border-color: var(--star);
-  color: var(--star);
-  font-variant-numeric: tabular-nums;
 }
 
 .dashboard-grid {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLUR_LEVELS, EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, levelIndex, optionsIn, parsePresets, removePreset, setRandom, toggleOption,
+  BLUR_LEVELS, EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, levelIndex, optionsIn, parsePresets, removePreset, setRandom, setStrength, stepEffects, toggleOption,
 } from "./partyEffectOptions";
 
 const option = (id: string) => EFFECT_OPTIONS.find((o) => o.id === id)!;
@@ -20,6 +20,14 @@ describe("effect options", () => {
   it("comes on at full, and shows a weaker strength as on", () => {
     expect(option("blur").set(NO_EFFECTS, true).blur).toBe(BLUR_LEVELS.at(-1));
     expect(option("blur").on({ ...NO_EFFECTS, blur: 8 })).toBe(true);
+  });
+
+  it("blur and pixelate take over from the music player, which covers them", () => {
+    const music = { ...NO_EFFECTS, picture: "music" as const };
+    expect(toggleOption(music, option("blur"))).toMatchObject({ picture: "video", blur: BLUR_LEVELS.at(-1) });
+    expect(stepEffects(music, ["pixelate"], 1)).toMatchObject({ picture: "video", pixelate: 8 });
+    expect(setStrength({ ...music, blur: 40 }, "blur", 8).picture).toBe("music");
+    expect(toggleOption({ ...NO_EFFECTS, picture: "bubbles" }, option("blur")).picture).toBe("bubbles");
   });
 
   it("random flags the effects and clears the picks, leaving playback alone", () => {

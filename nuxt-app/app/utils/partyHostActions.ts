@@ -1,6 +1,6 @@
 import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS, stepEffects, type SteppedEffect } from "./partyEffectOptions";
+import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS, setStrength, stepEffects, type SteppedEffect } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
 import { teamEventStep } from "./partyTeamEvent";
@@ -77,7 +77,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     label: "Blur",
     keys: ["b"],
     needsGame: true,
-    build: (s) => ({ type: "effects", target: "current", effects: { ...s.effects, blur: s.effects.blur > 0 ? 0 : FULL_BLUR } }),
+    build: (s) => ({ type: "effects", target: "current", effects: setStrength(s.effects, "blur", s.effects.blur > 0 ? 0 : FULL_BLUR) }),
   },
   {
     id: "pixelate",
@@ -87,7 +87,7 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     build: (s) => ({
       type: "effects",
       target: "current",
-      effects: { ...s.effects, pixelate: s.effects.pixelate > 0 ? 0 : FULL_PIXELATE },
+      effects: setStrength(s.effects, "pixelate", s.effects.pixelate > 0 ? 0 : FULL_PIXELATE),
     }),
   },
   { id: "effectsUp", label: "Stronger effect", keys: ["arrowright"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, 1) },

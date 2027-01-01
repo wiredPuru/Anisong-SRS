@@ -2,7 +2,7 @@
 import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
-import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, setRandom, stepEffects } from "~/utils/partyEffectOptions";
+import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, setRandom, setStrength, stepEffects } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
 import { effectNames, nextEffectsLabel, withKeptClear } from "~/utils/partyNextEffects";
 
@@ -71,12 +71,17 @@ function queueSend(to: Target) {
   timers[to] ??= setTimeout(() => send(to), SEND_THROTTLE_MS);
 }
 
+function setRow({ key }: Stepped, value: number) {
+  const { picture } = setStrength(draft.value, key, value);
+  update({ [key]: value, ...(picture !== draft.value.picture ? { picture } : {}) });
+}
+
 function stepBy(row: Stepped, direction: 1 | -1) {
-  update({ [row.key]: stepEffects(draft.value, [row.key], direction)[row.key] });
+  setRow(row, stepEffects(draft.value, [row.key], direction)[row.key]);
 }
 
 function toggle(row: Stepped) {
-  update({ [row.key]: draft.value[row.key] > 0 ? 0 : row.levels.at(-1)! });
+  setRow(row, draft.value[row.key] > 0 ? 0 : row.levels.at(-1)!);
 }
 
 function reset() {

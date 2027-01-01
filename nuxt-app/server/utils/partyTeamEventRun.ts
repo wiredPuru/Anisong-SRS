@@ -54,7 +54,7 @@ async function findSongs(event: number, label: string, setup: TeamEventSetup): P
     const found = await findTeamSongs(
       setup,
       endlessSongChoices(),
-      findLootSongs,
+      async (wantedSongs, onFound) => (await findLootSongs(wantedSongs, onFound)).songs,
       (total) => {
         if (wanted()) tell(total);
         return wanted();

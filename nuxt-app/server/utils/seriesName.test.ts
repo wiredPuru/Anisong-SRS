@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extendsName, parentNames, seriesKey } from "./seriesName.ts";
+import { extendsName, parentNames, seriesKey, seriesTitle } from "./seriesName.ts";
 
 describe("parentNames", () => {
   it.each([
@@ -24,6 +24,20 @@ describe("seriesKey", () => {
     expect(seriesKey("Black Clover Season 2")).toBe(seriesKey("Black Clover"));
     expect(seriesKey("Kimetsu no Yaiba: Yuukaku-hen")).toBe(seriesKey("Kimetsu no Yaiba"));
     expect(seriesKey("One Piece Movie 1")).not.toBe(seriesKey("One Piece"));
+  });
+});
+
+describe("seriesTitle", () => {
+  it.each([
+    ["Attack on Titan Final Season Part 2", "Attack on Titan"],
+    ["Mob Psycho 100 III", "Mob Psycho 100"],
+    ["Zom 100: Bucket List of the Dead", "Zom 100: Bucket List of the Dead"],
+    ["Demon Slayer: Kimetsu no Yaiba Swordsmith Village Arc", "Demon Slayer"],
+    ["Kizumonogatari Part 3: Reiketsu", "Kizumonogatari"],
+    ["Puella Magi Madoka Magica the Movie -Rebellion-", "Puella Magi Madoka Magica"],
+    ["Re:ZERO -Starting Life in Another World-", "Re:ZERO -Starting Life in Another World-"],
+  ])("%s", (title, expected) => {
+    expect(seriesTitle(title)).toBe(expected);
   });
 });
 

@@ -239,8 +239,8 @@ export interface PartyQueueItem {
   video?: { id: string };
   // The host switched this song to a provider the Clip source setting excludes; it plays anyway.
   clipOverride?: boolean;
-  /** Who collected it in the looting box, and what scoring on it is worth to them on top. */
-  loot?: { playerId: number; bonus: number };
+  /** Who collected it in the looting box, what scoring on it is worth to them on top, and whether its music player was asked for. */
+  loot?: { playerId: number; bonus: number; musicOnly?: boolean };
   /** The team event it is played in, by id. */
   teamEvent?: number;
   /** The difficulty an endless queue picked it for. */

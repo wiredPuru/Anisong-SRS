@@ -25,20 +25,26 @@ export function levelIndex(levels: readonly number[], value: number): number {
 
 export type SteppedEffect = "blur" | "pixelate";
 
+/** Blurs or pixelates the picture. The music player covers it, so it makes way, and the picture comes back already hidden. */
+export function setStrength(effects: PartyEffects, key: SteppedEffect, value: number): PartyEffects {
+  const uncovers = value > effects[key] && effects.picture === "music";
+  return { ...effects, [key]: value, ...(uncovers ? { picture: "video" } : {}) };
+}
+
 /** Moves each named effect one level up or down its own scale, stopping at full and at off. */
 export function stepEffects(effects: PartyEffects, keys: readonly SteppedEffect[], direction: 1 | -1): PartyEffects {
-  const next = { ...effects };
+  let next = effects;
   for (const key of keys) {
     const levels = key === "blur" ? BLUR_LEVELS : PIXELATE_LEVELS;
-    next[key] = levels[Math.min(levels.length - 1, Math.max(0, levelIndex(levels, effects[key]) + direction))]!;
+    next = setStrength(next, key, levels[Math.min(levels.length - 1, Math.max(0, levelIndex(levels, effects[key]) + direction))]!);
   }
   return next;
 }
 
 // Add or drop an option here and every chip row follows.
 export const EFFECT_OPTIONS: readonly EffectOption[] = [
-  { id: "blur", label: "Blur", group: "effects", on: (e) => e.blur > 0, set: (e, on) => ({ ...e, blur: on ? FULL_BLUR : 0 }) },
-  { id: "pixelate", label: "Pixelate", group: "effects", on: (e) => e.pixelate > 0, set: (e, on) => ({ ...e, pixelate: on ? FULL_PIXELATE : 0 }) },
+  { id: "blur", label: "Blur", group: "effects", on: (e) => e.blur > 0, set: (e, on) => setStrength(e, "blur", on ? FULL_BLUR : 0) },
+  { id: "pixelate", label: "Pixelate", group: "effects", on: (e) => e.pixelate > 0, set: (e, on) => setStrength(e, "pixelate", on ? FULL_PIXELATE : 0) },
   { id: "bubbles", label: "Bubbles", group: "effects", on: (e) => e.picture === "bubbles", set: (e, on) => ({ ...e, picture: on ? "bubbles" : "video" }) },
   { id: "music", label: "Music player", group: "playback", on: (e) => e.picture === "music", set: (e, on) => ({ ...e, picture: on ? "music" : "video" }) },
   { id: "muted", label: "Mute", group: "playback", on: (e) => e.muted, set: (e, on) => ({ ...e, muted: on }) },

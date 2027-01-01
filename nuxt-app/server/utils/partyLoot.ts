@@ -1,5 +1,5 @@
 import { terrainLook, type LootTerrain } from "../../shared/lootTerrain.ts";
-import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
+import { NO_EFFECTS, type PartyEffects, type PartyLootPhase, type PartyLootStatus, type PartyQueueItem } from "./partyGame.ts";
 import type { LootSetup } from "./partyLootSetup.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
 import {
@@ -77,6 +77,8 @@ function newMapSeed(): number {
   return seed;
 }
 
+const MUSIC_ONLY: PartyEffects = { ...NO_EFFECTS, picture: "music" };
+
 let box: OpenBox | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -112,18 +114,20 @@ export function openLoot(given?: LootSetup): void {
 async function fillBox(opened: OpenBox): Promise<void> {
   const wanted = () => box === opened && getPartyState().loot !== null;
   let error: string | null = null;
+  let titles: string[] = [];
   try {
-    opened.songs = await findLootSongs(opened.setup, (found) => {
+    const found = await findLootSongs(opened.setup, (found) => {
       if (wanted()) setStatus({ found });
       return wanted();
     });
+    ({ songs: opened.songs, titles } = found);
     if (!opened.songs.length) error = "No songs match these choices.";
   } catch (cause) {
     console.warn("Looting songs:", cause);
     error = cause instanceof Error && cause.message ? cause.message : "The songs could not be found.";
   }
   if (!wanted()) return;
-  scatterCards(opened.world, opened.songs.map(({ answer }) => answer.animeTitleEnglish || answer.animeTitleRomaji), opened.setup.towers);
+  scatterCards(opened.world, titles, opened.setup.towers);
   setStatus({ phase: "ready", found: opened.songs.length, error });
 }
 
@@ -151,12 +155,24 @@ export function closeLoot(): void {
   if (getPartyState().loot) setPartyLoot(null);
 }
 
+/** Whether the quiz will start its songs with the music player; can change until it begins. */
+export function setLootMusicOnly(musicOnly: boolean): void {
+  const open = openBox();
+  if (!open) return;
+  open.box.setup = { ...open.box.setup, musicOnly };
+  storeLootSetup(open.box.setup);
+}
+
 /** Turns what everyone collected into the queue and plays it; false while there is nothing to play. */
 export function startLootQuiz(): boolean {
   const open = openBox();
   if (open?.status.phase !== "over") return false;
   const { world, songs, setup } = open.box;
-  const collected = [...world.cards.values()].flatMap(({ id, holder }) => (holder === null ? [] : [{ ...songs[id]!, loot: { playerId: holder, bonus: setup.bonus } }]));
+  // Marked as automatic, so anything the host sets for one of the songs still beats it.
+  const look = setup.musicOnly ? ({ effects: MUSIC_ONLY, effectsFrom: "auto" } as const) : {};
+  const collected = [...world.cards.values()].flatMap(({ id, holder }) =>
+    holder === null ? [] : [{ ...songs[id]!, ...look, loot: { playerId: holder, bonus: setup.bonus, ...(setup.musicOnly ? { musicOnly: true } : {}) } }],
+  );
   if (!collected.length) return false;
   box = null;
   playLootedSongs(collected);

@@ -8,6 +8,7 @@ export interface LootSetup {
   carry: number;
   seconds: number;
   bonus: number;
+  musicOnly: boolean;
   songs: EndlessPresetSettings;
 }
 export interface LootBags {
@@ -28,6 +29,8 @@ const POLL_MS = 1000;
 /** Who holds what in the looting box, kept up to date while one is open. */
 export function usePartyLootRound(isOpen: () => boolean) {
   const round = ref<LootBags | null>(null);
+  /** Whether the open box's songs will start with the music player. */
+  const musicOnly = ref(false);
   const error = ref<string | null>(null);
   const busy = ref(false);
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -40,7 +43,9 @@ export function usePartyLootRound(isOpen: () => boolean) {
       return;
     }
     try {
-      round.value = (await $fetch<LootReply>(URL, { retry: 0, timeout: 5000 })).round;
+      const reply = await $fetch<LootReply>(URL, { retry: 0, timeout: 5000 });
+      round.value = reply.round;
+      musicOnly.value = reply.setup.musicOnly;
     } catch {
       // The last answer stays on screen; the next one is a second away.
     }
@@ -58,13 +63,15 @@ export function usePartyLootRound(isOpen: () => boolean) {
     return { setup, deck };
   };
 
+  type LootRequest = { op: "open"; setup?: LootSetup } | { op: "musicOnly"; musicOnly: boolean } | { op: "start" | "finish" | "quiz" | "end" };
+
   /** Whether it went through. */
-  async function send(op: "open" | "start" | "finish" | "quiz" | "end", setup?: LootSetup): Promise<boolean> {
+  async function send(body: LootRequest): Promise<boolean> {
     if (busy.value) return false;
     busy.value = true;
     error.value = null;
     try {
-      await $fetch(URL, { method: "POST", body: { op, setup } });
+      await $fetch(URL, { method: "POST", body });
       await poll();
       return true;
     } catch (err) {
@@ -75,7 +82,7 @@ export function usePartyLootRound(isOpen: () => boolean) {
     }
   }
 
-  return { round, error, busy, loadSetup, send };
+  return { round, musicOnly, error, busy, loadSetup, send };
 }
 
 export type PartyLootRound = ReturnType<typeof usePartyLootRound>;

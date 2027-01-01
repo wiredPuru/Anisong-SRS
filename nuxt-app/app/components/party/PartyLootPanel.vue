@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { forLibrary } from "~/utils/endlessDifficulties";
 import { describePreset, toPresetSettings, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
+import { lootCollected, lootHeadline } from "~/utils/partyLootHeadline";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { countActiveFilters, readStoredFilters, type StudyFilters } from "~/utils/studyFilters";
 import type { PartyLootRound } from "~/composables/usePartyLootRound";
@@ -10,7 +11,7 @@ import type { PartyNewGameDeck } from "~/composables/usePartyNewGame";
 const props = defineProps<{ open: boolean; status: PartyLootStatus | null; loot: PartyLootRound; playerCount: number }>();
 const emit = defineEmits<{ close: [] }>();
 
-const { round, error, busy, send } = props.loot;
+const { round, musicOnly: boxMusicOnly, error, busy, send } = props.loot;
 const { offlineMode } = useNetworkMode();
 
 const SOURCES = [
@@ -29,6 +30,7 @@ const FIELDS = [
 ] as const;
 
 const numbers = reactive({ titles: 60, towers: 3, carry: 5, seconds: 90, bonus: 1 });
+const musicOnly = ref(false);
 const source = ref<Source>("all");
 const deck = ref<PartyNewGameDeck | null>(null);
 const difficulties = ref<EndlessPresetSettings["difficulties"]>(null);
@@ -78,6 +80,7 @@ async function load() {
   try {
     const { setup, deck: savedDeck } = await props.loot.loadSetup();
     for (const { key } of FIELDS) numbers[key] = setup[key];
+    musicOnly.value = setup.musicOnly;
     showSongs(setup.songs, savedDeck);
     loaded.value = true;
   } catch {
@@ -102,23 +105,22 @@ const towerNote = computed(() => {
   return `At a tower, players see five songs and choose. ${towers} tower${towers === 1 ? "" : "s"} hold ${towers * 5} of the ${numbers.titles} songs; ${alone} lie on their own.`;
 });
 
-const openBox = () => songs.value && void send("open", { ...numbers, songs: songs.value });
+const openBox = () => songs.value && void send({ op: "open", setup: { ...numbers, musicOnly: musicOnly.value, songs: songs.value } });
 
-async function startQuiz() {
-  if (await send("quiz")) emit("close");
+// The open box holds the choice, which the next setup starts from.
+watch(boxMusicOnly, (on) => (musicOnly.value = on));
+async function changeMusicOnly(input: HTMLInputElement) {
+  const wanted = input.checked;
+  if (!props.status || (await send({ op: "musicOnly", musicOnly: wanted }))) musicOnly.value = wanted;
+  input.checked = musicOnly.value;
 }
 
-const secondsLeft = computed(() => (round.value?.msLeft == null ? null : Math.ceil(round.value.msLeft / 1000)));
+async function startQuiz() {
+  if (await send({ op: "quiz" })) emit("close");
+}
+
 const players = computed(() => [...(round.value?.players ?? [])].sort((a, b) => b.bag.length - a.bag.length || a.name.localeCompare(b.name)));
-const collected = computed(() => players.value.reduce((sum, { bag }) => sum + bag.length, 0));
-const headline = computed(() => {
-  const status = props.status;
-  if (!status) return "";
-  if (status.phase === "preparing") return `Finding songs: ${status.found} of ${status.wanted}`;
-  if (status.phase === "ready") return status.found ? `${status.found} mystery card${status.found === 1 ? "" : "s"} ready` : "No songs";
-  if (status.phase === "looting") return `Looting: ${clockLabel(secondsLeft.value)} left`;
-  return `Time's up: ${collected.value} song${collected.value === 1 ? "" : "s"} collected`;
-});
+const collected = computed(() => lootCollected(round.value));
 </script>
 
 <template>
@@ -136,7 +138,7 @@ const headline = computed(() => {
             <PartyNumberInput step="1" :min="min" :max="max" :value="numbers[key]" @change="setNumber(key, $event.target as HTMLInputElement)" />
           </label>
         </div>
-        <p class="note">Each song is from a different anime. More songs make a bigger map.</p>
+        <p class="note">Each card is a whole series, and its song can come from any season. More songs make a bigger map.</p>
         <p class="note">{{ towerNote }}</p>
         <p v-if="playerCount > 0" class="note">
           {{ playerCount }} player{{ playerCount === 1 ? "" : "s" }} can collect up to {{ Math.min(numbers.titles, playerCount * numbers.carry) }} songs in all.
@@ -171,6 +173,12 @@ const headline = computed(() => {
         <p v-if="deckDeleted && !deck" class="problem">The deck used last time was deleted. Pick another.</p>
         <PartySongPicks v-model:difficulties="difficulties" v-model:popularity="popularity" :outside-library="outsideLibrary" />
 
+        <h3 class="heading">How the songs play</h3>
+        <div class="look">
+          <label class="check"><input type="checkbox" :checked="musicOnly" :disabled="busy" @change="changeMusicOnly($event.target as HTMLInputElement)" /> Music player only</label>
+          <p class="note">The collected songs play with the music player instead of their video. You can still reveal, blur or show the video on any song.</p>
+        </div>
+
         <div class="row">
           <button type="button" class="btn main" :disabled="busy || blocked !== null" @click="openBox">Drop everyone in the box</button>
           <span v-if="blocked" class="note">{{ blocked }}</span>
@@ -180,22 +188,26 @@ const headline = computed(() => {
     </template>
 
     <template v-else>
-      <p class="headline" role="status">{{ headline }}</p>
+      <p class="headline" role="status">{{ lootHeadline(status, round) }}</p>
       <p v-if="status.error" class="problem" role="alert">{{ status.error }} Close the box to change the choices.</p>
       <p v-else-if="status.phase !== 'preparing' && status.found < status.wanted" class="note">Only {{ status.found }} of the {{ status.wanted }} songs you asked for were found, so the box is smaller. Fewer filters or more difficulties give more.</p>
 
       <div class="row">
-        <button v-if="status.phase === 'preparing' || status.phase === 'ready'" type="button" class="btn main" :disabled="busy || status.phase !== 'ready' || !status.found" @click="send('start')">
+        <button v-if="status.phase === 'preparing' || status.phase === 'ready'" type="button" class="btn main" :disabled="busy || status.phase !== 'ready' || !status.found" @click="send({ op: 'start' })">
           Start ({{ clockLabel(status.seconds) }})
         </button>
-        <button v-if="status.phase === 'looting'" type="button" class="btn main" :disabled="busy" @click="send('finish')">Stop now</button>
+        <button v-if="status.phase === 'looting'" type="button" class="btn main" :disabled="busy" @click="send({ op: 'finish' })">Stop now</button>
         <template v-if="status.phase === 'over'">
           <button type="button" class="btn main" :disabled="busy || !collected" @click="startQuiz">Start the quiz</button>
-          <button type="button" class="btn" :disabled="busy" @click="send('open')">Loot again</button>
+          <button type="button" class="btn" :disabled="busy" @click="send({ op: 'open' })">Loot again</button>
         </template>
-        <button type="button" class="btn" :disabled="busy" @click="send('end')">Close the box</button>
+        <button type="button" class="btn" :disabled="busy" @click="send({ op: 'end' })">Close the box</button>
       </div>
 
+      <div class="look">
+        <label class="check"><input type="checkbox" :checked="musicOnly" :disabled="busy" @change="changeMusicOnly($event.target as HTMLInputElement)" /> Music player only</label>
+        <p class="note">The collected songs play with the music player instead of their video. You can still reveal, blur or show the video on any song.</p>
+      </div>
       <p v-if="status.phase === 'over'" class="note">
         {{ collected ? "The collected songs play next, in random order. Any song still waiting in the queue is removed." : "Nobody collected a song, so there is no quiz to play." }}
       </p>
@@ -321,6 +333,11 @@ const headline = computed(() => {
   gap: 8px;
   font-size: 14px;
   font-weight: 700;
+}
+
+.look {
+  display: grid;
+  gap: 4px;
 }
 
 .players {

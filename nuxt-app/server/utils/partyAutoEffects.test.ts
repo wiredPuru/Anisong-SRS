@@ -67,4 +67,14 @@ describe("automatic effects", () => {
     const kept = applyPartyCommand(applyPartyCommand(marked, { type: "effectsKeep", effects: blur }), { type: "next" });
     expect(kept.effects).toEqual({ ...NO_EFFECTS, muted: true });
   });
+
+  it("leaves a looted song on its music player, which the host can still change", () => {
+    const effects = { ...NO_EFFECTS, picture: "music" as const };
+    const looted = (token: string) => song(token, 3, { effects, effectsFrom: "auto", loot: { playerId: 1, bonus: 1, musicOnly: true } });
+    const state = withAutoEffects(game([song("t1", 3), looted("t2"), looted("t3")]), levelOf);
+    const second = applyPartyCommand(state, { type: "next" });
+    expect(second.effects.picture).toBe("music");
+    const blurred = { ...NO_EFFECTS, blur: 50 };
+    expect(applyPartyCommand(applyPartyCommand(second, { type: "effects", target: "next", effects: blurred }), { type: "next" }).effects).toEqual(blurred);
+  });
 });
