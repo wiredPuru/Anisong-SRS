@@ -55,6 +55,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   skip: "playback",
   addToDeck: "playback",
   exportSession: "playback",
+  saveSession: "playback",
   videos: "queue",
   setLists: "queue",
   looting: "queue",

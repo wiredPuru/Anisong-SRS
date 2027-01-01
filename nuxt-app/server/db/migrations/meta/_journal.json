@@ -526,6 +526,13 @@
       "when": 1798662932459,
       "tag": "0074_answer_card",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "6",
+      "when": 1798789647926,
+      "tag": "0075_party_session",
+      "breakpoints": true
     }
   ]
 }

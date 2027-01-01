@@ -16,7 +16,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes" | "layout";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "addToDeck" | "help" | "ambient" | "exportSession" | "library" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
+export type PaletteLocalId = "addToDeck" | "help" | "ambient" | "exportSession" | "saveSession" | "library" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -353,6 +353,15 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["log", "csv", "download", "history", "spreadsheet"],
     kind: "action",
     local: "exportSession",
+    available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),
+  },
+  {
+    id: "saveSession",
+    title: "Save session",
+    group: "Game",
+    keywords: ["keep", "history", "past sessions", "scores"],
+    kind: "action",
+    local: "saveSession",
     available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),
   },
   {

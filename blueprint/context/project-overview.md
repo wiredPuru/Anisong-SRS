@@ -3775,6 +3775,12 @@ amount that sets its share of the songs, in and outside the library. No
     answers while I play" (on by default, only while the host has a player) keeps song info, queue names and the others' answers hidden until
     the reveal (`partyHideAnswers.ts`).
 
+183. **Party sessions and stats** - added to `build-plan.md` 2026-12-31, in three sub-features.
+    - **183a. Save a session** - built 2026-12-31. A game is saved by itself on reaching "Thanks for playing", and any time with "Save session" (queue
+      header, More options, Shift+P; `POST /api/party/host/sessions`). One row per game in `party_session` (migration `0075`), updated by later
+      saves of the same game: its songs as the session log holds them, with what it takes to play them again (`replay`), and everyone's score
+      (`partySavedSessions.ts`). Resetting the scores starts a new game. A failed automatic save is only logged.
+
 ## Data model
 
 ### Listen request queue (session-only)

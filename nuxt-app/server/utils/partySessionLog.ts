@@ -5,6 +5,14 @@ import { teamEventEarned } from "./partyTeamEvent.ts";
 import { themeSlotType } from "./themeSlot.ts";
 import { TYPED_FIELDS, type TypedAnswer } from "./partyTyping.ts";
 
+/** What it takes to play a song again once its card is gone: where its clip was, or which saved video it was. */
+export interface PartySongReplay {
+  aniListId: number | null;
+  kind: "video" | "audio";
+  url: string | null;
+  videoId: string | null;
+}
+
 /** One song of the evening, kept after the queue it was in is gone. */
 export interface PartySessionSong {
   /** Goes up when the scores are reset, so a new round of games gets its own stats. */
@@ -25,6 +33,7 @@ export interface PartySessionSong {
   picks: Record<number, number>;
   buzzWinner: number | null;
   wrongBuzzes: number[];
+  replay: PartySongReplay;
 }
 
 /** Every song since the party server started. Never streamed: the host downloads it, and the results screen reads it. */
@@ -139,6 +148,12 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
     picks: from.choices && from.choices.question !== held?.question?.question ? from.choicePicks : { ...held?.picks, ...from.choicePicks },
     buzzWinner: from.buzz.winnerId ?? (heldWinner !== null && marks[heldWinner]?.anime !== undefined ? heldWinner : null),
     wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...from.buzz.lockedOut])],
+    replay: {
+      aniListId: item.aniListId ?? null,
+      kind: item.clip.kind,
+      url: item.clip.source.type === "remote" ? item.clip.source.url : null,
+      videoId: item.video?.id ?? null,
+    },
   };
   return { ...session, names: namesOf(from), songs: held ? session.songs.map((other, i) => (i === index ? song : other)) : [...session.songs, song] };
 }

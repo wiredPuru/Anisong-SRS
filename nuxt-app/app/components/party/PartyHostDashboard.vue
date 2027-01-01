@@ -231,6 +231,7 @@ async function jumpTo(command: Pick<PartyPaletteCommand, "id" | "target" | "kind
   if (command.kind === "jump") target.querySelector<HTMLElement>(FIELD_SELECTOR)?.focus({ preventScroll: true });
 }
 
+const sessionSave = usePartySessionSave();
 const addToDeckOpen = ref(false);
 const deckCard = computed(() => state.value?.queue[state.value.index]);
 watch(() => state.value?.currentToken, () => { addToDeckOpen.value = false; });
@@ -247,6 +248,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "teamEvent") teamEventOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
   else if (command.local === "exportSession") downloadSession();
+  else if (command.local === "saveSession") void sessionSave.save();
   else if (command.run && state.value) {
     const sent = command.run(state.value, actionContext());
     if (sent) send(sent);
@@ -321,6 +323,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
       <button v-if="lootChip" type="button" class="link-btn loot-chip" @click="lootingOpen = true">{{ lootChip }}</button>
       <PartyOnlineControl v-if="state" :state="state" />
       <span v-if="commandError && isHidden('transport') && temporary !== 'transport'" class="panel-error" role="alert">{{ commandError }}</span>
+      <span v-if="sessionSave.note.value" class="status-chip" role="status">{{ sessionSave.note.value }}</span>
       <span class="dashboard-spacer" />
       <button v-if="isHidden('pinned')" type="button" class="link-btn" @click="moreOpen = true">More options</button>
       <button type="button" class="link-btn" :aria-pressed="phoneOpen" title="See what a player sees on their phone" @click="togglePhone">Phone view: {{ phoneOpen ? "on" : "off" }}</button>
@@ -399,7 +402,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
               </section>
               <template v-else-if="id === 'queue' && state">
                 <section v-if="hasGame" class="panel queue-panel" data-palette-target="queue">
-                  <PartyQueueList :state="shown ?? state" :hiding="hiding" @jump="send({ type: 'jump', index: $event })" @command="send" />
+                  <PartyQueueList :state="shown ?? state" :hiding="hiding" @save-session="sessionSave.save()" @jump="send({ type: 'jump', index: $event })" @command="send" />
                 </section>
                 <p v-else class="panel panel-note queue-panel">The queue shows here once a game starts.</p>
               </template>

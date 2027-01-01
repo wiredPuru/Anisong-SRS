@@ -47,6 +47,7 @@ import { loadSavedRules, storeSavedRules } from "./partyRulesStore.ts";
 import type { EndlessPresetSettings } from "./partyEndlessPresets.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadKeptEffects, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeKeptEffects, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
+import { sessionExists, storeSession, toSavedSession } from "./partySavedSessions.ts";
 import { partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
 import { parentShowNames, type TypedAnswer } from "./partyTyping.ts";
@@ -862,6 +863,28 @@ function topUpEndless(): void {
 }
 
 // Any change can settle a vote: a new vote, but also a phone leaving.
+// The saved session of each game played since the server started, so saving one again updates it.
+const savedGames = new Map<number, number>();
+
+/** Saves the game being scored; false when nothing has been played in it. */
+export function savePartySession(): boolean {
+  const data = toSavedSession(state);
+  const { game } = state.session;
+  if (!data) return false;
+  savedGames.set(game, storeSession(savedGames.get(game) ?? null, data));
+  return true;
+}
+
+/** A game first saves when it ends. After that only its own save is kept up to date, and one the host deleted stays deleted. */
+function autoSaveSession(ended: boolean): void {
+  const known = savedGames.get(state.session.game);
+  try {
+    if (known === undefined ? ended : sessionExists(known)) savePartySession();
+  } catch (err) {
+    console.error("Could not save the party session", err);
+  }
+}
+
 function commit(changed: PartyGameState): void {
   const next = settleSkipVote(changed, state);
   if (next === state) return;
@@ -873,6 +896,8 @@ function commit(changed: PartyGameState): void {
   const skippingChanged = next.skipping !== state.skipping;
   const typingChanged = next.typingEnabled !== state.typingEnabled;
   const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects;
+  const ended = next.summaryVisible && !state.summaryVisible;
+  const endedOrCorrected = next.summaryVisible && (ended || next.session !== state.session || next.scoreboard.players !== state.scoreboard.players);
   if (next.keptEffects !== state.keptEffects) storeKeptEffects(next.keptEffects);
   state = next;
   if (moved) {
@@ -885,6 +910,7 @@ function commit(changed: PartyGameState): void {
   if (skippingChanged) scheduleSkip();
   countEndlessPlay();
   for (const listener of listeners) listener(state);
+  if (endedOrCorrected) autoSaveSession(ended);
   topUpEndless();
   if (moved) void fillCatalogFacts();
   if (moved || typingChanged) void loadTypingSeries();

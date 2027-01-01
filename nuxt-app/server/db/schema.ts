@@ -1,6 +1,7 @@
 import type { DiscoverSong } from "../utils/discoverRules.ts";
 import { sql } from "drizzle-orm";
 import { integer, real, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import type { SavedSessionData } from "../utils/partySavedSessions.ts";
 import type { PartySetSongData, SetListMissing } from "../utils/partySetLists.ts";
 import type { EndlessPresetSettings } from "../utils/partyEndlessPresets.ts";
 import type { AnimeSeason, AnimeTag } from "../lib/anilist.ts";
@@ -371,6 +372,15 @@ export const partySetSong = sqliteTable("party_set_song", {
   cardId: integer("card_id").references(() => card.id, { onDelete: "set null" }),
   /** The song as it was added, so it still plays without a card. */
   song: text("song", { mode: "json" }).$type<PartySetSongData>().notNull(),
+});
+
+// Party games kept after the server stops. `data` holds the songs, the players and who got what.
+export const partySession = sqliteTable("party_session", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  // Null shows the date instead.
+  name: text("name"),
+  playedAt: integer("played_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
+  data: text("data", { mode: "json" }).$type<SavedSessionData>().notNull(),
 });
 
 // Title card scans for party videos: where the picture shows the answer, and

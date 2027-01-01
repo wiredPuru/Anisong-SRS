@@ -19,7 +19,7 @@ function roundTag(item: QueueItem): string | null {
   if (item.specialRound === "loot") return item.lootOwner ? `Loot round · ${item.lootOwner}'s card` : "Loot round";
   return null;
 }
-const emit = defineEmits<{ jump: [index: number]; command: [command: PartyHostCommand] }>();
+const emit = defineEmits<{ saveSession: []; jump: [index: number]; command: [command: PartyHostCommand] }>();
 
 // Only songs still to come can move or go; the current one moves on with Next.
 const isUpcoming = (index: number) => index > props.state.index;
@@ -169,6 +169,7 @@ function endDrag() {
     <div class="queue-head">
       <h2 id="queue-title" class="queue-title">Queue</h2>
       <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Every song played, who scored, what for, and what they answered" @click="downloadSession">Export session</button>
+      <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Keep this game's songs and scores. It is also saved by itself at the end of the game" @click="emit('saveSession')">Save session</button>
       <button v-if="state.queue.length - state.index > 2" type="button" class="reroll-btn" title="Shuffle the songs still to come" @click="emit('command', { type: 'queueShuffle' })">
         &#8644; Shuffle upcoming
       </button>

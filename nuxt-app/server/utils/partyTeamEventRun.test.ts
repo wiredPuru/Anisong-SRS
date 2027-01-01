@@ -19,7 +19,7 @@ vi.mock("./partyLootSongs.ts", () => ({ findLootSongs: () => new Promise((give, 
 const { nameOwnTeam, openTeamEvent, reshuffleTeams, startTeamEvent } = await import("./partyTeamEventRun.ts");
 
 const SETUP = { category: { kind: "genre" as const, name: "Music" }, songs: 3, perTeam: 2 };
-const item = (n: number) => ({ token: `t${n}`, cardId: n, answer: {} }) as PartyQueueItem;
+const item = (n: number) => ({ token: `t${n}`, cardId: n, answer: {}, clip: { kind: "video", source: { type: "local", path: "a.webm" } } }) as PartyQueueItem;
 const groups = () => state().scoreboard.teams.map(({ id }) => state().scoreboard.players.filter((p) => p.teamId === id).map((p) => p.id).join("+")).sort().join(" ");
 
 beforeEach(() => {
