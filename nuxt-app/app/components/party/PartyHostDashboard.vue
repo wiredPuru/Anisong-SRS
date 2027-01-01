@@ -440,6 +440,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
       <template v-if="tab === 'round' && state">
         <section class="panel" data-palette-target="points"><PartyPointsPanel :state="state" @command="send" /></section>
+        <section class="panel" data-palette-target="buzzer"><PartyBuzzerPanel :state="state" @command="send" /></section>
         <section class="panel" data-palette-target="live"><PartyLivePanel :state="state" @command="send" /></section>
       </template>
       <template v-else-if="tab === 'screen' && state">
@@ -1131,11 +1132,11 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
   padding: 5px 9px;
 }
 
-.game-modes .panel-title {
 .slot-pinned > .strip-panel {
   padding: 5px 9px;
 }
 
+.game-modes .panel-title {
   margin: 0 auto 0 0;
   font-size: 15px;
 }

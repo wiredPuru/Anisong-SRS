@@ -70,6 +70,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   "panel-scoreboard": "scoreboard",
   "panel-rules": "scoreboard",
   "panel-points": "scoreboard",
+  "panel-buzzer": "scoreboard",
   "panel-join": "scoreboard",
 };
 

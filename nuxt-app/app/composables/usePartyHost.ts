@@ -186,6 +186,8 @@ export interface PartyHostState {
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
   coolingDown: number[];
   buzzLocks: number[];
+  buzzHolds: number[];
+  buzzedRight: number[];
   skipGrants: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
@@ -257,7 +259,7 @@ export type PartyHostCommand =
   | { type: "songVolume"; volume: number }
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
-  | { type: "buzzLock"; id?: number }
+  | { type: "buzzLock"; id?: number; hold?: boolean }
   | { type: "skipGrant"; id: number; enabled: boolean }
   | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }

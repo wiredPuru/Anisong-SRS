@@ -116,9 +116,15 @@ function buzzBadge(id: number): string | null {
   return place > 0 ? `Buzzed #${place + 1}` : place === 0 ? "Buzzed" : null;
 }
 function buzzerLocked(id: number) {
-  const { buzzLocks, buzz, coolingDown } = props.state;
-  return buzzLocks.includes(id) || coolingDown.includes(id) || (buzz.lockedOut.includes(id) && (buzz.playerId !== null || !isVideo.value));
+  const { buzzLocks, buzz, buzzedRight, coolingDown, options } = props.state;
+  if (buzzedRight.includes(id) && options.buzzLock.mode === "song") return true;
+  return buzzLocks.includes(id) || coolingDown.includes(id) || (buzz.lockedOut.includes(id) && (buzz.playerId !== null || (!isVideo.value && options.buzzLock.mode === "song")));
 }
+/** A lock held until unlocked works at any time; the others belong to the song being guessed. */
+const buzzerHeldByHost = (id: number) => props.state.buzzHolds.includes(id);
+const showsLocks = (player: { id: number; phone: boolean }) => player.phone && props.state.buzzerEnabled;
+const lockable = computed(() => props.state.phase === "guessing" && props.state.currentToken !== null);
+const isLocked = (id: number) => buzzerHeldByHost(id) || (lockable.value && buzzerLocked(id));
 function resetBuzzer(id: number) {
   buzzed.value = buzzed.value.filter((other) => other !== id);
   emit("command", { type: "buzzReset", id });
@@ -238,7 +244,7 @@ function resetScores() {
         type="button"
         class="buzz-reset"
         :disabled="!buzzersUsed(state)"
-        title="Clears everyone's buzz on this song, so they can all buzz again. Scores stay."
+        title="Clears everyone's buzz on this song, so they can all buzz again. Scores stay, and so do buzzers you locked until you unlock them."
         @click="emit('command', { type: 'buzzReset' })"
       >
         Reset buzzers
@@ -291,12 +297,25 @@ function resetScores() {
             :aria-label="player.connected ? 'Phone connected' : 'Phone offline'"
             :title="player.connected ? 'Phone connected' : 'Phone offline'"
           />
-          <button v-if="player.phone && state.buzzerEnabled && state.phase === 'guessing'" type="button" class="mark permission"
-            :class="{ on: buzzerLocked(player.id) }" :aria-pressed="buzzerLocked(player.id)"
-            :title="(buzzerLocked(player.id) ? 'Unlock buzzer for ' : 'Lock buzzer for ') + player.name"
-            @click="buzzerLocked(player.id) ? resetBuzzer(player.id) : emit('command', { type: 'buzzLock', id: player.id })">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path :d="buzzerLocked(player.id) ? 'M8 10V7a4 4 0 018 0v3' : 'M8 10V7a4 4 0 018 0'"/></svg>
+          <button v-if="showsLocks(player) && isLocked(player.id)" type="button" class="mark permission lock on" aria-pressed="true"
+            :title="buzzerHeldByHost(player.id) ? `${player.name}'s buzzer is locked until you unlock it. Click to unlock.` : `Unlock ${player.name}'s buzzer`"
+            :aria-label="`Unlock ${player.name}'s buzzer`"
+            @click="resetBuzzer(player.id)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>
+            <span v-if="buzzerHeldByHost(player.id)" aria-hidden="true">∞</span>
           </button>
+          <template v-else-if="showsLocks(player)">
+            <button v-if="lockable" type="button" class="mark permission lock" :title="`Lock ${player.name}'s buzzer for this song`" :aria-label="`Lock ${player.name}'s buzzer for this song`"
+              @click="emit('command', { type: 'buzzLock', id: player.id })">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0"/></svg>
+              <span aria-hidden="true">1</span>
+            </button>
+            <button type="button" class="mark permission lock" :title="`Lock ${player.name}'s buzzer until you unlock it`" :aria-label="`Lock ${player.name}'s buzzer until you unlock it`"
+              @click="emit('command', { type: 'buzzLock', id: player.id, hold: true })">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0"/></svg>
+              <span aria-hidden="true">∞</span>
+            </button>
+          </template>
           <button v-if="player.phone && state.currentToken && !isVideo && !state.summaryVisible && !state.loot" type="button" class="mark permission"
             :class="{ on: state.skipGrants.includes(player.id) }" :aria-pressed="state.skipGrants.includes(player.id)"
             :title="(state.skipGrants.includes(player.id) ? 'Revoke skip for ' : 'Allow skipping this song for ') + player.name"
@@ -339,7 +358,7 @@ function resetScores() {
             :title="`Lets ${player.name} buzz again. Nobody else's buzz changes, and scores stay.`"
             @click="resetBuzzer(player.id)"
           >
-            Reset buzzer
+            {{ buzzerHeldByHost(player.id) ? "Unlock buzzer" : "Reset buzzer" }}
           </button>
           <form class="rename" @submit.prevent="saveRename">
             <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
@@ -732,6 +751,15 @@ button.score:hover {
   place-items: center;
   width: 24px;
   padding: 0;
+}
+
+.permission.lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: auto;
+  padding: 0 4px;
 }
 
 .permission svg {

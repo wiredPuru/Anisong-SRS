@@ -402,6 +402,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   jump("now-playing", "Now playing", ["current song", "transport"]),
   jump("scoreboard", "Scoreboard", ["players", "scores", "teams"]),
   jump("rules", "Rules", ["game rules"], { tab: "screen" }),
+  jump("buzzer", "Buzzer lock", ["wrong buzz", "lockout", "time out", "wait", "cooldown", "seconds"], { tab: "round" }),
   jump("points", "Point values", ["points", "worth", "scoring", "amq", "multiple choice"], { tab: "round" }),
   jump("live", "Help this song", ["hints", "clues", "live"], { tab: "round" }),
   jump("effects", "Effects", ["screen effects", "picture"]),

@@ -12,6 +12,7 @@ export interface PartyOptions {
   rulesSize: number;
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
+  buzzLock: { mode: "song" | "time"; seconds: number };
   randomBubbles: boolean;
   autoEffects: { enabled: boolean; levels: Record<AutoLevel, AutoEffect> };
 }
@@ -22,6 +23,7 @@ export interface PartyThemeNote {
 
 export const DEFAULT_BUBBLES: PartyBubbles = { speed: 100, size: 100, count: 100, pulse: 0 };
 export const SONG_PART_RANGE = { min: 5, max: 300 };
+export const BUZZ_LOCK_RANGE = { min: 1, max: 120 };
 export const RULES_SIZE_RANGE = { min: 40, max: 150 };
 
 export const BUBBLE_SLIDERS: readonly { id: keyof PartyBubbles; label: string; min: number; max: number }[] = [

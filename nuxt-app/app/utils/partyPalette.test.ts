@@ -50,6 +50,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
       "Now playing",
       "Scoreboard",
       "Rules",
+      "Buzzer lock",
       "Point values",
       "Help this song",
       "Effects",

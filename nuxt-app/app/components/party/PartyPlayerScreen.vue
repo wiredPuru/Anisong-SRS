@@ -89,7 +89,7 @@ const answerKey = computed(() => {
 });
 
 const buzzerText = computed(() => {
-  const { answering, place } = state.value!.buzzer;
+  const { answering, place, lockReason } = state.value!.buzzer;
   switch (stage.value) {
     case "mine":
       return { title: "You buzzed!", note: "Say your answer out loud." };
@@ -98,6 +98,8 @@ const buzzerText = computed(() => {
     case "other":
       return { title: "Hang on", note: `${answering} is answering.` };
     case "locked":
+      if (lockReason === "host") return { title: "Buzzer locked", note: "The host locked your buzzer." };
+      if (lockReason === "right") return { title: "Nice!", note: `You already got this ${roundWord.value}.` };
       return { title: "Not this one", note: `Wait for the next ${roundWord.value}.` };
     case "cooling":
       return { title: `Wait ${cooldownLeft.value}`, note: "You just answered. You can buzz again in a moment." };

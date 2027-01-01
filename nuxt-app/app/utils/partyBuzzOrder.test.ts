@@ -28,3 +28,12 @@ it("knows whose buzz can be reset, waits after a video's answer included", () =>
   expect([1, 2, 3, 4, 5].map((id) => buzzerHeld(state, id))).toEqual([true, true, true, true, false]);
   expect(buzzersUsed({ phase: "guessing", coolingDown: [4], buzz: { playerId: null, waiting: [], lockedOut: [], winnerId: 4 } })).toBe(true);
 });
+
+it("leaves a lock held until unlocked out of Reset buzzers, but lets that player be unlocked any time", () => {
+  const none = { playerId: null, waiting: [], lockedOut: [], winnerId: null };
+  const held = { phase: "revealed" as const, coolingDown: [], buzz: none, buzzLocks: [1], buzzHolds: [1] };
+  expect(buzzersUsed({ ...held, phase: "guessing" })).toBe(false);
+  expect(buzzersUsed({ ...held, phase: "guessing", buzzLocks: [1, 2] })).toBe(true);
+  expect(buzzerHeld(held, 1)).toBe(true);
+  expect(buzzersUsed({ ...held, phase: "guessing", buzzedRight: [3] })).toBe(true);
+});

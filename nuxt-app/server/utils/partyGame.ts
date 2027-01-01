@@ -364,6 +364,10 @@ export interface PartyGameState {
   buzzCooldowns: Record<number, number>;
   lockAll: boolean;
   manualLocks: Record<number, boolean>;
+  /** Players the host locked until the host unlocks them, whatever song is on. */
+  heldLocks: number[];
+  /** Who got this song right from a buzz; with a song-long lock they are done too. */
+  buzzedRight: number[];
   skipGrants: number[];
   /** AMQ mode: phones type their answers instead of buzzing. */
   typingEnabled: boolean;
@@ -480,7 +484,7 @@ export type PartyCommand =
   | { type: "joinInfo"; visible: boolean }
   | { type: "rules"; text: string; colors?: RuleColor[] }
   | { type: "buzzer"; enabled: boolean }
-  | { type: "buzzLock"; id?: number }
+  | { type: "buzzLock"; id?: number; hold?: boolean }
   | { type: "skipGrant"; id: number; enabled: boolean }
   | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }
@@ -624,6 +628,7 @@ export interface PartyPlayerState {
     /** Place in line behind the player answering; 1 is next. */
     place: number | null;
     lockedOut: boolean;
+    lockReason: "host" | "right" | "wrong" | null;
     /** Milliseconds until they may buzz again after answering; 0 when they need not wait. */
     cooldownMs: number;
     winner: string | null;
@@ -717,6 +722,9 @@ export interface PartyHostState {
   /** Players waiting to buzz again after answering. */
   coolingDown: number[];
   buzzLocks: number[];
+  /** The ones in `buzzLocks` that last until the host unlocks them. */
+  buzzHolds: number[];
+  buzzedRight: number[];
   skipGrants: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
@@ -803,7 +811,7 @@ export function initialPartyState(
   version = 0,
   effects: PartyEffects = NO_EFFECTS,
   lightning: PartyLightning | null = null,
-  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "ruleColors" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "shotSeq" | "keptEffects" | "choiceCategory" | "session"> = {
+  kept: Pick<PartyGameState, "scoreboard" | "nextPlayerId" | "music" | "songVolume" | "joinInfoVisible" | "rules" | "ruleColors" | "buzzerEnabled" | "typingEnabled" | "points" | "endless" | "revealFields" | "autoAdvance" | "scoresOnReveal" | "voteSkip" | "options" | "displayTheme" | "censorSettings" | "skipSeq" | "shotSeq" | "keptEffects" | "choiceCategory" | "session" | "heldLocks"> = {
     scoreboard: { players: [], teams: [], nextTeamId: 1, visible: false },
     nextPlayerId: 1,
     music: DEFAULT_MUSIC,
@@ -827,6 +835,7 @@ export function initialPartyState(
     keptEffects: null,
     choiceCategory: "title",
     session: EMPTY_SESSION,
+    heldLocks: [],
   },
 ): PartyGameState {
   return {
@@ -864,6 +873,7 @@ export function initialPartyState(
     buzzCooldowns: {},
     lockAll: false,
     manualLocks: {},
+    buzzedRight: [],
     skipGrants: [],
     awards: {},
     marks: {},
@@ -974,9 +984,11 @@ export function parsePartyCommand(body: unknown): PartyCommand | { error: string
     }
     case "buzzLock":
     case "buzzReset": {
-      const { id } = body as { id?: unknown };
+      const { id, hold } = body as { id?: unknown; hold?: unknown };
+      if (hold !== undefined && (type !== "buzzLock" || typeof hold !== "boolean" || id === undefined)) return { error: "hold needs a player id and a boolean" };
       if (id === undefined) return { type };
-      return Number.isSafeInteger(id) ? { type, id: id as number } : { error: "id must be a player id" };
+      if (!Number.isSafeInteger(id)) return { error: "id must be a player id" };
+      return type === "buzzLock" && hold ? { type, id: id as number, hold } : { type, id: id as number };
     }
     case "jump": {
       const { index } = body as { index?: unknown };
@@ -1384,20 +1396,22 @@ function nextInLine(buzz: PartyBuzz): PartyBuzz {
   return { ...buzz, playerId: next, waiting };
 }
 
-/** Seconds a player who answered wrong sits out, or null when it is for the rest of the song. */
+/** Seconds a player who answered sits out, or null when it is for the rest of the song. */
 function rebuzzSeconds(state: PartyGameState): number | null {
   if (currentPartyItem(state)?.video) return state.points.other.cooldown;
-  return null;
+  return state.options.buzzLock.mode === "time" ? state.options.buzzLock.seconds : null;
 }
 
-/** Out of the running: for the rest of a song, or with a timed wait only until everyone in line has answered. */
 function manuallyLocked(state: PartyGameState, id: number): boolean {
-  return state.manualLocks[id] ?? state.lockAll;
+  return state.heldLocks.includes(id) || (state.manualLocks[id] ?? state.lockAll);
 }
 
-function isLockedOut(state: PartyGameState, playerId: number): boolean {
-  if (manuallyLocked(state, playerId)) return true;
-  return state.buzz.lockedOut.includes(playerId) && (rebuzzSeconds(state) === null || state.buzz.playerId !== null);
+/** Why a player is out of the running: for the rest of a song, or with a timed wait only until everyone in line has answered. */
+function lockReason(state: PartyGameState, playerId: number): "host" | "right" | "wrong" | null {
+  if (manuallyLocked(state, playerId)) return "host";
+  const wholeSong = rebuzzSeconds(state) === null;
+  if (wholeSong && state.buzzedRight.includes(playerId)) return "right";
+  return state.buzz.lockedOut.includes(playerId) && (wholeSong || state.buzz.playerId !== null) ? "wrong" : null;
 }
 
 /** Whether this player may buzz in right now, to answer or to get in line behind someone answering. */
@@ -1413,7 +1427,7 @@ export function canBuzz(state: PartyGameState, playerId: number): boolean {
     currentPartyItem(state) !== null &&
     state.buzz.playerId !== playerId &&
     !state.buzz.waiting.includes(playerId) &&
-    !isLockedOut(state, playerId) &&
+    lockReason(state, playerId) === null &&
     state.buzzCooldowns[playerId] === undefined &&
     state.scoreboard.players.some((p) => p.id === playerId)
   );
@@ -1452,13 +1466,13 @@ function choiceWorth(state: PartyGameState, playerId: number): number {
   return choiceEarned(state, playerId)?.points ?? (isNameCategory(category) ? state.points.choices[category] : state.points.numbers[category].closest);
 }
 
-/** Once it plays on, everyone who just answered waits before buzzing again, unless a wrong buzz sits out the whole song. */
+/** Once it plays on, everyone who just answered waits before buzzing again, unless a buzz is good for the whole song. */
 function coolDown(state: PartyGameState, playerIds: number[], now: number): PartyGameState {
   const until = now + (rebuzzSeconds(state) ?? 0) * 1000;
   return until > now ? { ...state, buzzCooldowns: { ...state.buzzCooldowns, ...Object.fromEntries(playerIds.map((id) => [id, until])) } } : state;
 }
 
-/** Release the whole queue without scoring a wrong answer. Late joiners follow the same lock. */
+/** Release the whole queue without scoring a wrong answer. Late joiners follow the same lock; players the host locked for good stay locked. */
 function resetAllBuzzers(state: PartyGameState, lockAll: boolean): PartyGameState {
   return {
     ...state,
@@ -1467,18 +1481,20 @@ function resetAllBuzzers(state: PartyGameState, lockAll: boolean): PartyGameStat
     buzzCooldowns: {},
     lockAll,
     manualLocks: {},
+    buzzedRight: [],
   };
 }
 
-/** Takes back one player's buzz, wrong answer or wait, so they can buzz again; nobody else's changes. */
-function resetBuzzer(state: PartyGameState, id: number, now: number): PartyGameState {
+/** Takes back one player's buzz, answer, wait or lock, so they can buzz again; nobody else's changes. */
+function resetBuzzer(before: PartyGameState, id: number, now: number): PartyGameState {
+  const state = before.heldLocks.includes(id) ? { ...before, heldLocks: before.heldLocks.filter((other) => other !== id) } : before;
   const { buzz } = state;
   const answering = buzz.playerId === id;
-  const held = manuallyLocked(state, id) || answering || buzz.waiting.includes(id) || buzz.lockedOut.includes(id) || state.buzzCooldowns[id] !== undefined;
+  const held = manuallyLocked(state, id) || answering || buzz.waiting.includes(id) || buzz.lockedOut.includes(id) || state.buzzedRight.includes(id) || state.buzzCooldowns[id] !== undefined;
   if (state.phase !== "guessing" || !held) return state;
   const without = { ...buzz, waiting: buzz.waiting.filter((other) => other !== id), lockedOut: buzz.lockedOut.filter((other) => other !== id) };
   const { [id]: _over, ...buzzCooldowns } = state.buzzCooldowns;
-  const after = { ...state, manualLocks: { ...state.manualLocks, [id]: false }, buzz: answering ? nextInLine(without) : without, buzzCooldowns };
+  const after = { ...state, manualLocks: { ...state.manualLocks, [id]: false }, buzzedRight: state.buzzedRight.filter((other) => other !== id), buzz: answering ? nextInLine(without) : without, buzzCooldowns };
   if (!answering || after.buzz.playerId !== null) return after;
   return coolDown({ ...after, playing: true }, without.lockedOut, now);
 }
@@ -1489,8 +1505,8 @@ function answerBuzz(before: PartyGameState, after: PartyGameState, now: number):
   const gained = id !== null && (after.roundPoints[id] ?? 0) > (before.roundPoints[id] ?? 0);
   if (!gained || after.phase !== "guessing") return after;
   if (currentPartyItem(after)?.video) return { ...coolDown(after, [...after.buzz.lockedOut, id], now), playing: true, buzz: { ...NO_BUZZ, winnerId: id } };
-  const playsOn = { ...after, playing: true, buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
-  return coolDown(playsOn, after.buzz.lockedOut, now);
+  const playsOn = { ...after, playing: true, buzzedRight: [...after.buzzedRight, id], buzz: { ...after.buzz, playerId: null, waiting: [], winnerId: after.buzz.winnerId ?? id } };
+  return coolDown(playsOn, [...after.buzz.lockedOut, id], now);
 }
 
 /** Playing on past whoever is answering is the host's no. */
@@ -1938,6 +1954,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     buzzCooldowns: {},
     lockAll: false,
     manualLocks: {},
+    buzzedRight: [],
     skipGrants: [],
     typed: {},
     typedReady: [],
@@ -2206,6 +2223,12 @@ export function applyPartyCommand(
       }
       break;
     case "buzzLock":
+      if (command.id !== undefined && command.hold) {
+        if (!state.scoreboard.players.some((p) => p.id === command.id) || state.heldLocks.includes(command.id)) break;
+        const released = resetBuzzer(state, command.id, now());
+        next = { ...released, heldLocks: [...released.heldLocks, command.id] };
+        break;
+      }
       if (!hasItem || !state.buzzerEnabled || state.phase !== "guessing") break;
       if (command.id === undefined) {
         // Shift+G toggles the song-wide lock, regardless of individual overrides.
@@ -2217,7 +2240,7 @@ export function applyPartyCommand(
       break;
     case "buzzReset":
       if (command.id !== undefined) next = resetBuzzer(state, command.id, now());
-      else if (state.phase === "guessing" && (state.lockAll || Object.values(state.manualLocks).some(Boolean) || !isFreshBuzz(state.buzz) || Object.keys(state.buzzCooldowns).length)) {
+      else if (state.phase === "guessing" && (state.lockAll || Object.values(state.manualLocks).some(Boolean) || state.buzzedRight.length || !isFreshBuzz(state.buzz) || Object.keys(state.buzzCooldowns).length)) {
         // Playback only stopped for whoever was answering, so it carries on.
         next = resetAllBuzzers(state, false);
       }
@@ -2316,6 +2339,7 @@ export function applyPartyCommand(
           buzzerEnabled: state.buzzerEnabled,
           typingEnabled: state.typingEnabled,
           points: state.points,
+          heldLocks: state.heldLocks,
           // End game ends an endless queue too; otherwise it would refill at once.
           endless: null,
           revealFields: state.revealFields,
@@ -2792,7 +2816,8 @@ export function toPlayerState(state: PartyGameState, playerId: number, now = Dat
       answering: playerName(state, state.buzz.playerId),
       answeringIsMe: state.buzz.playerId === playerId,
       place: state.buzz.waiting.includes(playerId) ? state.buzz.waiting.indexOf(playerId) + 1 : null,
-      lockedOut: isLockedOut(state, playerId),
+      lockedOut: lockReason(state, playerId) !== null,
+      lockReason: lockReason(state, playerId),
       cooldownMs: Math.max(0, (state.buzzCooldowns[playerId] ?? 0) - now),
       winner: playerName(state, state.buzz.winnerId),
     },
@@ -2961,6 +2986,8 @@ export function toHostState(state: PartyGameState): PartyHostState {
     censorSettings: state.censorSettings,
     buzz: state.buzz,
     buzzLocks: state.scoreboard.players.filter((p) => manuallyLocked(state, p.id)).map((p) => p.id),
+    buzzHolds: state.heldLocks,
+    buzzedRight: state.buzzedRight,
     skipGrants: state.skipGrants,
     coolingDown: Object.keys(state.buzzCooldowns).map(Number),
     roundPoints: item ? listRoundPoints(state) : [],

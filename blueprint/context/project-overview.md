@@ -3296,7 +3296,7 @@ amount that sets its share of the songs, in and outside the library. No
     (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
     written ahead), topped up or replaced by library names when it is offline or
     fails. Right picks score on the reveal; the right index stays on the server
-    until then. Shift+G locks all buzzers for this song. Press it again to reset them.
+    until then. Shift+G locks all buzzers for this song. Press it again to reset them (buzzer rules: 154).
     L toggles the current song’s music player. Shift+B, X, V, L and M switch blur, pixelate, bubbles, music
     player and mute for the next song only (`partyNextEffects.ts`), and Shift with
     any other letter no longer acts on the current song. V clears effects on the current song only.
@@ -3503,7 +3503,10 @@ amount that sets its share of the songs, in and outside the library. No
     - **AMQ mode:** the parent series is enough ("Mob Psycho 100" for its third season), a wrong
       season by name is not; several artists go in one box with commas, and a wrong one loses the
       point; the overall number counts too. Every multiple choice pick can change until the reveal.
-    - **Options** (`PartyOptions`, `party_settings.options`, migration `0059`): an automatic
+    - **Options** (`PartyOptions`, `party_settings.options`, migration `0059`): buzzer lock (Settings > Round). Whoever
+      buzzes, right or wrong, is done until the next song (the default), or waits a set 1 to 120 seconds (`buzzLock`). On the
+      scoreboard the host can also lock one player's buzzer for this song (`manualLocks`) or until the host unlocks it (`heldLocks`),
+      which outlasts songs, Reset buzzers, Shift+G and End game, but not a restart. Also: an automatic
       effect per difficulty by AniList popularity (`partyAutoEffects.ts`, Settings > Screen, off by
       default), which anything the host sets for a song beats; bubble speed, size, count and
       pulse, changed live in Effects, and still while the song is stopped (a buzz or a pause); song and artist colors on the display and host panel (off by
@@ -3745,13 +3748,13 @@ amount that sets its share of the songs, in and outside the library. No
     first suggestion is highlighted as you type an anime, song or artist (`useEnterPicksTop`), so Enter fills it in and Enter again
     submits. Anime suggestions then come most popular first, so "kaguya" gives Kaguya-sama. A name typed in full is left alone, Esc keeps the typed text, and Enter pressed while suggestions load picks once they arrive.
 
-## Data model
-
-### Listen request queue (session-only)
 178. **Thin quick controls and pinned section** - built 2026-12-31. Quick controls on `/party/host` is one slim row: the pins scroll
     sideways (wheel, trackpad or touch), fading at an edge that has more, and More... stays at the end. Its height can no longer be
     dragged. More options starts with Pinned, where a click on one unpins it. Client only.
 
+## Data model
+
+### Listen request queue (session-only)
 
 - Original deck playlist and its position, kept in memory so requests
   can finish and the same playlist can continue in its existing order.

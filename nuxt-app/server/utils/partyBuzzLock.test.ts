@@ -49,6 +49,66 @@ describe("buzzer lock", () => {
   });
 });
 
+describe("a timed buzzer lock", () => {
+  const timed = { buzzLock: { mode: "time" as const, seconds: 7 } };
+
+  it("counts down for right and wrong answers alike, then lets them buzz again", () => {
+    for (const answer of [{ type: "play" }, { type: "score", op: "adjust", id: 1, delta: 1 }] as Command[]) {
+      const answered = run(game(timed), { type: "play" }, buzz(1), answer);
+      expect(answered).toMatchObject({ playing: true, buzzCooldowns: { 1: 8000 } });
+      expect(toPlayerState(answered, 1, 2000).buzzer).toMatchObject({ canBuzz: false, lockedOut: false, cooldownMs: 6000 });
+      expect(run(answered, buzz(2)).buzz.playerId).toBe(2);
+      const over = run(answered, { type: "cooldownOver", now: 8000 });
+      expect(run(over, buzz(1)).buzz).toMatchObject({ playerId: 1, lockedOut: [] });
+    }
+  });
+
+  it("starts the wait only once the line is through", () => {
+    const line = run(game(timed), { type: "play" }, buzz(1), buzz(2), { type: "play" });
+    expect(line).toMatchObject({ playing: false, buzzCooldowns: {}, buzz: { playerId: 2, lockedOut: [1] } });
+    expect(run(line, { type: "play" }).buzzCooldowns).toEqual({ 1: 8000, 2: 8000 });
+  });
+});
+
+describe("a right answer with a song-long lock", () => {
+  it("uses up that player's buzz until the next song or a reset", () => {
+    const right = run(game(), { type: "play" }, buzz(1), { type: "score", op: "adjust", id: 1, delta: 1 });
+    expect(toPlayerState(right, 1).buzzer).toMatchObject({ canBuzz: false, lockReason: "right" });
+    expect(toPlayerState(right, 2).buzzer.canBuzz).toBe(true);
+    for (const command of [{ type: "next" }, { type: "buzzReset" }, { type: "buzzReset", id: 1 }] as Command[]) {
+      expect(toPlayerState(run(right, command), 1).buzzer.canBuzz, JSON.stringify(command)).toBe(true);
+    }
+  });
+});
+
+describe("a lock held until the host unlocks it", () => {
+  const hold = { type: "buzzLock", id: 1, hold: true } as const;
+
+  it("outlasts songs, Reset buzzers, Shift+G and End game, and only that player's unlock ends it", () => {
+    const held = run(game(), hold);
+    for (const commands of [[{ type: "next" }], [{ type: "buzzReset" }], [{ type: "buzzLock" }, { type: "buzzLock" }], [{ type: "clear" }]] as Command[][]) {
+      expect(toHostState(run(held, ...commands))).toMatchObject({ buzzHolds: [1], buzzLocks: [1] });
+    }
+    expect(toPlayerState(run(held, { type: "next" }), 1).buzzer).toMatchObject({ canBuzz: false, lockReason: "host" });
+    expect(toPlayerState(run(held, { type: "next" }), 2).buzzer.canBuzz).toBe(true);
+    expect(toPlayerState(run(held, { type: "next" }, { type: "buzzReset", id: 1 }), 1).buzzer.canBuzz).toBe(true);
+  });
+
+  it("can be set and lifted after the reveal, and passes a buzz on", () => {
+    const revealed = run(game(), { type: "reveal" }, hold);
+    expect(revealed.heldLocks).toEqual([1]);
+    expect(run(revealed, { type: "buzzReset", id: 1 }).heldLocks).toEqual([]);
+    expect(run(game(), { type: "play" }, buzz(1), buzz(2), hold)).toMatchObject({ buzz: { playerId: 2, lockedOut: [] }, heldLocks: [1] });
+    expect(run(game(), { ...hold, id: 9 }).heldLocks).toEqual([]);
+  });
+
+  it("is only accepted for one player", () => {
+    expect(parsePartyCommand({ ...hold })).toEqual(hold);
+    expect(parsePartyCommand({ type: "buzzLock", hold: true })).toHaveProperty("error");
+    expect(parsePartyCommand({ type: "buzzReset", id: 1, hold: true })).toHaveProperty("error");
+  });
+});
+
 describe("clearing the queue", () => {
   it("drops every song still to come, hand-added ones too, and keeps the one on screen", () => {
     const state = run(game(), { type: "next" });

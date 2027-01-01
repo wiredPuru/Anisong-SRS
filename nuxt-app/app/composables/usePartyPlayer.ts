@@ -57,6 +57,7 @@ export interface PartyPlayerState {
     answeringIsMe: boolean;
     place: number | null;
     lockedOut: boolean;
+    lockReason: "host" | "right" | "wrong" | null;
     cooldownMs: number;
     winner: string | null;
   };
