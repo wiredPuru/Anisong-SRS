@@ -3748,6 +3748,10 @@ amount that sets its share of the songs, in and outside the library. No
 ## Data model
 
 ### Listen request queue (session-only)
+178. **Thin quick controls and pinned section** - built 2026-12-31. Quick controls on `/party/host` is one slim row: the pins scroll
+    sideways (wheel, trackpad or touch), fading at an edge that has more, and More... stays at the end. Its height can no longer be
+    dragged. More options starts with Pinned, where a click on one unpins it. Client only.
+
 
 - Original deck playlist and its position, kept in memory so requests
   can finish and the same playlist can continue in its existing order.
