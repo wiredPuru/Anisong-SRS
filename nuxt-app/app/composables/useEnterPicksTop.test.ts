@@ -17,13 +17,15 @@ function setup(found: string[], enabled = true) {
     const search = vi.fn(async () => found);
     const state = useAnswerSearch<string>({ search, key: (name) => name, errorMessage: "no" });
     const chosen: string[] = [];
+    const settled = vi.fn();
     const { holdEnter } = useEnterPicksTop<string>({
       enabled: () => enabled, query, results: state.results, loading: state.loading, open, active,
       names: (name) => [name],
+      settled,
       choose: (name) => { chosen.push(name); query.value = name; open.value = false; state.reset(); },
     });
     async function type(text: string) { query.value = text; open.value = true; state.update(text); await nextTick(); }
-    return { open, active, chosen, search, holdEnter, type, arrive: () => vi.advanceTimersByTimeAsync(250) };
+    return { open, active, chosen, settled, search, holdEnter, type, arrive: () => vi.advanceTimersByTimeAsync(250) };
   })!;
 }
 
@@ -65,6 +67,17 @@ describe("useEnterPicksTop", () => {
     const none = setup([]);
     await none.type("mad"); none.holdEnter(); await none.arrive();
     expect(none.chosen).toEqual([]);
+  });
+
+  it("says once when a held Enter is answered, even with nothing found, but not after the list closes", async () => {
+    for (const found of [["Madoka"], []]) {
+      const box = setup(found);
+      await box.type("mad"); box.holdEnter(); await box.arrive();
+      expect(box.settled).toHaveBeenCalledTimes(1);
+    }
+    const closed = setup(["Madoka"]);
+    await closed.type("mad"); closed.holdEnter(); closed.open.value = false; await closed.arrive();
+    expect(closed.settled).not.toHaveBeenCalled();
   });
 
   it("never holds Enter when turned off", async () => {

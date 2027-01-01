@@ -13,6 +13,7 @@ const input = ref<HTMLInputElement | null>(null);
 const results = ref<string[]>([]);
 const open = ref(false);
 const active = ref(-1);
+const loading = ref(false);
 const composing = ref(false);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let request = 0;
@@ -23,6 +24,7 @@ const searched = computed(() => (isList.value ? lastPart(text.value) : text.valu
 function clear() {
   if (timer) clearTimeout(timer);
   request += 1;
+  loading.value = false;
   results.value = [];
   active.value = -1;
 }
@@ -33,12 +35,16 @@ function search() {
   const query = searched.value;
   if (query.length < 2) return clear();
   const run = ++request;
+  loading.value = true;
   timer = setTimeout(async () => {
     try {
       const found = await $fetch<{ results: string[] }>("/api/party/player/suggest", { query: { field: props.field, q: query } });
       if (run === request) results.value = found.results;
     } catch {
       // Suggestions are only a help; what was typed still counts.
+      if (run === request) results.value = [];
+    } finally {
+      if (run === request) loading.value = false;
     }
   }, SEARCH_DELAY_MS);
 }
@@ -54,6 +60,13 @@ function choose(name: string) {
   clear();
 }
 
+const { holdEnter } = useEnterPicksTop<string>({
+  enabled: () => true, query: searched, results, loading, open, active,
+  names: (name) => [name],
+  choose,
+  settled: () => emit("enter"),
+});
+
 function onKeydown(event: KeyboardEvent) {
   if (event.isComposing || composing.value) return;
   if (event.key === "Escape") open.value = false;
@@ -65,6 +78,7 @@ function onKeydown(event: KeyboardEvent) {
     void nextTick(() => document.getElementById(`${listId}-${active.value}`)?.scrollIntoView({ block: "nearest" }));
   } else if (event.key === "Enter") {
     event.preventDefault();
+    if (event.repeat || holdEnter()) return;
     const picked = open.value ? results.value[active.value] : undefined;
     if (picked) choose(picked);
     open.value = false;

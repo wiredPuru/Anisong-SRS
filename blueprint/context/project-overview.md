@@ -3324,6 +3324,8 @@ amount that sets its share of the songs, in and outside the library. No
     question, year and AniList score (`numbers`: right on 2, closest 1, near
     enough 0 within a set distance; a guess gets the best one it fits), and
     `other` (the +/- step and video cooldown).
+    2026-12-31: in these boxes the top suggestion is highlighted, so Enter fills it in, saves it and goes to the next text box
+    (the OP/ED picker is skipped, as before); Esc keeps the typed text.
 
 140. **Party vote to skip** - done 2026-12-26. A host toggle (Now playing, More
     options, Shift+P; kept across End game, not saved). Once a song is revealed,

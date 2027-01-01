@@ -10,10 +10,12 @@ interface EnterPicksTopOptions<T> {
   active: Ref<number>;
   names: (option: T) => (string | null)[];
   choose: (option: T) => void;
+  /** After a held Enter is answered, whether or not it found anything to pick. */
+  settled?: () => void;
 }
 
 /** Keeps the top suggestion highlighted, so Enter picks it with no arrow key. */
-export function useEnterPicksTop<T>({ enabled, query, results, loading, open, active, names, choose }: EnterPicksTopOptions<T>) {
+export function useEnterPicksTop<T>({ enabled, query, results, loading, open, active, names, choose, settled }: EnterPicksTopOptions<T>) {
   const waiting = ref(false);
 
   watch(results, (options) => {
@@ -25,8 +27,9 @@ export function useEnterPicksTop<T>({ enabled, query, results, loading, open, ac
   watch(loading, (busy) => {
     if (busy || !waiting.value) return;
     waiting.value = false;
-    if (!open.value || !results.value.length) return;
-    choose(results.value[Math.max(0, exactSuggestion(query.value, results.value.map(names)))]!);
+    if (!open.value) return;
+    if (results.value.length) choose(results.value[Math.max(0, exactSuggestion(query.value, results.value.map(names)))]!);
+    settled?.();
   });
 
   /** Enter while suggestions are still loading: true when it will pick the top one once they arrive. */
