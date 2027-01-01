@@ -1,15 +1,18 @@
-import { DEFAULT_PINS, parsePins, PIN_LIMIT, PINS_STORAGE_KEY, togglePin } from "~/utils/partyHostPins";
+import { FOCUSED_PINS, FOCUSED_PINS_KEY, loadFocusedPins, parsePins, PIN_LIMIT, PINS_STORAGE_KEY, togglePin, DEFAULT_PINS } from "~/utils/partyHostPins";
 
-/** The host's pinned controls, shared by More options and the pinned grid, kept in this browser. */
+/** The host's pinned controls, shared by More options and the pinned grid, kept in this browser for each panel style. */
 export function usePartyHostPins() {
-  const pins = useState<string[]>("partyHostPins", () => [...DEFAULT_PINS]);
-  const loaded = useState("partyHostPinsLoaded", () => false);
+  const { focused } = usePartyHostStyle();
+  const mine = focused.value; // Changing style rebuilds the panel, so this never changes underneath it.
+  const pins = useState<string[]>(mine ? "partyFocusedPins" : "partyHostPins", () => [...(mine ? FOCUSED_PINS : DEFAULT_PINS)]);
+  const loaded = useState(mine ? "partyFocusedPinsLoaded" : "partyHostPinsLoaded", () => false);
 
   onMounted(() => {
     if (loaded.value) return;
     loaded.value = true;
     try {
-      pins.value = parsePins(localStorage.getItem(PINS_STORAGE_KEY));
+      const classic = localStorage.getItem(PINS_STORAGE_KEY);
+      pins.value = mine ? loadFocusedPins(localStorage.getItem(FOCUSED_PINS_KEY), classic) : parsePins(classic);
     } catch {
       // Storage can be blocked; the defaults stand.
     }
@@ -18,7 +21,7 @@ export function usePartyHostPins() {
   function toggle(id: string) {
     pins.value = togglePin(pins.value, id);
     try {
-      localStorage.setItem(PINS_STORAGE_KEY, JSON.stringify(pins.value));
+      localStorage.setItem(mine ? FOCUSED_PINS_KEY : PINS_STORAGE_KEY, JSON.stringify(pins.value));
     } catch {
       // The pins still hold until the page reloads.
     }

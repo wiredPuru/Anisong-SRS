@@ -82,6 +82,12 @@ export function isDefaultLayout(layout: HostLayout): boolean {
 /** Phone view already has a separate switch in the header. */
 export const LAYOUT_PANELS = DEFAULT_HOST_LAYOUT.flat().filter((id) => id !== "phone");
 export const HIDDEN_PANELS_KEY = "gaqSrs:partyHostHiddenPanels";
+export const FOCUSED_HIDDEN_KEY = "gaqSrs:partyHostPanelsOff";
+/** One key or button away in the focused style: Shift+S, Shift+C, and the quick controls. */
+export const FOCUSED_HIDDEN_PANELS: readonly HostPanelId[] = ["gameModes", "scoreboard", "effects"];
+
+/** The panels a host can show or hide; the focused style has playback in its bar. */
+export const layoutPanels = (focused: boolean) => LAYOUT_PANELS.filter((id) => !focused || id !== "transport");
 
 export function parseHiddenPanels(raw: string | null): HostPanelId[] {
   try {
@@ -90,6 +96,16 @@ export function parseHiddenPanels(raw: string | null): HostPanelId[] {
   } catch {
     return [];
   }
+}
+
+/** The focused style's choice; before there is one, its usual panels plus any hidden in the classic style. */
+export function focusedHiddenPanels(raw: string | null, classic: string | null): HostPanelId[] {
+  const ids = raw === null ? [...FOCUSED_HIDDEN_PANELS, ...parseHiddenPanels(classic)] : parseHiddenPanels(raw);
+  return layoutPanels(true).filter((id) => ids.includes(id));
+}
+
+export function samePanels(a: readonly HostPanelId[], b: readonly HostPanelId[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
 }
 
 /** The idle Song info slot contains the New game form, which must stay reachable. */

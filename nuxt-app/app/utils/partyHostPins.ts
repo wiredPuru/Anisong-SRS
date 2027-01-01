@@ -64,6 +64,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   help: "playback",
   "panel-now-playing": "playback",
   "panel-show": "playback",
+  "panel-clip-source": "playback",
   "panel-censor": "toggles",
   "panel-connect": "playback",
   "panel-themes": "playback",
@@ -89,26 +90,60 @@ export function moreOptionsSections(): { id: MoreOptionsSectionId; title: string
   }));
 }
 
-export const PIN_LIMIT = 16;
+export const PIN_LIMIT = 24;
 export const PINS_STORAGE_KEY = "gaqSrs:partyHostPins";
 export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "scoreboard", "buzzer", "choices", "songPart", "autoAdvance", "typing", "voteSkip", "showList", "addToDeck"];
+export const FOCUSED_PINS_KEY = "gaqSrs:partyHostPinned";
+export const FOCUSED_PINS: readonly string[] = [
+  "blur", "pixelate", "picture", "mute", "panel-effects", "addToDeck",
+  "buzzer", "choices", "typing", "voteSkip", "songPart", "autoAdvance", "looting", "teamEvent",
+  "scoreboard", "showList", "joinInfo",
+  "saveSession", "summary",
+];
+/** What the focused quick controls take over from the panels that start off the screen. */
+const MOVED_HERE: readonly string[] = ["panel-effects", "looting", "teamEvent", "joinInfo", "saveSession", "summary"];
 
 /** Stored pins, keeping known ids in order without repeats; anything unreadable gives the defaults. */
-export function parsePins(raw: string | null): string[] {
-  if (raw === null) return [...DEFAULT_PINS];
+export function parsePins(raw: string | null, defaults: readonly string[] = DEFAULT_PINS): string[] {
+  if (raw === null) return [...defaults];
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return [...DEFAULT_PINS];
+    return [...defaults];
   }
-  if (!Array.isArray(parsed)) return [...DEFAULT_PINS];
+  if (!Array.isArray(parsed)) return [...defaults];
   const pins: string[] = [];
   for (const id of parsed) {
     if (typeof id === "string" && paletteCommandById(id) && !pins.includes(id)) pins.push(id);
     if (pins.length === PIN_LIMIT) break;
   }
   return pins;
+}
+
+/** The focused style's pins; before there are any, the classic ones with what moved here, and without Reveal, the big button. */
+export function loadFocusedPins(raw: string | null, classic: string | null): string[] {
+  if (raw !== null || classic === null) return parsePins(raw, FOCUSED_PINS);
+  return [...new Set([...parsePins(classic).filter((id) => id !== "reveal"), ...MOVED_HERE])].slice(0, PIN_LIMIT);
+}
+
+export type PinGroupId = "song" | "round" | "screen" | "game";
+const PIN_GROUPS: readonly { id: PinGroupId; title: string }[] = [
+  { id: "song", title: "This song" },
+  { id: "round", title: "Round" },
+  { id: "screen", title: "On the screen" },
+  { id: "game", title: "Game" },
+];
+const PINS_IN: Readonly<Record<Exclude<PinGroupId, "game">, readonly string[]>> = {
+  song: ["reveal", "playPause", "next", "previous", "skip", "blur", "pixelate", "picture", "mute", "randomEffect", "keepEffects", "clearEffects", "blurTitles", "panel-effects", "addToDeck", "panel-song-info", "panel-live"],
+  round: ["buzzer", "buzzReset", "choices", "typing", "voteSkip", "songPart", "autoAdvance", "autoEffects", "looting", "teamEvent", "panel-points", "panel-buzzer"],
+  screen: ["scoreboard", "scoresOnReveal", "showList", "joinInfo", "songArtistColors", "snow", "music", "panel-rules", "panel-show", "panel-reveal-fields", "panel-themes"],
+};
+
+/** The pins under their headings, each in the order it was pinned; an empty group is left out. */
+export function groupPins(pins: readonly string[]): { id: PinGroupId; title: string; pins: string[] }[] {
+  const groupOf = (pin: string): PinGroupId => (["song", "round", "screen"] as const).find((id) => PINS_IN[id].includes(pin)) ?? "game";
+  return PIN_GROUPS.map((group) => ({ ...group, pins: pins.filter((pin) => groupOf(pin) === group.id) })).filter((group) => group.pins.length);
 }
 
 /** Pins with `id` added at the end or removed; unchanged when adding would pass the limit. */

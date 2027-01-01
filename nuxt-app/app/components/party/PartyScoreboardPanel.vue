@@ -6,6 +6,8 @@ import { signedPoints } from "~/utils/partyRoundPoints";
 import { parseScoreInput } from "~/utils/partyScoreInput";
 
 const props = defineProps<{ state: PartyHostState }>();
+/** The focused style keeps the rarer buttons in a player's own options. */
+const { focused } = usePartyHostStyle();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const PLAYER_LIMIT = 20;
@@ -123,6 +125,7 @@ function buzzerLocked(id: number) {
 /** A lock held until unlocked works at any time; the others belong to the song being guessed. */
 const buzzerHeldByHost = (id: number) => props.state.buzzHolds.includes(id);
 const showsLocks = (player: { id: number; phone: boolean }) => player.phone && props.state.buzzerEnabled;
+const canGrantSkip = (player: { phone: boolean }) => player.phone && props.state.currentToken !== null && !isVideo.value && !props.state.summaryVisible && !props.state.loot;
 const lockable = computed(() => props.state.phase === "guessing" && props.state.currentToken !== null);
 const isLocked = (id: number) => buzzerHeldByHost(id) || (lockable.value && buzzerLocked(id));
 function resetBuzzer(id: number) {
@@ -231,7 +234,7 @@ function resetScores() {
   <section class="scores" aria-labelledby="scores-title">
     <div class="scores-head">
       <h2 id="scores-title" class="scores-title">Scoreboard</h2>
-      <label class="check">
+      <label v-if="!focused" class="check">
         <input
           type="checkbox"
           :checked="state.scoreboard.visible"
@@ -308,15 +311,15 @@ function resetScores() {
             <button v-if="lockable" type="button" class="mark permission lock" :title="`Lock ${player.name}'s buzzer for this song`" :aria-label="`Lock ${player.name}'s buzzer for this song`"
               @click="emit('command', { type: 'buzzLock', id: player.id })">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0"/></svg>
-              <span aria-hidden="true">1</span>
+              <span v-if="!focused" aria-hidden="true">1</span>
             </button>
-            <button type="button" class="mark permission lock" :title="`Lock ${player.name}'s buzzer until you unlock it`" :aria-label="`Lock ${player.name}'s buzzer until you unlock it`"
+            <button v-if="!focused" type="button" class="mark permission lock" :title="`Lock ${player.name}'s buzzer until you unlock it`" :aria-label="`Lock ${player.name}'s buzzer until you unlock it`"
               @click="emit('command', { type: 'buzzLock', id: player.id, hold: true })">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0"/></svg>
               <span aria-hidden="true">∞</span>
             </button>
           </template>
-          <button v-if="player.phone && state.currentToken && !isVideo && !state.summaryVisible && !state.loot" type="button" class="mark permission"
+          <button v-if="canGrantSkip(player) && (!focused || state.skipGrants.includes(player.id))" type="button" class="mark permission"
             :class="{ on: state.skipGrants.includes(player.id) }" :aria-pressed="state.skipGrants.includes(player.id)"
             :title="(state.skipGrants.includes(player.id) ? 'Revoke skip for ' : 'Allow skipping this song for ') + player.name"
             @click="emit('command', { type: 'skipGrant', id: player.id, enabled: !state.skipGrants.includes(player.id) })">
@@ -360,6 +363,13 @@ function resetScores() {
           >
             {{ buzzerHeldByHost(player.id) ? "Unlock buzzer" : "Reset buzzer" }}
           </button>
+          <template v-if="focused">
+            <button v-if="showsLocks(player) && !buzzerHeldByHost(player.id)" type="button" class="buzz-reset"
+              :title="`${player.name} cannot buzz, in any song, until you unlock them`"
+              @click="emit('command', { type: 'buzzLock', id: player.id, hold: true })">Lock until I unlock it</button>
+            <button v-if="canGrantSkip(player) && !state.skipGrants.includes(player.id)" type="button" class="buzz-reset"
+              @click="emit('command', { type: 'skipGrant', id: player.id, enabled: true })">Let them skip this song</button>
+          </template>
           <form class="rename" @submit.prevent="saveRename">
             <input v-model="editName" class="text" type="text" maxlength="24" aria-label="Player name" />
             <button type="submit" class="mini" :disabled="!editName.trim()">Rename</button>

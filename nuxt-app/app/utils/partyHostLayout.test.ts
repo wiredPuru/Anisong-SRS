@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultHostLayout, isDefaultLayout, movePanel, panelHidden, parseHiddenPanels, parseHostLayout, stepPanel } from "./partyHostLayout";
+import { defaultHostLayout, FOCUSED_HIDDEN_PANELS, focusedHiddenPanels, isDefaultLayout, movePanel, panelHidden, parseHiddenPanels, parseHostLayout, samePanels, stepPanel } from "./partyHostLayout";
 
 const all = () => true;
 
@@ -7,6 +7,18 @@ describe("hidden host panels", () => {
   it("ignores unknown panels, duplicates and the separate phone preference", () => {
     expect(parseHiddenPanels('["addSongs","phone","gameModes","addSongs","old"]')).toEqual(["addSongs", "gameModes"]);
     for (const raw of [null, "bad", "{}", "[]"]) expect(parseHiddenPanels(raw)).toEqual([]);
+  });
+
+  it("starts the focused style with its usual panels off, plus any the classic one hides", () => {
+    expect(samePanels(focusedHiddenPanels(null, null), FOCUSED_HIDDEN_PANELS)).toBe(true);
+    expect(focusedHiddenPanels(null, '["queue","scoreboard","transport"]')).toEqual(["gameModes", "queue", "scoreboard", "effects"]);
+    expect(focusedHiddenPanels("[]", '["queue"]')).toEqual([]);
+  });
+
+  it("compares panels in any order", () => {
+    expect(samePanels(["queue", "effects"], ["effects", "queue"])).toBe(true);
+    expect(samePanels(["queue"], ["effects"])).toBe(false);
+    expect(samePanels([], ["effects"])).toBe(false);
   });
 
   it("keeps New game accessible when Song info is hidden", () => {

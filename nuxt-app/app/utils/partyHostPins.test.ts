@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PARTY_PALETTE_COMMANDS, paletteCommandById } from "./partyPalette";
-import { commandSection, DEFAULT_PINS, moreOptionsSections, parsePins, PIN_LIMIT, togglePin } from "./partyHostPins";
+import { commandSection, DEFAULT_PINS, FOCUSED_PINS, groupPins, loadFocusedPins, moreOptionsSections, parsePins, PIN_LIMIT, togglePin } from "./partyHostPins";
 
 const ALL_IDS = PARTY_PALETTE_COMMANDS.map((command) => command.id);
 
@@ -47,6 +47,33 @@ describe("parsePins", () => {
 
   it("stops at the limit", () => {
     expect(parsePins(JSON.stringify(ALL_IDS))).toHaveLength(PIN_LIMIT);
+  });
+});
+
+describe("loadFocusedPins", () => {
+  it("uses what is saved now over what was saved before", () => {
+    expect(loadFocusedPins('["music"]', '["mute"]')).toEqual(["music"]);
+    expect(loadFocusedPins("[]", '["mute"]')).toEqual([]);
+    expect(loadFocusedPins(null, null)).toEqual(FOCUSED_PINS);
+  });
+
+  it("carries earlier pins over, with what moved here and without Reveal", () => {
+    const pins = loadFocusedPins(null, '["reveal","music","looting"]');
+    expect(pins.slice(0, 2)).toEqual(["music", "looting"]);
+    expect(pins).toEqual(expect.arrayContaining(["summary", "panel-effects", "teamEvent", "saveSession", "joinInfo"]));
+    expect(pins).not.toContain("reveal");
+    expect(new Set(pins).size).toBe(pins.length);
+  });
+});
+
+describe("groupPins", () => {
+  it("puts every command under one heading, in the order pinned", () => {
+    expect(groupPins(ALL_IDS).flatMap((group) => group.pins).sort()).toEqual([...ALL_IDS].sort());
+    expect(groupPins(["summary", "mute", "buzzer", "blur"])).toEqual([
+      { id: "song", title: "This song", pins: ["mute", "blur"] },
+      { id: "round", title: "Round", pins: ["buzzer"] },
+      { id: "game", title: "Game", pins: ["summary"] },
+    ]);
   });
 });
 

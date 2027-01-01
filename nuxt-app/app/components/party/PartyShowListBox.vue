@@ -3,6 +3,7 @@ import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHos
 import { measureRows, readingRow, scrollToRow } from "~/utils/partyShowList";
 
 /** Wraps the host's openings and endings list, which the display can show and scroll along with. */
+const { focused } = usePartyHostStyle();
 const props = defineProps<{ state: PartyHostState; token: string }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
@@ -51,7 +52,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="show-list-host" :class="{ on: state.showList }">
-    <label :title="revealed ? undefined : 'Available after reveal'" class="show-list-toggle" :class="{ off: !revealed }" data-palette-target="option-show-list">
+    <label v-if="!focused" :title="revealed ? undefined : 'Available after reveal'" class="show-list-toggle" :class="{ off: !revealed }" data-palette-target="option-show-list">
       <input type="checkbox" :checked="state.showList" :disabled="!revealed" @change="emit('command', { type: 'showList', enabled: ($event.target as HTMLInputElement).checked })" />
       Show song list on screen
     </label>

@@ -35,13 +35,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  /* Whatever has to stay in reach below, like the playback bar, asks for room here. */
+  padding: 16px 16px calc(16px + var(--dialog-reserve, 0px));
   background: var(--scrim);
 }
 
 .dialog-box {
   width: min(560px, 100%);
-  max-height: min(860px, calc(100vh - 32px));
+  max-height: min(860px, 100%);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -58,7 +59,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
 
 .dialog-box.big {
   width: min(1400px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: 100%;
 }
 
 .dialog-head {

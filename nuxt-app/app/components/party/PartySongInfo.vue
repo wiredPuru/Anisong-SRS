@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import type { QueuePosition } from "~/composables/usePartyQueueAdd";
+import { roundTag } from "~/utils/partyQueueRound";
 import { slotWithOverall, versionCountLabel } from "~/utils/partyOptions";
 import { otherUseLabels, type PartyHistoryAdd } from "~/utils/partyThemeHistory";
 
@@ -19,6 +20,9 @@ const { busy, note, place } = usePartyQueueAdd(() => props.state);
 const queueTheme = (song: PartyHistoryAdd, position: QueuePosition) =>
   place(song.song, position, () => $fetch<{ loaded?: number; moved?: number }>("/api/party/host/history-add", { method: "POST", body: { ...song, position } }));
 const { languages } = usePartyTitleLanguages();
+const { focused } = usePartyHostStyle();
+const editing = ref(false);
+watch(() => props.state.currentToken, () => (editing.value = false));
 const titles = computed(() => answer.value ? hostAnimeTitles(answer.value, languages.value) : []);
 </script>
 
@@ -27,9 +31,10 @@ const titles = computed(() => answer.value ? hostAnimeTitles(answer.value, langu
     <div v-if="!current?.video" class="si-chips">
       <span v-if="state.lightning" class="si-chip chip-lightning">Lightning: {{ state.lightning.mode }}</span>
       <span class="si-chip" :class="state.phase === 'revealed' ? 'chip-revealed' : 'chip-hidden'">
-        {{ state.phase === "revealed" ? "Revealed" : "Hidden" }}
+        {{ state.phase === "revealed" ? "Revealed" : focused ? "Hidden from players" : "Hidden" }}
       </span>
-      <span v-if="current?.lootOwner" class="si-chip chip-owner">{{ current.lootOwner }}'s card</span>
+      <span v-if="focused && current && roundTag(current)" class="si-chip chip-owner">{{ roundTag(current) }}</span>
+      <span v-else-if="current?.lootOwner" class="si-chip chip-owner">{{ current.lootOwner }}'s card</span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
       <a v-if="current?.aniListId != null" class="si-anilist" :href="'https://anilist.co/anime/' + current.aniListId" target="_blank" rel="noopener noreferrer">AniList ↗</a>
       <button v-if="hasPreview" type="button" class="si-preview" :aria-pressed="previewShown" @click="togglePreview">
@@ -78,11 +83,21 @@ const titles = computed(() => answer.value ? hostAnimeTitles(answer.value, langu
           </div>
         </div>
 
+        <PartyClipFix v-if="focused && clipProblem(current)" :item="current" :index="state.index" @command="emit('command', $event)" />
         <PartyShowListBox v-if="state.currentToken" :key="state.currentToken" :state="state" :token="state.currentToken" @command="emit('command', $event)">
           <template #default="{ initialGroup }">
             <PartyThemeHistory v-if="state.themeHistory" :shows="state.themeHistory" :initial-group="initialGroup" :unfolded="state.showList" queueable :busy="busy" :note="note" @add="queueTheme" />
           </template>
         </PartyShowListBox>
+        <details v-if="focused" :key="`options-${state.currentToken}`" class="si-options">
+          <summary>Song options</summary>
+          <div class="si-options-body">
+            <button v-if="current.cardId > 0" type="button" class="si-option" @click="editing = true">&#9998; Edit card</button>
+            <PartyClipFix v-if="!clipProblem(current)" :item="current" :index="state.index" @command="emit('command', $event)" />
+            <PartyCensorReview v-if="current.kind === 'video'" :index="state.index" :title="answer.animeTitleEnglish" :censor="current.censor" :blur="state.censorSettings.blur" @command="emit('command', $event)" />
+          </div>
+        </details>
+        <PartyCardEditModal v-if="editing" :card-id="current.cardId" @close="editing = false" />
       </template>
     </template>
     <p v-else class="si-empty">The current song's answer shows here once a game starts.</p>
@@ -255,6 +270,32 @@ const titles = computed(() => answer.value ? hostAnimeTitles(answer.value, langu
 .si-facts dd {
   margin: 0;
   min-width: 0;
+}
+
+.si-options summary {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.si-options-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.si-option {
+  padding: 7px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .si-empty {

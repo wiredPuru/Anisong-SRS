@@ -3601,7 +3601,7 @@ amount that sets its share of the songs, in and outside the library. No
     - **158a. Box and movement** - done 2026-12-28. `partyLootWorld.ts` holds the box rules and `partyLoot.ts` the open box; only `loot.phase`
       is in the game state. A phone posts its position to `/api/party/player/loot` about 8 times a second and gets back who is where
       (`usePartyLootWalk`, `PartyLootScreen.vue`). The game underneath stays paused. The lab has a box button, and its bots walk.
-    - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as cards players can hover or tap to preview within sight. The player view covers 775,000 square units. Titles appear automatically within 200 units and pickup requires 120 units or less. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
+    - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as cards players can hover or tap to preview within sight. The player view covers 2,325,000 square units (three times the first version; cards and names stay readable on a phone), and the host's Phone view moves as smoothly as the player's own screen. Titles appear automatically within 200 units and pickup requires 120 units or less. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
     - **158c. Host panel and big screen** - "Looting" in Game modes (also More options, Shift+P) opens `PartyLootPanel.vue`: setup, Start, Stop now, and every player's bag, polled once a second (`usePartyLootRound`). `PartyLootStage.vue` covers the display with the whole box, two updates a second, without titles, counts or players. Endless and looting share `PartySongPicks` and `PartyDeckPicker`.
     - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) plays the collected songs next, in random order: songs already played stay, anything still waiting is dropped, endless turns off and the box closes (`lootQuiz`). `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
     - **158e. Towers** - `LootSetup.towers` (0-40, default 3) places each offer five of the map's songs in one spot (`LootCard.tower`, `scatterCards`), never more than the songs can fill. Standing at one lists its songs on the phone (tap, or keys 1 to 5); a taken one keeps its row, marked Taken without saying by whom. The bag limit still applies, and a dropped song lies on its own. `groupTowers` draws them on phones and the display.
@@ -3615,7 +3615,7 @@ amount that sets its share of the songs, in and outside the library. No
     `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every
     song also rolls a bubble look (`bubbleLook`), used under Random or with "Random look for every song"
     (`options.randomBubbles`). Clear over now works for bubbles (they grow until they
-    cover the picture, `swollenRadius`), the music player and mute too, counts from when an
+    cover the picture, `swollenRadius`), the music player (at full until the time is up, then gone at once) and mute too, counts from when an
     effect was turned on (`clearFrom`), and applies to a song's own queue effects when kept for every song.
     Same day: Keep for every song outlives a restart (`party_settings.kept_effects`, migration `0061`), and the host's number
     boxes keep what is being typed while the page updates (`PartyNumberInput.vue`).
@@ -3796,6 +3796,14 @@ amount that sets its share of the songs, in and outside the library. No
     and a saved picture shows them all. Players with an earlier saved game show their all-time points, and the fun stats add the all-time leader,
     most games and most played song (`partyAllTime` in `partyStats.ts`, kept by the store, sent with the results). Replaces 141's podium, so any
     place saved for the old podium, standings and fun stats pieces is dropped.
+
+185. **Cleaner party host panel** - built 2027-01-01. A second panel style, Focused, chosen in Settings > Layout and kept in that browser
+    (`gaqSrs:partyHostStyle`, `partyHostStyle.ts`); Classic, the panel as it was, stays the default. In Focused, playback left the columns
+    for one bar along the bottom (`PartyHostBar.vue`) with a large button for the likely next step (`hostMainStep`, `partyHostBar.ts`), which ignores clicks for 0.6 seconds after it changes. Buzz points, a song that
+    will not load, team event steps and the end of the game show above it. The scoreboard, effects and game modes start off screen and open in a
+    pop-up (Shift+S for the scoreboard); "Keep on screen" and "Take off screen" move any panel, and an empty column folds away. The queue starts at
+    the next song, quick controls are grouped with every pin visible, and rare actions sit in the header Menu, "Song options", a player's options and
+    Settings > Screen. Classic keeps 127's transport panel; older saved pins and hidden panels carry over (`partyHostPins.ts`, `partyHostLayout.ts`).
 
 ## Data model
 

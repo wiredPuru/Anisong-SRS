@@ -13,12 +13,6 @@ const statusOf = (item: QueueItem) => queueClipStatus(item);
 const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? queueCensorStatus(item) : null);
 const songLine = (item: QueueItem) =>
   item.answer.themeSlot === "" && !item.video ? "Shown at the reveal" : item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
-/** Names the special round a song belongs to, and who looted it. */
-function roundTag(item: QueueItem): string | null {
-  if (item.specialRound === "team") return "Team round";
-  if (item.specialRound === "loot") return item.lootOwner ? `Loot round · ${item.lootOwner}'s card` : "Loot round";
-  return null;
-}
 const emit = defineEmits<{ saveSession: []; jump: [index: number]; command: [command: PartyHostCommand] }>();
 
 // Only songs still to come can move or go; the current one moves on with Next.
@@ -121,6 +115,13 @@ const upNextTitles = computed(() => (upNext.value ? titlesOf(upNext.value.item) 
 const armed = computed(() => props.state.nextEffects);
 /** What the chips show: with effects kept for every song, those carry over unless the song has its own. */
 const upNextChips = computed(() => armed.value ?? (upNext.value?.item.effects ? null : props.state.keptEffects));
+const nextFxOpen = ref(false);
+/** What will play: the host's own choice, or the effect the song already carries. */
+const nextFxNames = computed(() => {
+  const own = upNext.value?.item;
+  if (upNextChips.value) return effectNames(upNextChips.value);
+  return own?.effects ? `${own.effectsFrom === "auto" ? "Auto: " : ""}${effectNames(own.effects)}` : "";
+});
 
 function armNext(effects: PartyEffects | null) {
   const kept = props.state.keptEffects;
@@ -213,21 +214,28 @@ function endDrag() {
         <span class="up-next-song">
           {{ songLine(upNext.item) }}
           <span class="clip-status" :class="`clip-status-${statusOf(upNext.item).key}`" role="img" :aria-label="statusOf(upNext.item).label" :title="statusOf(upNext.item).label">{{ statusOf(upNext.item).mark }}</span>
+          <span v-if="upNextTitles" class="titles-status" :class="`titles-${upNextTitles.key}`" :title="upNextTitles.label">Titles <span aria-hidden="true">{{ upNextTitles.mark }}</span><span class="sr-only">: {{ upNextTitles.label }}</span></span>
         </span>
         <span v-if="roundTag(upNext.item)" class="round-chip" :class="`round-${upNext.item.specialRound}`">{{ roundTag(upNext.item) }}</span>
       </span>
-      <button v-if="!upNext.item.video" type="button" class="reroll-btn" @click="emit('command', { type: 'queueReroll', index: upNext.index })">
-        &#8635; Reroll
-      </button>
-      <PartyClipFix v-if="!upNext.item.video && clipProblem(upNext.item)" class="up-next-fix" :item="upNext.item" :index="upNext.index" @command="emit('command', $event)" />
-      <div v-if="upNextTitles" class="up-next-titles">
-        <span class="up-next-titles-text" :class="`titles-${upNextTitles.key}`"><span aria-hidden="true">{{ upNextTitles.mark }}</span> {{ upNextTitles.key === "none" ? "Titles not scanned" : upNextTitles.label }}</span>
-        <button type="button" class="reroll-btn" :disabled="upNextTitles.key === 'queued' || upNextTitles.key === 'scanning'" @click="emit('command', { type: 'censorScan', index: upNext.index })">
+      <span class="up-next-buttons">
+        <button
+          type="button"
+          class="reroll-btn up-next-fx"
+          :aria-expanded="nextFxOpen"
+          :title="nextFxNames ? `Effects for the next song: ${nextFxNames}` : 'Effects for the next song'"
+          @click="nextFxOpen = !nextFxOpen"
+        >
+          {{ nextFxNames || "Effects" }}
+        </button>
+        <button v-if="upNextTitles" type="button" class="reroll-btn" :disabled="upNextTitles.key === 'queued' || upNextTitles.key === 'scanning'" :title="upNextTitles.label" @click="emit('command', { type: 'censorScan', index: upNext.index })">
           {{ upNext.item.censor?.scannedAt ? "Scan again" : "Scan titles" }}
         </button>
-      </div>
-      <p v-if="upNext.item.effects && !armed" class="up-next-fx">{{ upNext.item.effectsFrom === "auto" ? "Auto effect" : "Its own effect" }}: {{ effectNames(upNext.item.effects) }}</p>
-      <PartyEffectToggles :effects="upNextChips" label="Effects for the next song" @change="armNext" />
+        <button v-if="!upNext.item.video" type="button" class="reroll-btn" title="Swap the next song for another" aria-label="Reroll the next song" @click="emit('command', { type: 'queueReroll', index: upNext.index })">&#8635;</button>
+      </span>
+      <PartyClipFix v-if="!upNext.item.video && clipProblem(upNext.item)" class="up-next-fix" :item="upNext.item" :index="upNext.index" @command="emit('command', $event)" />
+      <p v-if="upNextTitles?.key === 'failed'" class="up-next-failed">{{ upNextTitles.label }}</p>
+      <PartyEffectToggles v-if="nextFxOpen" class="up-next-toggles" open :effects="upNextChips" label="Effects for the next song" @change="armNext" />
     </div>
     <ol ref="listEl" class="queue-list" @scroll.passive="onScroll">
       <li
@@ -366,7 +374,7 @@ function endDrag() {
 }
 
 .up-next-text {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -423,27 +431,29 @@ function endDrag() {
   flex-basis: 100%;
 }
 
-.up-next-titles {
-  flex-basis: 100%;
+.up-next-buttons {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 5px;
 }
 
-.up-next-titles-text {
-  min-width: 0;
+.up-next-fx {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-next-failed {
+  flex-basis: 100%;
+  margin: 0;
   overflow-wrap: anywhere;
-  color: var(--muted);
+  color: var(--fail);
   font-size: 13px;
 }
 
-.up-next-titles-text.titles-ready {
-  color: var(--pass);
-}
-
-.up-next-titles-text.titles-failed {
-  color: var(--fail);
+/* The button above opens it. */
+.up-next-toggles :deep(summary) {
+  display: none;
 }
 
 .reroll-btn {
@@ -626,13 +636,6 @@ function endDrag() {
 
 .round-team {
   background: color-mix(in srgb, var(--accent-secondary) 35%, transparent);
-}
-
-.up-next-fx {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .clear-confirm {

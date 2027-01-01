@@ -11,6 +11,7 @@ interface PartyStatus {
 }
 
 const PASSWORD_MIN_LENGTH = 6;
+const { style } = usePartyHostStyle();
 
 const { data: status, pending, error, refresh } = useFetch<PartyStatus>("/api/party/status");
 
@@ -64,6 +65,7 @@ async function logout() {
 <template>
   <main v-if="view === 'ready' && status" class="host-dashboard">
     <PartyHostDashboard
+      :key="style"
       :display-url="status.displayUrl"
       :control-urls="status.controlUrls"
       :is-loopback="status.isLoopback"

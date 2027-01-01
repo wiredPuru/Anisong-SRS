@@ -56,6 +56,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
       "Effects",
       "Show on reveal",
       "Title cards",
+      "Clip source",
       "Show (timer, banner, music)",
       "Players join at",
       "Connect a display or phone",

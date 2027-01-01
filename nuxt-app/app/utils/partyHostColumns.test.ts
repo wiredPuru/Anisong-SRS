@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampShares, DEFAULT_COLUMN_SHARES, moveDivider, parseStoredShares, type ColumnShares } from "./partyHostColumns";
+import { clampShares, DEFAULT_COLUMN_SHARES, moveDivider, parseStoredShares, shownShares, withShownShares, type ColumnShares } from "./partyHostColumns";
 
 const sum = (shares: number[]) => shares.reduce((a, b) => a + b, 0);
 
@@ -24,7 +24,7 @@ describe("clampShares", () => {
   });
 
   it("widens a too-narrow column by taking from the others", () => {
-    const shares = clampShares([0.1, 0.6, 0.3], 1300);
+    const shares = clampShares<ColumnShares>([0.1, 0.6, 0.3], 1300);
     expect(shares[0] * 1300).toBeCloseTo(260);
     expect(sum(shares)).toBeCloseTo(1);
     expect(shares[1]).toBeGreaterThan(shares[2]);
@@ -58,5 +58,27 @@ describe("moveDivider", () => {
 
   it("ignores a drag when the area is too narrow", () => {
     expect(moveDivider(equal, 0, 100, 600)).toBe(equal);
+  });
+});
+
+describe("columns on screen", () => {
+  const shares: ColumnShares = [0.2, 0.3, 0.5];
+
+  it("shares the whole width between the ones showing", () => {
+    expect(shownShares(shares, [0, 1])[0]!).toBeCloseTo(0.4);
+    expect(sum(shownShares(shares, [0, 2]))).toBeCloseTo(1);
+    expect(shownShares(shares, [1])).toEqual([1]);
+  });
+
+  it("puts a change back without touching the hidden one", () => {
+    const next = withShownShares(shares, [0, 2], [0.5, 0.5]);
+    expect(next[0]).toBeCloseTo(0.35);
+    expect(next[1]).toBe(0.3);
+    expect(next[2]).toBeCloseTo(0.35);
+  });
+
+  it("drags and clamps with two columns", () => {
+    expect(moveDivider([0.5, 0.5], 0, 300, 1000)[0]).toBeCloseTo(0.3);
+    expect(clampShares([0.1, 0.9], 1000)[0]).toBeCloseTo(0.26);
   });
 });
