@@ -452,7 +452,7 @@ export function makeTerrain(size: number, seed: number): LootTerrain {
     const bridges = buildBridges(size, water, random);
     const terrain: LootTerrain = { id, size, theme, rivers: water.rivers, bridges, obstacles: placeObstacles(size, water, bridges, random) };
     // Slivers between a bank and a wall may be out of reach; a whole side may not.
-    if (surveyLand(terrain).share > 0.98) return terrain;
+    if (bridges.length && surveyLand(terrain).share > 0.98) return terrain;
   }
   return { ...openLand(size), id, theme };
 }

@@ -6,9 +6,9 @@ export const LOOT_SPEED = 260;
 const MAX_SAVED_SECONDS = 3;
 /** Room for uneven request timing. */
 const SPEED_SLACK = 1.15;
-/** About two and a half seconds of walking between neighbouring cards. */
-const UNITS_PER_TITLE = 650;
-const SIZE_MIN = 1800;
+/** Under two seconds of walking between neighbouring cards. */
+const UNITS_PER_TITLE = 460;
+const SIZE_MIN = 1300;
 /** A phone quiet for this long is shown as away. */
 const AWAY_MS = 5000;
 /** How close a player must be to pick a card up; the phone offers it at the same distance. */

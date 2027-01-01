@@ -12,7 +12,7 @@ const land: LootTerrain = {
 };
 
 describe("makeTerrain", () => {
-  const sizes = [1800, 3600, 5035, 9192];
+  const sizes = [1300, 2520, 3563, 6505];
   const maps = sizes.flatMap((size) => Array.from({ length: 12 }, (_, seed) => makeTerrain(size, seed * 1000 + 1)));
 
   it("always has rivers, with bridges over them", () => {
