@@ -1,5 +1,4 @@
 import type { PartyHostCommand, PartyHostState } from "./usePartyHost";
-import { DEFAULT_HIDING_PICTURE } from "~/utils/partyPicture";
 import { buildHostAction, hostActionForKey, type HostActionContext } from "~/utils/partyHostActions";
 import { bigViewForKey, type BigViewId } from "~/utils/partyBigViews";
 import { nextEffectCommand } from "~/utils/partyNextEffects";
@@ -11,17 +10,12 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "P", action: "Previous song" },
   { keys: "E", action: "Skip to the last 3 seconds" },
   { keys: "M", action: "Mute / unmute" },
-  { keys: "B", action: "Blur on / off" },
-  { keys: "L", action: "This song: music player on / off" },
-  { keys: "X", action: "Pixelate on / off" },
+  { keys: "B / X / O / L", action: "This song: blur, pixelate, bubbles, music player. Each replaces the one before; press it again for none" },
   { keys: "→", action: "Stronger blur or pixelate on this song" },
   { keys: "←", action: "Weaker blur or pixelate on this song" },
   { keys: "V", action: "Clear this song's effects" },
   { keys: "Shift+G", action: "Lock all buzzers / reset buzzers" },
-  { keys: "Shift+B", action: "Next song: blur on / off" },
-  { keys: "Shift+X", action: "Next song: pixelate on / off" },
-  { keys: "Shift+V", action: "Next song: bubbles on / off" },
-  { keys: "Shift+L", action: "Next song: music player on / off" },
+  { keys: "Shift+B / X / O / L", action: "The same for the next song" },
   { keys: "Shift+M", action: "Next song: mute on / off" },
   { keys: "Shift+Q / I / S / C / F", action: "Big view: queue, song info, scoreboard, controls and effects, phones" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
@@ -48,9 +42,9 @@ export function usePartyHotkeys(
   selectTab: (index: number) => void = () => {},
   toggleBigView: (id: BigViewId) => void = () => {},
 ) {
-  const context: HostActionContext = { lastHidingPicture: DEFAULT_HIDING_PICTURE };
+  const context: HostActionContext = {};
 
-  /** The context hotkeys build with, shared so the command bar's picture toggle follows the same hiding picture. */
+  /** The context hotkeys build with, shared with the command bar and the pinned controls. */
   function actionContext(): HostActionContext {
     return context;
   }

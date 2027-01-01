@@ -8,6 +8,12 @@ function strengthLeft({ decay, decaySeconds }: PartyEffects, seconds: number): n
   return decay ? Math.max(0, 1 - Math.max(0, seconds) / decaySeconds) : 1;
 }
 
+/** One effect hides the picture at a time. Of several, the one that covered the rest stays. */
+export function oneEffect(effects: PartyEffects): PartyEffects {
+  if (effects.picture !== "video") return { ...effects, blur: 0, pixelate: 0 };
+  return effects.pixelate > 0 ? { ...effects, blur: 0 } : effects;
+}
+
 /** Random as an instruction for songs to come, without what one song happened to get from it. */
 export function unrolled(effects: PartyEffects): PartyEffects {
   return effects.random ? { ...effects, blur: 0, pixelate: 0, picture: "video" } : effects;
@@ -72,9 +78,13 @@ export function changeEffects(from: PartyEffects, clearFrom: number, to: PartyEf
   return { effects, clearFrom: elapsed };
 }
 
+const HIDING = ["blur", "pixelate", "picture"] as const;
+
 /** The effects kept for every song after a change to this one: only what the host changed, not what had faded or was rolled. */
 export function changeKept(kept: PartyEffects, from: PartyEffects, to: PartyEffects): PartyEffects {
   const { random: _flag, ...next } = kept;
   const changed = Object.fromEntries(Object.entries(to).filter(([key, value]) => key !== "random" && value !== from[key as keyof PartyEffects]));
-  return unrolled({ ...next, ...changed, ...(to.random ? { random: true } : {}) });
+  // What hides the picture is one choice, so a new one replaces whichever was kept.
+  const hiding = HIDING.some((key) => key in changed) ? { blur: to.blur, pixelate: to.pixelate, picture: to.picture } : {};
+  return unrolled({ ...next, ...changed, ...hiding, ...(to.random ? { random: true } : {}) });
 }

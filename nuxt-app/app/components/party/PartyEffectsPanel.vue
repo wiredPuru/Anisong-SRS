@@ -2,7 +2,7 @@
 import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { queueCensorStatus } from "~/utils/partyCensorStatus";
-import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, setRandom, setStrength, stepEffects } from "~/utils/partyEffectOptions";
+import { BLUR_LEVELS, NO_EFFECTS, PIXELATE_LEVELS, isPlain, levelIndex, setPicture, setRandom, setStrength, stepEffect } from "~/utils/partyEffectOptions";
 import { canScanTitles } from "~/utils/partyHostActions";
 import { effectNames, nextEffectsLabel, withKeptClear } from "~/utils/partyNextEffects";
 
@@ -11,9 +11,9 @@ const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 type Target = "current" | "next";
 const PICTURES: { value: PartyPicture; label: string }[] = [
-  { value: "video", label: "Video" },
   { value: "bubbles", label: "Bubbles" },
   { value: "music", label: "Music player" },
+  { value: "video", label: "Clear video" },
 ];
 const STEPPED = [
   { key: "blur", label: "Blur", levels: BLUR_LEVELS },
@@ -32,6 +32,8 @@ const drafts = reactive<Record<Target, PartyEffects>>({ current: { ...props.stat
 const draft = computed(() => drafts[target.value]);
 const armed = computed(() => props.state.nextEffects !== null);
 const open = ref(false);
+const clearVideo = computed(() => draft.value.picture === "video" && !draft.value.blur && !draft.value.pixelate);
+const isPicked = (picture: PartyPicture) => (picture === "video" ? clearVideo.value : draft.value.picture === picture);
 const expanded = computed(() => props.unfolded || open.value);
 const nextLabel = computed(() => nextEffectsLabel(props.state));
 const nextHasOwn = computed(() => nextItem.value?.effectsFrom === "host");
@@ -56,7 +58,7 @@ function send(to: Target) {
 function update(patch: Partial<PartyEffects>) {
   const to = target.value;
   // On this song a pick changes what Random chose; for the next one it stands in for Random.
-  const picks = "blur" in patch || "pixelate" in patch || "picture" in patch;
+  const picks = "picture" in patch;
   drafts[to] = { ...(to === "next" && picks ? setRandom(drafts[to], false) : drafts[to]), ...patch };
   queueSend(to);
 }
@@ -71,13 +73,17 @@ function queueSend(to: Target) {
   timers[to] ??= setTimeout(() => send(to), SEND_THROTTLE_MS);
 }
 
+/** Sends what hides the picture as one pick, since each effect replaces the last. */
+function hideWith({ blur, pixelate, picture }: PartyEffects) {
+  update({ blur, pixelate, picture });
+}
+
 function setRow({ key }: Stepped, value: number) {
-  const { picture } = setStrength(draft.value, key, value);
-  update({ [key]: value, ...(picture !== draft.value.picture ? { picture } : {}) });
+  hideWith(setStrength(draft.value, key, value));
 }
 
 function stepBy(row: Stepped, direction: 1 | -1) {
-  setRow(row, stepEffects(draft.value, [row.key], direction)[row.key]);
+  setRow(row, stepEffect(draft.value, row.key, direction)[row.key]);
 }
 
 function toggle(row: Stepped) {
@@ -167,9 +173,9 @@ watch(() => props.state.currentToken, () => {
           type="button"
           role="radio"
           class="fx-pill"
-          :class="{ active: draft.picture === option.value }"
-          :aria-checked="draft.picture === option.value"
-          @click="update({ picture: option.value })"
+          :class="{ active: isPicked(option.value) }"
+          :aria-checked="isPicked(option.value)"
+          @click="hideWith(setPicture(draft, option.value))"
         >
           {{ option.label }}
         </button>

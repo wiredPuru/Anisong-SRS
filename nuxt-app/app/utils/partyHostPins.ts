@@ -24,7 +24,8 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   blur: "toggles",
   mute: "toggles",
   clearEffects: "toggles",
-  picture: "toggles",
+  bubbles: "toggles",
+  musicPlayer: "toggles",
   blurTitles: "toggles",
   randomEffect: "toggles",
   keepEffects: "toggles",
@@ -92,16 +93,19 @@ export function moreOptionsSections(): { id: MoreOptionsSectionId; title: string
 
 export const PIN_LIMIT = 24;
 export const PINS_STORAGE_KEY = "gaqSrs:partyHostPins";
-export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "picture", "mute", "scoreboard", "buzzer", "choices", "songPart", "autoAdvance", "typing", "voteSkip", "showList", "addToDeck"];
+export const DEFAULT_PINS: readonly string[] = ["reveal", "blur", "pixelate", "bubbles", "musicPlayer", "mute", "scoreboard", "buzzer", "choices", "songPart", "autoAdvance", "typing", "voteSkip", "showList", "addToDeck"];
 export const FOCUSED_PINS_KEY = "gaqSrs:partyHostPinned";
 export const FOCUSED_PINS: readonly string[] = [
-  "blur", "pixelate", "picture", "mute", "panel-effects", "addToDeck",
+  "blur", "pixelate", "bubbles", "musicPlayer", "mute", "panel-effects", "addToDeck",
   "buzzer", "choices", "typing", "voteSkip", "songPart", "autoAdvance", "looting", "teamEvent",
   "scoreboard", "showList", "joinInfo",
   "saveSession", "summary",
 ];
 /** What the focused quick controls take over from the panels that start off the screen. */
 const MOVED_HERE: readonly string[] = ["panel-effects", "looting", "teamEvent", "joinInfo", "saveSession", "summary"];
+
+/** A pin that became others: Hide picture was either of these. */
+const REPLACED: Readonly<Record<string, readonly string[]>> = { picture: ["bubbles", "musicPlayer"] };
 
 /** Stored pins, keeping known ids in order without repeats; anything unreadable gives the defaults. */
 export function parsePins(raw: string | null, defaults: readonly string[] = DEFAULT_PINS): string[] {
@@ -114,7 +118,7 @@ export function parsePins(raw: string | null, defaults: readonly string[] = DEFA
   }
   if (!Array.isArray(parsed)) return [...defaults];
   const pins: string[] = [];
-  for (const id of parsed) {
+  for (const id of parsed.flatMap((stored) => (typeof stored === "string" && REPLACED[stored]) || [stored])) {
     if (typeof id === "string" && paletteCommandById(id) && !pins.includes(id)) pins.push(id);
     if (pins.length === PIN_LIMIT) break;
   }
@@ -135,7 +139,7 @@ const PIN_GROUPS: readonly { id: PinGroupId; title: string }[] = [
   { id: "game", title: "Game" },
 ];
 const PINS_IN: Readonly<Record<Exclude<PinGroupId, "game">, readonly string[]>> = {
-  song: ["reveal", "playPause", "next", "previous", "skip", "blur", "pixelate", "picture", "mute", "randomEffect", "keepEffects", "clearEffects", "blurTitles", "panel-effects", "addToDeck", "panel-song-info", "panel-live"],
+  song: ["reveal", "playPause", "next", "previous", "skip", "blur", "pixelate", "bubbles", "musicPlayer", "mute", "randomEffect", "keepEffects", "clearEffects", "blurTitles", "panel-effects", "addToDeck", "panel-song-info", "panel-live"],
   round: ["buzzer", "buzzReset", "choices", "typing", "voteSkip", "songPart", "autoAdvance", "autoEffects", "looting", "teamEvent", "panel-points", "panel-buzzer"],
   screen: ["scoreboard", "scoresOnReveal", "showList", "joinInfo", "songArtistColors", "snow", "music", "panel-rules", "panel-show", "panel-reveal-fields", "panel-themes"],
 };

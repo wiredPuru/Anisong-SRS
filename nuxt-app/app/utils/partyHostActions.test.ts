@@ -16,7 +16,7 @@ import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS } from "./partyEffectOptions";
 const noGame = { index: -1, queue: [] };
 
 function context(): HostActionContext {
-  return { lastHidingPicture: "bubbles" };
+  return {};
 }
 
 function run(id: HostActionId, state: PartyHostState | null, ctx = context()) {
@@ -48,13 +48,19 @@ describe("HOST_ACTIONS", () => {
 });
 
 describe("buildHostAction", () => {
-  it("uses L for only the current song's music player and leaves other effects intact", () => {
-    expect(hostActionForKey("l")?.id).toBe("musicPlayer");
-    const effects = { ...NO_EFFECTS, muted: true, blur: FULL_BLUR };
-    const music = { ...effects, picture: "music" as const };
-    expect(run("musicPlayer", sampleState({ effects }))).toEqual({ type: "effects", target: "current", once: true, effects: music });
-    expect(run("musicPlayer", sampleState({ effects: music }))).toMatchObject({ effects });
-    expect(run("musicPlayer", sampleState(noGame))).toBeNull();
+  it("gives blur, pixelate, bubbles and the music player a key each, for this song only", () => {
+    const expected = { b: { blur: FULL_BLUR }, x: { pixelate: FULL_PIXELATE }, o: { picture: "bubbles" }, l: { picture: "music" } };
+    const muted = { ...NO_EFFECTS, muted: true };
+    const press = (key: string, effects: PartyHostState["effects"]) => buildHostAction(hostActionForKey(key)!, sampleState({ effects }), context());
+    for (const [key, change] of Object.entries(expected)) {
+      const on = { ...muted, ...change } as PartyHostState["effects"];
+      for (const other of Object.values(expected)) {
+        if (other === change) continue;
+        expect(press(key, { ...muted, ...other } as PartyHostState["effects"]), key).toEqual({ type: "effects", target: "current", effects: on, once: true });
+      }
+      expect(press(key, on), key).toEqual({ type: "effects", target: "current", effects: muted, once: true });
+    }
+    expect(run("bubbles", sampleState(noGame))).toBeNull();
   });
 
   it("moves on from a team event's winners and scores with Next and Play", () => {
@@ -96,30 +102,9 @@ describe("buildHostAction", () => {
     expect(run("skip", sampleState({ position: null }))).toBeNull();
   });
 
-  it("toggles pixelate on at its usual strength, then off, and keeps the other effects", () => {
-    const on = run("pixelate", sampleState({ effects: { ...sampleState().effects, blur: 5 } }));
-    expect(on).toMatchObject({ type: "effects", target: "current", effects: { pixelate: FULL_PIXELATE, blur: 5 } });
-    const off = run("pixelate", sampleState({ effects: { ...sampleState().effects, pixelate: FULL_PIXELATE } }));
-    expect(off).toMatchObject({ effects: { pixelate: 0 } });
-  });
-
-  it("toggles blur on at its usual strength, then off,", () => {
-    expect(run("blur", sampleState())).toMatchObject({ effects: { blur: FULL_BLUR } });
-    expect(run("blur", sampleState({ effects: { ...sampleState().effects, blur: 30 } }))).toMatchObject({ effects: { blur: 0 } });
-  });
-
   it("clears all current effects with V without changing later songs", () => {
-    const host = sampleState({ effects: { ...NO_EFFECTS, blur: 40, pixelate: 16, picture: "bubbles", muted: true } });
+    const host = sampleState({ effects: { ...NO_EFFECTS, blur: 40, muted: true } });
     expect(buildHostAction(hostActionForKey("v")!, host, context())).toEqual({ type: "effects", target: "current", effects: NO_EFFECTS, once: true });
-  });
-
-  it("hides the picture behind the last hiding picture and remembers it on the way back", () => {
-    const ctx = context();
-    ctx.lastHidingPicture = "music";
-    expect(run("picture", sampleState(), ctx)).toMatchObject({ effects: { picture: "music" } });
-    const back = run("picture", sampleState({ effects: { ...sampleState().effects, picture: "bubbles" } }), ctx);
-    expect(back).toMatchObject({ effects: { picture: "video" } });
-    expect(ctx.lastHidingPicture).toBe("bubbles");
   });
 
   it("asks for a title scan of the next song only when that would do something", () => {
@@ -144,9 +129,9 @@ describe("buildHostAction", () => {
 describe("effect strength arrows", () => {
   const withEffects = (patch: Partial<PartyHostState["effects"]>) => sampleState({ effects: { ...sampleState().effects, blur: 0, pixelate: 0, ...patch } });
 
-  it("steps whichever effects are on, stopping at full", () => {
+  it("steps whichever effect is on, stopping at full", () => {
     expect(run("effectsDown", withEffects({ pixelate: 64 }))).toMatchObject({ target: "current", effects: { pixelate: 48, blur: 0 } });
-    expect(run("effectsUp", withEffects({ pixelate: 48, blur: 100 }))).toMatchObject({ effects: { pixelate: 64, blur: 100 } });
+    expect(run("effectsUp", withEffects({ pixelate: 77 }))).toMatchObject({ once: true, effects: { pixelate: 77 } });
   });
 
   it("does nothing with no effect on, unless the arrows just took one to off", () => {
@@ -155,6 +140,7 @@ describe("effect strength arrows", () => {
     expect(run("effectsDown", withEffects({ blur: 8 }), ctx)).toMatchObject({ effects: { blur: 0 } });
     expect(run("effectsDown", withEffects({}), ctx)).toBeNull();
     expect(run("effectsUp", withEffects({}), ctx)).toMatchObject({ effects: { blur: 8, pixelate: 0 } });
+    expect(run("effectsUp", withEffects({ picture: "music" }), ctx)).toBeNull();
   });
 });
 

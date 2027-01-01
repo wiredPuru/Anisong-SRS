@@ -2,8 +2,8 @@ import type { PartyEffects } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { EFFECT_OPTIONS, isPlain, NO_EFFECTS, toggleOption } from "./partyEffectOptions";
 
-/** Shift plus one of these letters switches an effect for the next song; the ids are EFFECT_OPTIONS'. */
-export const NEXT_EFFECT_KEYS: Readonly<Record<string, string>> = { b: "blur", x: "pixelate", v: "bubbles", l: "music", m: "muted" };
+/** Shift plus one of these letters switches an effect for the next song; the ids are EFFECT_OPTIONS'. V was bubbles before O and still works. */
+export const NEXT_EFFECT_KEYS: Readonly<Record<string, string>> = { b: "blur", x: "pixelate", o: "bubbles", v: "bubbles", l: "music", m: "muted" };
 
 type NextHost = Pick<PartyHostState, "queue" | "index" | "nextEffects" | "keptEffects">;
 

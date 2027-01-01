@@ -518,12 +518,8 @@ describe("effects", () => {
   const blur = { blur: 12, pixelate: 0, decay: false, decaySeconds: 20, muted: false, picture: "video" as const };
 
   it("parses and clamps effects", () => {
-    expect(parsePartyEffects({ ...blur, blur: 400, pixelate: 2, decaySeconds: 500 })).toEqual({
-      ...blur,
-      blur: 100,
-      pixelate: 4,
-      decaySeconds: 120,
-    });
+    expect(parsePartyEffects({ ...blur, blur: 400, decaySeconds: 500 })).toEqual({ ...blur, blur: 100, decaySeconds: 120 });
+    expect(parsePartyEffects({ ...blur, pixelate: 2 })).toMatchObject({ blur: 0, pixelate: 4 });
     expect(parsePartyEffects({ ...blur, pixelate: -3, decaySeconds: 1 })).toMatchObject({ pixelate: 0, decaySeconds: 5 });
     expect(parsePartyEffects({ ...blur, picture: "sepia" })).toHaveProperty("error");
     expect(parsePartyEffects({ ...blur, blur: "12" })).toHaveProperty("error");

@@ -3297,9 +3297,10 @@ amount that sets its share of the songs, in and outside the library. No
     written ahead), topped up or replaced by library names when it is offline or
     fails. Right picks score on the reveal; the right index stays on the server
     until then. Shift+G locks all buzzers for this song. Press it again to reset them (buzzer rules: 154).
-    L toggles the current song’s music player. Shift+B, X, V, L and M switch blur, pixelate, bubbles, music
-    player and mute for the next song only (`partyNextEffects.ts`), and Shift with
-    any other letter no longer acts on the current song. V clears effects on the current song only.
+    B, X, O and L switch this song to blur, pixelate, bubbles or the music player, with Shift for the next song. One effect
+    hides the picture at a time, so each replaces the last (`setStrength`, `setPicture`, `oneEffect`); Mute is apart. These keys
+    and their buttons change one song only, even with Keep for every song; the Effects panel changes the kept ones. Shift+M mutes
+    the next song (`partyNextEffects.ts`), and Shift with any other letter no longer acts on the current song. V clears this song's effects.
 
 139. **Party AMQ mode and point values** - done 2026-12-26. AMQ mode
     (`typingEnabled`, never on together with the buzzer) gives phones boxes for the
@@ -3605,7 +3606,7 @@ amount that sets its share of the songs, in and outside the library. No
       A card is a whole series, named without a season, and its song can come from any season, film or sequel. Shows belong together when AniList links them and they share a name (`franchises.ts`), so Boruto is apart from Naruto.
     - **158c. Host panel and big screen** - "Looting" in Game modes (also More options, Shift+P) opens `PartyLootPanel.vue`: setup, Start, Stop now, and every player's bag, polled once a second (`usePartyLootRound`). `PartyLootStage.vue` covers the display with the whole box, two updates a second, without titles, counts or players. Endless and looting share `PartySongPicks` and `PartyDeckPicker`.
     - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) plays the collected songs next, in random order: songs already played stay, anything still waiting is dropped, endless turns off and the box closes (`lootQuiz`). `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
-      While a box is open, a banner under the host header shows where the round is and opens the looting window (`PartyLootBanner.vue`). "Music player only" (`LootSetup.musicOnly`, off by default, changeable until the quiz starts) starts the collected songs on the music player; anything the host sets on a song beats it. Turning on Blur or Pixelate now replaces the music player, which covers them (`setStrength`).
+      While a box is open, a banner under the host header shows where the round is and opens the looting window (`PartyLootBanner.vue`). "Music player only" (`LootSetup.musicOnly`, off by default, changeable until the quiz starts) starts the collected songs on the music player; anything the host sets on a song beats it.
     - **158e. Towers** - `LootSetup.towers` (0-40, default 3) places each offer five of the map's songs in one spot (`LootCard.tower`, `scatterCards`), never more than the songs can fill. Standing at one lists its songs on the phone (tap, or keys 1 to 5); a taken one keeps its row, marked Taken without saying by whom. The bag limit still applies, and a dropped song lies on its own. `groupTowers` draws them on phones and the display.
     - **158f. Terrain** - done 2026-12-28. Every box has rivers crossed only on bridges, plus ponds and rocks. `shared/lootTerrain.ts` draws the map from a seed (one to three rivers by size, every side reachable) and holds the walking rules the phone, the server and the lab bots share; a phone gets the map once, by id. The display shows the map with its cards and towers but never where players are; each phone has a small map with only its own player.
       Same day: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) in five colour themes

@@ -13,7 +13,7 @@ import { TYPED_FIELDS, typedIsRight, type TypedAnswer, type TypedContext, type T
 import type { PartyCensorBox } from "./partyCensorScan.ts";
 import { funStats, type PartyFunStat } from "./partyFunStats.ts";
 import { currentSession, EMPTY_SESSION, recordSession, renameSessionToken, sessionPoints, songScorers, startSessionGame, type PartySession, type PartySongScorer } from "./partySessionLog.ts";
-import { changeEffects, changeKept, rollBubbles, rollEffects, unrolled } from "./partyEffectRules.ts";
+import { changeEffects, changeKept, oneEffect, rollBubbles, rollEffects, unrolled } from "./partyEffectRules.ts";
 import { DEFAULT_PARTY_OPTIONS, parseBubbles, parsePartyOptions, type PartyBubbles, type PartyOptions } from "./partyOptions.ts";
 import { otherUses, type PartyHistoryShow } from "./partyThemeHistory.ts";
 import { themeNote, type PartyThemeNote } from "./partyThemeNote.ts";
@@ -804,7 +804,7 @@ export function parsePartyEffects(raw: unknown): PartyEffects | { error: string 
   }
   if (typeof decay !== "boolean" || typeof muted !== "boolean") return { error: "decay and muted must be booleans" };
   if (!PICTURES.includes(picture as PartyPicture)) return { error: "picture must be 'video', 'bubbles', or 'music'" };
-  return {
+  return oneEffect({
     blur: Math.round(clamp(blur, 0, BLUR_MAX)),
     pixelate: pixelate <= 0 ? 0 : Math.round(clamp(pixelate, PIXELATE_MIN, PIXELATE_MAX)),
     decay,
@@ -812,7 +812,7 @@ export function parsePartyEffects(raw: unknown): PartyEffects | { error: string 
     muted,
     picture: picture as PartyPicture,
     ...(random === true ? { random: true } : {}),
-  };
+  });
 }
 
 const MAX_LIST_LINE = 10_000;

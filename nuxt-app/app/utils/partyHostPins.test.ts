@@ -22,6 +22,11 @@ describe("moreOptionsSections", () => {
   });
 });
 
+it("turns a saved Hide picture pin into the two it became", () => {
+  expect(parsePins('["picture","mute"]')).toEqual(["bubbles", "musicPlayer", "mute"]);
+  expect(parsePins('["bubbles","picture"]')).toEqual(["bubbles", "musicPlayer"]);
+});
+
 describe("DEFAULT_PINS", () => {
   it("are known commands within the limit", () => {
     for (const id of DEFAULT_PINS) expect(paletteCommandById(id), id).not.toBeNull();

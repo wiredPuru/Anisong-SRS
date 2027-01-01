@@ -14,7 +14,7 @@ function command(id: string): PartyPaletteCommand {
 }
 
 function context(): HostActionContext {
-  return { lastHidingPicture: "bubbles" };
+  return {};
 }
 
 describe("PARTY_PALETTE_COMMANDS", () => {
@@ -76,7 +76,7 @@ describe("PARTY_PALETTE_COMMANDS", () => {
 
 describe("toggle state", () => {
   it("reads Off from a fresh game", () => {
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
+    for (const id of ["pixelate", "blur", "mute", "bubbles", "musicPlayer", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(sampleHostState(), local), id).toBe(false);
     }
   });
@@ -84,7 +84,7 @@ describe("toggle state", () => {
   it("reads On once each option is set", () => {
     const base = sampleHostState();
     const on = sampleHostState({
-      effects: { ...base.effects, pixelate: 24, blur: 14, muted: true, picture: "bubbles" },
+      effects: { ...base.effects, muted: true },
       scoreboard: { ...base.scoreboard, visible: true },
       buzzerEnabled: true,
       joinInfoVisible: true,
@@ -93,8 +93,16 @@ describe("toggle state", () => {
       summaryVisible: true,
       music: { enabled: true, volume: 0.5 },
     });
-    for (const id of ["pixelate", "blur", "mute", "picture", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
+    for (const id of ["mute", "scoreboard", "buzzer", "joinInfo", "autoAdvance", "autoScan", "summary", "music"]) {
       expect(command(id).state?.(on, local), id).toBe(true);
+    }
+  });
+
+  it("reads On for the one effect the song has", () => {
+    const shown = { blur: { blur: 14 }, pixelate: { pixelate: 24 }, bubbles: { picture: "bubbles" }, musicPlayer: { picture: "music" } } as const;
+    for (const [id, effect] of Object.entries(shown)) {
+      const host = sampleHostState({ effects: { ...sampleHostState().effects, ...effect } });
+      expect(Object.keys(shown).filter((other) => command(other).state?.(host, local))).toEqual([id]);
     }
   });
 

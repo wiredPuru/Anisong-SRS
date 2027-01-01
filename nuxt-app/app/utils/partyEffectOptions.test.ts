@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLUR_LEVELS, EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, levelIndex, optionsIn, parsePresets, removePreset, setRandom, setStrength, stepEffects, toggleOption,
+  BLUR_LEVELS, EFFECT_OPTIONS, NO_EFFECTS, addPreset, isPlain, levelIndex, optionsIn, parsePresets, removePreset, setPicture, setRandom, setStrength, stepEffect, toggleOption,
 } from "./partyEffectOptions";
 
 const option = (id: string) => EFFECT_OPTIONS.find((o) => o.id === id)!;
@@ -22,12 +22,25 @@ describe("effect options", () => {
     expect(option("blur").on({ ...NO_EFFECTS, blur: 8 })).toBe(true);
   });
 
-  it("blur and pixelate take over from the music player, which covers them", () => {
-    const music = { ...NO_EFFECTS, picture: "music" as const };
-    expect(toggleOption(music, option("blur"))).toMatchObject({ picture: "video", blur: BLUR_LEVELS.at(-1) });
-    expect(stepEffects(music, ["pixelate"], 1)).toMatchObject({ picture: "video", pixelate: 8 });
-    expect(setStrength({ ...music, blur: 40 }, "blur", 8).picture).toBe("music");
-    expect(toggleOption({ ...NO_EFFECTS, picture: "bubbles" }, option("blur")).picture).toBe("bubbles");
+  it("each effect replaces the one before, and leaves mute and Clear over alone", () => {
+    const base = { ...NO_EFFECTS, muted: true, decay: true };
+    const hiding = EFFECT_OPTIONS.filter((o) => o.id !== "muted");
+    for (const before of hiding) {
+      for (const after of hiding.filter((o) => o !== before)) {
+        const out = toggleOption(before.set(base, true), after);
+        expect(hiding.filter((o) => o.on(out)).map((o) => o.id), `${before.id} to ${after.id}`).toEqual([after.id]);
+        expect(out).toMatchObject({ muted: true, decay: true });
+        expect(toggleOption(out, after)).toEqual(base);
+      }
+    }
+  });
+
+  it("steps one effect, and turning one off leaves another alone", () => {
+    const music = setPicture(NO_EFFECTS, "music");
+    expect(stepEffect({ ...NO_EFFECTS, pixelate: 64 }, "pixelate", -1).pixelate).toBe(48);
+    expect(stepEffect(music, "pixelate", 1)).toEqual({ ...NO_EFFECTS, pixelate: 8 });
+    expect(setStrength(music, "blur", 0)).toEqual(music);
+    expect(setPicture({ ...NO_EFFECTS, blur: 40 }, "video")).toEqual(NO_EFFECTS);
   });
 
   it("random flags the effects and clears the picks, leaving playback alone", () => {

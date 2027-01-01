@@ -88,6 +88,22 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     target: "effects-blur",
     state: (host) => host.effects.blur > 0,
   }),
+  fromHostAction("bubbles", {
+    title: "Bubbles",
+    group: "Screen",
+    keywords: ["circles", "hide picture", "effect"],
+    kind: "toggle",
+    target: "effects",
+    state: (host) => host.effects.picture === "bubbles",
+  }),
+  fromHostAction("musicPlayer", {
+    title: "Music player",
+    group: "Screen",
+    keywords: ["hide picture", "no video", "blind", "bars", "effect"],
+    kind: "toggle",
+    target: "effects",
+    state: (host) => host.effects.picture === "music",
+  }),
   fromHostAction("mute", {
     title: "Mute",
     group: "Screen",
@@ -97,14 +113,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (host) => host.effects.muted,
   }),
   fromHostAction("clearEffects", { title: "Clear current effects", group: "Screen", keywords: ["reset", "blur", "pixelate", "bubbles", "mute"], kind: "action" }),
-  fromHostAction("picture", {
-    title: "Hide picture",
-    group: "Screen",
-    keywords: ["bubbles", "music player", "video", "blind"],
-    kind: "toggle",
-    target: "effects",
-    state: (host) => host.effects.picture !== "video",
-  }),
   fromHostAction("blurTitles", {
     title: "Blur titles on next song",
     group: "Screen",

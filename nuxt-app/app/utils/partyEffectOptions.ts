@@ -1,4 +1,4 @@
-import type { PartyEffects } from "~/composables/usePartyDisplay";
+import type { PartyEffects, PartyPicture } from "~/composables/usePartyDisplay";
 
 export type EffectGroup = "effects" | "playback";
 
@@ -25,28 +25,31 @@ export function levelIndex(levels: readonly number[], value: number): number {
 
 export type SteppedEffect = "blur" | "pixelate";
 
-/** Blurs or pixelates the picture. The music player covers it, so it makes way, and the picture comes back already hidden. */
+/** One effect hides the picture at a time, so picking one starts from none of them. */
+const UNHIDDEN = { blur: 0, pixelate: 0, picture: "video" } as const;
+
+/** Blurs or pixelates the picture in place of whatever was hiding it; 0 only turns that one off. */
 export function setStrength(effects: PartyEffects, key: SteppedEffect, value: number): PartyEffects {
-  const uncovers = value > effects[key] && effects.picture === "music";
-  return { ...effects, [key]: value, ...(uncovers ? { picture: "video" } : {}) };
+  return { ...effects, ...(value > 0 ? UNHIDDEN : {}), [key]: value };
 }
 
-/** Moves each named effect one level up or down its own scale, stopping at full and at off. */
-export function stepEffects(effects: PartyEffects, keys: readonly SteppedEffect[], direction: 1 | -1): PartyEffects {
-  let next = effects;
-  for (const key of keys) {
-    const levels = key === "blur" ? BLUR_LEVELS : PIXELATE_LEVELS;
-    next = setStrength(next, key, levels[Math.min(levels.length - 1, Math.max(0, levelIndex(levels, effects[key]) + direction))]!);
-  }
-  return next;
+/** Bubbles or the music player in place of whatever was hiding the picture; "video" shows it clearly. */
+export function setPicture(effects: PartyEffects, picture: PartyPicture): PartyEffects {
+  return { ...effects, ...UNHIDDEN, picture };
+}
+
+/** Moves an effect one level up or down its own scale, stopping at full and at off. */
+export function stepEffect(effects: PartyEffects, key: SteppedEffect, direction: 1 | -1): PartyEffects {
+  const levels = key === "blur" ? BLUR_LEVELS : PIXELATE_LEVELS;
+  return setStrength(effects, key, levels[Math.min(levels.length - 1, Math.max(0, levelIndex(levels, effects[key]) + direction))]!);
 }
 
 // Add or drop an option here and every chip row follows.
 export const EFFECT_OPTIONS: readonly EffectOption[] = [
   { id: "blur", label: "Blur", group: "effects", on: (e) => e.blur > 0, set: (e, on) => setStrength(e, "blur", on ? FULL_BLUR : 0) },
   { id: "pixelate", label: "Pixelate", group: "effects", on: (e) => e.pixelate > 0, set: (e, on) => setStrength(e, "pixelate", on ? FULL_PIXELATE : 0) },
-  { id: "bubbles", label: "Bubbles", group: "effects", on: (e) => e.picture === "bubbles", set: (e, on) => ({ ...e, picture: on ? "bubbles" : "video" }) },
-  { id: "music", label: "Music player", group: "playback", on: (e) => e.picture === "music", set: (e, on) => ({ ...e, picture: on ? "music" : "video" }) },
+  { id: "bubbles", label: "Bubbles", group: "effects", on: (e) => e.picture === "bubbles", set: (e, on) => setPicture(e, on ? "bubbles" : "video") },
+  { id: "music", label: "Music player", group: "playback", on: (e) => e.picture === "music", set: (e, on) => setPicture(e, on ? "music" : "video") },
   { id: "muted", label: "Mute", group: "playback", on: (e) => e.muted, set: (e, on) => ({ ...e, muted: on }) },
 ];
 
@@ -63,11 +66,6 @@ export function isPlain(effects: PartyEffects): boolean {
   return JSON.stringify(effects) === JSON.stringify(NO_EFFECTS);
 }
 
-/** The hiding effects a song has right now, by name; null for none. */
-export function effectsInUse(effects: PartyEffects): string | null {
-  return optionsIn("effects").filter((option) => option.on(effects)).map((option) => option.label.toLowerCase()).join(" and ") || null;
-}
-
 export function toggleOption(base: PartyEffects, option: EffectOption): PartyEffects {
   const { random: _flag, ...rest } = base;
   return option.set(rest, !option.on(rest));
@@ -76,7 +74,7 @@ export function toggleOption(base: PartyEffects, option: EffectOption): PartyEff
 // Random is a flag the server resolves into blur, pixelate or bubbles as each
 // song starts, so every song gets its own pick. Setting it clears the picks.
 export function setRandom(base: PartyEffects, on: boolean): PartyEffects {
-  const cleared = optionsIn("effects").reduce((acc, option) => option.set(acc, false), base);
+  const cleared = setPicture(base, "video");
   if (!on) {
     const { random: _flag, ...rest } = cleared;
     return rest;

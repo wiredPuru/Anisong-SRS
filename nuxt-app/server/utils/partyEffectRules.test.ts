@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeEffects, changeKept, rollBubbles, unrolled } from "./partyEffectRules.ts";
+import { changeEffects, changeKept, oneEffect, rollBubbles, unrolled } from "./partyEffectRules.ts";
 import type { PartyEffects } from "./partyGame.ts";
 import { BUBBLE_RANGES } from "./partyOptions.ts";
 
@@ -70,7 +70,21 @@ describe("changeEffects", () => {
   });
 });
 
+describe("oneEffect", () => {
+  it("keeps only the effect that covered the rest", () => {
+    const all = { ...plain, blur: 100, pixelate: 77, muted: true };
+    expect(oneEffect({ ...all, picture: "music" })).toEqual({ ...plain, picture: "music", muted: true });
+    expect(oneEffect(all)).toEqual({ ...plain, pixelate: 77, muted: true });
+    expect(oneEffect({ ...plain, blur: 100 })).toEqual({ ...plain, blur: 100 });
+  });
+});
+
 describe("changeKept", () => {
+  it("replaces the kept effect even when this song had another", () => {
+    const from = { ...plain, picture: "music" as const };
+    expect(changeKept({ ...clearing, blur: 100 }, from, { ...plain, pixelate: 77 })).toEqual({ ...clearing, pixelate: 77 });
+  });
+
   it("takes on only what the host changed", () => {
     const from = { ...clearing, blur: 50 };
     expect(changeKept({ ...clearing, blur: 100 }, from, { ...from, muted: true })).toEqual({ ...clearing, blur: 100, muted: true });

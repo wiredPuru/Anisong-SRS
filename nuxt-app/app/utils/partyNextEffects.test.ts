@@ -21,15 +21,16 @@ describe("withKeptClear", () => {
 
 describe("nextEffectCommand", () => {
   it("sets each effect on the next song and leaves the current one alone", () => {
-    const expected = { B: { blur: FULL_BLUR }, X: { pixelate: FULL_PIXELATE }, V: { picture: "bubbles" }, L: { picture: "music" }, M: { muted: true } };
+    const expected = { B: { blur: FULL_BLUR }, X: { pixelate: FULL_PIXELATE }, O: { picture: "bubbles" }, V: { picture: "bubbles" }, L: { picture: "music" }, M: { muted: true } };
     for (const [key, change] of Object.entries(expected)) {
       expect(nextEffectCommand(withNext(null), key), key).toEqual({ type: "effects", target: "next", effects: { ...NO_EFFECTS, ...change } });
     }
     expect(nextEffectCommand(withNext(null), "R")).toBeNull();
   });
 
-  it("adds to what is already set, and a second press takes it off", () => {
+  it("replaces the effect already set but keeps mute, and a second press takes it off", () => {
     expect(nextEffectCommand(withNext(null, { nextEffects: blurred }), "M")).toMatchObject({ effects: { blur: FULL_BLUR, muted: true } });
+    expect(nextEffectCommand(withNext(null, { nextEffects: { ...blurred, muted: true } }), "L")).toMatchObject({ effects: { blur: 0, picture: "music", muted: true } });
     expect(nextEffectCommand(withNext(null, { nextEffects: blurred }), "B")).toEqual({ type: "effects", target: "next", effects: null });
   });
 
@@ -38,7 +39,7 @@ describe("nextEffectCommand", () => {
   });
 
   it("changes the next song's own queue effects, since those win", () => {
-    expect(nextEffectCommand(withNext(blurred), "X")).toEqual({ type: "queueEffects", index: 1, effects: { ...blurred, pixelate: FULL_PIXELATE } });
+    expect(nextEffectCommand(withNext(blurred), "X")).toEqual({ type: "queueEffects", index: 1, effects: { ...NO_EFFECTS, pixelate: FULL_PIXELATE } });
     expect(nextEffectCommand(withNext(blurred), "B")).toEqual({ type: "queueEffects", index: 1, effects: null });
   });
 });

@@ -1,7 +1,5 @@
-import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS, setStrength, stepEffects, type SteppedEffect } from "./partyEffectOptions";
-import { togglePicture } from "./partyPicture";
+import { EFFECT_OPTIONS, NO_EFFECTS, stepEffect, type SteppedEffect } from "./partyEffectOptions";
 import { skipTarget } from "./partySkip";
 import { teamEventStep } from "./partyTeamEvent";
 
@@ -14,19 +12,17 @@ export type HostActionId =
   | "mute"
   | "blur"
   | "pixelate"
+  | "bubbles"
   | "effectsUp"
   | "effectsDown"
   | "clearEffects"
   | "musicPlayer"
-  | "picture"
   | "blurTitles"
   | "scoreboard";
 
 export interface HostActionContext {
-  /** The hiding picture the command bar brings back; the picture action updates it. */
-  lastHidingPicture: PartyPicture;
   /** What the arrows last stepped, so a step up can bring back an effect they took to off. */
-  lastStepped?: SteppedEffect[];
+  lastStepped?: SteppedEffect;
 }
 
 export interface HostAction {
@@ -72,24 +68,10 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     needsGame: false,
     build: (s) => ({ type: "effects", target: "current", effects: { ...s.effects, muted: !s.effects.muted } }),
   },
-  {
-    id: "blur",
-    label: "Blur",
-    keys: ["b"],
-    needsGame: true,
-    build: (s) => ({ type: "effects", target: "current", effects: setStrength(s.effects, "blur", s.effects.blur > 0 ? 0 : FULL_BLUR) }),
-  },
-  {
-    id: "pixelate",
-    label: "Pixelate",
-    keys: ["x"],
-    needsGame: true,
-    build: (s) => ({
-      type: "effects",
-      target: "current",
-      effects: setStrength(s.effects, "pixelate", s.effects.pixelate > 0 ? 0 : FULL_PIXELATE),
-    }),
-  },
+  effectAction("blur", "Blur", "b"),
+  effectAction("pixelate", "Pixelate", "x"),
+  effectAction("bubbles", "Bubbles", "o"),
+  effectAction("musicPlayer", "Music player", "l", "music"),
   { id: "effectsUp", label: "Stronger effect", keys: ["arrowright"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, 1) },
   { id: "effectsDown", label: "Weaker effect", keys: ["arrowleft"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, -1) },
   {
@@ -98,29 +80,6 @@ export const HOST_ACTIONS: readonly HostAction[] = [
     keys: ["v"],
     needsGame: true,
     build: () => ({ type: "effects", target: "current", effects: NO_EFFECTS, once: true }),
-  },
-  {
-    id: "musicPlayer",
-    label: "Music player",
-    keys: ["l"],
-    needsGame: true,
-    build: (s) => ({
-      type: "effects",
-      target: "current",
-      once: true,
-      effects: { ...s.effects, picture: s.effects.picture === "music" ? "video" : "music" },
-    }),
-  },
-  {
-    id: "picture",
-    label: "Hide picture",
-    keys: [],
-    needsGame: true,
-    build(s, ctx) {
-      const toggled = togglePicture(s.effects.picture, ctx.lastHidingPicture);
-      ctx.lastHidingPicture = toggled.lastHiding;
-      return { type: "effects", target: "current", effects: { ...s.effects, picture: toggled.picture } };
-    },
   },
   {
     id: "blurTitles",
@@ -138,12 +97,24 @@ export const HOST_ACTIONS: readonly HostAction[] = [
   },
 ];
 
+/** Switches one effect on the song now playing, in place of the one it had. Later songs keep theirs. */
+function effectAction(id: HostActionId, label: string, key: string, optionId: string = id): HostAction {
+  const option = EFFECT_OPTIONS.find((candidate) => candidate.id === optionId)!;
+  return {
+    id,
+    label,
+    keys: [key],
+    needsGame: true,
+    build: (s) => ({ type: "effects", target: "current", effects: option.set(s.effects, !option.on(s.effects)), once: true }),
+  };
+}
+
 function stepCommand(state: PartyHostState, ctx: HostActionContext, direction: 1 | -1): PartyHostCommand | null {
-  const on = (["blur", "pixelate"] as const).filter((key) => state.effects[key] > 0);
-  const keys = on.length ? on : direction === 1 ? (ctx.lastStepped ?? []) : [];
-  if (!keys.length) return null;
-  ctx.lastStepped = [...keys];
-  return { type: "effects", target: "current", effects: stepEffects(state.effects, keys, direction) };
+  const on = (["blur", "pixelate"] as const).find((key) => state.effects[key] > 0);
+  const key = on ?? (direction === 1 && state.effects.picture === "video" ? ctx.lastStepped : undefined);
+  if (!key) return null;
+  ctx.lastStepped = key;
+  return { type: "effects", target: "current", effects: stepEffect(state.effects, key, direction), once: true };
 }
 
 export function hostHasGame(state: PartyHostState): boolean {
