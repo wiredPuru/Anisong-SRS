@@ -45,7 +45,7 @@ export const SAMPLE_BUZZER = "Player one";
 export const SAMPLE_BANNER = "Next round!";
 export const SAMPLE_SUMMARY: PartySummary = {
   standings: [
-    { id: -1, rank: 1, name: "Player one", score: 5 },
+    { id: -1, rank: 1, name: "Player one", score: 5, allTime: { sessions: 4, points: 32 } },
     { id: -2, rank: 2, name: "Player two", score: 3 },
     { id: -3, rank: 3, name: "Player three", score: 2 },
     { id: -4, rank: 4, name: "Player four", score: 1 },

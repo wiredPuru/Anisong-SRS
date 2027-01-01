@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import type { PartySummary } from "~/composables/usePartyDisplay";
-import type { PartyIconName } from "~/utils/partyIcons";
-import { splitPodium } from "~/utils/partyPodium";
+import { finaleTimes } from "~/utils/partyFinale";
 
 const props = defineProps<{ summary: PartySummary; sample?: boolean }>();
 
-const STAT_ICONS: Record<string, { icon: PartyIconName; color: string }> = {
-  streak: { icon: "fire", color: "anime" },
-  voice: { icon: "headphonesRound", color: "artist" },
-  artist: { icon: "microphone3", color: "song" },
-  anime: { icon: "clapperboardPlay", color: "choice" },
-  drought: { icon: "maskSad", color: "slot" },
-};
-const statIcon = (id: string) => STAT_ICONS[id] ?? { icon: "cupStar" as const, color: "song" };
-const board = computed(() => splitPodium(props.summary.standings));
+const finale = computed(() => finaleTimes(props.summary.standings));
+const isWinner = (rank: number) => rank === 1 && finale.value.winnerAt !== null;
+/** A full room goes side by side under the winner, so the names stay readable from the back. */
+const crowded = computed(() => props.summary.standings.length > 10);
+const size = computed(() => {
+  const { standings } = props.summary;
+  const winners = standings.filter((row) => isWinner(row.rank)).length;
+  const others = standings.length - winners;
+  return Math.min(5.4, 35 / (1.6 * winners + (crowded.value ? Math.ceil(others / 2) : others)));
+});
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 </script>
 
 <template>
@@ -23,45 +24,27 @@ const board = computed(() => splitPodium(props.summary.standings));
         <MascotKai pose="cheer" size="companion" />
         <div>
           <h2 id="summary-title" class="kai-banner kai-banner-pass summary-title">Thanks for playing!</h2>
-          <p v-if="summary.played" class="summary-count">{{ summary.played }} song{{ summary.played === 1 ? "" : "s" }} played</p>
+          <p v-if="summary.played" class="summary-count">{{ plural(summary.played, "song") }} played</p>
         </div>
       </header>
     </PartyLayoutFrame>
 
-    <PartyLayoutFrame v-if="board.podium.length" piece="podium">
-      <ol class="podium" aria-label="Top players">
-        <li v-for="(player, place) in board.podium" :key="player.id" class="step" :class="[`place-${place + 1}`, `rank-${player.rank}`]">
-          <span class="step-medal"><PartyIcon name="medalRibbonStar" /></span>
-          <span class="step-name">{{ player.name }}</span>
-          <span class="step-block">
-            <span class="step-rank">{{ player.rank }}</span>
-            <span class="step-score">{{ player.score }} point{{ player.score === 1 ? "" : "s" }}</span>
+    <PartyLayoutFrame v-if="summary.standings.length" piece="finale">
+      <ol class="board" :class="{ crowded }" aria-label="Final scores" :style="{ '--row': size }">
+        <li v-for="(player, i) in summary.standings" :key="player.id" class="place" :class="[`rank-${player.rank}`, { winner: isWinner(player.rank) }]" :style="{ '--at': `${finale.at[player.rank]}ms` }">
+          <span class="landing">
+            <span class="rank"><PartyIcon v-if="isWinner(player.rank)" name="cupStar" /><template v-else>{{ player.rank }}</template></span>
+            <span class="name">{{ player.name }}</span>
+            <span v-if="player.allTime" class="all-time">{{ plural(player.allTime.points, "point") }} in {{ plural(player.allTime.sessions, "game") }}</span>
+            <strong class="score">{{ player.score }}</strong>
           </span>
+          <PartyConfetti v-if="i === 0 && finale.winnerAt !== null && !sample" :at="finale.winnerAt" />
         </li>
       </ol>
     </PartyLayoutFrame>
 
-    <PartyLayoutFrame v-if="board.rest.length" piece="standings">
-      <ol class="rest" :class="{ many: board.rest.length > 8 }" aria-label="Everyone else">
-        <li v-for="player in board.rest" :key="player.id">
-          <span class="rest-rank">{{ player.rank }}</span>
-          <span class="rest-name">{{ player.name }}</span>
-          <strong>{{ player.score }}</strong>
-        </li>
-      </ol>
-    </PartyLayoutFrame>
-
-    <PartyLayoutFrame v-if="summary.stats.length" piece="funStats">
-      <ul class="stats" aria-label="Fun stats">
-        <li v-for="stat in summary.stats" :key="stat.id" class="stat">
-          <span class="stat-icon" :class="`tone-${statIcon(stat.id).color}`"><PartyIcon :name="statIcon(stat.id).icon" /></span>
-          <span class="stat-text">
-            <span class="stat-title">{{ stat.title }}</span>
-            <strong class="stat-winner">{{ stat.winner }}</strong>
-            <span class="stat-detail">{{ stat.detail }}</span>
-          </span>
-        </li>
-      </ul>
+    <PartyLayoutFrame v-if="summary.stats.length" piece="funTicker">
+      <PartyFunTicker :stats="summary.stats" :after="sample ? 0 : finale.done + 900" />
     </PartyLayoutFrame>
   </section>
 </template>
@@ -82,6 +65,10 @@ const board = computed(() => splitPodium(props.summary.standings));
 .summary.sample {
   background: transparent;
   pointer-events: none;
+}
+
+.summary.sample,
+.summary.sample :deep(*) {
   animation: none;
 }
 
@@ -93,245 +80,120 @@ const board = computed(() => splitPodium(props.summary.standings));
 
 .summary-title {
   margin: 0;
-  font-size: calc(3 * var(--u));
+  font-size: calc(2.6 * var(--u));
   white-space: nowrap;
 }
 
 .summary-count {
   width: fit-content;
-  margin: calc(0.6 * var(--u)) auto 0;
+  margin: calc(0.5 * var(--u)) auto 0;
   padding: calc(0.2 * var(--u)) calc(1.2 * var(--u));
   border: 2px solid var(--outline);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  font-size: calc(1.3 * var(--u));
+  font-size: calc(1.2 * var(--u));
   font-weight: 700;
 }
 
-.podium {
-  width: calc(50 * var(--u));
-  height: calc(25 * var(--u));
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: calc(0.8 * var(--u));
+.board {
+  /* A row's height; everything in it follows. */
+  --h: calc(var(--row) * var(--u));
+  width: calc(78 * var(--u));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(0.1 * var(--h));
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.step {
-  --step-color: var(--accent);
-  --medal: var(--medal-bronze);
-  --step-height: calc(8 * var(--u));
-  flex: 0 1 calc(16 * var(--u));
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(0.4 * var(--u));
-  animation: step-rise 600ms ease-out backwards;
+.board.crowded {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(0.8 * var(--u));
 }
 
-/* The winner stands in the middle, and arrives last. */
-.place-1 {
-  order: 2;
-  animation-delay: 700ms;
+/* The empty place waits on the board; its player lands in it. */
+.place {
+  --tint: var(--surface);
+  position: relative;
+  height: calc(0.9 * var(--h));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
 }
 
-.place-2 {
-  order: 1;
-  animation-delay: 350ms;
+.winner {
+  --tint: color-mix(in srgb, var(--star) 45%, var(--surface));
+  z-index: 1;
+  grid-column: 1 / -1;
+  height: calc(1.5 * var(--h));
 }
 
-.place-3 {
-  order: 3;
-}
-
-.rank-1 {
-  --step-color: var(--star);
-  --medal: var(--medal-gold);
-  --step-height: calc(15 * var(--u));
-}
-
-.rank-2 {
-  --step-color: var(--accent-secondary);
-  --medal: var(--medal-silver);
-  --step-height: calc(11 * var(--u));
-}
-
-.step-medal {
-  padding: calc(0.4 * var(--u));
-  border-radius: 50%;
-  background: var(--mark-ground);
-  color: var(--medal);
-  font-size: calc(2.1 * var(--u));
-}
-
-.step-name {
-  max-width: 100%;
-  padding: calc(0.3 * var(--u)) calc(1 * var(--u));
-  border: 2px solid var(--outline);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: calc(1.6 * var(--u));
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.step-block {
+.landing {
   box-sizing: border-box;
-  width: 100%;
-  height: var(--step-height);
+  height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: calc(0.3 * var(--u));
+  gap: calc(0.35 * var(--h));
+  padding: 0 calc(0.4 * var(--h));
   border: 3px solid var(--outline);
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: color-mix(in srgb, var(--step-color) 45%, var(--surface));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tint) 88%, transparent);
+  font-size: calc(0.48 * var(--h));
+  animation: land 450ms cubic-bezier(0.2, 1.3, 0.5, 1) var(--at) backwards;
 }
 
-.step-rank {
-  font-family: var(--font-display);
-  font-size: calc(3.4 * var(--u));
-  line-height: 1;
+.winner .landing {
+  font-size: calc(0.78 * var(--h));
+  animation: win 800ms cubic-bezier(0.2, 1.4, 0.4, 1) var(--at) backwards;
 }
 
-.step-score {
-  font-size: calc(1.4 * var(--u));
-  font-weight: 700;
-}
-
-.rest {
-  box-sizing: border-box;
-  width: calc(50 * var(--u));
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: calc(0.3 * var(--u)) calc(2 * var(--u));
-  margin: 0;
-  padding: calc(1 * var(--u)) calc(1.4 * var(--u));
-  border: 3px solid var(--outline);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  list-style: none;
-  font-size: calc(1.4 * var(--u));
-}
-
-.rest.many {
-  grid-template-columns: 1fr 1fr 1fr;
-  font-size: calc(1.15 * var(--u));
-}
-
-.rest li {
-  min-width: 0;
-  display: flex;
-  gap: 0.6em;
-}
-
-.rest-rank {
-  min-width: 1.4em;
+.rank {
+  flex: none;
+  min-width: 1.5em;
   color: var(--muted);
   font-family: var(--font-display);
+  text-align: center;
 }
 
-.rest-name {
+.winner .rank {
+  min-width: 0;
+  padding: 0.2em;
+  border-radius: 50%;
+  background: var(--mark-ground);
+  color: var(--medal-gold);
+  line-height: 0;
+}
+
+.rank-2:not(.winner) .rank,
+.rank-3:not(.winner) .rank {
+  color: var(--accent);
+}
+
+.name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rest strong {
-  color: var(--accent);
-}
-
-.stats {
-  width: calc(41 * var(--u));
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: calc(0.9 * var(--u));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.stat {
-  box-sizing: border-box;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: calc(0.9 * var(--u));
-  padding: calc(0.8 * var(--u)) calc(1 * var(--u));
-  border: 3px solid var(--outline);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-}
-
-.stat:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.stat-icon {
-  padding: calc(0.4 * var(--u));
-  border-radius: var(--radius-sm);
-  background: var(--mark-ground);
-  font-size: calc(2 * var(--u));
-}
-
-.tone-anime {
-  color: var(--mark-anime);
-}
-
-.tone-slot {
-  color: var(--mark-slot);
-}
-
-.tone-song {
-  color: var(--mark-song);
-}
-
-.tone-artist {
-  color: var(--mark-artist);
-}
-
-.tone-choice {
-  color: var(--mark-choice);
-}
-
-.stat-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.stat-title {
-  color: var(--accent);
-  font-size: calc(1.05 * var(--u));
-  font-weight: 700;
-}
-
-.stat-winner {
-  font-size: calc(1.5 * var(--u));
-  line-height: 1.25;
-}
-
-.stat-winner,
-.stat-detail {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.stat-detail {
+.all-time {
+  flex: none;
   color: var(--muted);
-  font-size: calc(1.05 * var(--u));
+  font-size: max(0.6em, calc(1 * var(--u)));
+}
+
+.winner .all-time {
+  color: var(--text);
+  font-size: max(0.4em, calc(1 * var(--u)));
+}
+
+.score {
+  flex: none;
+  min-width: 2.2em;
+  font-family: var(--font-display);
+  text-align: right;
 }
 
 @keyframes summary-in {
@@ -340,16 +202,24 @@ const board = computed(() => splitPodium(props.summary.standings));
   }
 }
 
-@keyframes step-rise {
+@keyframes land {
   from {
     opacity: 0;
-    transform: translateY(40%);
+    transform: translateX(-12%);
+  }
+}
+
+@keyframes win {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .summary,
-  .step {
+  .landing,
+  .winner .landing {
     animation: none;
   }
 }

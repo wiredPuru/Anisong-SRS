@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { partySession, partyStatChange, partyStatName } from "../db/schema.ts";
 import type { SavedSessionData } from "./partySavedSessions.ts";
-import { partyStats, renameStatPlayer, setPlayerStat, setSongPlays, splitStatName } from "./partyStats.ts";
+import { partyAllTime, partyStats, renameStatPlayer, setPlayerStat, setSongPlays, splitStatName } from "./partyStats.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -99,5 +99,25 @@ describe("names", () => {
     renameStatPlayer("mika", "Mikasa");
     renameStatPlayer("ren", "Mika");
     expect(partyStats().players).toMatchObject([{ name: "Mikasa", points: 6, sessions: 1, songs: 1 }]);
+  });
+});
+
+describe("partyAllTime", () => {
+  it("has nothing to add on the first game", () => {
+    save({ Mika: 5 }, [song("A", [1])]);
+    expect(partyAllTime([{ id: 1, name: "Mika" }])).toBeNull();
+  });
+
+  it("gives returning players their totals, also under a combined name", () => {
+    save({ Mika: 5, Ren: 9 }, [song("A", [1, 2])]);
+    save({ Mikachan: 3, Yui: 1 }, [song("A", [1, 2])], 2);
+    renameStatPlayer("mikachan", "Mika");
+    const found = partyAllTime([{ id: 7, name: "mikachan" }, { id: 8, name: "Yui" }])!;
+    expect(found.scores).toEqual({ 7: { sessions: 2, points: 8 } });
+    expect(found.stats.map((stat) => [stat.id, stat.winner, stat.detail])).toEqual([
+      ["allLeader", "Ren", "9 points over every game"],
+      ["allRegular", "Mika", "2 games"],
+      ["allSong", "A", "Show, 2 times"],
+    ]);
   });
 });

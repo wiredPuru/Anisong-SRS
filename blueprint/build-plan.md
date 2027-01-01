@@ -1731,7 +1731,7 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 183a. **Save a session** - Saved by itself on reaching the "Thanks for playing" screen, or any time with a Save button.
   - [x] 183b. **Past sessions** - A list of saved sessions with their songs, scores and who got what, and Replay to play the same songs again.
   - [x] 183c. **Stats sheet** - A spreadsheet-like tab with editable values: sessions and average points per player, songs played, and how often each song has played. Players are matched by name, and two names can be merged.
-- [ ] 184. **New "Thanks for playing" screen** - One large scoreboard fills in from last place to first, confetti bursts when the winner lands, and the fun stats rotate along the bottom, with all-time stats from 183.
+- [x] 184. **New "Thanks for playing" screen** - One large scoreboard fills in from last place to first, confetti bursts when the winner lands, and the fun stats rotate along the bottom, with all-time stats from 183.
 
 ## Plan maintenance
 

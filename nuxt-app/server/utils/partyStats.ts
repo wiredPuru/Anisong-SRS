@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySession, partyStatChange, partyStatName } from "../db/schema.ts";
-import { PLAYER_NAME_MAX } from "./partyGame.ts";
+import { PLAYER_NAME_MAX, type PartyAllTime, type PartyPlayer } from "./partyGame.ts";
 import { playedSongs, type SavedSessionData } from "./partySavedSessions.ts";
 
 export type StatField = "sessions" | "points" | "songs" | "plays";
@@ -185,4 +185,33 @@ export function renameStatPlayer(key: string, raw: string): Outcome {
 /** Takes one combined name out again, as a player of its own. */
 export function splitStatName(key: string): Outcome {
   return db.delete(partyStatName).where(eq(partyStatName.key, key)).returning().get() ? "ok" : "missing";
+}
+
+const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+const best = (rows: readonly StatPlayer[], value: (row: StatPlayer) => number) => {
+  const most = Math.max(0, ...rows.map(value));
+  const names = most > 0 ? rows.filter((row) => value(row) === most).map((row) => row.name) : [];
+  return names.length ? { most, names: names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(" & ") } : null;
+};
+
+/** What the saved games add to the results. Nothing until somebody has played twice: before that it only repeats tonight. */
+export function partyAllTime(present: readonly Pick<PartyPlayer, "id" | "name">[]): PartyAllTime | null {
+  const { games, names, changes } = load();
+  const { players } = countPlayers(games, names, changes);
+  if (!players.some((row) => row.sessions >= 2)) return null;
+  const targets = new Map(names.map((row) => [row.key, statKey(row.target)]));
+  const byKey = new Map(players.map((row) => [row.key, row]));
+  const scores: PartyAllTime["scores"] = {};
+  for (const { id, name } of present) {
+    const row = byKey.get(targets.get(statKey(name)) ?? statKey(name));
+    if (row && row.sessions >= 2) scores[id] = { sessions: row.sessions, points: row.points };
+  }
+  const stats: PartyAllTime["stats"] = [];
+  const leader = best(players, (row) => row.points);
+  if (leader) stats.push({ id: "allLeader", title: "All-time leader", winner: leader.names, detail: `${plural(leader.most, "point")} over every game` });
+  const regular = best(players, (row) => row.sessions);
+  if (regular) stats.push({ id: "allRegular", title: "Most games played", winner: regular.names, detail: plural(regular.most, "game") });
+  const song = countSongs(games, changes)[0];
+  if (song && song.plays >= 2) stats.push({ id: "allSong", title: "Most played song ever", winner: song.song, detail: `${song.anime}, ${plural(song.plays, "time")}` });
+  return { scores, stats };
 }

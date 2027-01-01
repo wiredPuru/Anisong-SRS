@@ -106,7 +106,7 @@ export interface PartyFunStat {
   detail: string;
 }
 export interface PartySummary {
-  standings: { id: number; rank: number; name: string; score: number }[];
+  standings: { id: number; rank: number; name: string; score: number; allTime?: { sessions: number; points: number } }[];
   stats: PartyFunStat[];
   played: number;
 }

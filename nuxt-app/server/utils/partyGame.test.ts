@@ -1431,6 +1431,10 @@ describe("round summary (feature 90d)", () => {
       { id: 1, rank: 3, name: "Aki", score: 0 },
     ]);
     expect(summary.played).toBe(1);
+    const stat = { id: "allSong", title: "Most played song ever", winner: "A", detail: "Show, 2 times" };
+    const later = buildSummary(played(), { scores: { 2: { sessions: 4, points: 30 } }, stats: [stat] });
+    expect(later.standings.map((row) => row.allTime)).toEqual([{ sessions: 4, points: 30 }, undefined, undefined]);
+    expect(later.stats.at(-1)).toEqual(stat);
   });
 
   it("parses the summary command", () => {

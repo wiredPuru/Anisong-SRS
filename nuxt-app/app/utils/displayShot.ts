@@ -3,7 +3,7 @@ const XHTML = "http://www.w3.org/1999/xhtml";
 /** The picture is at least this wide, however small the window. */
 const MIN_WIDTH = 1920;
 const LEFT_OUT = "script, noscript, style, link, iframe, .score-pops, .display-buttons, .layout-toolbar";
-// A drawing starts its animations over, which would catch the podium before it has risen.
+// A drawing starts its animations over, which would catch the final scores before they have landed.
 const STILL = "*, *::before, *::after { animation: none !important; transition: none !important; }";
 
 function dataUrl(blob: Blob): Promise<string> {
@@ -86,6 +86,8 @@ export async function takeDisplayShot(): Promise<Blob> {
   const svg = document.createElementNS(SVG, "svg");
   // The page's colours hang off :root, which here is the drawing itself.
   for (const { name, value } of root.attributes) if (name === "class" || name.startsWith("data-")) svg.setAttribute(name, value);
+  // Lets a page show what it otherwise takes turns with.
+  svg.setAttribute("data-shot", "");
   svg.setAttribute("width", String(width));
   svg.setAttribute("height", String(height));
   svg.setAttribute("style", `font-size: ${getComputedStyle(root).fontSize}`);

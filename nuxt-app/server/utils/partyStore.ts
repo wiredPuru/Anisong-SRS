@@ -48,6 +48,7 @@ import type { EndlessPresetSettings } from "./partyEndlessPresets.ts";
 import { hasShowFilters } from "./partyShowPool.ts";
 import { loadCensorSettings, loadKeptEffects, loadPartyOptions, loadSavedDisplayTheme, loadSavedPoints, loadScoresOnReveal, storeCensorSettings, storeKeptEffects, storePartyOptions, storeSavedDisplayTheme, storeSavedPoints, storeScoresOnReveal } from "./partySettingsStore.ts";
 import type { PartySessionSong } from "./partySessionLog.ts";
+import { partyAllTime } from "./partyStats.ts";
 import { playedSongs, sessionExists, storeSession, toSavedSession, type SavedSessionData } from "./partySavedSessions.ts";
 import { getPartyVideo, partyVideoCardId, partyVideoPath, type PartyVideo } from "./partyVideos.ts";
 import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
@@ -91,6 +92,7 @@ import {
   type PartyCatalogNote,
   type PartyEndless,
   type PartyCommand,
+  type PartyAllTime,
   type PartyGameState,
   type PartyInternalCommand,
   type PartyJoinInfo,
@@ -923,6 +925,19 @@ function autoSaveSession(ended: boolean): void {
   }
 }
 
+let allTime: PartyAllTime | null = null;
+export const partyAllTimeNow = (): PartyAllTime | null => allTime;
+
+/** After saving, so the game that just ended counts too. */
+function refreshAllTime(): void {
+  try {
+    allTime = partyAllTime(state.scoreboard.players);
+  } catch (err) {
+    allTime = null;
+    console.error("Could not read the all-time party stats", err);
+  }
+}
+
 function commit(changed: PartyGameState): void {
   const next = settleSkipVote(changed, state);
   if (next === state) return;
@@ -947,8 +962,11 @@ function commit(changed: PartyGameState): void {
   if (cooldownsChanged) scheduleCooldown();
   if (skippingChanged) scheduleSkip();
   countEndlessPlay();
+  if (endedOrCorrected) {
+    autoSaveSession(ended);
+    refreshAllTime();
+  }
   for (const listener of listeners) listener(state);
-  if (endedOrCorrected) autoSaveSession(ended);
   topUpEndless();
   if (moved) void fillCatalogFacts();
   if (moved || typingChanged) void loadTypingSeries();

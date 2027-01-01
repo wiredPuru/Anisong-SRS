@@ -408,8 +408,19 @@ export interface PartyGameState {
   /** What has been played and scored since the server started; the views carry only its size. */
   session: PartySession;
 }
+/** A player over every saved game. */
+export interface PartyAllTimeScore {
+  sessions: number;
+  points: number;
+}
+/** What the saved games add to the results, worked out by the store when a game ends. */
+export interface PartyAllTime {
+  /** By player id; only players with an earlier game. */
+  scores: Record<number, PartyAllTimeScore>;
+  stats: PartyFunStat[];
+}
 export interface PartySummary {
-  standings: { id: number; rank: number; name: string; score: number }[];
+  standings: { id: number; rank: number; name: string; score: number; allTime?: PartyAllTimeScore }[];
   stats: PartyFunStat[];
   /** Songs played since the scores were last reset. */
   played: number;
@@ -2658,7 +2669,7 @@ function eventView(state: PartyGameState): TeamEventView | null {
   return teamEvent && teamEventView(teamEvent, scoreboard.teams, scoreboard.players, queue, index);
 }
 
-export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null = null): PartyDisplayState {
+export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null = null, allTime: PartyAllTime | null = null): PartyDisplayState {
   const item = currentPartyItem(state);
   const showScores = state.teamEvent !== null || state.scoreboard.visible && !(state.scoresOnReveal && item && !item.video && state.phase !== "revealed");
   return {
@@ -2716,7 +2727,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     },
     // Points in a team event are the team's.
     roundPoints: item && !state.teamEvent ? listRoundPoints(state) : [],
-    summary: state.summaryVisible ? buildSummary(state) : null,
+    summary: state.summaryVisible ? buildSummary(state, allTime) : null,
   };
 }
 
@@ -2744,17 +2755,18 @@ export function scoreRows(state: PartyGameState): PartyScoreRow[] {
   return rows.sort((a, b) => b.score - a.score);
 }
 
-export function buildSummary(state: PartyGameState): PartySummary {
+export function buildSummary(state: PartyGameState, allTime: PartyAllTime | null = null): PartySummary {
   const sorted = scoreRows(state);
   const standings = sorted.map((p) => ({
     id: p.id,
     rank: sorted.findIndex((other) => other.score === p.score) + 1,
     name: p.name,
     score: p.score,
+    ...(allTime?.scores[p.id] ? { allTime: allTime.scores[p.id] } : {}),
   }));
   const session = currentSession(state);
   const played = session.songs.filter((song) => song.game === session.game).length;
-  return { standings, stats: funStats(session, state.revealFields), played };
+  return { standings, stats: [...funStats(session, state.revealFields), ...(allTime?.stats ?? [])], played };
 }
 
 const MARK_ORDER: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];

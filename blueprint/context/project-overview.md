@@ -3791,6 +3791,13 @@ amount that sets its share of the songs, in and outside the library. No
       kept as a difference (`party_stat_change`, migration `0076`), so later games add to it and clearing the cell goes back to the count. Players
       match by name; typing another player's name combines the two, in later games too, and can be undone (`party_stat_name`).
 
+184. **New "Thanks for playing" screen** - built 2027-01-01. One large scoreboard (`PartyRoundSummary.vue`, piece `finale`) fills in from last place to
+    first, slower for the top three, ties together (`partyFinale.ts`); the winner lands last in gold with confetti (`PartyConfetti.vue`), and nobody
+    wins without a point. More than 10 players go in two columns. Fun stats take turns along the bottom (`PartyFunTicker.vue`, piece `funTicker`),
+    and a saved picture shows them all. Players with an earlier saved game show their all-time points, and the fun stats add the all-time leader,
+    most games and most played song (`partyAllTime` in `partyStats.ts`, kept by the store, sent with the results). Replaces 141's podium, so any
+    place saved for the old podium, standings and fun stats pieces is dropped.
+
 ## Data model
 
 ### Listen request queue (session-only)

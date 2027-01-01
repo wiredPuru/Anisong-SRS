@@ -149,7 +149,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   walk a shared box on their phones to collect songs, which then become the
   quiz, with bonus points for scoring on a song they collected. Team event: everyone is drawn
   into random teams for a few songs of one category, and what a team scores goes to each
-  member once it is over. Party play never counts as a review.
+  member once it is over. Finished games are saved, to look back on, play again and count
+  in all-time stats. Party play never counts as a review.
 
 - **Offline-first library** - saved metadata and local assets remain usable
   without external providers. An explicit offline mode prevents external
