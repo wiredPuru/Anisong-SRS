@@ -3296,9 +3296,10 @@ amount that sets its share of the songs, in and outside the library. No
     (`choiceWriter.ts`, Sonnet at low effort, one request a song, the next song's
     written ahead), topped up or replaced by library names when it is offline or
     fails. Right picks score on the reveal; the right index stays on the server
-    until then. Also Shift+B, X, V, L and M switch blur, pixelate, bubbles, music
+    until then. Shift+G locks all buzzers for this song. Press it again to reset them.
+    L toggles the current song’s music player. Shift+B, X, V, L and M switch blur, pixelate, bubbles, music
     player and mute for the next song only (`partyNextEffects.ts`), and Shift with
-    any other letter no longer acts on the current song.
+    any other letter no longer acts on the current song. V clears effects on the current song only.
 
 139. **Party AMQ mode and point values** - done 2026-12-26. AMQ mode
     (`typingEnabled`, never on together with the buzzer) gives phones boxes for the
@@ -3307,7 +3308,7 @@ amount that sets its share of the songs, in and outside the library. No
     /api/party/player/answer`, with the song's number so a late one is refused) and
     are graded at the reveal by `typedIsRight` (`server/utils/partyTyping.ts`): any
     of the show's titles, case, spacing, punctuation and Latin accents ignored, and
-    one of several credited artists is enough. Submit marks a
+    one of several credited artists is enough. Opening, ending and insert guesses earn points only with a correct anime guess. Submit marks a
     player ready on the host scoreboard (`typedReady`) until they edit again; an
     unsubmitted answer still counts at the reveal. Suggestions (`GET
     /api/party/player/suggest`) come from the library plus the queue, no provider
@@ -3322,7 +3323,7 @@ amount that sets its share of the songs, in and outside the library. No
     `party_settings.points` (migration `0054`): answers, multiple choice by
     question, year and AniList score (`numbers`: right on 2, closest 1, near
     enough 0 within a set distance; a guess gets the best one it fits), and
-    `other` (wrong buzz, the +/- step).
+    `other` (the +/- step and video cooldown).
 
 140. **Party vote to skip** - done 2026-12-26. A host toggle (Now playing, More
     options, Shift+P; kept across End game, not saved). Once a song is revealed,
@@ -3398,7 +3399,7 @@ amount that sets its share of the songs, in and outside the library. No
     Same day: the Correct and Wrong buttons are gone from normal songs too (`buzzJudge`,
     `PartyRoundJudge.vue` and the "correct buzz" points value removed). Points for whoever is
     answering reveal the song and play on; Play means wrong: they are locked out for the song,
-    lose the wrong-buzz points, and the next in line answers.
+    and the next in line answers. Only Hyper Risk deducts points.
     A video goes through its line the same way, at no cost, and once the line is empty it plays
     on and everyone can buzz again (`video-buzz-line` fix).
 
@@ -3498,12 +3499,11 @@ amount that sets its share of the songs, in and outside the library. No
       reports the end).
     - **Reveal:** an opening or ending of a later season also shows its number across the series,
       "OP1 · 15th overall", and "3 versions" when it has several (`partyThemeNote.ts`, from the series
-      history); never sent before the reveal.
+      history, so only once that list has loaded: see 156); never sent before the reveal.
     - **AMQ mode:** the parent series is enough ("Mob Psycho 100" for its third season), a wrong
       season by name is not; several artists go in one box with commas, and a wrong one loses the
       point; the overall number counts too. Every multiple choice pick can change until the reveal.
-    - **Options** (`PartyOptions`, `party_settings.options`, migration `0059`): after a wrong buzz,
-      locked until the next song or for a set number of seconds (Settings > Round); an automatic
+    - **Options** (`PartyOptions`, `party_settings.options`, migration `0059`): an automatic
       effect per difficulty by AniList popularity (`partyAutoEffects.ts`, Settings > Screen, off by
       default), which anything the host sets for a song beats; bubble speed, size, count and
       pulse, changed live in Effects, and still while the song is stopped (a buzz or a pause); song and artist colors on the display and host panel (off by
@@ -3533,8 +3533,11 @@ amount that sets its share of the songs, in and outside the library. No
     time), and buttons make everyone buzz at once, answer right or wrong, or vote to skip. The host
     still judges. No app route changed; `serveDoor.ts` is shared with `party.ts`. Not packaged.
 
-156. **Party show list on screen** - done 2026-12-28. "Show this list on the screen", above the
-    openings and endings in the host's song panel (also More options and Shift+P), puts that list on
+156. **Party show list on screen** - done 2026-12-28. The host song panel uses the title languages selected
+    under Settings > Layout (English and Romaji by default). Song lists start folded on each
+    song and load when the host opens a group or requests the list on screen. In AMQ mode they
+    load by themselves for this song and the next few, since grading needs them (a parent show's title,
+    the number across the series). "Show song list" in Quick controls puts the list on
     the display and scrolls it as the host scrolls theirs. It appears only once the answer is
     revealed, and not at all while the reveal leaves out the anime, song or OP/ED number. The host
     sends the row being read (`showListScroll`, `app/utils/partyShowList.ts`), since the two lists
@@ -3555,6 +3558,12 @@ amount that sets its share of the songs, in and outside the library. No
     too, double-click or Home to fit), kept in that browser (`gaqSrs:partyHostHeights`,
     `partyPanelHeights.ts`, `usePartyPanelHeights`); Reset layout clears the heights as well. Below
     1100px the panels stack at full height and heights are ignored.
+    The desktop host grid uses 90% scale with tighter panel spacing and queue rows.
+    Dialogs and the single-column touch layout stay at their normal scale.
+    Settings → Layout (6) controls which panels stay visible in this browser
+    (`gaqSrs:partyHostHiddenPanels`). Open once and panel shortcuts open hidden panels
+    in a dialog. Show all restores visibility without moving panels. Edit pins opens
+    the Quick controls editor. With Quick controls hidden, More options moves to the header.
     Same day: a thin line along the bottom of `/party/display` fills as the song, or its random part,
     plays (`playedFraction`, `partySongPart.ts`). A lightning round keeps its own countdown there.
     The phone's name card is one slim row: small name, this song's points, total, and a Settings button
@@ -3578,7 +3587,7 @@ amount that sets its share of the songs, in and outside the library. No
 
 158. **Party looting mode** - done 2026-12-28, in six sub-features. Before a
     quiz, phones drop into one shared box scattered with mystery cards, one random matching song per
-    show. A card's anime title shows only up close; the first to grab it owns it, and a full bag drops
+    show. Players can preview visible titles by hovering or tapping; the first to grab it owns it, and a full bag drops
     one to take another. The host sets how many titles, how many each player can carry, the time and the
     bonus, starts the timer, and alone sees who holds what: players never see each other's picks. When
     the host starts the quiz, only the collected songs play, in random order, and an owner who scores on
@@ -3587,15 +3596,15 @@ amount that sets its share of the songs, in and outside the library. No
     - **158a. Box and movement** - done 2026-12-28. `partyLootWorld.ts` holds the box rules and `partyLoot.ts` the open box; only `loot.phase`
       is in the game state. A phone posts its position to `/api/party/player/loot` about 8 times a second and gets back who is where
       (`usePartyLootWalk`, `PartyLootScreen.vue`). The game underneath stays paused. The lab has a box button, and its bots walk.
-    - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as mystery cards whose title shows within reach. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
-    - **158c. Host panel and big screen** - "Looting" beside Set lists (also More options, Shift+P) opens `PartyLootPanel.vue`: setup, Start, Stop now, and every player's bag, polled once a second (`usePartyLootRound`). `PartyLootStage.vue` covers the display with the whole box, two updates a second, without titles, counts or players. Endless and looting share `PartySongPicks` and `PartyDeckPicker`.
+    - **158b. Songs and bags** - One random song per show from the endless choices (`partyLootSongs.ts`), as cards players can hover or tap to preview within sight. The player view covers 775,000 square units. Titles appear automatically within 200 units and pickup requires 120 units or less. First to grab owns it; a full bag swaps. The host route runs `open` (setup saved in `party_settings.loot`, migration `0060`), `start`, `finish`, `end`. Phones never learn what others hold.
+    - **158c. Host panel and big screen** - "Looting" in Game modes (also More options, Shift+P) opens `PartyLootPanel.vue`: setup, Start, Stop now, and every player's bag, polled once a second (`usePartyLootRound`). `PartyLootStage.vue` covers the display with the whole box, two updates a second, without titles, counts or players. Endless and looting share `PartySongPicks` and `PartyDeckPicker`.
     - **158d. Quiz and bonus** - "Start the quiz" (op `quiz`) plays the collected songs next, in random order: songs already played stay, anything still waiting is dropped, endless turns off and the box closes (`lootQuiz`). `PartyQueueItem.loot` holds the owner and bonus; `settleOwnCard` gives the automatic `own` mark ("Own card", never multiplied by a stake) at the reveal, or on leaving an unrevealed song, while the owner has net points on it, and takes it back otherwise. The host sees `lootOwner` in the queue and song panel at once, the display and phones at the reveal.
     - **158e. Towers** - `LootSetup.towers` (0-40, default 3) places each offer five of the map's songs in one spot (`LootCard.tower`, `scatterCards`), never more than the songs can fill. Standing at one lists its songs on the phone (tap, or keys 1 to 5); a taken one keeps its row, marked Taken without saying by whom. The bag limit still applies, and a dropped song lies on its own. `groupTowers` draws them on phones and the display.
     - **158f. Terrain** - done 2026-12-28. Every box has rivers crossed only on bridges, plus ponds and rocks. `shared/lootTerrain.ts` draws the map from a seed (one to three rivers by size, every side reachable) and holds the walking rules the phone, the server and the lab bots share; a phone gets the map once, by id. The display shows the map with its cards and towers but never where players are; each phone has a small map with only its own player.
       Same day: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) in five colour themes
       (night, meadow, desert, snow, volcano), never the same layout or theme twice in a row (`terrainLook`, `newMapSeed`).
-    2026-12-30: turned off for now, at the user's request, until it is reworked. Its button is grayed out on the host panel, in
-    More options and in Shift+P (`LOOTING_OFF`); the code and the lab's box button stay.
+    The movable Game modes panel holds Looting and Team event. It starts below Add songs.
+    Both modes are also available in More options and Shift+P.
 
 159. **Party random effects** - done 2026-12-28. Random in the Effects panel picks blur, pixelate or bubbles. The
     `random` flag stays on the song, so with Keep for every song each one rolls again (`partyEffectRules.ts`). Every

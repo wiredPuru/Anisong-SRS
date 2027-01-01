@@ -20,7 +20,7 @@ export interface PartyPoints {
   answers: Record<AnswerCategory, number>;
   choices: Record<NameCategory, number>;
   numbers: Record<NumberCategory, NumberPoints>;
-  other: { wrongBuzz: number; step: number; cooldown: number };
+  other: { step: number; cooldown: number };
 }
 export const POINTS_MAX = 100;
 
@@ -53,9 +53,8 @@ export const POINT_GROUPS: readonly { path: readonly string[]; title: string; hi
   {
     path: ["other"],
     title: "Buzzer and buttons",
-    hint: "After a buzz, giving that player points means right and pressing play means wrong. A Hyper Risk song takes at least the anime points for a wrong one. On a YouTube video, whoever answered waits before their next buzz; 0 turns that off.",
+    hint: "After a buzz, giving that player points means right and pressing play means wrong. Only Hyper Risk deducts points for a wrong answer. On a YouTube video, whoever answered waits before their next buzz; 0 turns that off.",
     rows: [
-      { id: "wrongBuzz", label: "Wrong buzz takes away" },
       { id: "step", label: "Scoreboard + and − buttons", min: 1 },
       { id: "cooldown", label: "YouTube: seconds before buzzing again" },
     ],

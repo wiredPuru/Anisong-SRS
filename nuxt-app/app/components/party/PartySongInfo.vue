@@ -10,7 +10,7 @@ const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 const current = computed(() => props.state.queue[props.state.index] ?? null);
 const answer = computed(() => current.value?.answer ?? null);
 const rows = computed(() => songInfoRows(answer.value?.facts));
-const { shown: previewShown } = usePartyPreview();
+const { shown: previewShown, toggle: togglePreview } = usePartyPreview();
 const hasPreview = computed(() => current.value?.kind === "video" && props.state.currentToken !== null);
 const copy = ref<{ show: (seconds: number) => void } | null>(null);
 const versions = computed(() => versionCountLabel(props.state.themeNote));
@@ -18,13 +18,8 @@ const alsoUsed = computed(() => otherUseLabels(props.state.themeHistory ?? []));
 const { busy, note, place } = usePartyQueueAdd(() => props.state);
 const queueTheme = (song: PartyHistoryAdd, position: QueuePosition) =>
   place(song.song, position, () => $fetch<{ loaded?: number; moved?: number }>("/api/party/host/history-add", { method: "POST", body: { ...song, position } }));
-const showRomaji = computed(() => answer.value && answer.value.animeTitleRomaji !== answer.value.animeTitleEnglish);
-const showNative = computed(
-  () =>
-    answer.value &&
-    answer.value.animeTitleNative !== answer.value.animeTitleRomaji &&
-    answer.value.animeTitleNative !== answer.value.animeTitleEnglish,
-);
+const { languages } = usePartyTitleLanguages();
+const titles = computed(() => answer.value ? hostAnimeTitles(answer.value, languages.value) : []);
 </script>
 
 <template>
@@ -36,12 +31,15 @@ const showNative = computed(
       </span>
       <span v-if="current?.lootOwner" class="si-chip chip-owner">{{ current.lootOwner }}'s card</span>
       <span v-if="answer && alsoUsed.length" class="si-chip chip-same">Same song as {{ alsoUsed.join(", ") }}</span>
+      <a v-if="current?.aniListId != null" class="si-anilist" :href="'https://anilist.co/anime/' + current.aniListId" target="_blank" rel="noopener noreferrer">AniList ↗</a>
+      <button v-if="hasPreview" type="button" class="si-preview" :aria-pressed="previewShown" @click="togglePreview">
+        {{ previewShown ? "Show cover" : "Uncensored view" }}
+      </button>
     </div>
 
     <template v-if="current && answer">
       <PartyVideoAnswerKey v-if="current.video && state.currentToken" :key="`key-${state.currentToken}`" :state="state" :token="state.currentToken" @peek="copy?.show($event)" />
       <PartyVideoCopy v-if="hasPreview && current.video" ref="copy" :key="`copy-${state.currentToken}`" :state="state" :token="state.currentToken!" />
-      <PartyUncensoredPreview v-if="hasPreview && !current.video" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
       <div v-if="current.video" class="si-titles">
         <p class="si-title">{{ answer.animeTitleEnglish }}</p>
         <p class="si-alt">YouTube video by {{ answer.artistName }}</p>
@@ -49,48 +47,42 @@ const showNative = computed(
       </div>
       <template v-else>
         <div class="si-theme">
-          <NetworkImage v-if="answer.coverImageUrl && !(hasPreview && previewShown)" :key="answer.coverImageUrl" class="si-cover" :src="answer.coverImageUrl" alt="" />
+          <div v-if="(hasPreview && previewShown) || answer.coverImageUrl" class="si-media">
+            <PartyUncensoredPreview v-if="hasPreview && previewShown" :key="state.currentToken!" :state="state" :token="state.currentToken!" :censor="current.censor" />
+            <NetworkImage v-else-if="answer.coverImageUrl" :key="answer.coverImageUrl" class="si-cover" :src="answer.coverImageUrl" alt="" />
+          </div>
           <div class="si-theme-text">
-            <p class="si-slot">{{ slotWithOverall(formatThemeSlotLabel(answer.themeSlot), state.themeNote) }}<template v-if="versions"> · {{ versions }}</template> · {{ current.kind === "audio" ? "Audio" : "Video" }}</p>
-            <p class="si-song">{{ answer.songTitle }}</p>
+            <div class="si-titles">
+              <p v-for="(title, i) in titles" :key="title.language" :class="i === 0 ? 'si-title' : 'si-alt'" :lang="title.language === 'Japanese' ? 'ja' : undefined">
+                <PartyMainAppLink :path="animeCardsSearchPath(answer.animeTitleRomaji)" :label="title.text">{{ title.text }}</PartyMainAppLink>
+              </p>
+            </div>
+            <p class="si-song">
+              <span class="si-slot">{{ slotWithOverall(formatThemeSlotLabel(answer.themeSlot), state.themeNote) }}</span>
+              {{ answer.songTitle }}
+            </p>
             <p class="si-artist">
               by <PartyMainAppLink :path="artistLinkPath(current.artistId, answer.artistName)" :label="answer.artistName">{{
                 answer.artistName
               }}</PartyMainAppLink>
+              <small> · {{ current.kind === "audio" ? "Audio" : "Video" }}<template v-if="versions"> · {{ versions }}</template></small>
             </p>
             <PartyArtistFill v-if="answer.artistName === 'Unknown Artist' && current.cardId > 0" :key="current.cardId" :card-id="current.cardId" />
             <PartyArtistFillAll :key="`all-${current.cardId}`" :offer="answer.artistName === 'Unknown Artist'" />
+            <dl v-if="rows.length" class="si-facts">
+              <div v-for="row in rows" :key="row.label">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            </dl>
           </div>
         </div>
 
-        <div class="si-titles">
-          <p class="si-title">
-            <PartyMainAppLink :path="animeCardsSearchPath(answer.animeTitleRomaji)" :label="answer.animeTitleEnglish">
-              {{ answer.animeTitleEnglish }}
-            </PartyMainAppLink>
-          </p>
-          <p v-if="showRomaji" class="si-alt">{{ answer.animeTitleRomaji }}</p>
-          <p v-if="showNative" class="si-alt" lang="ja">{{ answer.animeTitleNative }}</p>
-          <a
-            v-if="current.aniListId !== null"
-            class="si-anilist"
-            :href="`https://anilist.co/anime/${current.aniListId}`"
-            target="_blank"
-            rel="noopener noreferrer"
-          >View on AniList</a>
-        </div>
-
-        <PartyShowListBox v-if="state.themeHistory && state.currentToken" :key="state.currentToken" :state="state" :token="state.currentToken" @command="emit('command', $event)">
-          <PartyThemeHistory :shows="state.themeHistory" queueable :busy="busy" :note="note" @add="queueTheme" />
-        </PartyShowListBox>
-        <p v-else class="si-alt">Looking up this show's openings and endings...</p>
-
-        <dl v-if="rows.length" class="si-facts">
-          <template v-for="row in rows" :key="row.label">
-            <dt>{{ row.label }}</dt>
-            <dd>{{ row.value }}</dd>
+        <PartyShowListBox v-if="state.currentToken" :key="state.currentToken" :state="state" :token="state.currentToken" @command="emit('command', $event)">
+          <template #default="{ initialGroup }">
+            <PartyThemeHistory v-if="state.themeHistory" :shows="state.themeHistory" :initial-group="initialGroup" :unfolded="state.showList" queueable :busy="busy" :note="note" @add="queueTheme" />
           </template>
-        </dl>
+        </PartyShowListBox>
       </template>
     </template>
     <p v-else class="si-empty">The current song's answer shows here once a game starts.</p>
@@ -101,7 +93,7 @@ const showNative = computed(
 .song-info {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 
 .song-info p {
@@ -115,10 +107,10 @@ const showNative = computed(
 }
 
 .si-chip {
-  padding: 4px 12px;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
-  border: 2px solid;
-  font-size: 13px;
+  border: 1px solid;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -150,13 +142,33 @@ const showNative = computed(
 
 .si-theme {
   display: flex;
-  gap: 14px;
+  gap: 8px;
   align-items: flex-start;
 }
 
+.si-preview {
+  margin-left: auto;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  color: var(--text);
+  background: var(--surface-raised);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.si-media {
+  flex: 0 0 min(28%, 110px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .si-cover {
-  flex-shrink: 0;
-  width: 110px;
+  width: 100%;
+  box-sizing: border-box;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   border-radius: var(--radius-sm);
@@ -164,26 +176,30 @@ const showNative = computed(
 }
 
 .si-theme-text {
+  flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
 .si-slot {
-  color: var(--muted);
+  margin-right: 4px;
+  color: var(--accent-secondary);
   font-size: 14px;
   font-weight: 700;
 }
 
 .si-song {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 17px;
   line-height: 1.25;
   color: var(--accent);
 }
 
 .si-artist {
+  font-size: 14px;
   color: var(--muted);
 }
 
@@ -199,15 +215,14 @@ const showNative = computed(
 
 .si-title {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1.25;
 }
 
 .si-anilist {
-  align-self: flex-start;
-  margin-top: 4px;
+  align-self: center;
   color: var(--accent-secondary);
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -217,14 +232,22 @@ const showNative = computed(
 }
 
 .si-facts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  margin: 0;
-  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.si-facts > div {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
 }
 
 .si-facts dt {
+  flex: none;
   color: var(--accent-secondary);
   font-weight: 700;
 }

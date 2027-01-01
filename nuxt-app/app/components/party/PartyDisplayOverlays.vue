@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { RuleColor } from "#shared/partyRules";
 import type { PartyBanner, PartyJoinInfo, PartyRoundPoint, PartyScoreRow, PartySkipVote } from "~/composables/usePartyDisplay";
 import type { TeamEventView } from "~/utils/partyTeamEvent";
 import { roundPointsByRow, signedPoints } from "~/utils/partyRoundPoints";
@@ -8,6 +9,7 @@ const props = defineProps<{
   roundPoints: PartyRoundPoint[];
   skipVote: PartySkipVote | null;
   rules: string | null;
+  ruleColors: RuleColor[];
   rulesSize: number;
   banner: PartyBanner | null;
   join: PartyJoinInfo | null;
@@ -54,7 +56,7 @@ const showBanner = computed(() => Boolean(props.banner && now.value - props.bann
           <PartyTeamScores :event="teamEvent" />
           <p v-if="skipVote?.votes.length" class="skip-count" role="status">&gt;&gt; Skip: {{ skipVote.votes.length }} of {{ skipVote.needed }} votes</p>
         </template>
-        <PartyRulesCard v-else-if="rulesShown" :text="rulesShown" :size="rulesSize" :divided="Boolean(board)" />
+        <PartyRulesCard v-else-if="rulesShown" :text="rulesShown" :colors="ruleColors" :size="rulesSize" :divided="Boolean(board)" />
         <template v-if="board && !teamEvent">
           <ol class="scoreboard-list">
             <li v-for="(player, index) in board" :key="player.id" class="scoreboard-item" :class="{ team: player.memberRows }">

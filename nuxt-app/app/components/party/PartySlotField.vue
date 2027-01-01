@@ -42,6 +42,7 @@ function onBlur(event: Event) {
 <template>
   <div class="slot-field">
     <span :id="labelId" class="slot-label"><span><PartyMarkTags :marks="['slot']" aria-hidden="true" /> {{ label }}</span> <span class="worth">+{{ points }}</span></span>
+    <small>Bonus requires a correct anime guess.</small>
     <div class="kinds" role="group" :aria-labelledby="labelId">
       <button v-for="kind in kinds" :key="kind.id" type="button" class="kind" :class="{ on: picked?.type === kind.id }" :aria-pressed="picked?.type === kind.id" @click="pick(kind.id)">
         {{ kind.label }}

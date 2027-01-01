@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { mediaLibrarySettings, seriesThemes } from "../db/schema.ts";
 import { fetchSeriesThemesByAniListIds } from "../lib/animethemes.ts";
-import { loadSeriesShows } from "./partyThemeHistoryLoad.ts";
+import { loadSeriesShows, savedSeries } from "./partyThemeHistoryLoad.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -26,6 +26,16 @@ beforeEach(() => {
   site.mockReset();
   db.delete(seriesThemes).run();
   db.delete(mediaLibrarySettings).run();
+});
+
+it("reads only local records for AMQ scoring, even when missing or stale", async () => {
+  expect(savedSeries(7)).toBeUndefined();
+  expect(site).not.toHaveBeenCalled();
+  site.mockResolvedValue(series("One"));
+  await loadSeriesShows(7);
+  age(45);
+  expect(savedSeries(7)?.shows).toEqual(series("One"));
+  expect(site).toHaveBeenCalledTimes(1);
 });
 
 it("asks the sites once, then answers from the database, offline too", async () => {

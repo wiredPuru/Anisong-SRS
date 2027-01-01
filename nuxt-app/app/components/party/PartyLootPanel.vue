@@ -125,8 +125,8 @@ const headline = computed(() => {
   <PartyHostDialog :open="open" title="Looting mode" wide @close="emit('close')">
     <template v-if="!status">
       <p class="note">
-        Everyone's phone drops into one box full of mystery cards. Walking up to a card shows its anime, and the first to grab it owns
-        its song. The collected songs become the quiz.
+        Players hover or tap to preview an anime, then walk close to collect it. The first player to grab a card owns its song.
+        The collected songs become the quiz, using AMQ mode if enabled.
       </p>
       <p v-if="loadError" class="problem" role="alert">Couldn't load the setup. <button type="button" class="btn" @click="load">Try again</button></p>
       <template v-if="loaded">

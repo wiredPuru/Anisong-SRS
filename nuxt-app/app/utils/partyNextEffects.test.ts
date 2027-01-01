@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS } from "./partyEffectOptions";
-import { nextEffectCommand, nextEffectsLabel, withKeptClear } from "./partyNextEffects";
+import { effectNames, nextEffectCommand, nextEffectsLabel, withKeptClear } from "./partyNextEffects";
 import { sampleHostState } from "./testing/partyHostState";
 
 const blurred = { ...NO_EFFECTS, blur: FULL_BLUR };
@@ -65,4 +65,9 @@ describe("nextEffectsLabel", () => {
     expect(nextEffectsLabel(withNext({ ...NO_EFFECTS, random: true }))).toBe("Random");
     expect(nextEffectsLabel(withNext(null, { nextEffects: NO_EFFECTS }))).toBe("No effects");
   });
+});
+
+it("names the actual roll and reserves Shift+G for buzzers", () => {
+  expect(effectNames({ ...blurred, random: true })).toBe("Random, Blur");
+  expect(nextEffectCommand(withNext(null), "G")).toBeNull();
 });

@@ -17,6 +17,7 @@ import {
   scoreRows,
   pickPartyClip,
   toDisplayState,
+  typingSeriesIds,
   withThemeHistory,
   planJoin,
   planRename,
@@ -542,6 +543,12 @@ describe("effects", () => {
     const on = applyPartyCommand(loaded(), { type: "effects", target: "current", effects: blur });
     expect(on.effects).toEqual(blur);
     expect(applyPartyCommand(on, { type: "effects", target: "current", effects: null }).effects).toEqual(NO_EFFECTS);
+  });
+
+  it("clears this song without clearing kept or queued effects", () => {
+    const current = { ...loaded(), effects: blur, keptEffects: blur, nextEffects: { ...blur, muted: true } };
+    const cleared = applyPartyCommand(current, { type: "effects", target: "current", effects: NO_EFFECTS, once: true });
+    expect(cleared).toMatchObject({ effects: NO_EFFECTS, keptEffects: blur, nextEffects: current.nextEffects });
   });
 
   it("keeps effects for every song until told to stop", () => {
@@ -1558,6 +1565,18 @@ describe("queue shuffle and team rows", () => {
 });
 
 describe("rules", () => {
+  it("preserves colors after clearing and adjusts display offsets when trimming", () => {
+    const colors = [{ start: 2, end: 4, color: "#66ff99" }];
+    const command = { type: "rules", text: "  +2 anime", colors } as const;
+    expect(parsePartyCommand(command)).toEqual(command);
+    expect(parsePartyCommand({ ...command, text: "a" })).toHaveProperty("error");
+    const state = applyPartyCommand(initialPartyState(), command);
+    expect(toHostState(applyPartyCommand(state, { type: "clear" })).ruleColors).toEqual(colors);
+    expect(toDisplayState(applyPartyCommand(state, { type: "score", op: "show", visible: true })).ruleColors)
+      .toEqual([{ start: 0, end: 2, color: "#66ff99" }]);
+    expect(toDisplayState(applyPartyCommand(state, { type: "score", op: "show", visible: false })).ruleColors).toEqual([]);
+  });
+
   it("keeps the text, gives the display trimmed rules or nothing, and survives End game", () => {
     let s = applyPartyCommand(initialPartyState(), { type: "score", op: "show", visible: true });
     expect(toDisplayState(s).rules).toBeNull();
@@ -1578,6 +1597,16 @@ describe("rules", () => {
 });
 
 describe("theme history", () => {
+  it("accepts an explicit lookup for a song and starts each song without history", () => {
+    const lookup = { type: "loadHistory", token: "t1" };
+    expect(parsePartyCommand(lookup)).toEqual(lookup);
+    expect(parsePartyCommand({ ...lookup, token: "" })).toHaveProperty("error");
+    const state = withThemeHistory(loaded(), "t1", []);
+    const next = applyPartyCommand(state, { type: "next" });
+    expect(next.themeHistory).toBeNull();
+    expect(applyPartyCommand(next, { type: "previous" }).themeHistory).toBeNull();
+  });
+
   const entry = (slot: string, match: "playing" | "same" | null) => ({ slot, song: `Song ${slot}`, artist: "A", versions: [], match, slotMatters: false });
   const shows = [{ aniListId: 9, title: "Secret Show", year: 2009, current: true, themes: [entry("OP1", "playing"), entry("OP7", "same"), entry("ED1", null)] }];
 
@@ -1622,5 +1651,19 @@ describe("theme history", () => {
     const state = loaded();
     expect(withThemeHistory(state, "t2", shows)).toBe(state);
     expect(toHostState(applyPartyCommand(withThemeHistory(state, "t1", shows), { type: "next" })).themeHistory).toBeNull();
+  });
+});
+
+describe("typingSeriesIds", () => {
+  const queue = [7, 8, 8, undefined, 9, 10].map((aniListId, n) => ({ ...items(1)[0]!, token: `s${n}`, aniListId }));
+
+  it("covers the song on screen and the next few while AMQ mode is on", () => {
+    expect(typingSeriesIds({ typingEnabled: true, queue, index: 0 })).toEqual([7, 8]);
+    expect(typingSeriesIds({ typingEnabled: true, queue, index: 2 })).toEqual([8, 9, 10]);
+  });
+
+  it("asks for nothing with AMQ mode off or no song on", () => {
+    expect(typingSeriesIds({ typingEnabled: false, queue, index: 0 })).toEqual([]);
+    expect(typingSeriesIds({ typingEnabled: true, queue, index: -1 })).toEqual([]);
   });
 });

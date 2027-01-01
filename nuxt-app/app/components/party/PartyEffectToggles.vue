@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { effectNames } from "~/utils/partyNextEffects";
 import type { PartyEffects } from "~/composables/usePartyDisplay";
 import {
   EFFECT_GROUPS, NO_EFFECTS, PRESET_STORAGE_KEY, addPreset, isPlain, optionsIn, parsePresets, removePreset, setRandom, toggleOption,
@@ -43,10 +44,10 @@ function savePreset() {
 </script>
 
 <template>
-  <div class="fx-wrap">
+  <details class="fx-wrap">
+    <summary :aria-label="label">Effects{{ effects ? " · " + effectNames(effects) : "" }}</summary>
     <div class="fx-row" role="group" :aria-label="label">
       <template v-for="group in EFFECT_GROUPS" :key="group.id">
-        <span class="fx-group">{{ group.label }}</span>
         <button
           v-for="option in optionsIn(group.id)"
           :key="option.id"
@@ -70,21 +71,23 @@ function savePreset() {
         <button type="button" class="fx-chip fx-clear" :aria-label="`Delete preset ${preset.name}`" @click="storePresets(removePreset(presets, preset.name))">&times;</button>
       </span>
     </div>
-  </div>
+  </details>
 </template>
 
 <style scoped>
+summary { cursor: pointer; font-size: 13px; font-weight: 700; }
+.fx-wrap[open] .fx-row { margin-top: 4px; }
 .fx-wrap {
   flex-basis: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .fx-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 .fx-group {
@@ -99,7 +102,8 @@ function savePreset() {
 }
 
 .fx-chip {
-  padding: 3px 10px;
+  padding: 2px 6px;
+  min-height: 24px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
@@ -118,5 +122,10 @@ function savePreset() {
 
 .fx-clear {
   border-style: dashed;
+}
+@media (pointer: coarse) {
+  .fx-chip {
+    min-height: 32px;
+  }
 }
 </style>

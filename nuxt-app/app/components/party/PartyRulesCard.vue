@@ -1,14 +1,29 @@
 <script setup lang="ts">
-const props = defineProps<{ text: string; size: number; divided?: boolean }>();
+import { ruleRuns, sliceColors, type RuleColor } from "#shared/partyRules";
 
-const lines = computed(() => props.text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+const props = defineProps<{ text: string; colors: RuleColor[]; size: number; divided?: boolean }>();
+
+// A theme's default glow can wash out a host-picked color over bright video.
+function colorStyle(color?: string) {
+  if (!color) return;
+  const rgb = parseInt(color.slice(1), 16);
+  const brightness = (rgb >> 16) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114;
+  const shadow = brightness > 140 ? "#000c" : "#fffc";
+  return { color, textShadow: "0 0 2px " + shadow + ", 0 1px 3px " + shadow };
+}
+
+const lines = computed(() => Array.from(props.text.matchAll(/[^\r\n]+/g), (match) => {
+  const text = match[0].trim();
+  const start = match.index! + match[0].length - match[0].trimStart().length;
+  return ruleRuns(text, sliceColors(props.colors, start, start + text.length));
+}).filter((line) => line.length));
 </script>
 
 <template>
   <section class="rules" :class="{ divided }" :style="{ '--rules-scale': size / 100 }" aria-label="Rules">
     <h2 class="kai-banner kai-banner-neutral rules-title">Rules</h2>
     <ul class="rules-list">
-      <li v-for="(line, i) in lines" :key="i">{{ line }}</li>
+      <li v-for="(line, i) in lines" :key="i"><span v-for="(run, j) in line" :key="j" :style="colorStyle(run.color)">{{ run.text }}</span></li>
     </ul>
   </section>
 </template>

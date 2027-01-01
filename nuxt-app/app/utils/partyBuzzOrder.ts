@@ -5,11 +5,11 @@ export function buzzLine({ buzz }: Pick<PartyHostState, "buzz">): number[] {
   return buzz.playerId === null ? [] : [buzz.playerId, ...buzz.waiting];
 }
 
-type BuzzState = Pick<PartyHostState, "buzz" | "phase" | "coolingDown">;
+type BuzzState = Pick<PartyHostState, "buzz" | "phase" | "coolingDown"> & { buzzLocks?: number[] };
 
 /** Everyone with a buzz, a wrong answer or a wait that a reset would clear. */
-function heldBuzzers({ buzz, phase, coolingDown }: BuzzState): number[] {
-  return phase === "guessing" ? [...buzzLine({ buzz }), ...buzz.lockedOut, ...coolingDown] : [];
+function heldBuzzers({ buzz, phase, coolingDown, buzzLocks = [] }: BuzzState): number[] {
+  return phase === "guessing" ? [...buzzLine({ buzz }), ...buzz.lockedOut, ...coolingDown, ...buzzLocks] : [];
 }
 
 /** Whether a buzz on the current song is there to clear, so everyone could buzz again. */

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { downloadBlob, downloadSession, shotFileName } from "~/utils/partySongExport";
-import { SONG_PART_RANGE } from "~/utils/partyOptions";
-import { parsePartSeconds } from "~/utils/partySongPart";
 import { teamEventStep } from "~/utils/partyTeamEvent";
 
 const props = defineProps<{ state: PartyHostState }>();
@@ -13,12 +11,6 @@ const position = computed(() => {
   const reported = props.state.position;
   return reported && current.value ? reported : null;
 });
-const { draft: options, update } = usePartyOptions(() => props.state, (command) => emit("command", command));
-function setPartSeconds(input: HTMLInputElement) {
-  const seconds = parsePartSeconds(input.value, SONG_PART_RANGE);
-  if (seconds !== null) update({ songPart: { ...options.value.songPart, seconds } });
-  input.value = String(options.value.songPart.seconds);
-}
 // Where in the song the part being played lies.
 const partBand = computed(() => {
   const { part, duration } = position.value ?? {};
@@ -128,9 +120,9 @@ function setSongVolume(volume: number) {
 
 <template>
   <div class="now-playing">
-    <div class="np-head">
-      <p class="np-count">{{ isVideo ? "Video" : "Song" }} {{ state.index + 1 }} of {{ state.queue.length }}</p>
-      <span class="np-chips">
+    <div v-if="isVideo || clipFailed || loading" class="np-head">
+      <p v-if="isVideo" class="np-count">Video {{ state.index + 1 }} of {{ state.queue.length }}</p>
+      <span v-if="clipFailed || loading" class="np-chips">
         <span v-if="clipFailed" class="np-chip chip-failed">Won't play</span>
         <span v-else-if="loading" class="np-chip chip-loading">Loading...</span>
       </span>
@@ -255,61 +247,7 @@ function setSongVolume(volume: number) {
     </label>
 
     <div class="np-options">
-      <span class="np-toggle" data-palette-target="option-song-part" title="From the next song: a random part this long plays, then the song ends">
-        <label class="np-toggle">
-          <input
-            type="checkbox"
-            :checked="options.songPart.enabled"
-            @change="update({ songPart: { ...options.songPart, enabled: ($event.target as HTMLInputElement).checked } })"
-          />
-          Random part
-        </label>
-        <PartyNumberInput
-          class="np-part-seconds"
-          inputmode="numeric"
-          aria-label="Seconds of each song to play"
-          :min="SONG_PART_RANGE.min"
-          :max="SONG_PART_RANGE.max"
-          :value="options.songPart.seconds"
-          @change="setPartSeconds($event.target as HTMLInputElement)"
-          @keydown.stop
-        />
-        seconds
-      </span>
-      <label class="np-toggle" data-palette-target="option-auto-advance" title="Go to the next song when one ends">
-        <input
-          type="checkbox"
-          :checked="state.autoAdvance"
-          @change="emit('command', { type: 'autoAdvance', enabled: ($event.target as HTMLInputElement).checked })"
-        />
-        Auto-next
-      </label>
-      <label v-if="!state.teamEvent" class="np-toggle" data-palette-target="option-buzzer" title="Players buzz in from their phones">
-        <input
-          type="checkbox"
-          :checked="state.buzzerEnabled"
-          @change="emit('command', { type: 'buzzer', enabled: ($event.target as HTMLInputElement).checked })"
-        />
-        Buzzer mode
-      </label>
-      <label v-if="!state.teamEvent" class="np-toggle" data-palette-target="option-typing" title="Players type the anime, song and artist instead of buzzing">
-        <input
-          type="checkbox"
-          :checked="state.typingEnabled"
-          @change="emit('command', { type: 'typing', enabled: ($event.target as HTMLInputElement).checked })"
-        />
-        AMQ mode
-      </label>
-      <label class="np-toggle" data-palette-target="option-vote-skip" title="Once a song is revealed, it skips when more than half the phones vote to">
-        <input
-          type="checkbox"
-          :checked="state.voteSkip"
-          @change="emit('command', { type: 'voteSkip', enabled: ($event.target as HTMLInputElement).checked })"
-        />
-        Vote to skip
-      </label>
       <PartyClipSourcePicker />
-      <PartyAddToDeck v-if="current && !isVideo" :card-id="current.cardId" />
       <span class="np-spacer" />
       <template v-if="state.teamEvent" />
       <template v-else-if="confirmingEnd && !state.summaryVisible">
@@ -330,7 +268,6 @@ function setSongVolume(volume: number) {
 }
 
 .np-head {
-  /* As tall as its chip, so the chip coming and going moves nothing. */
   min-height: 34px;
   display: flex;
   align-items: center;
@@ -451,7 +388,7 @@ function setSongVolume(volume: number) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 6px;
 }
 
 .tbtn {
@@ -473,6 +410,7 @@ function setSongVolume(volume: number) {
 }
 
 .tbtn-icon {
+  min-height: 34px;
   position: relative;
   display: grid;
   place-items: center;
@@ -495,8 +433,8 @@ function setSongVolume(volume: number) {
 }
 
 .tbtn-icon svg {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -589,24 +527,6 @@ function setSongVolume(volume: number) {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-}
-
-.np-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 14px;
-}
-
-.np-part-seconds {
-  width: 64px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
-  color: var(--text);
-  font: inherit;
 }
 
 .np-spacer {

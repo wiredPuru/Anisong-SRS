@@ -25,7 +25,7 @@ const headline = computed(() => {
   return stage.value?.phase === "over" ? "Time's up!" : "Get ready to loot";
 });
 const hint = computed(() => {
-  if (stage.value?.phase === "looting") return "Walk up to a card to see its anime. First to grab it owns it! A tower lets you choose from five.";
+  if (stage.value?.phase === "looting") return "Hover or tap to preview. Walk close to collect a card or choose a song from a tower.";
   return stage.value?.phase === "over" ? "The quiz is made of the songs you collected." : "Your phone is your character. Rivers can only be crossed on a bridge!";
 });
 </script>

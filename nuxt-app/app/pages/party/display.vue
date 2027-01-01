@@ -255,6 +255,7 @@ onBeforeUnmount(() => {
         :round-points="scores?.token ? scores.roundPoints : []"
         :skip-vote="state.skipVote"
         :rules="resultsOnly ? null : state.rules"
+        :rule-colors="state.ruleColors"
         :rules-size="state.rulesSize"
         :banner="state.banner"
         :team-event="state.teamEvent?.phase === 'playing' ? state.teamEvent : null"

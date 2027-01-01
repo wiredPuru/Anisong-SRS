@@ -191,7 +191,7 @@ function endDrag() {
     <div v-if="nowPlaying" class="up-next now">
       <span class="up-next-text">
         <span class="up-next-label">{{ playingLabel }}</span>
-        <span class="up-next-title">{{ nowPlaying.answer.animeTitleEnglish }}</span>
+        <span class="up-next-title" :title="nowPlaying.answer.animeTitleEnglish">{{ nowPlaying.answer.animeTitleEnglish }}</span>
         <span class="up-next-song">{{ songLine(nowPlaying) }}</span>
         <span v-if="roundTag(nowPlaying)" class="round-chip" :class="`round-${nowPlaying.specialRound}`">{{ roundTag(nowPlaying) }}</span>
       </span>
@@ -201,7 +201,7 @@ function endDrag() {
     <div v-if="upNext" class="up-next">
       <span class="up-next-text">
         <span class="up-next-label">Up next</span>
-        <span v-if="upNext.item.video" class="up-next-title">{{ upNext.item.answer.animeTitleEnglish }}</span>
+        <span v-if="upNext.item.video" class="up-next-title" :title="upNext.item.answer.animeTitleEnglish">{{ upNext.item.answer.animeTitleEnglish }}</span>
         <PartyMainAppLink
           v-else
           class="up-next-title"
@@ -219,7 +219,7 @@ function endDrag() {
       </button>
       <PartyClipFix v-if="!upNext.item.video && clipProblem(upNext.item)" class="up-next-fix" :item="upNext.item" :index="upNext.index" @command="emit('command', $event)" />
       <div v-if="upNextTitles" class="up-next-titles">
-        <span class="up-next-titles-text" :class="`titles-${upNextTitles.key}`">Title cards <span aria-hidden="true">{{ upNextTitles.mark }}</span> {{ upNextTitles.label }}</span>
+        <span class="up-next-titles-text" :class="`titles-${upNextTitles.key}`"><span aria-hidden="true">{{ upNextTitles.mark }}</span> {{ upNextTitles.key === "none" ? "Titles not scanned" : upNextTitles.label }}</span>
         <button type="button" class="reroll-btn" :disabled="upNextTitles.key === 'queued' || upNextTitles.key === 'scanning'" @click="emit('command', { type: 'censorScan', index: upNext.index })">
           {{ upNext.item.censor?.scannedAt ? "Scan again" : "Scan titles" }}
         </button>
@@ -302,7 +302,7 @@ function endDrag() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 4px 8px;
 }
 
 .queue-title {
@@ -340,8 +340,8 @@ function endDrag() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 5px 8px;
+  padding: 6px 9px;
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -366,8 +366,17 @@ function endDrag() {
 .up-next-text {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 7px;
+  line-height: 1.2;
+}
+
+.up-next-text :is(.up-next-song, .round-chip) {
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
 }
 
 .up-next-label {
@@ -379,6 +388,7 @@ function endDrag() {
 }
 
 .up-next-title {
+  font-size: 14px;
   font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -421,6 +431,7 @@ function endDrag() {
 
 .up-next-titles-text {
   min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 13px;
 }
@@ -435,12 +446,14 @@ function endDrag() {
 
 .reroll-btn {
   flex: none;
-  padding: 7px 14px;
+  padding: 3px 9px;
+  min-height: 27px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--accent);
   background: transparent;
   color: var(--accent);
   font: inherit;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -616,7 +629,7 @@ function endDrag() {
 .up-next-fx {
   flex-basis: 100%;
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -674,5 +687,10 @@ function endDrag() {
   flex-wrap: wrap;
   gap: 8px;
   padding: 6px 14px 10px;
+}
+@media (pointer: coarse) {
+  .reroll-btn {
+    min-height: 34px;
+  }
 }
 </style>

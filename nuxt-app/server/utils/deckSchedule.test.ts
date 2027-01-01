@@ -8,6 +8,7 @@ import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { addMyDeck, listMyDecks, myDecksDue, parseMyDeckChange, removeMyDeck, setMyDeckNewCards } from "./myDecks.ts";
 import { getCollectionHealth, getReviewForecast } from "./stats.ts";
 import { recordRound } from "./study.ts";
+import { studyDayStart } from "./dayStart.ts";
 import { getStudyDay } from "./studyDay.ts";
 import { undoRound } from "./studyUndo.ts";
 
@@ -148,7 +149,7 @@ describe("a deck's own schedule", () => {
     review(id, "pass", keyOf(artist));
     const day = getStudyDay(artist, "title")!;
     expect(day.studied).toBe(1);
-    expect(Math.round((day.nextAt!.getTime() - Date.now()) / 86_400_000)).toBe(3);
+    expect(day.nextAt).toEqual(studyDayStart(new Date(), 3));
     expect(getPracticeCard(artist)).toMatchObject({ id, box: 3 });
   });
 

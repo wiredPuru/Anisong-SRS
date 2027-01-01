@@ -11,10 +11,12 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "E", action: "Skip to the last 3 seconds" },
   { keys: "M", action: "Mute / unmute" },
   { keys: "B", action: "Blur on / off" },
+  { keys: "L", action: "This song: music player on / off" },
   { keys: "X", action: "Pixelate on / off" },
   { keys: "→", action: "Stronger blur or pixelate on this song" },
   { keys: "←", action: "Weaker blur or pixelate on this song" },
-  { keys: "V", action: "Hide / show the picture (Bubbles or Music player)" },
+  { keys: "V", action: "Clear this song's effects" },
+  { keys: "Shift+G", action: "Lock all buzzers / reset buzzers" },
   { keys: "Shift+B", action: "Next song: blur on / off" },
   { keys: "Shift+X", action: "Next song: pixelate on / off" },
   { keys: "Shift+V", action: "Next song: bubbles on / off" },
@@ -22,7 +24,7 @@ export const PARTY_HOTKEYS: { keys: string; action: string }[] = [
   { keys: "Shift+M", action: "Next song: mute on / off" },
   { keys: "C", action: "Find and blur titles in the next song's video" },
   { keys: "S", action: "Show / hide the scoreboard" },
-  { keys: "1-4", action: "Settings: Round, Screen, Players, New game" },
+  { keys: "1-6", action: "Settings: Round, Screen, Players, New game, Themes, Layout" },
   { keys: "Shift+P", action: "Command bar" },
   { keys: "?", action: "This list" },
 ];
@@ -45,13 +47,15 @@ export function usePartyHotkeys(
 ) {
   const context: HostActionContext = { lastHidingPicture: DEFAULT_HIDING_PICTURE };
 
-  /** The context hotkeys build with, shared so the command bar's V follows the same hiding picture. */
+  /** The context hotkeys build with, shared so the command bar's picture toggle follows the same hiding picture. */
   function actionContext(): HostActionContext {
     return context;
   }
 
-  // Shift is for the next song only, so Shift with any other letter never touches this one.
   function commandFor(event: KeyboardEvent): PartyHostCommand | null {
+    if (event.shiftKey && event.key.toLowerCase() === "g") {
+      return !event.repeat && state.value?.buzzerEnabled && state.value.phase === "guessing" ? { type: "buzzLock" } : null;
+    }
     if (event.shiftKey) return state.value ? nextEffectCommand(state.value, event.key) : null;
     const action = hostActionForKey(event.key);
     return action ? buildHostAction(action, state.value, actionContext()) : null;

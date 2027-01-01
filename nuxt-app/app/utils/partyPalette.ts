@@ -14,9 +14,9 @@ import {
 
 export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" | "Game" | "Panels";
 export type PaletteKind = "toggle" | "action" | "jump";
-export type HostTab = "round" | "screen" | "players" | "game" | "themes";
+export type HostTab = "round" | "screen" | "players" | "game" | "themes" | "layout";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "help" | "ambient" | "exportSession" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
+export type PaletteLocalId = "addToDeck" | "help" | "ambient" | "exportSession" | "library" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -46,8 +46,6 @@ export interface PartyPaletteCommand {
 
 export const NEEDS_GAME = "Start a game first";
 
-/** Why Looting cannot be opened, until it is reworked. */
-export const LOOTING_OFF = "Looting is turned off for now";
 const needsGame = (host: PartyHostState): string | null => (hostHasGame(host) ? null : NEEDS_GAME);
 
 function fromHostAction(
@@ -57,7 +55,7 @@ function fromHostAction(
   const action = hostActionById(actionId);
   return {
     id: actionId,
-    hotkey: hostActionKeyLabel(action),
+    hotkey: hostActionKeyLabel(action) || undefined,
     ...fields,
     available: action.needsGame ? needsGame : undefined,
     run: (host, ctx) => buildHostAction(action, host, ctx),
@@ -98,6 +96,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     target: "effects-mute",
     state: (host) => host.effects.muted,
   }),
+  fromHostAction("clearEffects", { title: "Clear current effects", group: "Screen", keywords: ["reset", "blur", "pixelate", "bubbles", "mute"], kind: "action" }),
   fromHostAction("picture", {
     title: "Hide picture",
     group: "Screen",
@@ -179,7 +178,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     group: "Players",
     keywords: ["buzz", "phones"],
     kind: "toggle",
-    target: "option-buzzer",
     state: (host) => host.buzzerEnabled,
     run: (host) => ({ type: "buzzer", enabled: !host.buzzerEnabled }),
   },
@@ -205,12 +203,12 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   },
   {
     id: "showList",
-    title: "Show's openings and endings on screen",
+    title: "Show song list",
     group: "Screen",
-    keywords: ["song list", "bonus info", "op", "ed", "themes", "scroll"],
+    keywords: ["song list", "openings and endings", "bonus info", "op", "ed", "themes", "scroll"],
     kind: "toggle",
     target: "option-show-list",
-    available: (host) => needsGame(host) ?? (host.phase === "revealed" ? null : "Only after the reveal"),
+    available: (host) => needsGame(host) ?? (host.queue[host.index]?.video ? "Only for songs" : host.phase === "revealed" ? null : "Only after the reveal"),
     state: (host) => host.showList,
     run: (host) => ({ type: "showList", enabled: !host.showList }),
   },
@@ -220,7 +218,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     group: "Players",
     keywords: ["votes", "majority", "skip song", "phones"],
     kind: "toggle",
-    target: "option-vote-skip",
     state: (host) => host.voteSkip,
     run: (host) => ({ type: "voteSkip", enabled: !host.voteSkip }),
   },
@@ -230,7 +227,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     group: "Players",
     keywords: ["type answers", "typing", "anime music quiz", "text", "phones"],
     kind: "toggle",
-    target: "option-typing",
     state: (host) => host.typingEnabled,
     run: (host) => ({ type: "typing", enabled: !host.typingEnabled }),
   },
@@ -267,22 +263,32 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (host) => Boolean(host) && host.tunnel.status !== "off",
   },
   {
+    id: "addToDeck",
+    title: "Add current song to deck",
+    group: "Game",
+    keywords: ["library", "save", "deck"],
+    kind: "action",
+    local: "addToDeck",
+    available: (host) => {
+      const item = host.queue[host.index];
+      return item && !item.video && item.cardId > 0 ? null : "Only library songs can go in a deck";
+    },
+  },
+  {
     id: "songPart",
-    title: "Play only a random part of each song",
+    title: "Random part",
     group: "Round",
     keywords: ["seconds", "snippet", "short", "clip length", "random"],
     kind: "toggle",
-    target: "option-song-part",
     state: (host) => host.options.songPart.enabled,
     run: (host) => ({ type: "options", options: { ...host.options, songPart: { ...host.options.songPart, enabled: !host.options.songPart.enabled } } }),
   },
   {
     id: "autoAdvance",
-    title: "Go to the next song when one ends",
+    title: "Auto-next",
     group: "Round",
     keywords: ["auto advance", "autoplay", "continue"],
     kind: "toggle",
-    target: "option-auto-advance",
     state: (host) => host.autoAdvance,
     run: (host) => ({ type: "autoAdvance", enabled: !host.autoAdvance }),
   },
@@ -338,6 +344,14 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),
   },
   {
+    id: "library",
+    title: "Browse library",
+    group: "Game",
+    keywords: ["songs", "add", "anime", "artists"],
+    kind: "action",
+    local: "library",
+  },
+  {
     id: "videos",
     title: "YouTube videos",
     group: "Game",
@@ -360,7 +374,6 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     keywords: ["loot", "box", "battle royale", "collect", "cards", "minigame"],
     kind: "action",
     local: "looting",
-    available: () => LOOTING_OFF,
   },
   {
     id: "teamEvent",
@@ -382,11 +395,13 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     state: (_host, local) => local.ambientOn,
   },
   jump("add-songs", "Add songs", ["add show", "search", "queue a song", "find"]),
+  jump("game-modes", "Game modes", ["looting", "team event"]),
+  jump("song-info", "Song info", ["anime", "answer", "history"], { available: needsGame }),
+  jump("layout", "Host layout", ["panels", "hide", "show", "edit pins", "customize"], { tab: "layout" }),
   jump("queue", "Queue", ["songs", "playlist", "order"], { available: needsGame }),
   jump("now-playing", "Now playing", ["current song", "transport"]),
   jump("scoreboard", "Scoreboard", ["players", "scores", "teams"]),
   jump("rules", "Rules", ["game rules"], { tab: "screen" }),
-  jump("buzzer", "Buzzer lock", ["wrong buzz", "lockout", "time out", "wait", "cooldown"], { tab: "round" }),
   jump("points", "Point values", ["points", "worth", "scoring", "amq", "multiple choice"], { tab: "round" }),
   jump("live", "Help this song", ["hints", "clues", "live"], { tab: "round" }),
   jump("effects", "Effects", ["screen effects", "picture"]),

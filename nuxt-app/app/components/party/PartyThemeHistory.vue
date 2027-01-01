@@ -7,6 +7,7 @@ const props = defineProps<{
   shows: PartyHistoryShow[];
   // Host only: rows can be queued. Phones show the plain list.
   queueable?: boolean;
+  initialGroup?: "current" | "other" | null;
   busy?: boolean;
   note?: string | null;
   // Looking back at a song that is over.
@@ -49,14 +50,14 @@ function pickVersion(key: string, value: string) {
 // A group the open row is in is unfolded too.
 const parts = computed(() => splitHistory(props.shows).map((group) => ({
   ...group,
-  open: group.open || group.shows.some((show) => show.themes.some((theme) => isOpen(show, theme))),
+  open: props.queueable ? props.initialGroup === group.id : group.open || group.shows.some((show) => show.themes.some((theme) => isOpen(show, theme))),
 })));
 </script>
 
 <template>
   <section class="history" aria-label="Openings and endings">
     <details v-for="group in parts" :key="group.id" class="history-group" :class="{ unfolded }" :open="unfolded || group.open">
-      <summary>{{ group.label }}</summary>
+      <summary>{{ queueable && group.id === 'current' ? 'Openings and endings' : group.label }}</summary>
       <template v-for="(show, index) in group.shows" :key="index">
         <p v-if="group.id === 'other'" class="history-show">{{ show.title }}<span v-if="show.year"> ({{ show.year }})</span></p>
         <ul class="history-list">

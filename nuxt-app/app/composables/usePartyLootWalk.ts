@@ -1,6 +1,6 @@
 import type { PartyLootPhase } from "./usePartyPlayer";
 import { canStand, type LootTerrain } from "#shared/lootTerrain";
-import { cardInReach, corrected, isWalkKey, keyDirection, stickDirection, walk, type LootPoint } from "~/utils/partyLootWalk";
+import { cardInReach, corrected, lootPreview, isWalkKey, keyDirection, stickDirection, walk, type LootPoint } from "~/utils/partyLootWalk";
 
 // Hand-kept copy of the server's LootPhoneView (server/utils/partyLoot.ts).
 export interface LootWalker extends LootPoint {
@@ -10,8 +10,8 @@ export interface LootWalker extends LootPoint {
 }
 export interface LootCard extends LootPoint {
   id: number;
-  /** Null until this player is close enough to read it. */
-  title: string | null;
+  title: string;
+  showTitle: boolean;
   /** The tower offering it; null for a card lying on its own. */
   tower: number | null;
 }
@@ -73,7 +73,7 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     const known = tower === before ? seen.value : [];
     const offered = tower === null ? [] : (view?.cards ?? []).filter((card) => card.tower === tower);
     const titles = new Map(known.map(({ id, title }) => [id, title]));
-    for (const { id, title } of offered) titles.set(id, title ?? titles.get(id) ?? "Mystery song");
+    for (const { id, title } of offered) titles.set(id, title);
     seen.value = tower === null ? [] : [...titles].map(([id, title]) => ({ id, title }));
   });
   const choices = computed<LootChoice[]>(() => {
@@ -132,7 +132,7 @@ export function usePartyLootWalk(sync: LootSync, onMove: (at: LootPoint) => void
     const view = box.value;
     const card = view?.cards.find(({ id }) => id === cardId);
     if (view?.phase !== "looting" || !card || !at) return;
-    if (!cardInReach([card], at)) return say("Get a little closer");
+    if (!cardInReach([card], at)) return say(lootPreview(view.cards, card.id) + ". Walk closer to collect.");
     if (card.tower !== null && !chosen) return say("Choose one of its songs");
     if (view.bag.length >= view.carry) swapFor.value = card.id;
     else ask({ take: card.id, drop: null });

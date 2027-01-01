@@ -249,6 +249,9 @@ const rowDomId = (key: string) => `queue-search-${key.replace(/[^a-z0-9-]/gi, "-
 const activeDomId = computed(() => (activeKey.value && navRows.value.some((row) => row.key === activeKey.value) ? rowDomId(activeKey.value) : undefined));
 
 function onKeydown(event: KeyboardEvent) {
+  // Let Escape close a temporary Add songs dialog after the highlighted row is cleared.
+  if (event.key === "Escape" && !activeKey.value) return;
+  event.stopPropagation();
   const rows = navRows.value;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     if (!rows.length) return;
@@ -290,7 +293,7 @@ function addCatalog(result: CatalogResult, position: QueuePosition) {
       autocomplete="off"
       :aria-activedescendant="activeDomId"
       @input="onInput"
-      @keydown.stop="onKeydown"
+      @keydown="onKeydown"
     />
     <p v-if="note" class="search-note" role="status">{{ note }}</p>
     <p v-else-if="searching && !hasResults" class="search-note">Searching...</p>

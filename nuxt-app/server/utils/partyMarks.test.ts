@@ -81,6 +81,14 @@ describe("AMQ mode", () => {
     expect(run(typing, { type: "clear" })).toMatchObject({ typingEnabled: true, points });
   });
 
+  it("awards the OP/ED bonus only alongside a correct anime guess", () => {
+    const open = game({ type: "typing", enabled: true });
+    for (const anime of ["Bleach", ""]) {
+      const revealed = run(open, typed(1, { anime, slot: "OP3", song: "Blue Bird" }), typed(2, { anime: "naruto", slot: "OP3" }), { type: "reveal" });
+      expect(toHostState(revealed).marks).toEqual({ 1: { song: 2 }, 2: { anime: 3, slot: 1 } });
+    }
+  });
+
   it("keeps the last answer and marks every right box at the reveal", () => {
     const open = game({ type: "typing", enabled: true }, typed(1, { anime: "Bleach" }), typed(1, { anime: "naruto", song: "bluebird", artist: "Aimer" }), typed(2, { artist: "ikimono gakari" }));
     expect(score(open, 1)).toBe(0);

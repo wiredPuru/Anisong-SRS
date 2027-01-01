@@ -136,3 +136,14 @@ describe("vote to skip", () => {
     expect(parsePartyCommand({ type: "skipVote", playerId: 1, song: 1, on: true })).toHaveProperty("error");
   });
 });
+
+it("only the granted phone can skip directly, even before reveal with voting off", () => {
+  const state = run(game(2), { type: "voteSkip", enabled: false }, { type: "skipGrant", id: 1, enabled: true });
+  const skip = { type: "playerSkip", playerId: 1, song: 1 } as const;
+  expect(toPlayerState(state, 1).skipVote?.direct).toBe(true);
+  expect(toPlayerState(state, 2).skipVote).toBeNull();
+  expect(run(state, vote(1), { ...skip, playerId: 2 }, { ...skip, song: 2 })).toBe(state);
+  expect(run(state, { type: "skipGrant", id: 1, enabled: false }, skip).index).toBe(0);
+  expect(run(state, { type: "playerConnection", id: 1, connected: false }, skip).index).toBe(0);
+  expect(run(state, skip, { ...skip, song: 2 })).toMatchObject({ index: 1, skipGrants: [], summaryVisible: false });
+});

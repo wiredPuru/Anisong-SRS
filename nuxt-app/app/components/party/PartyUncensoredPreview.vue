@@ -5,7 +5,6 @@ import type { PartyHostState, PartySongCensor } from "~/composables/usePartyHost
 // step with it, with the areas the display is blurring outlined.
 const props = defineProps<{ state: PartyHostState; token: string; censor: PartySongCensor | null }>();
 
-const { shown, toggle } = usePartyPreview();
 const video = ref<HTMLVideoElement | null>(null);
 const aspect = ref(16 / 9);
 const failed = ref(false);
@@ -54,29 +53,23 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 
 <template>
   <div class="preview">
-    <div class="preview-head">
-      <span class="preview-title">Uncensored view</span>
-      <button type="button" class="preview-btn" :aria-expanded="shown" @click="toggle">{{ shown ? "Hide" : "Show" }}</button>
-    </div>
-    <template v-if="shown">
-      <p v-if="failed" class="preview-status">The video could not be loaded here.</p>
-      <template v-else>
-        <div class="preview-frame" :style="{ aspectRatio: aspect }">
-          <video
-            ref="video"
-            :src="`/api/party/host/clip?t=${token}`"
-            muted
-            playsinline
-            disablepictureinpicture
-            preload="auto"
-            aria-label="The current song's video without blurs"
-            @loadedmetadata="onMetadata"
-            @error="failed = true"
-          />
-          <span v-for="(box, i) in blurs" :key="i" class="preview-outline" :style="outline(box)" />
-        </div>
-        <p class="preview-status" :class="{ on: blurs.length }">{{ status }}</p>
-      </template>
+    <p v-if="failed" class="preview-status">The video could not be loaded here.</p>
+    <template v-else>
+      <div class="preview-frame" :style="{ aspectRatio: aspect }">
+        <video
+          ref="video"
+          :src="`/api/party/host/clip?t=${token}`"
+          muted
+          playsinline
+          disablepictureinpicture
+          preload="auto"
+          aria-label="The current song's video without blurs"
+          @loadedmetadata="onMetadata"
+          @error="failed = true"
+        />
+        <span v-for="(box, i) in blurs" :key="i" class="preview-outline" :style="outline(box)" />
+      </div>
+      <p class="preview-status" :class="{ on: blurs.length }">{{ status }}</p>
     </template>
   </div>
 </template>
@@ -88,34 +81,9 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
   gap: 6px;
 }
 
-.preview-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.preview-title {
-  color: var(--accent-secondary);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.preview-btn {
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
 .preview-frame {
   position: relative;
   width: 100%;
-  max-width: 340px;
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -130,14 +98,16 @@ onBeforeUnmount(() => cancelAnimationFrame(frame));
 .preview-outline {
   position: absolute;
   box-sizing: border-box;
-  border: 3px solid var(--fail);
+  border: 1px solid var(--fail);
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
 
 .preview-status {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 11px;
+  line-height: 1.25;
+  margin: 0;
 }
 
 .preview-status.on {

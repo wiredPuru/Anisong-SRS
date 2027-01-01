@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { groupTowers, lootZoom } from "~/utils/partyLootWalk";
+import { groupTowers, lootPreview, lootZoom } from "~/utils/partyLootWalk";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { STICK_RADIUS, type LootSync } from "~/composables/usePartyLootWalk";
 
@@ -24,6 +24,15 @@ const knob = computed(() => {
 const bagOpen = ref(false);
 const looting = computed(() => box.value?.phase === "looting");
 const ground = computed(() => groupTowers(box.value?.cards ?? []));
+const hovered = ref<number | null>(null);
+const preview = computed(() => lootPreview(box.value?.cards ?? [], hovered.value));
+
+function hoverCard(event: PointerEvent) {
+  if (event.pointerType === "touch") return;
+  const target = (event.target as Element).closest<HTMLElement>("[data-card]");
+  hovered.value = target ? Number(target.dataset.card) : null;
+}
+
 const CHOICE_NOTES = { free: "", mine: "In your bag", taken: "Taken" };
 const secondsLeft = computed(() => (box.value?.msLeft == null ? null : Math.ceil(box.value.msLeft / 1000)));
 const swapping = computed(() => (swapFor.value === null ? null : (box.value?.cards.find(({ id }) => id === swapFor.value)?.title ?? "this card")));
@@ -57,6 +66,8 @@ onBeforeUnmount(() => watcher?.disconnect());
     class="loot"
     aria-label="Looting box"
     :style="{ '--zoom': zoom, '--size': box?.size ?? 0 }"
+    @pointerover="hoverCard"
+    @pointerleave="hovered = null"
     @pointerdown="press"
     @pointermove="drag"
     @pointerup="release"
@@ -82,7 +93,7 @@ onBeforeUnmount(() => watcher?.disconnect());
         :style="{ '--x': card.x, '--y': card.y }"
       >
         <span class="face" aria-hidden="true">?</span>
-        <span v-if="card.title" class="title">{{ card.title }}</span>
+        <span v-if="card.showTitle" class="title">{{ card.title }}</span>
       </div>
       <PartyLootWalker
         v-for="player in box.players"
@@ -102,7 +113,7 @@ onBeforeUnmount(() => watcher?.disconnect());
     </div>
 
     <p class="message" :class="{ clock: looting && !failing, urgent: secondsLeft !== null && secondsLeft <= 10 }">{{ box || failing ? message : "Dropping you in..." }}</p>
-    <p class="notice" role="status">{{ notice }}</p>
+    <p class="notice" role="status">{{ notice || (!stick && !sheetOpen ? preview : "") }}</p>
 
     <div v-if="knob" class="stick" :style="knob" aria-hidden="true"><span /></div>
     <p v-else-if="!looting && !sheetOpen" class="hint">Drag anywhere to walk, or use the arrow keys</p>
@@ -165,6 +176,11 @@ onBeforeUnmount(() => watcher?.disconnect());
   transform-origin: 0 0;
   transform: scale(var(--zoom)) translate(calc(var(--me-x) * -1px), calc(var(--me-y) * -1px));
   will-change: transform;
+}
+
+.mine,
+.other {
+  pointer-events: none;
 }
 
 .mine {
@@ -309,6 +325,8 @@ onBeforeUnmount(() => watcher?.disconnect());
 }
 
 .notice {
+  overflow-wrap: anywhere;
+  border-radius: var(--radius);
   top: calc(74px + env(safe-area-inset-top));
   width: max-content;
   max-width: calc(100% - 28px);

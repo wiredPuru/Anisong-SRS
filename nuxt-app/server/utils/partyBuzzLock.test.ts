@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyPartyCommand, initialPartyState, NO_EFFECTS, parsePartyCommand, toDisplayState, toHostState, toPlayerState, withThemeHistory, type PartyGameState, type PartyQueueItem } from "./partyGame.ts";
 import { DEFAULT_PARTY_OPTIONS, type PartyOptions } from "./partyOptions.ts";
-import { DEFAULT_POINTS } from "./partyPoints.ts";
+import { DEFAULT_POINTS, parsePartyPoints } from "./partyPoints.ts";
 
 type Command = Parameters<typeof applyPartyCommand>[1];
 const run = (state: PartyGameState, ...commands: Command[]) => commands.reduce((at, command) => applyPartyCommand(at, command, { now: () => 1000 }), state);
@@ -18,7 +18,6 @@ function game(options: Partial<PartyOptions> = {}, songs = 3): PartyGameState {
       { type: "playerJoin", name: "Aki", claimId: null },
       { type: "playerJoin", name: "Bea", claimId: null },
       { type: "buzzer", enabled: true },
-      { type: "points", points: { ...DEFAULT_POINTS, other: { ...DEFAULT_POINTS.other, wrongBuzz: 1 } } },
       { type: "options", options: { ...DEFAULT_PARTY_OPTIONS, ...options } },
     ),
     { type: "load", cardIds: [1] },
@@ -26,7 +25,6 @@ function game(options: Partial<PartyOptions> = {}, songs = 3): PartyGameState {
   );
 }
 const buzz = (playerId: number): Command => ({ type: "buzz", playerId });
-const timed = { buzzLock: { mode: "time" as const, seconds: 5 } };
 
 describe("buzzer lock", () => {
   it("sits a wrong buzz out for the rest of the song by default", () => {
@@ -35,22 +33,19 @@ describe("buzzer lock", () => {
     expect(run(wrong, { type: "next" }).buzz.lockedOut).toEqual([]);
   });
 
-  it("can last a set time instead, still costing the wrong-buzz points", () => {
-    const wrong = run(game(timed), { type: "play" }, buzz(1), { type: "play" });
-    expect(wrong).toMatchObject({ playing: true, buzzCooldowns: { 1: 6000 } });
-    expect(wrong.scoreboard.players[0]!.score).toBe(-1);
-    expect(toPlayerState(wrong, 1, 2000).buzzer).toMatchObject({ canBuzz: false, lockedOut: false, cooldownMs: 4000 });
-    const over = run(wrong, { type: "cooldownOver", now: 6000 });
-    expect(toPlayerState(over, 1, 6000).buzzer.canBuzz).toBe(true);
-    expect(run(over, buzz(1)).buzz).toMatchObject({ playerId: 1, lockedOut: [] });
+  it("ignores old saved deductions and lets the host release a player", () => {
+    const old = { ...DEFAULT_POINTS, other: { ...DEFAULT_POINTS.other, wrongBuzz: 3 } };
+    expect(parsePartyPoints(old)).toEqual(DEFAULT_POINTS);
+    const wrong = run(game(), buzz(1), { type: "play" });
+    expect(wrong.scoreboard.players[0]!.score).toBe(0);
+    expect(run(wrong, { type: "buzzReset", id: 1 }, buzz(1)).buzz.playerId).toBe(1);
   });
 
-  it("starts the wait only once the line is through", () => {
-    const line = run(game(timed), { type: "play" }, buzz(1), buzz(2), { type: "play" });
-    expect(line).toMatchObject({ playing: false, buzzCooldowns: {}, buzz: { playerId: 2, lockedOut: [1] } });
-    expect(toPlayerState(line, 1, 1000).buzzer.lockedOut).toBe(true);
-    expect(run(line, { type: "play" }).buzzCooldowns).toEqual({ 1: 6000, 2: 6000 });
-    expect(run(line, { type: "score", op: "adjust", id: 2, delta: 1 })).toMatchObject({ playing: true, buzzCooldowns: { 1: 6000 }, buzz: { winnerId: 2 } });
+  it("keeps the lock after the next player answers", () => {
+    const line = run(game(), { type: "play" }, buzz(1), buzz(2), { type: "play" });
+    expect(line).toMatchObject({ playing: false, buzz: { playerId: 2, lockedOut: [1] } });
+    expect(run(line, { type: "play" }).buzz.lockedOut).toEqual([1, 2]);
+    expect(run(line, { type: "score", op: "adjust", id: 2, delta: 1 })).toMatchObject({ playing: true, buzz: { winnerId: 2, lockedOut: [1] } });
   });
 });
 
@@ -93,5 +88,45 @@ describe("options in the views", () => {
   it("marks who set a queued song's effects", () => {
     const set = run(game(), { type: "queueEffects", index: 1, effects: { ...NO_EFFECTS, blur: 40 } });
     expect(toHostState(set).queue.map((item) => item.effectsFrom)).toEqual([null, "host", null]);
+  });
+});
+
+describe("manual buzzer locks", () => {
+  it("toggles all buzzers with Shift+B and clears individual overrides without scoring", () => {
+    const toggle = { type: "buzzLock" } as const;
+    expect(parsePartyCommand(toggle)).toEqual(toggle);
+    const locked = run(game(), buzz(1), buzz(2), toggle);
+    expect(toHostState(locked).buzzLocks).toEqual([1, 2]);
+    const cleared = run(locked, toggle);
+    expect(cleared.lockAll).toBe(false);
+    expect(toHostState(cleared).buzzLocks).toEqual([]);
+    expect(cleared.scoreboard.players.map((p) => p.score)).toEqual([0, 0]);
+    expect(run(cleared, buzz(2)).buzz.playerId).toBe(2);
+    const again = run(cleared, toggle, { type: "buzzReset", id: 1 }, buzz(1), toggle);
+    expect(again).toMatchObject({ lockAll: false, manualLocks: {}, buzz: { playerId: null, waiting: [] } });
+    expect(run(locked, { type: "next" }, toggle).lockAll).toBe(true);
+    expect(run(locked, { type: "buzzReset" }, toggle).lockAll).toBe(true);
+  });
+
+  it("passes an active buzz to the next player without a penalty and outlasts a cooldown", () => {
+    const locked = run(game(), { type: "play" }, buzz(1), buzz(2), { type: "buzzLock", id: 1 });
+    expect(locked.buzz.playerId).toBe(2);
+    expect(locked.scoreboard.players[0]?.score).toBe(0);
+    const later = run(locked, { type: "play" }, { type: "cooldownOver", now: 10000 }, buzz(1));
+    expect(later.buzz.playerId).toBeNull();
+    expect(toPlayerState(later, 1).buzzer.lockedOut).toBe(true);
+    expect(run(later, { type: "buzzReset", id: 1 }, buzz(1)).buzz.playerId).toBe(1);
+  });
+
+  it("locks everyone including late joiners until released or the next song", () => {
+    const locked = run(game(), buzz(1), buzz(2), { type: "buzzLock" }, { type: "playerJoin", name: "C", claimId: null });
+    expect(toHostState(locked).buzzLocks).toEqual([1, 2, 3]);
+    expect(run(locked, buzz(3)).buzz.playerId).toBeNull();
+    expect(toHostState(run(locked, { type: "buzzReset", id: 2 })).buzzLocks).toEqual([1, 3]);
+    for (const type of ["buzzReset", "next"] as const) {
+      const fresh = run(locked, { type });
+      expect(toHostState(fresh).buzzLocks).toEqual([]);
+      expect(run(fresh, buzz(1)).buzz.playerId).toBe(1);
+    }
   });
 });

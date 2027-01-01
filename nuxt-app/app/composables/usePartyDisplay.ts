@@ -1,3 +1,4 @@
+import type { RuleColor } from "#shared/partyRules";
 import type { TeamEventView } from "~/utils/partyTeamEvent";
 import type { PartyMark } from "~/utils/partyMarks";
 import type { PartyBubbles, PartyThemeNote } from "~/utils/partyOptions";
@@ -171,6 +172,7 @@ export interface PartyDisplayState {
   teamEvent: TeamEventView | null;
   join: PartyJoinInfo | null;
   rules: string | null;
+  ruleColors: RuleColor[];
   buzz: { answering: string | null; waiting: string[] };
   roundPoints: PartyRoundPoint[];
   summary: PartySummary | null;

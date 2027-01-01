@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { buildHostAction, hostActionById, type HostActionContext } from "./partyHostActions";
-import { LOOTING_OFF, NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
+import { NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
 import { sampleHostState } from "./testing/partyHostState";
 
 const idle = sampleHostState({ index: -1, queue: [] });
@@ -43,11 +43,13 @@ describe("PARTY_PALETTE_COMMANDS", () => {
     const titles = PARTY_PALETTE_COMMANDS.filter((entry) => entry.group === "Panels").map((entry) => entry.title);
     expect(titles).toEqual([
       "Add songs",
+      "Game modes",
+      "Song info",
+      "Host layout",
       "Queue",
       "Now playing",
       "Scoreboard",
       "Rules",
-      "Buzzer lock",
       "Point values",
       "Help this song",
       "Effects",
@@ -120,7 +122,7 @@ describe("availability", () => {
     const [song] = sampleHostState().queue;
     const buzz = { playerId: 1, waiting: [], lockedOut: [], winnerId: null };
     for (const entry of PARTY_PALETTE_COMMANDS) {
-      if (entry.id === "showList" || entry.id === "looting") continue;
+      if (entry.id === "showList") continue;
       expect(entry.available?.(sampleHostState({ queue: [song!, song!], sessionSongs: 1, phase: "guessing", buzz })) ?? null, entry.id).toBeNull();
     }
     expect(command("pixelate").available?.(idle)).toBe(NEEDS_GAME);
@@ -203,9 +205,9 @@ describe("commandStatus", () => {
     expect(commandStatus(byId("panel-effects"), sampleHostState(), local).on).toBeNull();
   });
 
-  it("keeps looting listed but turned off, connected or not", () => {
-    expect(commandStatus(byId("looting"), sampleHostState(), local).reason).toBe(LOOTING_OFF);
-    expect(commandStatus(byId("looting"), null, local).reason).not.toBeNull();
+  it("lets a connected host open Looting before a game starts", () => {
+    expect(commandStatus(byId("looting"), idle, local).reason).toBeNull();
+    expect(byId("looting").local).toBe("looting");
   });
 
   it("turns off what a team event decides for itself", () => {

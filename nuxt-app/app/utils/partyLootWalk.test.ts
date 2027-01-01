@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
+import { cardInReach, corrected, groupTowers, isWalkKey, keyDirection, LOOT_REACH, lootPreview, lootZoom, playerHue, stickDirection, walk } from "./partyLootWalk";
 import { LOOT_REACH as SERVER_REACH } from "../../server/utils/partyLootWorld";
 import { LOOT_WALL, openLand } from "#shared/lootTerrain";
 
@@ -60,8 +60,16 @@ describe("groupTowers", () => {
 describe("what a player sees", () => {
   it("shows every screen the same amount of the box", () => {
     const area = (w: number, h: number) => (w / lootZoom(w, h)) * (h / lootZoom(w, h));
+    expect(area(390, 844)).toBeCloseTo(620_000 * 1.25);
     expect(area(390, 844)).toBeCloseTo(area(1600, 900));
     expect(lootZoom(0, 0)).toBe(1);
+  });
+
+  it("previews a loose card or a tower only while visible", () => {
+    const cards = [{ id: 0, tower: null, title: "A" }, { id: 1, tower: 0, title: "B" }, { id: 2, tower: 0, title: "C" }];
+    expect(lootPreview(cards, 0)).toBe("A");
+    expect(lootPreview(cards, 1)).toBe("B · C");
+    expect(lootPreview(cards.slice(1), 0)).toBe("");
   });
 
   it("tells twenty players apart by colour", () => {

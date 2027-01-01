@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { songInfoRows } from "./partySongInfo";
+import { hostAnimeTitles, songInfoRows, titleLanguages } from "./partySongInfo";
 
 const facts = { year: 2022, season: "SPRING", format: "TV", studios: ["Lay-duce"], averageScore: 71, tags: ["Idols (Male)", "School"] };
 
@@ -32,3 +32,12 @@ describe("songInfoRows", () => {
   });
 });
 
+
+it("defaults to English and Romaji and deduplicates only visible titles", () => {
+  const answer = { animeTitleEnglish: "K-ON!", animeTitleRomaji: "K-On!", animeTitleNative: "けいおん!" };
+  expect(titleLanguages(null)).toEqual(["English", "Romaji"]);
+  expect(hostAnimeTitles(answer, titleLanguages("bad"))).toEqual([{ language: "English", text: "K-ON!" }]);
+  expect(hostAnimeTitles(answer, titleLanguages("Japanese,Romaji"))).toEqual([
+    { language: "Romaji", text: "K-On!" }, { language: "Japanese", text: "けいおん!" },
+  ]);
+});

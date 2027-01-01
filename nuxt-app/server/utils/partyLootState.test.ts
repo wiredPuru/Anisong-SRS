@@ -66,6 +66,16 @@ describe("the looting box over a game", () => {
     expect(applyPartyCommand(quiz, { type: "previous" }).index).toBe(0);
   });
 
+  it("keeps AMQ answers and the own-card bonus for a looted quiz", () => {
+    const amq = applyPartyCommand(playing(), { type: "typing", enabled: true });
+    const loaded = [{ ...item(7), loot: { playerId: 1, bonus: 2 } }];
+    const quiz = applyPartyCommand(loot(amq, "over"), { type: "lootQuiz" }, { loaded });
+    expect(toPlayerState(quiz, 1).typing).not.toBeNull();
+    const answered = applyPartyCommand(quiz, { type: "typedAnswer", playerId: 1, song: 2, ready: true, answer: { anime: "Show", slot: "OP1", song: "", artist: "" } });
+    const revealed = applyPartyCommand(answered, { type: "reveal" });
+    expect(revealed.marks.t7?.[1]).toEqual({ anime: 1, slot: 1, own: 2 });
+  });
+
   it("starts from the first looted song when no game was running", () => {
     const quiz = applyPartyCommand(loot(initialPartyState(), "over"), { type: "lootQuiz" }, { loaded: [item(7), item(8)] });
     expect(quiz).toMatchObject({ index: 0, playing: true, loot: null });

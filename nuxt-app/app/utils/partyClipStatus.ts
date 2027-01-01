@@ -13,15 +13,13 @@ const STATUS: Record<QueueClipStatusKey, { mark: string; label: string }> = {
 
 /**
  * The icon a host queue row shows. A song the server has not looked at yet is
- * ready when it is a library file, else still waiting to download. The tick
- * also waits for the show's openings and endings, so the host has them to judge by.
+ * ready when it is a library file, else still waiting to download. An unopened list does not affect readiness.
  */
 export function queueClipStatus(item: { status: PartyClipStatus | null; origin: "local" | "stream"; history: PartySeriesStatus | null }): { key: QueueClipStatusKey; mark: string; label: string } {
   const key: QueueClipStatusKey = item.status ?? (item.origin === "local" ? "ready" : "waiting");
   if (key === "ready" && item.history !== "ready") {
     if (item.history === "partial") return { key: "partial", ...STATUS.partial };
     if (item.history === "loading") return { key: "fetching", mark: STATUS.fetching.mark, label: "Loading this show's openings and endings" };
-    return { key: "waiting", mark: STATUS.waiting.mark, label: "The song is downloaded; its openings and endings load when it is a few songs away" };
   }
   const label = key === "ready" && item.origin === "local" ? "Downloaded to your library" : STATUS[key].label;
   return { key, mark: STATUS[key].mark, label };

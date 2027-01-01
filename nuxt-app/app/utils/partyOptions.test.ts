@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AUTO_EFFECTS, AUTO_LEVELS, BUBBLE_RANGES, BUZZ_LOCK_MAX_S as SERVER_MAX, DEFAULT_PARTY_OPTIONS } from "../../server/utils/partyOptions";
-import { AUTO_EFFECT_CHOICES, AUTO_LEVEL_ROWS, BUBBLE_SLIDERS, BUZZ_LOCK_MAX_S, DEFAULT_BUBBLES, slotWithOverall, versionCountLabel } from "./partyOptions";
+import { AUTO_EFFECTS, AUTO_LEVELS, BUBBLE_RANGES, DEFAULT_PARTY_OPTIONS } from "../../server/utils/partyOptions";
+import { AUTO_EFFECT_CHOICES, AUTO_LEVEL_ROWS, BUBBLE_SLIDERS, DEFAULT_BUBBLES, slotWithOverall, versionCountLabel } from "./partyOptions";
 
 describe("the host's copy of the options", () => {
   it("offers exactly what the server accepts", () => {
@@ -8,7 +8,6 @@ describe("the host's copy of the options", () => {
     expect(AUTO_LEVEL_ROWS.map(({ id }) => id)).toEqual(AUTO_LEVELS);
     expect(AUTO_EFFECT_CHOICES.map(({ id }) => id)).toEqual(AUTO_EFFECTS);
     expect(DEFAULT_BUBBLES).toEqual(DEFAULT_PARTY_OPTIONS.bubbles);
-    expect(BUZZ_LOCK_MAX_S).toBe(SERVER_MAX);
   });
 });
 

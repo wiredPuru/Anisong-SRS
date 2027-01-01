@@ -141,10 +141,15 @@ describe("dropping cards", () => {
 });
 
 describe("cardsAround", () => {
-  it("names a card only up close, and leaves out what is past the screen", () => {
+  it("previews visible cards but only collects within reach", () => {
     const world = boxOf();
     const at = world.walkers.get(1)!;
-    expect(cardsAround(world, at).map((card) => card.title)).toEqual(["Bleach", "Naruto", null]);
-    expect(cardsAround(world, { x: at.x - 700, y: at.y }).map((card) => card.id)).toEqual([0, 1]);
+    expect(cardsAround(world, at).map((card) => card.title)).toEqual(["Bleach", "Naruto", "Monster"]);
+    expect(cardsAround(world, at).map((card) => card.showTitle)).toEqual([true, true, false]);
+    world.cards.get(2)!.x = at.x + LOOT_REACH + 1;
+    expect(takeCard(world, 1, 2, 5, null)).toBe("far");
+    world.cards.get(2)!.x = at.x + LOOT_REACH;
+    expect(takeCard(world, 1, 2, 5, null)).toBe("taken");
+    expect(cardsAround(world, { x: 0, y: 0 })).toEqual([]);
   });
 });

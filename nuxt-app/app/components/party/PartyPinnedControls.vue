@@ -18,7 +18,8 @@ const buttons = computed(() =>
 <template>
   <div class="pinned" role="group" aria-label="Pinned controls">
     <template v-for="button in buttons" :key="button.command.id">
-      <PartyChoicePicker v-if="button.command.id === 'choices'" class="pin-choices" :state="state" @command="emit('command', $event)" />
+      <PartyRandomPart v-if="state && button.command.id === 'songPart'" :state="state" @command="emit('command', $event)" />
+      <PartyChoicePicker v-else-if="button.command.id === 'choices'" class="pin-choices" :state="state" @command="emit('command', $event)" />
       <button
         v-else
         type="button"

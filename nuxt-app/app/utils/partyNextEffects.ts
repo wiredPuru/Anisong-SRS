@@ -50,6 +50,7 @@ export function nextEffectsLabel(host: NextHost): string | null {
 }
 
 export function effectNames(effects: PartyEffects): string {
-  if (effects.random) return effects.muted ? "Random, Mute" : "Random";
-  return EFFECT_OPTIONS.filter((option) => option.on(effects)).map((option) => option.label).join(", ") || "No effects";
+  const labels = EFFECT_OPTIONS.filter((option) => option.on(effects)).map((option) => option.label);
+  if (effects.random) labels.unshift("Random");
+  return labels.join(", ") || "No effects";
 }

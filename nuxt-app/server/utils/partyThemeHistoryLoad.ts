@@ -82,7 +82,7 @@ const KEEP_INCOMPLETE_MS = DAY_MS / 4;
 const refreshing = new Set<number>();
 const songCount = ({ shows }: Pick<SeriesLookup, "shows">) => shows.reduce((total, show) => total + show.themes.length, 0);
 
-function savedSeries(aniListId: number) {
+export function savedSeries(aniListId: number) {
   return db.select().from(seriesThemes).where(eq(seriesThemes.aniListId, aniListId)).get();
 }
 

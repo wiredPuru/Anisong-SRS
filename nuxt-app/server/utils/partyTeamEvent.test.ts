@@ -32,7 +32,7 @@ const teamOf = (state: PartyGameState, id: number) => state.scoreboard.players.f
 function game(): PartyGameState {
   let state = initialPartyState();
   for (const name of ["Mika", "Ren", "Yui", "Aoi", "Ken"]) state = run(state, { type: "score", op: "add", name });
-  state = run(state, { type: "points", points: { ...DEFAULT_POINTS, answers: { anime: 2, slot: 1, song: 1, artist: 1 }, other: { ...DEFAULT_POINTS.other, wrongBuzz: 3 } } });
+  state = run(state, { type: "points", points: { ...DEFAULT_POINTS, answers: { anime: 2, slot: 1, song: 1, artist: 1 } } });
   state = applyPartyCommand(state, { type: "load", cardIds: [1, 2, 3] }, { loaded: [song(1), song(2), song(3)] });
   return run(state, { type: "score", op: "set", id: MIKA, score: 12 }, { type: "play" });
 }
@@ -136,8 +136,7 @@ describe("winners", () => {
 describe("team event buzzing", () => {
   const buzz = (playerId: number): Command => ({ type: "buzz", playerId });
   it("locks out only the player who was wrong, for the song and at no cost", () => {
-    const timed = { ...started(), options: { ...started().options, buzzLock: { mode: "time" as const, seconds: 1 } } };
-    const wrong = run(timed, buzz(MIKA), { type: "play" });
+    const wrong = run(started(), buzz(MIKA), { type: "play" });
     expect(wrong.playing).toBe(true);
     expect([MIKA, REN, AOI].map((id) => canBuzz(wrong, id))).toEqual([false, true, true]);
     expect(teams(wrong)).toEqual([0, 0]);

@@ -11,7 +11,7 @@ import {
   type HostActionContext,
   type HostActionId,
 } from "./partyHostActions";
-import { FULL_BLUR, FULL_PIXELATE } from "./partyEffectOptions";
+import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS } from "./partyEffectOptions";
 
 const noGame = { index: -1, queue: [] };
 
@@ -48,6 +48,15 @@ describe("HOST_ACTIONS", () => {
 });
 
 describe("buildHostAction", () => {
+  it("uses L for only the current song's music player and leaves other effects intact", () => {
+    expect(hostActionForKey("l")?.id).toBe("musicPlayer");
+    const effects = { ...NO_EFFECTS, muted: true, blur: FULL_BLUR };
+    const music = { ...effects, picture: "music" as const };
+    expect(run("musicPlayer", sampleState({ effects }))).toEqual({ type: "effects", target: "current", once: true, effects: music });
+    expect(run("musicPlayer", sampleState({ effects: music }))).toMatchObject({ effects });
+    expect(run("musicPlayer", sampleState(noGame))).toBeNull();
+  });
+
   it("moves on from a team event's winners and scores with Next and Play", () => {
     const during = (phase: string) => sampleState({ teamEvent: { phase } as PartyHostState["teamEvent"] });
     for (const id of ["next", "playPause"] as const) {
@@ -97,6 +106,11 @@ describe("buildHostAction", () => {
   it("toggles blur on at its usual strength, then off,", () => {
     expect(run("blur", sampleState())).toMatchObject({ effects: { blur: FULL_BLUR } });
     expect(run("blur", sampleState({ effects: { ...sampleState().effects, blur: 30 } }))).toMatchObject({ effects: { blur: 0 } });
+  });
+
+  it("clears all current effects with V without changing later songs", () => {
+    const host = sampleState({ effects: { ...NO_EFFECTS, blur: 40, pixelate: 16, picture: "bubbles", muted: true } });
+    expect(buildHostAction(hostActionForKey("v")!, host, context())).toEqual({ type: "effects", target: "current", effects: NO_EFFECTS, once: true });
   });
 
   it("hides the picture behind the last hiding picture and remembers it on the way back", () => {

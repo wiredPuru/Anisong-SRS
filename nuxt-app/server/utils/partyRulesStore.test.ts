@@ -12,10 +12,13 @@ vi.mock("../db/client.ts", async () => {
 
 describe("saved rules", () => {
   it("starts empty, remembers the text, and replaces it", () => {
-    expect(loadSavedRules()).toBe("");
+    expect(loadSavedRules().text).toBe("");
     storeSavedRules("Buzz first.\nNo cheating.");
-    expect(loadSavedRules()).toBe("Buzz first.\nNo cheating.");
+    expect(loadSavedRules().text).toBe("Buzz first.\nNo cheating.");
+    const colors = [{ start: 0, end: 2, color: "#77dd99" }];
+    storeSavedRules("+2 anime", colors);
+    expect(loadSavedRules()).toEqual({ text: "+2 anime", colors });
     storeSavedRules("");
-    expect(loadSavedRules()).toBe("");
+    expect(loadSavedRules().text).toBe("");
   });
 });

@@ -18,8 +18,6 @@ export interface NumberPoints {
   within: number;
 }
 export interface OtherPoints {
-  /** Taken away for a wrong buzz. */
-  wrongBuzz: number;
   /** What the scoreboard's plus and minus buttons change. */
   step: number;
   /** Seconds before someone who answered on a YouTube video can buzz again; 0 for none. */
@@ -43,7 +41,7 @@ export const DEFAULT_POINTS: PartyPoints = {
     year: { exact: 2, closest: 1, near: 0, within: 1 },
     score: { exact: 2, closest: 1, near: 0, within: 5 },
   },
-  other: { wrongBuzz: 0, step: 1, cooldown: 4 },
+  other: { step: 1, cooldown: 4 },
 };
 
 /** What the host can mark; the own-card bonus comes by itself. */
@@ -59,7 +57,7 @@ function parseGroup<K extends string>(raw: unknown, keys: readonly K[]): Record<
 }
 
 const NUMBER_KEYS = ["exact", "closest", "near", "within"] as const;
-const OTHER_KEYS = ["wrongBuzz", "step", "cooldown"] as const;
+const OTHER_KEYS = ["step", "cooldown"] as const;
 
 export function parsePartyPoints(raw: unknown): PartyPoints | { error: string } {
   const body = (raw ?? {}) as Record<string, unknown>;

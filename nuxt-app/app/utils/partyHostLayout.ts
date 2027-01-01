@@ -1,6 +1,7 @@
 export const HOST_PANELS = {
   endless: "Endless filters",
   addSongs: "Add songs",
+  gameModes: "Game modes",
   queue: "Queue",
   songInfo: "Song info",
   pinned: "Quick controls",
@@ -15,7 +16,7 @@ export type HostLayout = HostPanelId[][];
 
 export const HOST_LAYOUT_STORAGE_KEY = "gaqSrs:partyHostLayout";
 export const DEFAULT_HOST_LAYOUT: readonly (readonly HostPanelId[])[] = [
-  ["endless", "addSongs", "queue"],
+  ["endless", "addSongs", "gameModes", "queue"],
   ["songInfo", "pinned", "transport"],
   ["scoreboard", "effects", "phone"],
 ];
@@ -41,6 +42,14 @@ export function parseHostLayout(raw: string | null): HostLayout {
       return true;
     }),
   );
+  // Older layouts kept both modes inside Add songs. Keep them beside it even if it moved.
+  if (!seen.has("gameModes")) {
+    const column = layout.find((ids) => ids.includes("addSongs"));
+    if (column) {
+      column.splice(column.indexOf("addSongs") + 1, 0, "gameModes");
+      seen.add("gameModes");
+    }
+  }
   DEFAULT_HOST_LAYOUT.forEach((column, index) => layout[index]!.push(...column.filter((id) => !seen.has(id))));
   return layout;
 }
@@ -68,4 +77,22 @@ export function stepPanel(layout: HostLayout, id: HostPanelId, step: PanelStep, 
 
 export function isDefaultLayout(layout: HostLayout): boolean {
   return JSON.stringify(layout) === JSON.stringify(DEFAULT_HOST_LAYOUT);
+}
+
+/** Phone view already has a separate switch in the header. */
+export const LAYOUT_PANELS = DEFAULT_HOST_LAYOUT.flat().filter((id) => id !== "phone");
+export const HIDDEN_PANELS_KEY = "gaqSrs:partyHostHiddenPanels";
+
+export function parseHiddenPanels(raw: string | null): HostPanelId[] {
+  try {
+    const ids: unknown = JSON.parse(raw ?? "[]");
+    return Array.isArray(ids) ? LAYOUT_PANELS.filter((id) => ids.includes(id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The idle Song info slot contains the New game form, which must stay reachable. */
+export function panelHidden(id: HostPanelId, hidden: readonly HostPanelId[], hasGame: boolean): boolean {
+  return hidden.includes(id) && (id !== "songInfo" || hasGame);
 }

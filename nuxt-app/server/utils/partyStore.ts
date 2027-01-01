@@ -52,7 +52,8 @@ import { setSongCatalogId, type SetListEntry } from "./partySetLists.ts";
 import { parentShowNames, type TypedAnswer } from "./partyTyping.ts";
 import { buildThemeHistory, type SeriesShow } from "./partyThemeHistory.ts";
 import type { HistorySong } from "./partyHistoryAdd.ts";
-import { loadSeriesShows, type SeriesLookup } from "./partyThemeHistoryLoad.ts";
+import { themeNote } from "./partyThemeNote.ts";
+import { loadSeriesShows, savedSeries, type SeriesLookup } from "./partyThemeHistoryLoad.ts";
 import { popularityCutoffs } from "./popularityCutoffs.ts";
 import { scanLevelOf } from "./partyScanLevel.ts";
 import { getOfflineMode } from "./mediaLibrary.ts";
@@ -76,6 +77,7 @@ import {
   pickPartyClip,
   shouldRevealEarly,
   withClipStatus,
+  typingSeriesIds,
   withSeriesStatus,
   withThemeHistory,
   timerMayReveal,
@@ -107,7 +109,7 @@ function ensureRulesLoaded(): void {
   if (rulesLoaded) return;
   rulesLoaded = true;
   const saved = loadSavedRules();
-  if (saved) state = applyPartyCommand(state, { type: "rules", text: saved });
+  if (saved.text) state = applyPartyCommand(state, { type: "rules", ...saved });
   const theme = loadSavedDisplayTheme();
   if (theme) state = applyPartyCommand(state, { type: "displayTheme", theme });
   const censorSettings = loadCensorSettings();
@@ -869,6 +871,7 @@ function commit(changed: PartyGameState): void {
   const marksChanged = next.roundPoints !== state.roundPoints || next.marks !== state.marks;
   const cooldownsChanged = next.buzzCooldowns !== state.buzzCooldowns;
   const skippingChanged = next.skipping !== state.skipping;
+  const typingChanged = next.typingEnabled !== state.typingEnabled;
   const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects;
   if (next.keptEffects !== state.keptEffects) storeKeptEffects(next.keptEffects);
   state = next;
@@ -884,7 +887,7 @@ function commit(changed: PartyGameState): void {
   for (const listener of listeners) listener(state);
   topUpEndless();
   if (moved) void fillCatalogFacts();
-  if (moved) void fillThemeHistory();
+  if (moved || typingChanged) void loadTypingSeries();
   if (autoChanged) syncAutoEffects();
   if (clipsChanged) void censorRunner.sync();
 }
@@ -914,15 +917,21 @@ export async function playedSongDetail(number: number) {
   return phoneSongDetail(item, themeHistoryOf(item, shows), state.revealFields);
 }
 
-/** Fills in the current song's openings and endings, and gets the songs coming up ready ahead of time. */
-async function fillThemeHistory(): Promise<void> {
+/** AMQ mode accepts a parent show's title and a series-wide number, so its songs need their lists before the reveal. */
+async function loadTypingSeries(): Promise<void> {
+  const ids = typingSeriesIds(state);
+  if (!ids.length) return;
   const item = currentPartyItem(state);
-  const upcoming = state.queue.slice(Math.max(state.index, 0) + 1, state.index + 1 + PARTY_READY_AHEAD);
-  if (item && state.themeHistory?.token !== item.token) {
-    const { shows, names } = item.aniListId === undefined ? NO_SERIES : await seriesOf(item.aniListId);
-    commit(withThemeHistory(state, item.token, themeHistoryOf(item, shows), parentShowNames(item.answer, names)));
-  }
-  for (const next of upcoming) if (next.aniListId !== undefined) await seriesOf(next.aniListId);
+  if (item) await fillThemeHistory(item.token);
+  for (const id of ids) await seriesOf(id);
+}
+
+/** Loads on a host request, or by itself in AMQ mode. Ignore responses for a different song. */
+async function fillThemeHistory(token: string): Promise<void> {
+  const item = currentPartyItem(state);
+  if (!item || item.video || item.token !== token || state.themeHistory?.token === token) return;
+  const { shows, names } = item.aniListId === undefined ? NO_SERIES : await seriesOf(item.aniListId);
+  commit(withThemeHistory(state, token, themeHistoryOf(item, shows), parentShowNames(item.answer, names)));
 }
 
 function seriesOf(aniListId: number): Promise<Series> {
@@ -1161,7 +1170,7 @@ async function writeChoices(item: PartyQueueItem, category: NameCategory, reques
 
 export function runPartyCommand(command: PartyCommand): { loaded?: number; moved?: number; skipped?: number; changed?: boolean } {
   ensureRulesLoaded();
-  if (command.type === "rules") storeSavedRules(command.text);
+  if (command.type === "rules") storeSavedRules(command.text, command.colors);
   if (command.type === "displayTheme") storeSavedDisplayTheme(command.theme);
   if (command.type === "points") storeSavedPoints(command.points);
   if (command.type === "options") storePartyOptions(command.options);
@@ -1170,6 +1179,10 @@ export function runPartyCommand(command: PartyCommand): { loaded?: number; moved
     storeCensorSettings(command.settings);
     commit(applyPartyCommand(state, command));
     censorRunner.settingsChanged();
+    return {};
+  }
+  if (command.type === "loadHistory") {
+    void fillThemeHistory(command.token);
     return {};
   }
   if (command.type === "censorScan") {
@@ -1225,6 +1238,10 @@ export function runPartyCommand(command: PartyCommand): { loaded?: number; moved
   if (command.type === "changeSource") return { changed: changeCurrentSource() };
   if (command.type !== "load") {
     commit(applyPartyCommand(state, command));
+    if (command.type === "showList" && state.showList) {
+      const item = currentPartyItem(state);
+      if (item) void fillThemeHistory(item.token);
+    }
     return {};
   }
   const hasGame = state.index >= 0 && state.index < state.queue.length;
@@ -1373,14 +1390,24 @@ export function pickPartyChoice(playerId: number, pick: number): boolean {
   return state.choicePicks[playerId] === pick;
 }
 
-/** A phone's vote to skip the revealed song, or taking it back. */
-export function votePartySkip(playerId: number, song: number, on: boolean): void {
-  commit(applyPartyCommand(state, { type: "skipVote", playerId, song, on }));
+/** Direct skips need a grant. Ordinary votes never exercise it implicitly. */
+export function votePartySkip(playerId: number, song: number, on: boolean, direct = false): void {
+  commit(applyPartyCommand(state, direct ? { type: "playerSkip", playerId, song } : { type: "skipVote", playerId, song, on }));
 }
 
 /** What a phone has typed so far; true when it was kept for the song on screen. */
 export function typePartyAnswer(playerId: number, song: number, answer: TypedAnswer, ready: boolean): boolean {
-  commit(applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer, ready }));
+  let next = applyPartyCommand(state, { type: "typedAnswer", playerId, song, answer, ready });
+  // Until the song's list arrives, grade with what is saved locally.
+  if (next !== state && !next.typedContext && !next.themeHistory) {
+    const item = currentPartyItem(next);
+    const saved = item?.aniListId === undefined ? null : knownSeries.get(item.aniListId) ?? savedSeries(item.aniListId);
+    next = { ...next, typedContext: item && saved ? {
+      parents: parentShowNames(item.answer, saved.names),
+      overall: themeNote(themeHistoryOf(item, saved.shows))?.overall,
+    } : {} };
+  }
+  commit(next);
   return state.typed[playerId] === answer;
 }
 

@@ -16,9 +16,9 @@ describe("queueClipStatus", () => {
     expect(queueClipStatus({ status: "ready", origin: "stream", history: "ready" }).label).toBe("Downloaded and ready to play");
   });
 
-  it("ticks a song only once its openings and endings are loaded too", () => {
+  it("treats an unopened list as optional and reports explicit lookups", () => {
     const local = { status: "ready", origin: "local" } as const;
-    expect(queueClipStatus({ ...local, history: null }).key).toBe("waiting");
+    expect(queueClipStatus({ ...local, history: null }).key).toBe("ready");
     expect(queueClipStatus({ ...local, history: "loading" }).key).toBe("fetching");
     expect(queueClipStatus({ ...local, history: "partial" }).key).toBe("partial");
     expect(queueClipStatus({ status: "failed", origin: "stream", history: "loading" }).key).toBe("failed");

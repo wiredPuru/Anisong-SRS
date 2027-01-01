@@ -10,7 +10,7 @@ export const LOOT_REACH = 120;
 /** A thumb resting near the middle of the stick stands still. */
 const DEAD_ZONE = 0.18;
 /** World units a screen shows, whatever its shape, so a big window sees no more than a phone. */
-const VISIBLE_AREA = 620_000;
+const VISIBLE_AREA = 775_000;
 const STILL: LootPoint = { x: 0, y: 0 };
 
 const DIRECTIONS: Record<string, LootPoint> = {
@@ -87,6 +87,14 @@ export function groupTowers<T extends LootPoint & { tower: number | null }>(card
     else towers.set(tower, { id: tower, x, y, left: 1 });
   }
   return { loose: cards.filter(({ tower }) => tower === null), towers: [...towers.values()] };
+}
+
+/** Preview only cards still on the ground, including the remaining shows at a tower. */
+export function lootPreview(cards: readonly { id: number; tower: number | null; title: string }[], id: number | null): string {
+  const card = cards.find((entry) => entry.id === id);
+  if (!card) return "";
+  if (card.tower === null) return card.title;
+  return cards.filter((entry) => entry.tower === card.tower).map((entry) => entry.title).join(" · ");
 }
 
 export function lootZoom(width: number, height: number): number {

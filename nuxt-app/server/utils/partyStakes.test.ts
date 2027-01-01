@@ -220,10 +220,10 @@ describe("multiple choice answers", () => {
     expect(reveal([78, 77, 60], { ...rules, closest: 0 })).toEqual([[1, "near"], [1, "near"], [0, null]]);
   });
 
-  it("prices a correct and a wrong buzz on their own", () => {
-    const points = { ...DEFAULT_POINTS, answers: { ...DEFAULT_POINTS.answers, anime: 4 }, other: { wrongBuzz: 2, step: 1, cooldown: 0 } };
+  it("awards a correct buzz without charging an ordinary miss", () => {
+    const points = { ...DEFAULT_POINTS, answers: { ...DEFAULT_POINTS.answers, anime: 4 }, other: { step: 1, cooldown: 0 } };
     const buzzed = applyPartyCommand(run(game(), { type: "points", points }, { type: "buzzer", enabled: true }, { type: "play" }), { type: "buzz", playerId: 1 });
     expect(score(applyPartyCommand(buzzed, { type: "score", op: "mark", id: 1, mark: "anime", on: true }), 1)).toBe(4);
-    expect(score(applyPartyCommand(buzzed, { type: "play" }), 1)).toBe(-2);
+    expect(score(applyPartyCommand(buzzed, { type: "play" }), 1)).toBe(0);
   });
 });

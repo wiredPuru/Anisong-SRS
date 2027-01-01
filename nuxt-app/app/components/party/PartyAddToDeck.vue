@@ -6,14 +6,11 @@ interface DeckOption {
   name: string;
 }
 
-const open = ref(false);
+const emit = defineEmits<{ close: [] }>();
 const query = ref("");
 const decks = ref<DeckOption[]>([]);
 const loading = ref(false);
 const note = ref<string | null>(null);
-// A library card has a positive id; a catalog song's is negative and has no card.
-const inLibrary = computed(() => props.cardId > 0);
-
 let request = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 async function fetchDecks() {
@@ -31,23 +28,12 @@ async function fetchDecks() {
   }
 }
 
-function toggle() {
-  open.value = !open.value;
-  if (open.value) {
-    query.value = "";
-    void fetchDecks();
-  }
-}
+onMounted(fetchDecks);
+onBeforeUnmount(() => { if (timer) clearTimeout(timer); });
 
 watch(query, () => {
   if (timer) clearTimeout(timer);
   timer = setTimeout(fetchDecks, 250);
-});
-
-// The note belongs to the song it was said about.
-watch(() => props.cardId, () => {
-  note.value = null;
-  open.value = false;
 });
 
 async function add(deck: DeckOption) {
@@ -57,7 +43,6 @@ async function add(deck: DeckOption) {
       body: { deckId: deck.id, cardId: props.cardId },
     });
     note.value = result.added ? `Added to ${result.deckName}.` : `Already in ${result.deckName}.`;
-    open.value = false;
   } catch (err) {
     note.value = extractErrorMessage(err, "Could not add the song.");
   }
@@ -65,12 +50,9 @@ async function add(deck: DeckOption) {
 </script>
 
 <template>
-  <span class="add-deck">
-    <button type="button" class="link-btn" :disabled="!inLibrary" :title="inLibrary ? 'Add this song to one of your decks' : 'Only songs from your library can go in a deck'" :aria-expanded="open" @click="toggle">
-      Add to deck
-    </button>
+  <PartyHostDialog :open="true" title="Add current song to deck" @close="emit('close')">
     <span v-if="note" class="add-note" role="status">{{ note }}</span>
-    <div v-if="open" class="add-menu">
+    <div class="add-menu">
       <input v-model="query" type="search" class="add-search" placeholder="Search your decks" aria-label="Search your decks" @keydown.stop />
       <ul class="add-list" :aria-busy="loading">
         <li v-for="deck in decks" :key="deck.id">
@@ -79,28 +61,16 @@ async function add(deck: DeckOption) {
         <li v-if="!decks.length && !loading" class="add-empty">No deck matches. Make one on the Decks page.</li>
       </ul>
     </div>
-  </span>
+  </PartyHostDialog>
 </template>
 
 <style scoped>
-.add-deck {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .add-note {
   color: var(--muted);
   font-size: 13px;
 }
 
 .add-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 5;
-  width: 260px;
   display: flex;
   flex-direction: column;
   gap: 6px;

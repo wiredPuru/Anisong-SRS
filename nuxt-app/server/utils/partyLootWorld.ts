@@ -13,9 +13,7 @@ const SIZE_MIN = 1800;
 const AWAY_MS = 5000;
 /** How close a player must be to pick a card up; the phone offers it at the same distance. */
 export const LOOT_REACH = 120;
-/** The phone is a step ahead of the server, so a grab from just outside still counts. */
-const REACH_SLACK = 60;
-/** How close a card's title can be read. */
+/** Nearby cards show their titles without a hover or tap. */
 const READ_DISTANCE = 200;
 /** A little past the edge of any screen. */
 const SEE_DISTANCE = 900;
@@ -58,10 +56,11 @@ export interface LootWorld {
 
 export type LootTake = "taken" | "gone" | "far" | "full";
 
-/** A card as a phone sees it: a mystery until the player is close enough to read it. */
+/** A card as a phone sees it: previewable within sight, collectible only within reach. */
 export interface LootCardView extends LootPoint {
   id: number;
-  title: string | null;
+  title: string;
+  showTitle: boolean;
   tower: number | null;
 }
 
@@ -181,7 +180,7 @@ export function takeCard(world: LootWorld, playerId: number, cardId: number, car
   // Asked again because the first answer got lost.
   if (card.holder === playerId) return "taken";
   if (card.holder !== null) return "gone";
-  if (distance(card, walker) > LOOT_REACH + REACH_SLACK) return "far";
+  if (distance(card, walker) > LOOT_REACH) return "far";
   if (bagOf(world, playerId).length >= carry && (dropId === null || !dropCard(world, playerId, dropId, random))) return "full";
   card.holder = playerId;
   return "taken";
@@ -208,7 +207,7 @@ export function dropCard(world: LootWorld, playerId: number, cardId: number, ran
 export function cardsAround(world: LootWorld, at: LootPoint): LootCardView[] {
   return cardsLeft(world)
     .filter((card) => distance(card, at) <= SEE_DISTANCE)
-    .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), tower: card.tower, title: distance(card, at) <= READ_DISTANCE ? card.title : null }));
+    .map((card) => ({ id: card.id, x: Math.round(card.x), y: Math.round(card.y), tower: card.tower, title: card.title, showTitle: distance(card, at) <= READ_DISTANCE }));
 }
 
 /** Takes players who left the game out of the box; what they carried is left where they stood. */

@@ -1,3 +1,4 @@
+import type { RuleColor } from "#shared/partyRules";
 import type { SongPopularity } from "~/utils/endlessPresets";
 import type { PartyDifficulties, PartyEndlessTier } from "~/utils/endlessDifficulties";
 import type { ChoiceCategory } from "~/utils/partyChoiceCategories";
@@ -162,6 +163,7 @@ export interface PartyHostState {
   songVolume: number;
   joinInfoVisible: boolean;
   rules: string;
+  ruleColors: RuleColor[];
   buzzerEnabled: boolean;
   typingEnabled: boolean;
   typed: Record<number, TypedAnswer>;
@@ -183,6 +185,8 @@ export interface PartyHostState {
   censorSettings: PartyCensorSettings;
   buzz: { playerId: number | null; waiting: number[]; lockedOut: number[]; winnerId: number | null };
   coolingDown: number[];
+  buzzLocks: number[];
+  skipGrants: number[];
   roundPoints: PartyRoundPoint[];
   summaryVisible: boolean;
   loot: PartyLootStatus | null;
@@ -211,7 +215,7 @@ export type PartyHostCommand =
   | { type: "live"; config: { mode: PartyLive["mode"]; guessSeconds: number } | null }
   | { type: "choices"; enabled: boolean; category?: ChoiceCategory }
   | { type: "stake"; config: PartyStake | null }
-  | { type: "rules"; text: string }
+  | { type: "rules"; text: string; colors?: RuleColor[] }
   | { type: "endless"; config: PartyEndless | null; filters?: string }
   | { type: "endlessDownloaded"; enabled: boolean }
   | { type: "options"; options: PartyOptions }
@@ -221,6 +225,7 @@ export type PartyHostCommand =
   | { type: "autoAdvance"; enabled: boolean }
   | { type: "scoresOnReveal"; enabled: boolean }
   | { type: "voteSkip"; enabled: boolean }
+  | { type: "loadHistory"; token: string }
   | { type: "showList"; enabled: boolean }
   | { type: "showListScroll"; token: string; line: number }
   | { type: "displayTheme"; theme: PartyDisplayTheme }
@@ -252,6 +257,8 @@ export type PartyHostCommand =
   | { type: "songVolume"; volume: number }
   | { type: "joinInfo"; visible: boolean }
   | { type: "buzzer"; enabled: boolean }
+  | { type: "buzzLock"; id?: number }
+  | { type: "skipGrant"; id: number; enabled: boolean }
   | { type: "buzzReset"; id?: number }
   | { type: "typing"; enabled: boolean }
   | { type: "points"; points: PartyPoints }

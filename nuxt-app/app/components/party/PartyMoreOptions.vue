@@ -7,7 +7,7 @@ const props = defineProps<{ open: boolean; state: PartyHostState | null; local: 
 const emit = defineEmits<{ pick: [command: PartyPaletteCommand]; close: []; command: [command: PartyHostCommand] }>();
 
 const { pins, toggle, full } = usePartyHostPins();
-const editing = ref(false);
+const editing = defineModel<boolean>("editing", { default: false });
 const sections = moreOptionsSections();
 
 watch(
@@ -42,7 +42,7 @@ function onClick(command: PartyPaletteCommand) {
     </template>
 
     <p v-if="editing" class="mo-note">
-      Click to pin or unpin. Pinned controls show in the left column ({{ pins.length }} of {{ PIN_LIMIT }}).
+      Click to pin or unpin. Pinned controls appear in Quick controls ({{ pins.length }} of {{ PIN_LIMIT }}).
       <template v-if="full"> The grid is full: unpin one to add another.</template>
     </p>
 
@@ -50,7 +50,8 @@ function onClick(command: PartyPaletteCommand) {
       <h3 class="mo-title">{{ section.title }}</h3>
       <div class="mo-buttons">
         <template v-for="command in section.commands" :key="command.id">
-          <PartyChoicePicker v-if="command.id === 'choices' && !editing" :state="state" @command="emit('command', $event)" />
+          <PartyRandomPart v-if="state && command.id === 'songPart' && !editing" :state="state" @command="emit('command', $event)" />
+          <PartyChoicePicker v-else-if="command.id === 'choices' && !editing" :state="state" @command="emit('command', $event)" />
           <button
             v-else
             type="button"
@@ -61,7 +62,7 @@ function onClick(command: PartyPaletteCommand) {
               panel: command.kind === 'jump',
             }"
             :disabled="!editing && Boolean(status(command).reason)"
-            :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'The grid is full' : 'Pin to the left column') : (status(command).reason ?? '')"
+            :title="editing ? (pinned.has(command.id) ? 'Unpin' : full ? 'The grid is full' : 'Pin to Quick controls') : (status(command).reason ?? '')"
             :aria-pressed="editing ? pinned.has(command.id) : (status(command).on ?? undefined)"
             @click="onClick(command)"
           >

@@ -10,6 +10,7 @@ const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
 
 const PLAYER_LIMIT = 20;
 
+const managing = ref(false);
 const newName = ref("");
 /** The player whose name was clicked; their row shows rename, team, remove and ban. */
 const openId = ref<number | null>(null);
@@ -101,6 +102,7 @@ watch(
   async ([line, ...now], [heldLine, ...was]) => {
     if (line) buzzed.value = buzzLine(props.state);
     else if (now.some((value, i) => value !== was[i])) buzzed.value = [];
+    else if (heldLine) buzzed.value = buzzed.value.filter((id) => !props.state.buzzLocks.includes(id));
     if (line && !heldLine) {
       await nextTick();
       listEl.value?.scrollTo({ top: 0 });
@@ -112,6 +114,10 @@ function buzzBadge(id: number): string | null {
   if (props.state.buzz.lockedOut.includes(id)) return "Wrong";
   const place = buzzed.value.indexOf(id);
   return place > 0 ? `Buzzed #${place + 1}` : place === 0 ? "Buzzed" : null;
+}
+function buzzerLocked(id: number) {
+  const { buzzLocks, buzz, coolingDown } = props.state;
+  return buzzLocks.includes(id) || coolingDown.includes(id) || (buzz.lockedOut.includes(id) && (buzz.playerId !== null || !isVideo.value));
 }
 function resetBuzzer(id: number) {
   buzzed.value = buzzed.value.filter((other) => other !== id);
@@ -266,7 +272,7 @@ function resetScores() {
           <button
             type="button"
             class="name"
-            title="Adjust score, reset buzzer, rename, team, remove or ban"
+            :title="player.name + ' · Adjust score, reset buzzer, rename, team, remove or ban'"
             :aria-expanded="openId === player.id"
             @click="toggleOptions(player.id, player.name)"
           >
@@ -285,27 +291,39 @@ function resetScores() {
             :aria-label="player.connected ? 'Phone connected' : 'Phone offline'"
             :title="player.connected ? 'Phone connected' : 'Phone offline'"
           />
+          <button v-if="player.phone && state.buzzerEnabled && state.phase === 'guessing'" type="button" class="mark permission"
+            :class="{ on: buzzerLocked(player.id) }" :aria-pressed="buzzerLocked(player.id)"
+            :title="(buzzerLocked(player.id) ? 'Unlock buzzer for ' : 'Lock buzzer for ') + player.name"
+            @click="buzzerLocked(player.id) ? resetBuzzer(player.id) : emit('command', { type: 'buzzLock', id: player.id })">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path :d="buzzerLocked(player.id) ? 'M8 10V7a4 4 0 018 0v3' : 'M8 10V7a4 4 0 018 0'"/></svg>
+          </button>
+          <button v-if="player.phone && state.currentToken && !isVideo && !state.summaryVisible && !state.loot" type="button" class="mark permission"
+            :class="{ on: state.skipGrants.includes(player.id) }" :aria-pressed="state.skipGrants.includes(player.id)"
+            :title="(state.skipGrants.includes(player.id) ? 'Revoke skip for ' : 'Allow skipping this song for ') + player.name"
+            @click="emit('command', { type: 'skipGrant', id: player.id, enabled: !state.skipGrants.includes(player.id) })">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l11 7-11 7zM19 5v14"/></svg>
+          </button>
+          <div v-if="state.currentToken" class="marks" role="group" :aria-label="`What ${player.name} got right`">
+            <button
+              v-for="item in markToggles(state, player.id)"
+              :key="item.mark"
+              type="button"
+              class="mark"
+              :class="{ on: item.on }"
+              :aria-pressed="item.on"
+              :title="item.label + ' +' + item.points"
+              @click="emit('command', { type: 'score', op: 'mark', id: player.id, mark: item.mark, on: !item.on })"
+            >
+              {{ item.mark === 'choice' ? 'Choice' : item.label }}
+            </button>
+            <button type="button" class="mark" :class="{ 'flash-minus': flashed?.id === player.id && flashed.sign < 0 }" :aria-label="`Take ${step} from ${player.name}`" title="Each click takes more" @click="giveStep(player.id, -1)">−{{ step }}</button>
+            <button type="button" class="mark" :class="{ flash: flashed?.id === player.id && flashed.sign > 0 }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id, 1)">+{{ step }}</button>
+          </div>
         </div>
 
         <p v-if="typedLines(state.typed[player.id]).length" class="typed">
           <span v-for="line in typedLines(state.typed[player.id])" :key="line.label"><small>{{ line.label }}</small> {{ line.text }}</span>
         </p>
-        <div v-if="state.currentToken" class="marks" role="group" :aria-label="`What ${player.name} got right`">
-          <button
-            v-for="item in markToggles(state, player.id)"
-            :key="item.mark"
-            type="button"
-            class="mark"
-            :class="{ on: item.on }"
-            :aria-pressed="item.on"
-            @click="emit('command', { type: 'score', op: 'mark', id: player.id, mark: item.mark, on: !item.on })"
-          >
-            <span v-if="item.on" aria-hidden="true">✓</span> {{ item.label }} <span class="mark-points">+{{ item.points }}</span>
-          </button>
-          <button type="button" class="mark" :class="{ 'flash-minus': flashed?.id === player.id && flashed.sign < 0 }" :aria-label="`Take ${step} from ${player.name}`" title="Each click takes more" @click="giveStep(player.id, -1)">−{{ step }}</button>
-          <button type="button" class="mark" :class="{ flash: flashed?.id === player.id && flashed.sign > 0 }" :aria-label="`Give ${player.name} ${step}`" title="Each click adds more" @click="giveStep(player.id, 1)">+{{ step }}</button>
-        </div>
-
         <p v-if="state.buzz.playerId === player.id" class="buzz-hint">Right? Give points. Wrong? Press play.</p>
 
         <div v-if="openId === player.id" class="options">
@@ -369,14 +387,17 @@ function resetScores() {
       </li>
       <li v-if="!players.length" class="empty">No players yet.</li>
     </ul>
-    <form class="add" @submit.prevent="addPlayer">
+    <button class="manage" type="button" :aria-expanded="managing" @click="managing = !managing; confirming = null">
+      {{ managing ? '▾' : '▸' }} Players &amp; teams
+    </button>
+    <form v-if="managing" class="add" @submit.prevent="addPlayer">
       <input v-model="newName" class="text" type="text" maxlength="24" :placeholder="full ? 'Scoreboard is full' : 'Player or team name'" :disabled="full" />
       <button type="submit" class="mini" :disabled="!newName.trim() || full">Add</button>
     </form>
     <p v-if="kickError" class="empty" role="alert">{{ kickError }}</p>
     <p v-if="banError" class="empty" role="alert">{{ banError }}</p>
 
-    <div v-if="bans.length" class="banned">
+    <div v-if="managing && bans.length" class="banned">
       <p class="teams-label">Banned, until the party restarts:</p>
       <ul class="ban-list">
         <li v-for="entry in bans" :key="entry.ip" class="ban-row">
@@ -387,7 +408,7 @@ function resetScores() {
       </ul>
     </div>
 
-    <div class="teams">
+    <div v-if="managing" class="teams">
       <p class="teams-label">Teams: members keep their own scores, and the screen shows each team's total.</p>
       <ul v-if="teams.length" class="team-list">
         <li v-for="team in teams" :key="team.id" class="team-chip">
@@ -401,7 +422,7 @@ function resetScores() {
       </form>
     </div>
 
-    <div v-if="players.length" class="reset">
+    <div v-if="managing && players.length" class="reset">
       <template v-if="confirming === 'reset'">
         <span>Set every score to 0?</span>
         <button type="button" class="link danger" @click="resetScores">Reset scores</button>
@@ -451,7 +472,7 @@ function resetScores() {
 }
 
 .buzz-reset {
-  padding: 5px 14px;
+  padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface-raised);
@@ -473,7 +494,7 @@ function resetScores() {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 1px;
   max-height: var(--scores-max, clamp(220px, 45vh, 460px));
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -509,20 +530,21 @@ function resetScores() {
 .player-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 4px;
+  gap: 3px;
+  padding: 2px;
+  flex-wrap: wrap;
 }
 
 .name {
-  flex: 1;
+  flex: 1 1 64px;
   min-width: 0;
-  padding: 4px 0;
+  padding: 3px 0;
   overflow-wrap: anywhere;
   border: none;
   background: none;
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: clamp(17px, 4.8cqi, 24px);
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.15;
   text-align: left;
@@ -555,15 +577,15 @@ function resetScores() {
 .score {
   flex: none;
   min-width: 3ch;
-  margin-right: 6px;
+  margin-right: 0;
   font-family: var(--font-display);
-  font-size: clamp(16px, 4.4cqi, 22px);
+  font-size: 14px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 button.score {
-  padding: 4px 6px;
+  padding: 3px 2px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
@@ -649,11 +671,13 @@ button.score:hover {
 }
 
 .marks {
-  padding: 0 4px 6px;
+  gap: 2px;
+  margin-left: auto;
 }
 
 .mark {
-  padding: 3px 8px;
+  padding: 3px 5px;
+  min-height: 24px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: transparent;
@@ -692,8 +716,40 @@ button.score:hover {
   color: var(--bg);
 }
 
-.mark-points {
-  opacity: 0.75;
+.manage {
+  align-self: flex-start;
+  background: none;
+  color: var(--muted);
+  padding: 2px;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.permission {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  padding: 0;
+}
+
+.permission svg {
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.mark:hover, .manage:hover { border-color: var(--pass); }
+@container (max-width: 440px) {
+  .player-row { gap: 2px; }
+  .name { flex-basis: 44px; font-size: 13px; }
+  .score { min-width: 2ch; }
+  .mark { font-size: 11px; padding-inline: 2px; }
+  .ready-badge { padding: 2px 4px; font-size: 11px; }
 }
 
 .options {

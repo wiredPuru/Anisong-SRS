@@ -206,7 +206,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           :disabled="voting"
           @click="voteSkip"
         >
-          &gt;&gt; {{ skipLabel(state.skipVote.voted, stage === "revealed") }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})
+          <template v-if="state.skipVote.direct">⏭ Skip song</template>
+          <template v-else>&gt;&gt; {{ skipLabel(state.skipVote.voted, stage === "revealed") }} ({{ state.skipVote.votes }} of {{ state.skipVote.needed }})</template>
         </button>
 
         <PartySongProgress v-if="state?.song && !state.over && !eventScreen" :key="state.song.number" :clock="clock" />

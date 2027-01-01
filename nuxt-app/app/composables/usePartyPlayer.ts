@@ -46,7 +46,7 @@ export interface PartyPlayerState {
   /** Times are what is left, since a phone's clock can be off. */
   teamEvent: (TeamEventView & { teamId: number | null; drawMs: number; namingMs: number | null }) | null;
   song: { number: number; total: number; video: string | null } | null;
-  skipVote: { voted: boolean; votes: number; needed: number } | null;
+  skipVote: { direct?: boolean; voted: boolean; votes: number; needed: number } | null;
   earned: Pick<PartyRoundPoint, "points" | "marks"> | null;
   choices: { question: string; options: string[]; guess: PartyNumberGuess | null; picked: number | null; correct: number | null; right: boolean | null; result: "exact" | "closest" | "near" | null; scoring: NumberPoints | null } | null;
   typing: { fields: { id: TypedField; points: number }[]; slotTypes: ("OP" | "ED" | "IN")[]; saved: TypedAnswer | null; ready: boolean; results: PartyMarks | null } | null;
@@ -358,7 +358,7 @@ export function usePartyPlayer() {
     if (voting.value || !skipVote || !song) return;
     voting.value = true;
     try {
-      await $fetch("/api/party/player/skip", { method: "POST", body: { song: song.number, on: !skipVote.voted } });
+      await $fetch("/api/party/player/skip", { method: "POST", body: { song: song.number, on: !skipVote.voted, direct: skipVote.direct } });
     } catch {
       // The stream still shows the true state; a lost vote can be tapped again.
     } finally {

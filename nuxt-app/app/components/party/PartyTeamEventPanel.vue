@@ -45,6 +45,7 @@ function adjust(team: TeamEventTeam, delta: number) {
   emit("command", { type: "score", op: "adjust", id: scorer(team)!, delta });
 }
 function buzzNote(id: number): string | null {
+  if (props.state.buzzLocks.includes(id)) return "locked";
   if (props.state.buzz.lockedOut.includes(id)) return "wrong";
   const place = line.value.indexOf(id);
   return place === 0 ? "answering" : place > 0 ? `buzzed #${place + 1}` : null;

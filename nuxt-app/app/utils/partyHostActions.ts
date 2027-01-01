@@ -1,6 +1,6 @@
 import type { PartyPicture } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { FULL_BLUR, FULL_PIXELATE, stepEffects, type SteppedEffect } from "./partyEffectOptions";
+import { FULL_BLUR, FULL_PIXELATE, NO_EFFECTS, stepEffects, type SteppedEffect } from "./partyEffectOptions";
 import { togglePicture } from "./partyPicture";
 import { skipTarget } from "./partySkip";
 import { teamEventStep } from "./partyTeamEvent";
@@ -16,12 +16,14 @@ export type HostActionId =
   | "pixelate"
   | "effectsUp"
   | "effectsDown"
+  | "clearEffects"
+  | "musicPlayer"
   | "picture"
   | "blurTitles"
   | "scoreboard";
 
 export interface HostActionContext {
-  /** The hiding picture V brings back; the picture action updates it. */
+  /** The hiding picture the command bar brings back; the picture action updates it. */
   lastHidingPicture: PartyPicture;
   /** What the arrows last stepped, so a step up can bring back an effect they took to off. */
   lastStepped?: SteppedEffect[];
@@ -91,9 +93,28 @@ export const HOST_ACTIONS: readonly HostAction[] = [
   { id: "effectsUp", label: "Stronger effect", keys: ["arrowright"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, 1) },
   { id: "effectsDown", label: "Weaker effect", keys: ["arrowleft"], needsGame: true, build: (s, ctx) => stepCommand(s, ctx, -1) },
   {
+    id: "clearEffects",
+    label: "Clear current effects",
+    keys: ["v"],
+    needsGame: true,
+    build: () => ({ type: "effects", target: "current", effects: NO_EFFECTS, once: true }),
+  },
+  {
+    id: "musicPlayer",
+    label: "Music player",
+    keys: ["l"],
+    needsGame: true,
+    build: (s) => ({
+      type: "effects",
+      target: "current",
+      once: true,
+      effects: { ...s.effects, picture: s.effects.picture === "music" ? "video" : "music" },
+    }),
+  },
+  {
     id: "picture",
     label: "Hide picture",
-    keys: ["v"],
+    keys: [],
     needsGame: true,
     build(s, ctx) {
       const toggled = togglePicture(s.effects.picture, ctx.lastHidingPicture);
