@@ -557,53 +557,14 @@ function cancelNewDeck() {
   createDeckError.value = null;
 }
 
-const editingDeckId = ref<number | null>(null);
-const editDeckName = ref("");
-const isRenamingDeck = ref(false);
-const renameDeckError = ref<string | null>(null);
-
-function startRenameDeck(item: DeckItem) {
-  editingDeckId.value = item.id;
-  editDeckName.value = item.label;
-  renameDeckError.value = null;
+async function onDeckRenamed(name: string) {
+  deckLabel.value = name;
+  await Promise.all([loadFirstPage(), refreshManualDecks()]);
 }
 
-function cancelRenameDeck() {
-  editingDeckId.value = null;
-  renameDeckError.value = null;
-}
-
-async function saveRenameDeck(id: number) {
-  const name = editDeckName.value.trim();
-  if (!name) return;
-
-  renameDeckError.value = null;
-  isRenamingDeck.value = true;
-  try {
-    await $fetch("/api/decks", { method: "PATCH", body: { id, name } });
-    editingDeckId.value = null;
-    await Promise.all([loadFirstPage(), refreshManualDecks()]);
-  } catch (err) {
-    renameDeckError.value = extractErrorMessage(err, "Failed to rename deck.");
-  } finally {
-    isRenamingDeck.value = false;
-  }
-}
-
-const deletingDeckId = ref<number | null>(null);
-const deleteDeckError = ref<string | null>(null);
-
-async function deleteDeck(id: number) {
-  deleteDeckError.value = null;
-  deletingDeckId.value = id;
-  try {
-    await $fetch("/api/decks", { method: "DELETE", body: { id } });
-    await Promise.all([loadFirstPage(), refreshManualDecks()]);
-  } catch (err) {
-    deleteDeckError.value = extractErrorMessage(err, "Failed to delete deck.");
-  } finally {
-    deletingDeckId.value = null;
-  }
+async function onDeckDeleted() {
+  backToDecks();
+  await Promise.all([loadFirstPage(), refreshManualDecks()]);
 }
 
 const exportPath = ref("");
@@ -783,7 +744,6 @@ async function closeAddAnimeModal() {
 }
 
 function setType(type: DeckType) {
-  editingDeckId.value = null;
   createDeckError.value = null;
   showNewDeckForm.value = false;
   newDeckName.value = "";
@@ -873,9 +833,8 @@ function backToDecks() {
           <div
             v-for="item in deckItems"
             :key="item.id"
-            class="deck-tile"
-            :class="{ 'deck-tile-clickable': editingDeckId !== item.id }"
-            @click="editingDeckId === item.id ? undefined : selectDeck(item.id)"
+            class="deck-tile deck-tile-clickable"
+            @click="selectDeck(item.id)"
           >
             <div class="deck-tile-cover">
               <NetworkImage v-if="item.coverImageUrl" :src="item.coverImageUrl" alt="" @error="markCoverBroken(item.coverImageUrl)" />
@@ -889,47 +848,16 @@ function backToDecks() {
               </div>
               <span v-if="item.studiedOn.length" class="deck-tile-due">{{ item.dueCount ? `${item.dueCount} due` : "In My decks" }}</span>
             </div>
-            <template v-if="activeType === 'created' && editingDeckId === item.id">
-              <div class="deck-rename-form" @click.stop>
-                <input v-model="editDeckName" type="text" :disabled="isRenamingDeck" class="path-input" />
-                <div class="deck-tile-new-actions">
-                  <button
-                    type="button"
-                    class="export-btn"
-                    :disabled="isRenamingDeck || !editDeckName.trim()"
-                    @click="saveRenameDeck(item.id)"
-                  >
-                    Save
-                  </button>
-                  <button type="button" class="rename-btn" :disabled="isRenamingDeck" @click="cancelRenameDeck">
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            </template>
-            <template v-else>
-              <div class="deck-tile-meta" :title="item.sublabel ?? undefined">
-                <span class="deck-tile-label">{{ item.label }}</span>
-                <span class="deck-tile-count">
-                  {{ item.cardCount }} card{{ item.cardCount === 1 ? "" : "s" }}
-                  <template v-if="formatPassRate(item.passRate)"> &middot; {{ formatPassRate(item.passRate) }}</template>
-                </span>
-                <span v-if="tileCriterionLabel(item)" class="deck-tile-criterion" :title="tileCriterionLabel(item) ?? undefined">
-                  {{ tileCriterionLabel(item) }}
-                </span>
-              </div>
-              <div v-if="activeType === 'created'" class="deck-tile-actions" @click.stop>
-                <button type="button" class="rename-btn" @click="startRenameDeck(item)">Rename</button>
-                <button
-                  type="button"
-                  class="remove-btn"
-                  :disabled="deletingDeckId === item.id"
-                  @click="deleteDeck(item.id)"
-                >
-                  {{ deletingDeckId === item.id ? "Deleting..." : "Delete" }}
-                </button>
-              </div>
-            </template>
+            <div class="deck-tile-meta" :title="item.sublabel ?? undefined">
+              <span class="deck-tile-label">{{ item.label }}</span>
+              <span class="deck-tile-count">
+                {{ item.cardCount }} card{{ item.cardCount === 1 ? "" : "s" }}
+                <template v-if="formatPassRate(item.passRate)"> &middot; {{ formatPassRate(item.passRate) }}</template>
+              </span>
+              <span v-if="tileCriterionLabel(item)" class="deck-tile-criterion" :title="tileCriterionLabel(item) ?? undefined">
+                {{ tileCriterionLabel(item) }}
+              </span>
+            </div>
           </div>
 
           <div v-if="activeType === 'created'" class="deck-tile deck-tile-new-wrap">
@@ -986,8 +914,6 @@ function backToDecks() {
           <MascotKai pose="point" />
           <span>No decks yet. <NuxtLink to="/cards">Add a card</NuxtLink> to start one.</span>
         </p>
-        <p v-if="renameDeckError" class="export-error create-deck-error">{{ renameDeckError }}</p>
-        <p v-if="deleteDeckError" class="export-error create-deck-error">{{ deleteDeckError }}</p>
         <div v-if="deckItems.length" ref="sentinelRef" class="scroll-sentinel">
           <span v-if="loadingMore" class="loading-more">
             <ActivityStatus label="Loading more decks" />
@@ -1056,7 +982,14 @@ function backToDecks() {
                 class="cover-thumb cover-thumb-lg"
                 @error="markCoverBroken(selectedDeckCover)"
               />
-              <h2>{{ deckLabel }}</h2>
+              <DeckTitleControl
+                v-if="activeType === 'created' && selectedId !== null"
+                :deck-id="selectedId"
+                :name="deckLabel"
+                @renamed="onDeckRenamed"
+                @deleted="onDeckDeleted"
+              />
+              <h2 v-else>{{ deckLabel }}</h2>
             </div>
 
             <DeckPictureControl
@@ -1735,11 +1668,6 @@ h2 {
   white-space: nowrap;
 }
 
-.deck-tile-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .deck-tile-new-wrap {
   gap: 0;
 }
@@ -1840,16 +1768,8 @@ h2 {
   cursor: not-allowed;
 }
 
-.deck-rename-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
 /* The shared field's minimum width is wider than a poster. */
-.deck-tile-new-form .path-input,
-.deck-rename-form .path-input {
+.deck-tile-new-form .path-input {
   flex: none;
   width: 100%;
   min-width: 0;
@@ -2219,17 +2139,6 @@ h2 {
 
   .deck-tile-count,
   .deck-tile-criterion {
-    font-size: 11px;
-  }
-
-  .deck-tile-actions {
-    gap: 4px;
-  }
-
-  .deck-tile-actions button,
-  .deck-rename-form button {
-    flex: 1 1 auto;
-    padding: 4px 8px;
     font-size: 11px;
   }
 
