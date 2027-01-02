@@ -3546,6 +3546,9 @@ amount that sets its share of the songs, in and outside the library. No
     itself (`labBot.ts`: buzzes, typed answers, multiple choice, skip votes, by accuracy and think
     time), and buttons make everyone buzz at once, answer right or wrong, or vote to skip. The host
     still judges. No app route changed; `serveDoor.ts` is shared with `party.ts`. Not packaged.
+    2027-01-02: the display, host panel and phones can be dragged by their title bars to any side of each other and resized by the gaps
+    between them (`labLayout.ts`), kept in that browser with the phone size; Reset layout puts them back. They are only repositioned, since
+    moving a frame in the page would reload it.
 
 156. **Party show list on screen** - done 2026-12-28. The host song panel uses the title languages selected
     under Settings > Layout (English and Romaji by default). Song lists start folded on each

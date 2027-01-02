@@ -22,11 +22,26 @@
   label { display: flex; align-items: center; gap: 6px; }
   output { min-width: 3em; }
   #error { margin: 0; color: #ffb4a8; }
-  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; padding: 12px; }
-  .screens { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; }
+  main { position: relative; flex: 1; min-height: 0; margin: 10px; }
+  .panel { position: absolute; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+  .panel.moving { opacity: 0.55; }
+  .grip { flex: none; padding: 2px 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; color: var(--muted); font-size: 12px; font-weight: 700; text-align: left; cursor: grab; touch-action: none; user-select: none; }
+  .grip::before { content: "⠿"; margin-right: 6px; }
+  .grip:hover { color: var(--text); }
+  .grip:focus-visible { outline-offset: -2px; }
+  .panel > .frame { flex: 1; min-height: 0; border: 0; border-radius: 0; }
+  .divider { position: absolute; touch-action: none; cursor: row-resize; }
+  .divider.across { cursor: col-resize; }
+  .divider::after { content: ""; position: absolute; inset: 3px; border-radius: 3px; background: var(--line); opacity: 0; }
+  .divider:hover::after, .divider:focus-visible::after, .divider.dragging::after { background: var(--accent); opacity: 1; }
+  .divider:focus-visible { outline: none; }
+  #drop { position: absolute; z-index: 2; border: 2px dashed var(--accent); border-radius: 10px; background: #ff9cc026; pointer-events: none; }
+  /* A frame under the pointer would swallow the drag. */
+  body.dragging iframe { pointer-events: none; }
+  body.dragging { user-select: none; }
   .frame { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #000; }
   .frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
-  #phones { min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 10px; }
+  #phones { flex: 1; min-height: 0; padding: 10px; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: 10px; }
   .player { width: var(--phone); padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
   .player.away { border-style: dashed; }
   .player header { display: flex; justify-content: space-between; gap: 6px; font-weight: 700; }
@@ -62,17 +77,18 @@
     <label>Think <input id="delay" type="range" min="0" max="20" step="1"><output id="delayOut"></output></label>
     <label><input id="skips" type="checkbox"> Vote to skip</label>
   </div>
-  <div class="group"><label><span>Phone size</span> <input id="size" type="range" min="130" max="400" step="10" value="210"></label></div>
+  <div class="group"><label><span>Phone size</span> <input id="size" type="range" min="130" max="400" step="10" value="210"></label>
+    <button id="reset" title="Put the panels back where they started">Reset layout</button></div>
   <p id="error" role="alert"></p>
 </div>
-<main>
-  <div class="screens">
-    <div class="frame" id="display" data-width="1600"></div>
-    <div class="frame" id="host" data-width="1500"></div>
-  </div>
-  <div id="phones"><p class="empty" id="empty">Click the display once so it can play sound, then add phones or bots. Phones are yours to tap. Bots answer on their own, and "Show phone" opens what they see. You still judge buzzes and give points in the host panel. Everything runs on a copy of your library, thrown away when the lab stops.</p></div>
+<main id="panels">
+  <section class="panel" data-panel="display"><button class="grip" title="Drag to move this panel. Arrow keys work too.">Display</button><div class="frame" id="display" data-width="1600"></div></section>
+  <section class="panel" data-panel="host"><button class="grip" title="Drag to move this panel. Arrow keys work too.">Host panel</button><div class="frame" id="host" data-width="1500"></div></section>
+  <section class="panel" data-panel="phones"><button class="grip" title="Drag to move this panel. Arrow keys work too.">Phones</button><div id="phones"><p class="empty" id="empty">Click the display once so it can play sound, then add phones or bots. Phones are yours to tap. Bots answer on their own, and "Show phone" opens what they see. You still judge buzzes and give points in the host panel. Everything runs on a copy of your library, thrown away when the lab stops.</p></div></section>
+  <div id="drop" hidden></div>
 </main>
-<script>
+<script type="module">
+import { defaultLabLayout, labDropSpot, moveLabPanel, parseLabLayout, placeLab, resizeLab, stepLabPanel } from "/layout.js";
 const $ = (id) => document.getElementById(id);
 const base = Number(location.port);
 const cards = new Map();
@@ -100,6 +116,107 @@ function openFrame(box, url, title) {
 }
 openFrame($("display"), `http://127.0.0.1:${base + 1}/party/display`, "Display");
 openFrame($("host"), `http://127.0.0.1:${base + 2}/party/host`, "Host panel");
+
+// Panels are placed by position only: taking a frame out of the page and
+// putting it back would reload it and restart the song.
+const LAYOUT_KEY = "gaqParty:labLayout";
+const SIZE_KEY = "gaqParty:labPhoneSize";
+const GAP = 10;
+const area = $("panels");
+let layout = parseLabLayout(localStorage.getItem(LAYOUT_KEY));
+let placed;
+const dividers = new Map();
+
+const position = (node, { x, y, width, height }) => Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+function arrange() {
+  placed = placeLab(layout, area.clientWidth, area.clientHeight, GAP);
+  for (const panel of area.querySelectorAll(".panel")) position(panel, placed.panels[panel.dataset.panel]);
+  const keys = new Set(placed.dividers.map(({ column, row }) => `${column}:${row}`));
+  for (const [key, node] of dividers) if (!keys.has(key)) { node.remove(); dividers.delete(key); }
+  for (const divider of placed.dividers) {
+    const key = `${divider.column}:${divider.row}`;
+    if (!dividers.has(key)) dividers.set(key, makeDivider(divider));
+    position(dividers.get(key), divider);
+  }
+}
+function setLayout(next) {
+  layout = next;
+  arrange();
+  localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+}
+
+// Follows one drag until the button is let go, or Esc or a lost pointer cancels it.
+function track(event, node, { move, done }) {
+  if (event.button !== 0) return;
+  const start = { x: event.clientX, y: event.clientY };
+  const stop = new AbortController();
+  const { signal } = stop;
+  const end = (kept) => {
+    stop.abort();
+    document.body.classList.remove("dragging");
+    done(kept);
+  };
+  node.setPointerCapture(event.pointerId);
+  document.body.classList.add("dragging");
+  node.addEventListener("pointermove", (at) => move(at.clientX - start.x, at.clientY - start.y, at), { signal });
+  node.addEventListener("pointerup", () => end(true), { signal });
+  node.addEventListener("pointercancel", () => end(false), { signal });
+  window.addEventListener("keydown", (key) => key.key === "Escape" && end(false), { signal });
+}
+
+function makeDivider({ column, row }) {
+  const across = row === null;
+  const node = make("div", { className: across ? "divider across" : "divider", tabIndex: 0, role: "separator", title: "Drag to resize" });
+  node.setAttribute("aria-orientation", across ? "vertical" : "horizontal");
+  node.setAttribute("aria-label", across ? "Column width" : "Panel height");
+  const resize = (from, by) => resizeLab(from, { column, row }, by, area.clientWidth, area.clientHeight, GAP);
+  node.onpointerdown = (event) => {
+    const from = layout;
+    node.classList.add("dragging");
+    track(event, node, {
+      move(x, y) { layout = resize(from, across ? x : y); arrange(); },
+      done(kept) { node.classList.remove("dragging"); setLayout(kept ? layout : from); },
+    });
+  };
+  node.onkeydown = (event) => {
+    const by = (across ? { ArrowLeft: -20, ArrowRight: 20 } : { ArrowUp: -20, ArrowDown: 20 })[event.key];
+    if (!by) return;
+    event.preventDefault();
+    setLayout(resize(layout, by));
+  };
+  area.append(node);
+  return node;
+}
+
+for (const grip of area.querySelectorAll(".grip")) {
+  const panel = grip.parentElement;
+  const id = panel.dataset.panel;
+  grip.onpointerdown = (event) => {
+    let spot = null;
+    panel.classList.add("moving");
+    track(event, grip, {
+      move(x, y, at) {
+        const box = area.getBoundingClientRect();
+        spot = labDropSpot(placed.panels, id, at.clientX - box.left, at.clientY - box.top);
+        $("drop").hidden = !spot;
+        if (spot) position($("drop"), placeLab(moveLabPanel(layout, id, spot.target, spot.side), area.clientWidth, area.clientHeight, GAP).panels[id]);
+      },
+      done(kept) {
+        panel.classList.remove("moving");
+        $("drop").hidden = true;
+        if (kept && spot) setLayout(moveLabPanel(layout, id, spot.target, spot.side));
+      },
+    });
+  };
+  grip.onkeydown = (event) => {
+    const step = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    setLayout(stepLabPanel(layout, id, step));
+  };
+}
+$("reset").onclick = () => setLayout(defaultLabLayout());
+new ResizeObserver(arrange).observe(area);
 
 function make(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -194,7 +311,13 @@ for (const id of ["accuracy", "delay", "skips"]) {
   $(id).oninput = showSettings;
   $(id).onchange = () => send("settings", { accuracy: Number($("accuracy").value), delay: Number($("delay").value), skips: $("skips").checked });
 }
-$("size").oninput = () => $("phones").style.setProperty("--phone", `${$("size").value}px`);
+function sizePhones() {
+  $("phones").style.setProperty("--phone", `${$("size").value}px`);
+  localStorage.setItem(SIZE_KEY, $("size").value);
+}
+$("size").value = localStorage.getItem(SIZE_KEY) ?? $("size").value;
+$("size").oninput = sizePhones;
+sizePhones();
 
 ask("state");
 setInterval(() => ask("state"), 1000);

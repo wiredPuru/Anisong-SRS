@@ -257,6 +257,7 @@ async function labState() {
 }
 
 const page = Bun.file(join(realDir, "lab.html"));
+const layoutScript = new Bun.Transpiler({ loader: "ts" }).transformSync(await Bun.file(join(realDir, "labLayout.ts")).text());
 serveDoor({ door: "display", hostname: LOCAL, port: displayPort, internalOrigin: appOrigin });
 serveDoor({ door: "control", hostname: LOCAL, port: hostPort, internalOrigin: appOrigin, jar: hostJar });
 Bun.serve({
@@ -266,6 +267,7 @@ Bun.serve({
   async fetch(request) {
     const { pathname } = new URL(request.url);
     if (pathname === "/") return new Response(page, { headers: { "cache-control": "no-store" } });
+    if (pathname === "/layout.js") return new Response(layoutScript, { headers: { "content-type": "text/javascript", "cache-control": "no-store" } });
     try {
       if (pathname === "/lab/state") return Response.json(await labState());
       const action = request.method === "POST" && pathname.startsWith("/lab/") ? actions[pathname.slice(5)] : undefined;
