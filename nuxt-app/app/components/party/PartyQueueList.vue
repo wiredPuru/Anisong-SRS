@@ -3,7 +3,6 @@ import type { PartyEffects } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { NO_EFFECTS } from "~/utils/partyEffectOptions";
 import { effectNames, withKeptClear } from "~/utils/partyNextEffects";
-import { downloadSession } from "~/utils/partySongExport";
 
 /** `hiding`: the host is playing too, so songs not revealed yet come without their names. */
 const props = defineProps<{ state: PartyHostState; hiding?: boolean }>();
@@ -14,6 +13,7 @@ const titlesOf = (item: QueueItem) => (item.kind === "video" && !item.video ? qu
 const songLine = (item: QueueItem) =>
   item.answer.themeSlot === "" && !item.video ? "Shown at the reveal" : item.video ? `YouTube · ${item.answer.artistName}` : `${item.answer.songTitle} · ${formatThemeSlotLabel(item.answer.themeSlot)}`;
 const emit = defineEmits<{ saveSession: []; jump: [index: number]; command: [command: PartyHostCommand] }>();
+const exportOpen = usePartyExport();
 
 // Only songs still to come can move or go; the current one moves on with Next.
 const isUpcoming = (index: number) => index > props.state.index;
@@ -169,7 +169,7 @@ function endDrag() {
   <section class="queue" aria-labelledby="queue-title">
     <div class="queue-head">
       <h2 id="queue-title" class="queue-title">Queue</h2>
-      <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Every song played, who scored, what for, and what they answered" @click="downloadSession">Export session</button>
+      <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Every song played, who scored, what for, and what they answered" @click="exportOpen = true">Export session</button>
       <button v-if="state.sessionSongs" type="button" class="reroll-btn" title="Keep this game's songs and scores. It is also saved by itself at the end of the game" @click="emit('saveSession')">Save session</button>
       <button v-if="state.queue.length - state.index > 2" type="button" class="reroll-btn" title="Shuffle the songs still to come" @click="emit('command', { type: 'queueShuffle' })">
         &#8644; Shuffle upcoming

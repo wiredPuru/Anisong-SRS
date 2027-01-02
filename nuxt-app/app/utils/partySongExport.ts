@@ -48,7 +48,6 @@ export function downloadSongLog(log: readonly SongLogEntry[]): void {
   downloadBlob(new Blob([`\uFEFF${songLogToCsv(log)}`], { type: "text/csv;charset=utf-8" }), songLogFileName(new Date()));
 }
 
-/** The host's log of everything played since the party server started. */
-export function downloadSession(): void {
-  downloadFile("/api/party/host/session-export", songLogFileName(new Date()).replace("party-songs", "party-session"));
+export function sessionFileName(date: Date, format: "html" | "csv"): string {
+  return `party-session-${dayOf(date)}.${format}`;
 }

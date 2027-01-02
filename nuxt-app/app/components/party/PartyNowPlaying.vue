@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
-import { downloadBlob, downloadSession, shotFileName } from "~/utils/partySongExport";
+import { downloadBlob, shotFileName } from "~/utils/partySongExport";
 import { teamEventStep } from "~/utils/partyTeamEvent";
 
 const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
+const exportOpen = usePartyExport();
 
 const current = computed(() => props.state.queue[props.state.index] ?? null);
 const position = computed(() => {
@@ -139,7 +140,7 @@ function setSongVolume(volume: number) {
       <p class="np-over-text">The results are on the display and stay there until you start a new game.</p>
       <div class="np-over-actions">
         <button type="button" class="tbtn" :disabled="shooting" @click="saveShot">{{ shooting ? "Taking it..." : "Save screenshot" }}</button>
-        <button type="button" class="tbtn" :disabled="!state.sessionSongs" @click="downloadSession">Export session</button>
+        <button type="button" class="tbtn" :disabled="!state.sessionSongs" @click="exportOpen = true">Export session</button>
         <button type="button" class="tbtn" @click="emit('command', { type: 'summary', visible: false })">Keep playing</button>
         <button type="button" class="tbtn" @click="emit('command', { type: 'clear' })">New game</button>
       </div>

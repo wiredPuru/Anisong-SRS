@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
 import { buzzMarks, buzzToScore, hostBarStatus, hostMainStep, MAIN_SETTLE_MS } from "~/utils/partyHostBar";
-import { downloadBlob, downloadSession, shotFileName } from "~/utils/partySongExport";
+import { downloadBlob, shotFileName } from "~/utils/partySongExport";
 import { teamEventStep } from "~/utils/partyTeamEvent";
 
 /** The playback controls along the bottom. Anything that comes up sits above them, so the buttons never move. */
 const props = defineProps<{ state: PartyHostState; error: string | null }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand]; scoreboard: [] }>();
+const exportOpen = usePartyExport();
 
 const current = computed(() => props.state.queue[props.state.index] ?? null);
 const position = computed(() => {
@@ -155,7 +156,7 @@ const volumeOpen = ref(false);
       <strong>Game over.</strong>
       <span>The results stay on the display until you start a new game.</span>
       <button type="button" class="chip-btn" :disabled="shooting" @click="saveShot">{{ shooting ? "Taking it..." : "Save screenshot" }}</button>
-      <button type="button" class="chip-btn" :disabled="!state.sessionSongs" @click="downloadSession">Export session</button>
+      <button type="button" class="chip-btn" :disabled="!state.sessionSongs" @click="exportOpen = true">Export session</button>
       <button type="button" class="chip-btn" @click="emit('command', { type: 'clear' })">New game</button>
       <small v-if="shotNote" role="alert">{{ shotNote }}</small>
     </div>

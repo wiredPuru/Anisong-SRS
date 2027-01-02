@@ -2,7 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { partySession } from "../db/schema.ts";
 import type { PartyGameState } from "./partyGame.ts";
-import { currentSession, songScorers, type PartySessionSong, type PartySongScorer } from "./partySessionLog.ts";
+import { currentSession, songScorers, type PartySession, type PartySessionSong, type PartySongScorer } from "./partySessionLog.ts";
 
 export interface SavedSessionPlayer {
   id: number;
@@ -15,14 +15,12 @@ export interface SavedSessionData {
   players: SavedSessionPlayer[];
 }
 
-/** The game being scored, as it is kept: only who took part, with the scores on the board. Null before its first song. */
-export function toSavedSession(state: PartyGameState): SavedSessionData | null {
-  const { game, songs: all, names } = currentSession(state);
+/** One game of the evening: only who took part, with the scores given, or what they earned on its songs. Null before its first song. */
+function gameData({ songs: all, names }: PartySession, game: number, onBoard: Map<number, number>): SavedSessionData | null {
   const earlier = new Set(all.filter((song) => song.game < game).map((song) => song.token));
   // The song on screen during a reset is logged again in the new game, with nothing scored on it.
   const songs = all.filter((song) => song.game === game && !(earlier.has(song.token) && !Object.values(song.points).some(Boolean)));
   if (!songs.length) return null;
-  const onBoard = new Map(state.scoreboard.players.map((player) => [player.id, player.score]));
   const players = Object.entries(names).flatMap(([key, name]): SavedSessionPlayer[] => {
     const id = Number(key);
     const earned = songs.reduce((sum, song) => sum + (song.points[id] ?? 0), 0);
@@ -30,6 +28,21 @@ export function toSavedSession(state: PartyGameState): SavedSessionData | null {
     return score !== 0 || songs.some((song) => song.present.includes(id)) ? [{ id, name, score }] : [];
   });
   return { songs, players: players.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)) };
+}
+
+const boardScores = (state: PartyGameState) => new Map(state.scoreboard.players.map((player) => [player.id, player.score]));
+
+/** The game being scored, as it is kept. */
+export function toSavedSession(state: PartyGameState): SavedSessionData | null {
+  const session = currentSession(state);
+  return gameData(session, session.game, boardScores(state));
+}
+
+/** Every game since the party server started, in order. Only the one being scored has scores on the board. */
+export function sessionGames(state: PartyGameState): SavedSessionData[] {
+  const session = currentSession(state);
+  return [...new Set(session.songs.map(({ game }) => game))]
+    .flatMap((game) => gameData(session, game, game === session.game ? boardScores(state) : new Map()) ?? []);
 }
 
 /** Updates the save with this id, or makes a new one when there is none (any more). */

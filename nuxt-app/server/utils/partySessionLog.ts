@@ -80,7 +80,7 @@ export interface PartySongScorer {
   parts: PartySongPart[];
 }
 
-function songParts(song: PartySessionSong, id: number): PartySongPart[] {
+export function songParts(song: PartySessionSong, id: number): PartySongPart[] {
   const marks = MARK_COLUMNS.flatMap((mark): PartySongPart[] => {
     const points = song.marks[id]?.[mark];
     return points === undefined ? [] : [{ mark, points }];
@@ -192,13 +192,13 @@ const HEADER = [
   "Anime points", "OP/ED points", "Song points", "Artist points", "Multiple choice points", "Own card points", "Other points",
   "Buzz", "Typed anime", "Typed OP/ED", "Typed song", "Typed artist", "Question", "Answered", "Right answer",
 ];
-const MARK_COLUMNS: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];
+export const MARK_COLUMNS: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];
 
 const quote = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
 // Players type these, and a spreadsheet would run one that starts like a formula.
 const typedCell = (value: string) => (/^[=+\-@\t\r]/.test(value) ? `'${value}` : value);
 // A typed insert has no id, only the bare IN.
-const slotLabel = (slot: string) => (slot === "IN" || themeSlotType(slot) === "IN" ? "Insert" : slot);
+export const slotLabel = (slot: string) => (slot === "IN" || themeSlotType(slot) === "IN" ? "Insert" : slot);
 
 function playerCells(song: PartySessionSong, id: number, name: string): string[] {
   const marks = song.marks[id] ?? {};

@@ -3344,7 +3344,9 @@ amount that sets its share of the songs, in and outside the library. No
     streamed: the host view carries only `sessionSongs`, and "Export session"
     (queue header, More options, Shift+P) downloads `GET
     /api/party/host/session-export`, a CSV with a line per player per song, which
-    replaced "Export played CSV". The results screen is now "Thanks for playing!":
+    replaced "Export played CSV". Since 2027-01-01 it opens a window (`PartyExportDialog.vue`) that offers the same data as a
+    web page too (`?format=html`, `partySessionPage.ts`): scores, highlights and every song of each game, in one file without
+    scripts that opens or saves. The results screen is now "Thanks for playing!":
     a podium for the top three with points, the rest right below it, and five fun stats
     (`partyFunStats.ts`: longest streak, voice detective, most played artist, most
     played anime, longest drought) from the current game's revealed songs, honouring

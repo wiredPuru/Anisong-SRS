@@ -367,7 +367,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     id: "exportSession",
     title: "Export session",
     group: "Game",
-    keywords: ["log", "csv", "download", "history", "spreadsheet"],
+    keywords: ["log", "csv", "html", "web page", "download", "history", "spreadsheet"],
     kind: "action",
     local: "exportSession",
     available: (host) => (host.sessionSongs ? null : "Nothing has been played yet"),

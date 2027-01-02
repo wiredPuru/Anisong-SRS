@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shotFileName, songLogFileName, songLogToCsv } from "./partySongExport";
+import { sessionFileName, shotFileName, songLogFileName, songLogToCsv } from "./partySongExport";
 
 describe("songLogToCsv", () => {
   it("writes a header and the songs oldest first", () => {
@@ -24,5 +24,6 @@ describe("songLogFileName", () => {
   it("uses the local date", () => {
     expect(songLogFileName(new Date(2026, 9, 10))).toBe("party-songs-2026-10-10.csv");
     expect(shotFileName(new Date(2026, 9, 10, 9, 5))).toBe("party-results-2026-10-10-0905.png");
+    expect(sessionFileName(new Date(2026, 9, 10), "html")).toBe("party-session-2026-10-10.html");
   });
 });

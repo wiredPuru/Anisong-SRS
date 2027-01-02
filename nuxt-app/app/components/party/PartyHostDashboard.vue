@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { downloadSession } from "~/utils/partySongExport";
 import { HOST_PANELS, layoutPanels, type HostPanelId } from "~/utils/partyHostLayout";
 import { HOST_STYLES } from "~/utils/partyHostStyle";
 import { BIG_VIEWS, bigViewForPanel, opensBigView, type BigViewId } from "~/utils/partyBigViews";
@@ -290,7 +289,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "teamEvent") teamEventOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
   else if (command.local === "temporaryTunnel") void onlineLink.start(true);
-  else if (command.local === "exportSession") downloadSession();
+  else if (command.local === "exportSession") exportOpen.value = true;
   else if (command.local === "saveSession") void sessionSave.save();
   else if (command.run && state.value) {
     const sent = command.run(state.value, actionContext());
@@ -316,10 +315,11 @@ const libraryOpen = ref(false);
 const videosOpen = ref(false);
 const setListsOpen = ref(false);
 const historyOpen = ref(false);
+const exportOpen = usePartyExport();
 const lootingOpen = ref(false);
 const teamEventOpen = ref(false);
 // One window at a time, so Esc never closes two.
-watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, historyOpen, lootingOpen, teamEventOpen, addToDeckOpen, commandBar.open], (open) => {
+watch([settingsOpen, helpOpen, moreOpen, libraryOpen, videosOpen, setListsOpen, historyOpen, exportOpen, lootingOpen, teamEventOpen, addToDeckOpen, commandBar.open], (open) => {
   if (open.some(Boolean)) closePopped();
 });
 const loot = usePartyLootRound(() => Boolean(state.value?.loot));
@@ -629,6 +629,7 @@ function onMoreOptionsPick(command: PartyPaletteCommand) {
 
     <PartySetListPanel :open="setListsOpen" :has-game="hasGame" :start-with="freshSetList" @close="closeSetLists" @youtube="closeSetLists(); videosOpen = true" />
     <PartyHistoryPanel :open="historyOpen" :has-game="hasGame" @close="historyOpen = false" />
+    <PartyExportDialog :open="exportOpen" @close="exportOpen = false" />
     <PartyAddToDeck v-if="addToDeckOpen && deckCard" :card-id="deckCard.cardId" @close="addToDeckOpen = false" />
     <PartyLootPanel :open="lootingOpen" :status="state?.loot ?? null" :loot="loot" :player-count="state?.scoreboard.players.length ?? 0" @close="lootingOpen = false" />
     <PartyTeamEventSetup v-if="state" :open="teamEventOpen" :state="state" @close="teamEventOpen = false" @opened="teamEventOpen = false; showScoreboard()" />
