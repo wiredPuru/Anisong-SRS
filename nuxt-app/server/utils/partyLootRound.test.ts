@@ -22,7 +22,7 @@ vi.mock("../../shared/lootTerrain.ts", async (load) => {
   return { ...real, makeTerrain: (size: number, seed: number) => ({ ...real.openLand(size), id: (seed ^ size) >>> 0 }) };
 });
 
-const { closeLoot, finishLoot, lootBags, lootStage, openLoot, setLootMusicOnly, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
+const { closeLoot, finishLoot, lootBags, lootStage, openLoot, startLoot, startLootQuiz, walkLoot } = await import("./partyLoot.ts");
 
 const songs = (...titles: string[]) => ({ titles, songs: titles.map((title, n) => ({ cardId: n, answer: { animeTitleEnglish: `${title} Season 2` } }) as PartyQueueItem) });
 const status = () => game.loot as PartyLootStatus | null;
@@ -149,17 +149,6 @@ describe("a looting round", () => {
     expect(startLootQuiz()).toBe(true);
     expect(quizzes.at(-1)).toMatchObject([{ cardId: 0, loot: { playerId: 1, bonus: 1 } }, { cardId: 2, loot: { playerId: 2, bonus: 1 } }]);
     expect([lootBags(), startLootQuiz()]).toEqual([null, false]);
-  });
-
-  it("starts the collected songs with the music player when asked to, even after the time is up", async () => {
-    await filled("Alpha");
-    startLoot();
-    await reach(1, 0);
-    step(1, { take: 0 });
-    finishLoot();
-    setLootMusicOnly(true);
-    startLootQuiz();
-    expect(quizzes.at(-1)).toMatchObject([{ effects: { picture: "music", blur: 0 }, effectsFrom: "auto", loot: { musicOnly: true } }]);
   });
 
   it("has no quiz when nobody collected anything, and keeps the box open", async () => {

@@ -109,10 +109,8 @@ describe("parseLootSetup", () => {
     expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, titles: 9999, carry: 0, seconds: 1, bonus: -3 })).toMatchObject({ titles: 200, carry: 1, seconds: 15, bonus: 0 });
   });
 
-  it("plays the videos unless music only was asked for", () => {
-    const { musicOnly: _missing, ...older } = DEFAULT_LOOT_SETUP;
-    expect(parseLootSetup(older)).toMatchObject({ musicOnly: false });
-    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, musicOnly: true })).toMatchObject({ musicOnly: true });
+  it("still reads a setup saved when looting had its own music player choice", () => {
+    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, musicOnly: true })).toEqual(DEFAULT_LOOT_SETUP);
   });
 
   it("refuses the wrong kinds of thing", () => {

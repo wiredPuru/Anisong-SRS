@@ -76,6 +76,18 @@ describe("the looting box over a game", () => {
     expect(revealed.marks.t7?.[1]).toEqual({ anime: 1, slot: 1, own: 2 });
   });
 
+  it("leaves an endless playlist running, whose new songs and setting changes stay behind the looted ones", () => {
+    const config = { difficulties: null, downloadedOnly: false, popularity: "any" as const, outsideLibrary: false, scope: { type: "all" as const }, filtered: false };
+    const endless = applyPartyCommand(playing(), { type: "endless", config });
+    const quiz = applyPartyCommand(loot(endless, "over"), { type: "lootQuiz" }, { loaded: [item(7), item(8)] });
+    expect(quiz.endless).toEqual(config);
+    const more = applyPartyCommand(quiz, { type: "load", cardIds: [9], append: true }, { loaded: [item(9)] });
+    const cards = ({ queue }: PartyGameState) => queue.slice(1).map(({ cardId }) => cardId);
+    expect([cards(more).slice(0, 2).sort(), cards(more)[2]]).toEqual([[7, 8], 9]);
+    const changed = applyPartyCommand(more, { type: "endless", config: { ...config, downloadedOnly: true } });
+    expect(cards(changed).sort()).toEqual([7, 8]);
+  });
+
   it("starts from the first looted song when no game was running", () => {
     const quiz = applyPartyCommand(loot(initialPartyState(), "over"), { type: "lootQuiz" }, { loaded: [item(7), item(8)] });
     expect(quiz).toMatchObject({ index: 0, playing: true, loot: null });

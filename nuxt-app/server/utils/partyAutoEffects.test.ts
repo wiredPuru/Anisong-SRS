@@ -68,13 +68,16 @@ describe("automatic effects", () => {
     expect(kept.effects).toEqual({ ...NO_EFFECTS, muted: true });
   });
 
-  it("leaves a looted song on its music player, which the host can still change", () => {
-    const effects = { ...NO_EFFECTS, picture: "music" as const };
-    const looted = (token: string) => song(token, 3, { effects, effectsFrom: "auto", loot: { playerId: 1, bonus: 1, musicOnly: true } });
-    const state = withAutoEffects(game([song("t1", 3), looted("t2"), looted("t3")]), levelOf);
-    const second = applyPartyCommand(state, { type: "next" });
-    expect(second.effects.picture).toBe("music");
-    const blurred = { ...NO_EFFECTS, blur: 50 };
-    expect(applyPartyCommand(applyPartyCommand(second, { type: "effects", target: "next", effects: blurred }), { type: "next" }).effects).toEqual(blurred);
+  it("gives way on looted songs to effects kept for every song, and comes back without them", () => {
+    const looted = (token: string) => song(token, 1, { loot: { playerId: 1, bonus: 1 } });
+    const music = { ...NO_EFFECTS, picture: "music" as const };
+    const marked = withAutoEffects(game([song("t1"), looted("t2"), looted("t3"), song("t4", 1)]), levelOf);
+    expect(marked.queue[1]!.effects).toMatchObject({ muted: true });
+    const kept = withAutoEffects(applyPartyCommand(marked, { type: "effectsKeep", effects: music }), levelOf);
+    const second = applyPartyCommand(kept, { type: "next" });
+    const third = applyPartyCommand(second, { type: "next" });
+    expect([second.effects, third.effects]).toEqual([music, music]);
+    expect(applyPartyCommand(third, { type: "next" }).effects).toEqual({ ...NO_EFFECTS, muted: true });
+    expect(withAutoEffects(applyPartyCommand(kept, { type: "effectsKeep", effects: null }), levelOf).queue[1]!.effects).toMatchObject({ muted: true });
   });
 });

@@ -33,9 +33,9 @@ const EFFECTS_OF: Record<AutoEffect, PartyEffects | null> = {
 
 const WITH_SOUND: Partial<Record<AutoEffect, AutoEffect>> = { mute: "none", randomMute: "random" };
 
-/** The song with the effect its show's level asks for; a video, a song the host has set, or a looted one played music only is left alone. */
+/** The song with the effect its show's level asks for; a video or a song the host has set is left alone. */
 export function markItem(item: PartyQueueItem, auto: AutoEffects, levelOf: LevelOf): PartyQueueItem {
-  if (item.video || item.effectsFrom === "host" || item.loot?.musicOnly) return item;
+  if (item.video || item.effectsFrom === "host") return item;
   const level = auto.enabled ? levelOf(item) : null;
   const chosen = level && auto.levels[level];
   // A song with no picture is nothing but its sound.
@@ -46,8 +46,10 @@ export function markItem(item: PartyQueueItem, auto: AutoEffects, levelOf: Level
   return effects ? { ...plain, effects, effectsFrom: "auto" } : plain;
 }
 
-/** Marks every song still to come; the same state when nothing changes. */
+/** Marks every song still to come; the same state when nothing changes. Effects kept for every song win on a looted one. */
 export function withAutoEffects(state: PartyGameState, levelOf: LevelOf): PartyGameState {
-  const queue = state.queue.map((item, i) => (i > state.index ? markItem(item, state.options.autoEffects, levelOf) : item));
+  const auto = state.options.autoEffects;
+  const forLooted = state.keptEffects ? { ...auto, enabled: false } : auto;
+  const queue = state.queue.map((item, i) => (i > state.index ? markItem(item, item.loot ? forLooted : auto, levelOf) : item));
   return queue.every((item, i) => item === state.queue[i]) ? state : { ...state, queue, version: state.version + 1 };
 }

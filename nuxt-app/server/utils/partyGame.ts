@@ -239,8 +239,8 @@ export interface PartyQueueItem {
   video?: { id: string };
   // The host switched this song to a provider the Clip source setting excludes; it plays anyway.
   clipOverride?: boolean;
-  /** Who collected it in the looting box, what scoring on it is worth to them on top, and whether its music player was asked for. */
-  loot?: { playerId: number; bonus: number; musicOnly?: boolean };
+  /** Who collected it in the looting box, and what scoring on it is worth to them on top. */
+  loot?: { playerId: number; bonus: number };
   /** The team event it is played in, by id. */
   teamEvent?: number;
   /** The difficulty an endless queue picked it for. */
@@ -2160,7 +2160,8 @@ export function applyPartyCommand(
     }
     case "lootQuiz": {
       // Songs already played stay for going back to; whatever was still waiting makes way for what was looted.
-      const looted = shuffled(options.loaded ?? [], random);
+      // Marked as the host's own, so a change to a running endless playlist leaves them be.
+      const looted = shuffled(options.loaded ?? [], random).map((item) => ({ ...item, manual: true }));
       if (!looted.length) break;
       const played = state.queue.slice(0, state.index + 1);
       next = { ...atItem({ ...state, queue: [...played, ...looted], loot: null }, played.length, random), playing: true };

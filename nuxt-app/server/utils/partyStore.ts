@@ -570,11 +570,9 @@ function queueInOrder(found: (PartyQueueItem | null)[], when: QueueWhen): QueueR
   return { loaded: items.length, moved: 0, skipped };
 }
 
-/** Closes the looting box and plays what was collected, in random order, instead of anything still waiting. */
+/** Closes the looting box and plays what was collected, in random order, instead of anything still waiting. An endless playlist carries on behind it. */
 export function playLootedSongs(items: PartyQueueItem[]): void {
   ensureRulesLoaded();
-  // An endless queue would refill what is cleared here.
-  if (state.endless) runPartyCommand({ type: "endless", config: null });
   commit(applyPartyCommand(state, { type: "lootQuiz" }, { loaded: items }));
 }
 
@@ -818,7 +816,7 @@ async function fetchSpacedBatch(count: number, swapping?: number): Promise<Catal
   return taken.length ? { ...batch!, result: taken } : batch!;
 }
 
-async function topUpCatalog(hasGame: boolean): Promise<void> {
+async function topUpCatalog(): Promise<void> {
   if (getOfflineMode()) return;
   fetchingCatalog = true;
   const generation = catalogGeneration;
@@ -838,7 +836,7 @@ async function topUpCatalog(hasGame: boolean): Promise<void> {
     commit(
       applyPartyCommand(
         state,
-        { type: "load", cardIds: result.map((item) => item.cardId), shuffle: false, downloadedOnly: false, append: hasGame && stillHasGame },
+        { type: "load", cardIds: result.map((item) => item.cardId), shuffle: false, downloadedOnly: false, append: stillHasGame },
         { loaded: result },
       ),
     );
@@ -887,7 +885,7 @@ function topUpEndless(): void {
   }
   if (config.outsideLibrary) {
     // Nothing left to find waits for new filters rather than asking again.
-    if (!fetchingCatalog && !config.catalogNote?.noMatch && !config.catalogNote?.usedUp) void topUpCatalog(hasGame);
+    if (!fetchingCatalog && !config.catalogNote?.noMatch && !config.catalogNote?.usedUp) void topUpCatalog();
     return;
   }
   toppingUp = true;
@@ -948,7 +946,7 @@ function commit(changed: PartyGameState): void {
   const cooldownsChanged = next.buzzCooldowns !== state.buzzCooldowns;
   const skippingChanged = next.skipping !== state.skipping;
   const typingChanged = next.typingEnabled !== state.typingEnabled;
-  const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects;
+  const autoChanged = moved || next.options.autoEffects !== state.options.autoEffects || next.keptEffects !== state.keptEffects;
   const ended = next.summaryVisible && !state.summaryVisible;
   const endedOrCorrected = next.summaryVisible && (ended || next.session !== state.session || next.scoreboard.players !== state.scoreboard.players);
   if (next.keptEffects !== state.keptEffects) storeKeptEffects(next.keptEffects);

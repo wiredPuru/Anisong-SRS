@@ -1,5 +1,5 @@
 import { terrainLook, type LootTerrain } from "../../shared/lootTerrain.ts";
-import { NO_EFFECTS, type PartyEffects, type PartyLootPhase, type PartyLootStatus, type PartyQueueItem } from "./partyGame.ts";
+import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
 import type { LootSetup } from "./partyLootSetup.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
 import {
@@ -77,8 +77,6 @@ function newMapSeed(): number {
   return seed;
 }
 
-const MUSIC_ONLY: PartyEffects = { ...NO_EFFECTS, picture: "music" };
-
 let box: OpenBox | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -155,23 +153,13 @@ export function closeLoot(): void {
   if (getPartyState().loot) setPartyLoot(null);
 }
 
-/** Whether the quiz will start its songs with the music player; can change until it begins. */
-export function setLootMusicOnly(musicOnly: boolean): void {
-  const open = openBox();
-  if (!open) return;
-  open.box.setup = { ...open.box.setup, musicOnly };
-  storeLootSetup(open.box.setup);
-}
-
 /** Turns what everyone collected into the queue and plays it; false while there is nothing to play. */
 export function startLootQuiz(): boolean {
   const open = openBox();
   if (open?.status.phase !== "over") return false;
   const { world, songs, setup } = open.box;
-  // Marked as automatic, so anything the host sets for one of the songs still beats it.
-  const look = setup.musicOnly ? ({ effects: MUSIC_ONLY, effectsFrom: "auto" } as const) : {};
   const collected = [...world.cards.values()].flatMap(({ id, holder }) =>
-    holder === null ? [] : [{ ...songs[id]!, ...look, loot: { playerId: holder, bonus: setup.bonus, ...(setup.musicOnly ? { musicOnly: true } : {}) } }],
+    holder === null ? [] : [{ ...songs[id]!, loot: { playerId: holder, bonus: setup.bonus } }],
   );
   if (!collected.length) return false;
   box = null;
