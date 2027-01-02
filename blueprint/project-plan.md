@@ -139,9 +139,9 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   card missing local media can be re-linked by pulling from animethemes.moe
   when a remote reference exists.
 - **Import from AniList/MyAnimeList** - enter a username (no account linking,
-  no OAuth) and browse that user's public Completed-status anime list as
-  add-candidates, same picking flow as the existing anime search - not
-  automatic bulk card creation.
+  no OAuth) and load that user's public Completed-status anime list. Import
+  every show at once or pick from it, choosing openings, endings and inserts,
+  and optionally turn the list into its own deck in My decks.
 - **Guess the Anime party mode** - a separate `gaq-party` program that runs a
   host-controlled guess-the-anime game from the local library: a display
   screen for a projector or stream, and a password-locked host panel (usable
