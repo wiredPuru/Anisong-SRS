@@ -33,6 +33,8 @@ export interface MyDeck extends MyDeckRef, MyDeckPlayback {
   ownSchedule: boolean;
   /** Has progress of its own to go back to while it shares. */
   hasOwnProgress: boolean;
+  /** The parts another version of this deck keeps on its own schedule too, so they are never started over. */
+  partsInUse: GradingCategory[];
   /** How Study hides the picture, or null to show it. */
   pictureStyle: AudioFirstStyle | null;
   due: DueCounts;

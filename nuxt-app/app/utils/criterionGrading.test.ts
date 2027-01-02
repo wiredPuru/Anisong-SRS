@@ -6,6 +6,7 @@ import {
   toggleGradingCategory,
   criterionCategories,
   describeCriterion,
+  keptProgressNote,
   gradeTypedRound,
   missedCategories,
   overallResult,
@@ -181,5 +182,25 @@ describe("categoryLock", () => {
   it("leaves Study all to the player, even on a non-title track", () => {
     expect(categoryLock("all", "song+artist")).toBe("none");
     expect(categoryLock(null, "title")).toBe("none");
+  });
+});
+
+describe("keptProgressNote", () => {
+  it("is not there when no other version of the deck uses its progress", () => {
+    expect(keptProgressNote("title+artist", [])).toBeNull();
+  });
+
+  it("names the parts that keep their progress", () => {
+    expect(keptProgressNote("title+artist", ["title"])).toEqual({
+      note: "The anime keeps its progress, because another version of this deck is using it.",
+      everything: false,
+    });
+    expect(keptProgressNote("title+song+artist", ["title", "song"])?.note).toBe(
+      "The anime and the song name keep their progress, because another version of this deck is using it.",
+    );
+  });
+
+  it("says when there is nothing left to start", () => {
+    expect(keptProgressNote("title", ["title"])?.everything).toBe(true);
   });
 });

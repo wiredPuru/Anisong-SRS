@@ -1,4 +1,4 @@
-import { and, eq, inArray, not } from "drizzle-orm";
+import { and, eq, inArray, ne, not } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { card, deckTrack, myDeck } from "../db/schema.ts";
 import { trackBoxExpr, trackNextReviewAtExpr, trackStreakExpr } from "./cardTrack.ts";
@@ -17,9 +17,29 @@ export const isScheduleChoice = (value: unknown): value is ScheduleChoice => (SC
 
 const ownRows = (deck: DeckRef, categories: GradingCategory[]) => and(eq(deckTrack.schedule, scheduleKey(deck)), inArray(deckTrack.criterion, categories));
 
-/** Whether the deck has progress of its own, kept since it last had its own schedule. */
+/**
+ * The parts of a grading whose own progress another version of the same deck is
+ * using. Both versions read the same rows, so starting one over must leave them.
+ */
+export function partsInUse(deck: DeckRef, criterion: GradingCriterion): GradingCategory[] {
+  const others = db
+    .select({ criterion: myDeck.gradingCriterion })
+    .from(myDeck)
+    .where(and(eq(myDeck.type, deck.type), eq(myDeck.refId, deck.id), ne(myDeck.gradingCriterion, criterion), eq(myDeck.ownSchedule, true)))
+    .all()
+    .flatMap((entry) => criterionCategories(entry.criterion));
+  return criterionCategories(criterion).filter((category) => others.includes(category));
+}
+
+/** The parts a fresh start may touch. */
+function freeParts(deck: DeckRef, criterion: GradingCriterion): GradingCategory[] {
+  const inUse = partsInUse(deck, criterion);
+  return criterionCategories(criterion).filter((category) => !inUse.includes(category));
+}
+
+/** Whether those parts have progress of their own, kept since the deck last had its own schedule. */
 export function hasOwnProgress(deck: DeckRef, criterion: GradingCriterion): boolean {
-  return db.select({ id: deckTrack.id }).from(deckTrack).where(ownRows(deck, criterionCategories(criterion))).limit(1).get() !== undefined;
+  return db.select({ id: deckTrack.id }).from(deckTrack).where(ownRows(deck, freeParts(deck, criterion))).limit(1).get() !== undefined;
 }
 
 /** Everything of the deck already started on the shared schedule, new cards left out. */
@@ -41,7 +61,7 @@ export function setDeckSchedule(deck: DeckRef, criterion: GradingCriterion, choi
     const isEntry = and(eq(myDeck.type, deck.type), eq(myDeck.refId, deck.id), eq(myDeck.gradingCriterion, criterion));
     if (!db.update(myDeck).set({ ownSchedule: choice !== "shared" }).where(isEntry).run().changes) return false;
     if (choice === "shared" || choice === "resume") return true;
-    const categories = criterionCategories(criterion);
+    const categories = freeParts(deck, criterion);
     db.delete(deckTrack).where(ownRows(deck, categories)).run();
     if (choice === "copy") copySharedProgress(deck, categories);
     return true;

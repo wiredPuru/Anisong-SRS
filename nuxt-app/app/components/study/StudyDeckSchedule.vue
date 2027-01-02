@@ -2,9 +2,10 @@
 import type { MyDeck, MyDeckRef, MyDeckSchedule } from "~/composables/useMyDecks";
 
 // Whether a deck shares progress with the other decks or keeps its own.
-const props = defineProps<{ deck: MyDeckRef & Pick<MyDeck, "label" | "ownSchedule" | "hasOwnProgress"> }>();
+const props = defineProps<{ deck: MyDeckRef & Pick<MyDeck, "label" | "ownSchedule" | "hasOwnProgress" | "partsInUse"> }>();
 const emit = defineEmits<{ changed: [] }>();
 
+const keeping = computed(() => keptProgressNote(props.deck.criterion, props.deck.partsInUse));
 const choosing = ref(false);
 const saving = ref(false);
 const error = ref<string | null>(null);
@@ -44,10 +45,14 @@ function toggle(input: HTMLInputElement) {
       progress again; what you did here is kept.
     </p>
     <template v-else-if="choosing">
-      <p class="hint">Where should it start?<template v-if="deck.hasOwnProgress"> The last two replace what this deck had on its own before.</template></p>
-      <button v-if="deck.hasOwnProgress" type="button" class="choice" :disabled="saving" @click="save('resume')">Where this deck left off</button>
-      <button type="button" class="choice" :disabled="saving" @click="save('copy')">From my progress so far</button>
-      <button type="button" class="choice" :disabled="saving" @click="save('fresh')">From zero, every card new</button>
+      <p v-if="keeping" class="hint">{{ keeping.note }}</p>
+      <button v-if="keeping?.everything" type="button" class="choice" :disabled="saving" @click="save('resume')">Carry on with this deck's progress</button>
+      <template v-else>
+        <p class="hint">Where should {{ keeping ? "the rest" : "it" }} start?<template v-if="deck.hasOwnProgress"> The last two replace what this deck had on its own before.</template></p>
+        <button v-if="deck.hasOwnProgress" type="button" class="choice" :disabled="saving" @click="save('resume')">Where this deck left off</button>
+        <button type="button" class="choice" :disabled="saving" @click="save('copy')">From my progress so far</button>
+        <button type="button" class="choice" :disabled="saving" @click="save('fresh')">From zero, every card new</button>
+      </template>
     </template>
     <p v-else class="hint">Shares its progress with your other decks.</p>
     <p v-if="error" class="hint error" role="alert">{{ error }}</p>

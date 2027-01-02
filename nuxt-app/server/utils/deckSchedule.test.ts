@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { anime, card, cardTrack, deck, deckCard, deckTrack, myDeck, reviewLog, song } from "../db/schema.ts";
 import { getDueCounts, getNewCardsTodayInfo, getNextDueCard, getPracticeCard } from "./cards.ts";
-import { hasOwnProgress, setDeckSchedule } from "./deckSchedule.ts";
+import { hasOwnProgress, partsInUse, setDeckSchedule } from "./deckSchedule.ts";
 import { addCardsToDeck, createManualDeck, deleteManualDeck } from "./decks.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { addMyDeck, listMyDecks, myDecksDue, parseMyDeckChange, removeMyDeck, setMyDeckNewCards } from "./myDecks.ts";
@@ -178,5 +178,69 @@ describe("a deck's own schedule", () => {
   it("takes only the known choices", () => {
     expect(parseMyDeckChange({ schedule: "copy" })).toEqual({ schedule: "copy" });
     expect(parseMyDeckChange({ schedule: "own" })).toHaveProperty("error");
+  });
+});
+
+describe("two gradings of one deck", () => {
+  const tracks = () =>
+    db.select({ schedule: deckTrack.schedule, criterion: deckTrack.criterion, box: deckTrack.box }).from(deckTrack).orderBy(deckTrack.criterion).all();
+
+  /** One song at box 5 on the shared schedule, its title then at box 1 on the deck's own. */
+  function titleOnItsOwn(secondGrading: "title+artist" | "artist") {
+    const { id, artist } = addCard("Yui", { box: 5 });
+    db.insert(cardTrack).values({ cardId: id, criterion: "artist", box: 4, nextReviewAt: new Date(0) }).run();
+    addMyDeck(artist, "title");
+    addMyDeck(artist, secondGrading);
+    setDeckSchedule(artist, "title", "fresh");
+    review(id, "fail", keyOf(artist));
+    return { id, artist, schedule: keyOf(artist) };
+  }
+
+  it("keeps the part the other one is using when starting from zero", () => {
+    const { artist, schedule } = titleOnItsOwn("title+artist");
+    expect(partsInUse(artist, "title+artist")).toEqual(["title"]);
+    // The title's progress is the other one's, so there is nothing else to go back to.
+    expect(hasOwnProgress(artist, "title+artist")).toBe(false);
+    setDeckSchedule(artist, "title+artist", "fresh");
+    expect(tracks()).toEqual([{ schedule, criterion: "title", box: 1 }]);
+  });
+
+  it("keeps it when starting from the shared progress, and copies the rest", () => {
+    const { artist, schedule } = titleOnItsOwn("title+artist");
+    setDeckSchedule(artist, "title+artist", "copy");
+    expect(tracks()).toEqual([
+      { schedule, criterion: "artist", box: 4 },
+      { schedule, criterion: "title", box: 1 },
+    ]);
+  });
+
+  it("changes nothing when every part is in use", () => {
+    const { artist } = titleOnItsOwn("title+artist");
+    setDeckSchedule(artist, "title+artist", "copy");
+    setDeckSchedule(artist, "title", "shared");
+    const before = tracks();
+    expect(partsInUse(artist, "title")).toEqual(["title"]);
+    setDeckSchedule(artist, "title", "fresh");
+    expect(tracks()).toEqual(before);
+  });
+
+  it("starts over completely once the other one shares its progress", () => {
+    const { artist } = titleOnItsOwn("title+artist");
+    setDeckSchedule(artist, "title", "shared");
+    expect(partsInUse(artist, "title+artist")).toEqual([]);
+    setDeckSchedule(artist, "title+artist", "fresh");
+    expect(tracks()).toEqual([]);
+  });
+
+  it("does not count a grading with no part in common, or another deck", () => {
+    const { id, artist, schedule } = titleOnItsOwn("artist");
+    expect(partsInUse(artist, "artist")).toEqual([]);
+    const anime = { type: "anime" as const, id: db.select().from(song).all()[0]!.animeId };
+    addMyDeck(anime, "title+artist");
+    expect(partsInUse(anime, "title+artist")).toEqual([]);
+    setDeckSchedule(anime, "title+artist", "copy");
+    setDeckSchedule(anime, "title+artist", "fresh");
+    expect(tracks()).toEqual([{ schedule, criterion: "title", box: 1 }]);
+    expect(cardRow(id).box).toBe(5);
   });
 });

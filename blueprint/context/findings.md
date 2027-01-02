@@ -151,13 +151,13 @@
 **Suggested fix:** On that early return, when `keepOnMiss` is set, mark the item `clipOverride: true` and fetch its clip, as the "nothing found" branch does.
 **Resolution:**
 
-### F-36 [P2] open - Changing one grading's own schedule can erase the progress of the same deck's other grading
+### F-36 [P2] fixed - Changing one grading's own schedule can erase the progress of the same deck's other grading
 
 **File:** nuxt-app/server/utils/deckSchedule.ts:45
 **Found:** 2027-01-01 by /audit (scope: full, partial; lens: all)
 **Why it matters:** A deck can be in My decks once per grading, but its own progress is stored per deck and category (`scheduleKey` has no grading in it). `setDeckSchedule` with "copy" or "fresh" deletes every row for the categories in the chosen grading, including ones another entry is using. Confirmed in a scratch test: with a deck graded on the title at box 5 on its own schedule, choosing "From zero" on the same deck's title + artist entry deleted the box 5 row. The window only says it replaces "what this deck had on its own before", and nothing can undo it.
 **Suggested fix:** Leave out categories that another entry of the same deck with its own schedule is using, or name that entry in the warning and ask first. Add a test with two gradings of one deck.
-**Resolution:**
+**Resolution:** Fixed 2027-01-01 (`keep-other-grading-progress`): `setDeckSchedule` leaves out the parts another own-schedule entry of the same deck uses, and the schedule window names them. Tests cover two gradings of one deck. Awaiting a re-review by /audit.
 
 ### F-37 [P3] open - The plan still says no party port is meant for the internet, but the online join link puts one there
 

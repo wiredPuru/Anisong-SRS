@@ -146,3 +146,14 @@ export function describeCriterion(criterion: GradingCriterion): { chip: string; 
     spoken,
   };
 }
+
+/**
+ * Said before a deck starts a schedule of its own: the parts another version of
+ * it is already using carry on instead. Null when there are none.
+ */
+export function keptProgressNote(criterion: GradingCriterion, inUse: readonly GradingCategory[]): { note: string; everything: boolean } | null {
+  if (inUse.length === 0) return null;
+  const names = capitalize(spokenList(inUse.map((category) => CATEGORY_COPY[category].spoken)));
+  const keeps = inUse.length === 1 ? "keeps its progress" : "keep their progress";
+  return { note: `${names} ${keeps}, because another version of this deck is using it.`, everything: inUse.length === criterionCategories(criterion).length };
+}

@@ -7,7 +7,7 @@ import { getDueCounts, getDueCountsByCategory, getOwnDueCounts, type DueCounts, 
 import { deckImageUrl } from "./deckImageStore.ts";
 import { DEFAULT_GRADING_CRITERION, parseGradingCriterion, type GradingCategory, type GradingCriterion } from "./gradingCriterion.ts";
 import { deckMembers, listOwnFeeds, type DeckRef } from "./newCards.ts";
-import { hasOwnProgress, isScheduleChoice, SCHEDULE_CHOICES, type ScheduleChoice } from "./deckSchedule.ts";
+import { hasOwnProgress, partsInUse, isScheduleChoice, SCHEDULE_CHOICES, type ScheduleChoice } from "./deckSchedule.ts";
 import { getStartedToday, type SharedSong } from "./sharedToday.ts";
 import { getStudyDay, type StudyDay } from "./studyDay.ts";
 
@@ -44,6 +44,8 @@ export interface MyDeck extends MyDeckRef, MyDeckOptions {
   ownSchedule: boolean;
   /** Has progress of its own to go back to while it shares. */
   hasOwnProgress: boolean;
+  /** The parts another version of this deck keeps on its own schedule too, so they are never started over. */
+  partsInUse: GradingCategory[];
   due: DueCounts;
   /** The same counts for each thing it learns. */
   dueBy: { category: GradingCategory; due: DueCounts }[];
@@ -102,7 +104,7 @@ export function listMyDecks(): MyDecksOverview {
       const dueBy = getDueCountsByCategory(ref, criterion);
       const today = started.get(entryId)!;
       const sharedToday = today.shared.map((row) => ({ ...row, alsoIn: row.alsoIn.map(nameEntry) }));
-      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, ownSchedule, hasOwnProgress: hasOwnProgress(ref, criterion), pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy, day: getStudyDay(ref, criterion), startedToday: today.started, sharedToday }];
+      return [{ ...ref, criterion, label, coverImageUrl, cardCount, newCardsPerDay, ownSchedule, hasOwnProgress: hasOwnProgress(ref, criterion), partsInUse: partsInUse(ref, criterion), pictureStyle, randomStart, autoReveal, due: sumCounts(dueBy.map((entry) => entry.due)), dueBy, day: getStudyDay(ref, criterion), startedToday: today.started, sharedToday }];
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return { decks, all: getDueCounts({ type: "all" }), allDay: getStudyDay({ type: "all" }, DEFAULT_GRADING_CRITERION) };
