@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 
 interface CardWithDetails {
@@ -49,7 +50,7 @@ const props = withDefaults(
     audioOnly: boolean;
     hasDefaultDownloadFolder: boolean;
     autoDownload: boolean;
-    clipSource: "anisongdb" | "both" | "animethemes";
+    clipSource: ClipSource;
     manualDecks: ManualDeck[];
     memberships: Record<number, number[]>;
     togglingMembership: Record<string, boolean>;

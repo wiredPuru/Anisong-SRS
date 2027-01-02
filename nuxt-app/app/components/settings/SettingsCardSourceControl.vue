@@ -1,13 +1,13 @@
 <script setup lang="ts">
+import { clipOriginName, preferredProvider, type ClipSource } from "~/utils/clipSource";
 import { isUnavailable } from "../../utils/importStream";
 
-const props = defineProps<{ count: number; clipSource: "anisongdb" | "both" | "animethemes" }>();
+const props = defineProps<{ count: number; clipSource: ClipSource }>();
 const emit = defineEmits<{ saved: [] }>();
 
-// The only host this action ever moves a card onto is AMQ's, which
-// "animethemes"-only mode excludes - so there's nothing safe for it to do in
-// that mode, distinct from "count is 0 because every card already moved".
-const disabledByClipSource = computed(() => props.clipSource === "animethemes");
+// Cards move toward the site the Clip source setting prefers.
+const target = computed(() => clipOriginName(preferredProvider(props.clipSource)));
+const other = computed(() => clipOriginName(preferredProvider(props.clipSource) === "anisongdb" ? "animethemes" : "anisongdb"));
 
 interface SourceRefreshResult {
   checked: number;
@@ -33,7 +33,7 @@ const summary = computed(() => {
   // Worth naming: a skip is permanent for that card, so a count that never
   // reaches zero is the expected outcome rather than a stuck job.
   const skipped = done.skipped
-    ? ` ${done.skipped} had no confident match on AnisongDB and will be skipped again.`
+    ? ` ${done.skipped} had no confident match on ${target.value}, so nothing changed for them.`
     : "";
   const unavailable = done.animeUnavailable
     ? ` ${done.animeUnavailable} anime couldn't be looked up this time; run it again later.`
@@ -69,35 +69,30 @@ const offline = computed(() => offlineMode.value === true);
     <div class="card-source-header">
       <span class="card-source-title">Clip sources</span>
       <span class="card-source-hint">
-        Cards added before AnisongDB became the default still stream from the slower animethemes.moe.
+        Moves cards that stream from {{ other }} to {{ target }}, the site your
+        <NuxtLink to="/settings?section=playback">Clip source setting</NuxtLink> prefers. Downloaded songs stay as they are.
       </span>
     </div>
 
-    <p v-if="disabledByClipSource" class="card-source-count card-source-count-clear">
-      Not available - your <NuxtLink to="/settings?section=playback">Clip source setting</NuxtLink> only allows
-      animethemes.moe, so there's no faster source to move cards to.
+    <p v-if="props.count" class="card-source-count">
+      {{ props.count }} {{ props.count === 1 ? "card streams" : "cards stream" }} from {{ other }}.
     </p>
-    <template v-else>
-      <p v-if="props.count" class="card-source-count">
-        {{ props.count }} {{ props.count === 1 ? "card streams" : "cards stream" }} from animethemes.moe.
-      </p>
-      <p v-else class="card-source-count card-source-count-clear">Every card already uses the faster source.</p>
+    <p v-else class="card-source-count card-source-count-clear">Every card that streams already uses {{ target }}.</p>
 
-      <ActivityStatus
-        v-if="isRunning"
-        label="Re-resolving clip sources"
-        request-key="source-refresh"
-        :progress="activity.progress.value"
-        :revision="activity.revision.value"
-      />
-      <button v-else type="button" class="card-source-btn" :disabled="!props.count || offline" @click="moveSources">
-        Move cards to the faster source
-      </button>
+    <ActivityStatus
+      v-if="isRunning"
+      label="Re-resolving clip sources"
+      request-key="source-refresh"
+      :progress="activity.progress.value"
+      :revision="activity.revision.value"
+    />
+    <button v-else type="button" class="card-source-btn" :disabled="!props.count || offline" @click="moveSources">
+      Move cards to {{ target }}
+    </button>
     <OfflineNotice v-if="offline" :settings-href="null" message="Needs online mode." />
 
-      <p v-if="summary" class="card-source-summary">{{ summary }}</p>
-      <p v-if="error" class="control-error">{{ error }}</p>
-    </template>
+    <p v-if="summary" class="card-source-summary">{{ summary }}</p>
+    <p v-if="error" class="control-error">{{ error }}</p>
   </div>
 </template>
 
@@ -142,7 +137,7 @@ const offline = computed(() => offlineMode.value === true);
   font-weight: 400;
 }
 
-.card-source-count-clear a {
+.card-source-hint a {
   color: var(--accent);
 }
 

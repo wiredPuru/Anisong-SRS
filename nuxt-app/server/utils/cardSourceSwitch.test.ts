@@ -21,7 +21,7 @@ const found = (videoUrl: string) => ({
   fixedClip: false,
   catalog: { annSongId: 1, themeSlot: "OP1", songTitle: "Start", artistName: "A", animeEnglish: "Show", animeRomaji: "Show", videoUrl, audioUrl: null, aniListId: 7 },
 });
-const setClipSource = (clipSource: "anisongdb" | "both") =>
+const setClipSource = (clipSource: "anisongdb" | "both" | "animethemesFirst") =>
   db.insert(mediaLibrarySettings).values({ id: 1, libraryPaths: [], clipSource }).onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { clipSource } }).run();
 
 const animeId = upsertAnime({ aniListId: 7, animethemesId: null, titleRomaji: "Show", titleEnglish: null, titleNative: null }).id;
@@ -34,7 +34,8 @@ beforeEach(() => {
   setClipSource("both");
 });
 
-it("goes to the other site and back, keeping a kind the other site lacks", async () => {
+it.each(["both", "animethemesFirst"] as const)("goes to the other site and back under %s, keeping a kind the other site lacks", async (source) => {
+  setClipSource(source);
   expect(await switchCardSource(id)).toMatchObject({ card: { animethemesVideoUrl: THEMES, animethemesAudioUrl: expect.stringContaining("a.mp3") } });
   expect(await switchCardSource(id)).toMatchObject({ card: { animethemesVideoUrl: AMQ } });
 });

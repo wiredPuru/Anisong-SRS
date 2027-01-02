@@ -5,7 +5,7 @@ import { searchSongsOnAnimeThemes } from "../lib/animethemes.ts";
 import { searchSongs } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { type CardWithDetails, getCardWithDetails } from "./cards.ts";
-import { filterClipUrls, isClipUrlAllowed } from "./clipSource.ts";
+import { filterClipUrls, isClipUrlAllowed, preferredProvider } from "./clipSource.ts";
 import { getClipSource, getIncludeInsertSongs } from "./mediaLibrary.ts";
 
 export interface SourceCandidate {
@@ -80,8 +80,10 @@ export async function searchSourceCandidates(query: string, animeAniListId: numb
       ...filterClipUrls(entry.videoUrl, entry.audioUrl, clipSource),
     }));
 
+  const preferred = preferredProvider(clipSource);
+  const rank = (entry: SourceCandidate) => Number(entry.sameAnime) * 2 + Number(entry.provider === preferred);
   // Stable, so each provider's own relevance order survives inside a group.
-  return candidates.sort((a, b) => Number(b.sameAnime) - Number(a.sameAnime));
+  return candidates.sort((a, b) => rank(b) - rank(a));
 }
 
 export interface ApplySourceBody {

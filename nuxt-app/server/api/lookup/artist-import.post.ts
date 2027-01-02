@@ -5,7 +5,7 @@ import { isArtistCandidate, resolveArtistThemes } from "../../utils/artistSource
 import { filterClipUrls } from "../../utils/clipSource.ts";
 import { findSongByAnimeAndSlot, getOrCreateArtist, setAnimeAnimethemesSlug, upsertAnime, upsertSong } from "../../utils/lookup.ts";
 import { getClipSource, getIncludeInsertSongs, getThemesOnly } from "../../utils/mediaLibrary.ts";
-import { findThemeMatch, isMissingAnimeThemesMatch, matchLinkSlugs, startMatchIndexLoads } from "../../utils/themeSource.ts";
+import { findThemeMatch, isMissingAnimeThemesMatch, matchLinkSlugs, preferredClips, startMatchIndexLoads } from "../../utils/themeSource.ts";
 import { saveAnimeCoverInBackground } from "../../utils/animeCoverSave.ts";
 import { assertOnline } from "../../utils/networkMode.ts";
 
@@ -118,7 +118,8 @@ export default defineEventHandler(async (event) => {
             animethemesVideoSlug: matchIndex ? matchLinkSlugs(matchIndex, themeId).animethemesVideoSlug : null,
           });
 
-          const { videoUrl, audioUrl, clipBlocked } = filterClipUrls(entry.videoUrl, entry.audioUrl, clipSource);
+          const clips = preferredClips(matchIndex, { ...entry, animethemesThemeId: themeId }, entry, clipSource);
+          const { videoUrl, audioUrl, clipBlocked } = filterClipUrls(clips.videoUrl, clips.audioUrl, clipSource);
 
           return {
             songId: songRow.id,

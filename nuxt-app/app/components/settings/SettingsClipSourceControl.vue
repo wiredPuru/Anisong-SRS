@@ -1,6 +1,5 @@
 <script setup lang="ts">
-type ClipSource = "anisongdb" | "both" | "animethemes";
-
+import type { ClipSource } from "~/utils/clipSource";
 const props = defineProps<{ source: ClipSource }>();
 const emit = defineEmits<{ saved: [] }>();
 
@@ -36,7 +35,8 @@ async function setSource(select: HTMLSelectElement) {
     >
       <option value="anisongdb">AnisongDB only</option>
       <option value="both">Both (AnisongDB preferred)</option>
-      <option value="animethemes">animethemes.moe only</option>
+      <option value="animethemesFirst">Both (AnimeThemes.moe preferred)</option>
+      <option value="animethemes">AnimeThemes.moe only</option>
     </select>
     <p v-if="error" class="control-error">{{ error }}</p>
   </div>

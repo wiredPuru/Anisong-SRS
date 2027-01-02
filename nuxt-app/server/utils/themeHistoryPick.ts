@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { anime, card, song } from "../db/schema.ts";
 import { type CardWithDetails, getCardsByIds } from "./cards.ts";
+import { allowsBothSites, preferredProvider } from "./clipSource.ts";
 import { getClipSource, getDefaultDownloadFolder, getPlaybackMode } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
 import { fromAnimeThemes, fromAnisongDb, type HistorySong, libraryCard } from "./partyHistoryAdd.ts";
@@ -95,10 +96,11 @@ export async function findThemeSong(pick: HistoryPick): Promise<ThemeSong | { pr
   if (own) return { settings, card: own };
 
   assertOnline();
-  const result = await firstClip(pick, [...(clipSource === "animethemes" ? [] : [fromAnisongDb]), ...(clipSource === "anisongdb" ? [] : [fromAnimeThemes])]);
+  const sites = preferredProvider(clipSource) === "animethemes" ? [fromAnimeThemes, fromAnisongDb] : [fromAnisongDb, fromAnimeThemes];
+  const result = await firstClip(pick, allowsBothSites(clipSource) ? sites : sites.slice(0, 1));
   if (!result.catalog) {
     if (result.unanswered) return { problem: "A site didn't answer, so no clip was found. Try again in a moment." };
-    return { problem: clipSource === "both" ? "No clip was found for this song." : "No clip was found for this song on the site your Clip source setting uses." };
+    return { problem: allowsBothSites(clipSource) ? "No clip was found for this song." : "No clip was found for this song on the site your Clip source setting uses." };
   }
   const { catalog } = result;
   return {

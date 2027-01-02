@@ -104,7 +104,7 @@ describe("classifyCardHealth", () => {
     expect(needsAttention(health)).toBe(true);
   });
 
-  it("offers Re-source for blocked animethemes.moe URLs unless the setting is animethemes-only", () => {
+  it("offers Re-source for a URL the setting blocks, toward the site it allows", () => {
     const anisongdb = classifyCardHealth(input({ animethemesVideoUrl: AT_VIDEO, animethemesAudioUrl: AT_AUDIO }));
     expect(anisongdb.noPlayableSource).toBe(true);
     expect(anisongdb.resource).toBe(true);
@@ -113,7 +113,8 @@ describe("classifyCardHealth", () => {
       localVideoPath: "/lib/a.webm", videoState: "missing", clipSource: "animethemes", animethemesVideoUrl: AMQ_VIDEO,
     }));
     expect(noSource.noPlayableSource).toBe(true);
-    expect(noSource.resource).toBe(false);
+    expect(noSource.resource).toBe(true);
+    expect(classifyCardHealth(input({ clipSource: "animethemes", animethemesVideoUrl: AT_VIDEO })).resource).toBe(false);
   });
 
   it("offers Re-source for a missing local file backed by an animethemes.moe URL", () => {

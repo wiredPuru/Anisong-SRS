@@ -3829,6 +3829,12 @@ amount that sets its share of the songs, in and outside the library. No
     fetched ahead. "Always play as audio" / "Play as video again" is in every card edit surface, for a song with both clips, and never swaps the
     clip already playing. Unlike Audio first (124), the video is not loaded at all. Party mode ignores it.
 
+189. **AnimeThemes preferred** - built 2027-01-02. A fourth Clip source (64), `animethemesFirst`: AnimeThemes' clip when it has the song, AnisongDB's
+    for the rest and for every insert. New cards take the preferred site's clip (`preferredClips`, `server/utils/themeSource.ts`); cards already in the
+    library change only through Move cards in Settings > Media library, which now works in both directions (`cardSourceRefresh.ts`). A saved AnimeThemes
+    id is trusted only while the two titles agree (`findThemeClips`), since an old one can belong to another song. In party mode songs still waiting
+    switch over, never the one on screen, and a clip the host switched by hand stays. Discover and song previews still play AnisongDB's clips.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -4086,7 +4092,7 @@ Singleton row (`id` always `1`).
   feature 43's entry above for why.
 - `autoDownload` (boolean, not null, default `false`) - added in feature 59.
 - `clipSource` (text, not null, default `"anisongdb"`, values `"anisongdb" |
-  "both" | "animethemes"`) - added in feature 64a. Which providers' hosts
+  "both" | "animethemesFirst" | "animethemes"`) - added in feature 64a (`"animethemesFirst"` in 189). Which providers' hosts
   clip files may be streamed or downloaded from.
 - `includeInsertSongs` (boolean, not null, default `false`) - added in
   feature 85a. Whether imports keep AnisongDB insert songs.
@@ -4248,7 +4254,7 @@ already pure and takes box/streak as arguments, so it is reused unchanged.
   (`byvisp.webm`, `qi299l.mp3`) resolved against a distribution host, so the
   client owns host selection and fallback. Since feature 64a, the Clip source
   setting defaults to AnisongDB as the only host clips may stream or
-  download from; animethemes.moe clips are fetched only in its Both or
+  download from; animethemes.moe clips are fetched only in its two Both choices or
   animethemes.moe-only modes. Import still stores animethemes.moe URLs until
   64b.
 - **MyAnimeList public list endpoint**

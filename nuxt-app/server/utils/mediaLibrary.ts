@@ -346,7 +346,7 @@ export function getClipSource(): ClipSource {
 
 export function setClipSource(source: string): { error: string } | { clipSource: ClipSource } {
   if (!isClipSource(source)) {
-    return { error: "Clip source must be 'anisongdb', 'both', or 'animethemes'." };
+    return { error: "Clip source must be 'anisongdb', 'both', 'animethemesFirst', or 'animethemes'." };
   }
 
   db.insert(mediaLibrarySettings)

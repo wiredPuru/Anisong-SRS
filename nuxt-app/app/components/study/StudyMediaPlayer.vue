@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import { mediaLibraryCardId, type ListenMediaCard } from "~/utils/listenRequests";
 import { keepAsAudio, playsAsAudio } from "~/utils/audioCards";
 import { createMediaGain, type GainCurve } from "~/utils/mediaGain";
@@ -43,7 +44,7 @@ const props = defineProps<{
   // Seconds the host will play before moving on, so Random start leaves room
   // for all of them. Unset or 0 keeps the plain end margin.
   playLength?: number;
-  clipSource?: "anisongdb" | "both" | "animethemes";
+  clipSource?: ClipSource;
   // Recolours the page's accents from the clip while ambient mode is on.
   tintChrome?: boolean;
   // Remembers this clip as the backdrop for the rest of the app.

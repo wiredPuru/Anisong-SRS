@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import { answerFromCard, type AfterAnswer, type AnswerCardTheme } from "~/utils/answerReveal";
 import type { CardWithDetails, StudyScope } from "~/composables/useStudySession";
 import type { AnimeAnswerOption } from "~/composables/useAnimeAnswerSearch";
@@ -118,7 +119,7 @@ const { data: studySettings, refresh: refreshStudySettings } = await useFetch<{
   japaneseBreakdown: boolean;
   afterAnswer: AfterAnswer;
   answerCardTheme: AnswerCardTheme;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
 }>("/api/media-library");
 
 const hasDefaultDownloadFolder = computed(() => Boolean(studySettings.value?.defaultDownloadFolder));

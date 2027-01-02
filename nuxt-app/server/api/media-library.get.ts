@@ -46,6 +46,6 @@ export default defineEventHandler(() => {
     missingAnimeDetailsCount: countAnimeMissingDetails(),
     animethemesUncheckedCount: countUncheckedSongs(),
     animethemesMissingLinkCount: countAnimeMissingLinks(),
-    animethemesSourcedCardCount: countCardsToRefresh(),
+    movableCardCount: countCardsToRefresh(),
   };
 });

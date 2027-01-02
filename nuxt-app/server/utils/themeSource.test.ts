@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProviderRequestError, ProviderUnavailableError } from "../lib/graphql.ts";
-import { fetchAnimeThemesByAniListId, fetchThemeTitlesByAniListIds } from "../lib/animethemes.ts";
+import { type AnimeThemeTitles, fetchAnimeThemesByAniListId, fetchThemeTitlesByAniListIds } from "../lib/animethemes.ts";
 import { fetchThemesByMalId } from "../lib/anisongdb.ts";
 import {
   findThemeMatch,
   isMissingAnimeThemesMatch,
   loadAnimeThemesMatchIndex,
   matchLinkSlugs,
+  preferredClips,
   resolveThemes,
   startMatchIndexLoads,
 } from "./themeSource.ts";
@@ -93,6 +94,13 @@ describe("theme source resolution", () => {
       videoUrl: "https://v.animethemes.moe/slow.webm",
       audioUrl: "https://naedist.animemusicquiz.com/fast.mp3",
     });
+  });
+
+  it("takes AnimeThemes' clips when it is preferred, filling in a kind it lacks", async () => {
+    const preferred = async () => (await resolveThemes({ aniListId: 1, malId: 1, prefer: "animethemes" })).themes[0];
+    expect(await preferred()).toMatchObject({ videoUrl: "https://v.animethemes.moe/slow.webm", audioUrl: "https://a.animethemes.moe/slow.ogg" });
+    fromAnimeThemes.mockResolvedValue({ animethemesId: 521, animethemesSlug: null, themes: [animethemesTheme({ videoUrl: null })] });
+    expect(await preferred()).toMatchObject({ videoUrl: "https://naedist.animemusicquiz.com/fast.webm", audioUrl: "https://a.animethemes.moe/slow.ogg" });
   });
 
   it("keeps a song only one provider knows about, from whichever has it", async () => {
@@ -264,7 +272,7 @@ describe("AnimeThemes match index", () => {
   it("returns an ok index with nothing in it when AnimeThemes has no entry for the anime", async () => {
     fromAnimeThemes.mockResolvedValue(null);
     const index = await load();
-    expect(index).toEqual({ status: "ok", animethemesId: null, animethemesSlug: null, byTitle: new Map(), videoSlugByThemeId: new Map() });
+    expect(index).toEqual({ status: "ok", animethemesId: null, animethemesSlug: null, byTitle: new Map(), videoSlugByThemeId: new Map(), clipsByThemeId: new Map() });
     expect(findThemeMatch(index, "Tank!", "OP1")).toBeNull();
   });
 
@@ -299,9 +307,36 @@ describe("missing AnimeThemes match gate", () => {
   });
 });
 
+describe("preferredClips", () => {
+  const found = { videoUrl: "amq.webm", audioUrl: "amq.mp3" };
+  const themes = { videoUrl: "https://v.animethemes.moe/slow.webm", audioUrl: "https://a.animethemes.moe/slow.ogg" };
+  const song = (songTitle: string | null, animethemesThemeId: number | null = null, themeSlot = "OP1") => ({ songTitle, animethemesThemeId, themeSlot });
+
+  it("uses AnimeThemes' clips only when that site is preferred and has the song", async () => {
+    const index = await loadAnimeThemesMatchIndex(1);
+    for (const source of ["animethemesFirst", "animethemes"] as const) expect(preferredClips(index, song("Tank!"), found, source)).toEqual(themes);
+    for (const source of ["both", "anisongdb"] as const) expect(preferredClips(index, song("Tank!"), found, source)).toEqual(found);
+    expect(preferredClips(index, song("Blue"), found, "animethemesFirst")).toEqual(found);
+    expect(preferredClips(index, song("Tank!", null, "IN-500"), found, "animethemesFirst")).toEqual(found);
+    expect(preferredClips({ status: "unavailable" }, song("Tank!", 900), found, "animethemesFirst")).toEqual(found);
+    expect(preferredClips(undefined, song("Tank!", 900), found, "animethemesFirst")).toEqual(found);
+  });
+
+  it.each([
+    ["Very Merrye", "Very Merry", true],
+    ["? de Wasshoi", "Hatena de Wasshoi", true],
+    ["MAYDAY", "MAYDAY feat. Ryo from CRYSTAL LAKE", true],
+    ["Ashita no Hidamari", "A HAPPY NEW YEAR", false],
+    [null, "Tank!", false],
+  ])("follows a stored theme only while the titles agree: %s, %s", async (stored, theirs, same) => {
+    fromAnimeThemes.mockResolvedValue({ animethemesId: 521, animethemesSlug: null, themes: [animethemesTheme({ songTitle: theirs })] });
+    expect(preferredClips(await loadAnimeThemesMatchIndex(1), song(stored, 900), found, "animethemesFirst")).toEqual(same ? themes : found);
+  });
+});
+
 describe("bulk match index loading", () => {
   const start = (ids: number[], options = {}) => startMatchIndexLoads(ids, { retryDelayMs: 0, ...options });
-  const titles = (id: number, songTitle = "Tank!") => [id, { animethemesId: 500 + id, themes: [{ animethemesThemeId: 900 + id, songTitle }] }] as const;
+  const titles = (id: number, songTitle = "Tank!"): [number, AnimeThemeTitles] => [id, { animethemesId: 500 + id, themes: [{ animethemesThemeId: 900 + id, songTitle, animethemesVideoSlug: null, videoUrl: null, audioUrl: null }] }];
   // Answers every requested id with a one-song anime, like AnimeThemes would.
   beforeEach(() => {
     titlesFromAnimeThemes.mockImplementation(async (ids: number[]) => new Map(ids.map((id) => titles(id))));
@@ -331,7 +366,7 @@ describe("bulk match index loading", () => {
     titlesFromAnimeThemes.mockResolvedValue(new Map([[1, {
       animethemesId: 501,
       animethemesSlug: "cowboy_bebop",
-      themes: [{ animethemesThemeId: 901, songTitle: "Tank!", animethemesVideoSlug: "OP1-NCBD1080" }],
+      themes: [{ animethemesThemeId: 901, songTitle: "Tank!", animethemesVideoSlug: "OP1-NCBD1080", videoUrl: null, audioUrl: null }],
     }]]));
     const index = await start([1]).get(1)!;
     expect(matchLinkSlugs(index, findThemeMatch(index, "Tank!", "OP1"))).toEqual({ animethemesSlug: "cowboy_bebop", animethemesVideoSlug: "OP1-NCBD1080" });
@@ -342,7 +377,7 @@ describe("bulk match index loading", () => {
   it("gives an anime AnimeThemes has no entry for an ok index with nothing in it", async () => {
     titlesFromAnimeThemes.mockResolvedValue(new Map([titles(1)]));
     const missing = await start([1, 2]).get(2)!;
-    expect(missing).toEqual({ status: "ok", animethemesId: null, animethemesSlug: null, byTitle: new Map(), videoSlugByThemeId: new Map() });
+    expect(missing).toEqual({ status: "ok", animethemesId: null, animethemesSlug: null, byTitle: new Map(), videoSlugByThemeId: new Map(), clipsByThemeId: new Map() });
   });
 
   it("never runs more requests at once than the concurrency bound", async () => {

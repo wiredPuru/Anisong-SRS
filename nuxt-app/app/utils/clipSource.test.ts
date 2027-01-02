@@ -11,15 +11,17 @@ const ANIMETHEMES_URLS = [
 ];
 
 describe("isClipUrlAllowed", () => {
-  it.each(AMQ_URLS)("allows AMQ host %s only in anisongdb and both", (url) => {
+  it.each(AMQ_URLS)("allows AMQ host %s everywhere but animethemes only", (url) => {
     expect(isClipUrlAllowed(url, "anisongdb")).toBe(true);
     expect(isClipUrlAllowed(url, "both")).toBe(true);
+    expect(isClipUrlAllowed(url, "animethemesFirst")).toBe(true);
     expect(isClipUrlAllowed(url, "animethemes")).toBe(false);
   });
 
-  it.each(ANIMETHEMES_URLS)("allows animethemes.moe host %s only in animethemes and both", (url) => {
+  it.each(ANIMETHEMES_URLS)("allows animethemes.moe host %s everywhere but anisongdb only", (url) => {
     expect(isClipUrlAllowed(url, "animethemes")).toBe(true);
     expect(isClipUrlAllowed(url, "both")).toBe(true);
+    expect(isClipUrlAllowed(url, "animethemesFirst")).toBe(true);
     expect(isClipUrlAllowed(url, "anisongdb")).toBe(false);
   });
 

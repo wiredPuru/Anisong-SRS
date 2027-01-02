@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 import { isOfflineModeError } from "~/utils/networkMode";
 import { networkImageSrc } from "~/utils/networkImage";
@@ -507,7 +508,7 @@ const { data: mediaLibraryData } = await useFetch<{
   defaultDownloadFolder: string | null;
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
 }>("/api/media-library");
 const hasDefaultDownloadFolder = computed(() => Boolean(mediaLibraryData.value?.defaultDownloadFolder));
 const audioOnly = computed(() => mediaLibraryData.value?.playbackMode === "audioOnly");

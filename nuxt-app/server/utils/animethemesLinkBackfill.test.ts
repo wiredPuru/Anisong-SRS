@@ -33,6 +33,7 @@ const indexOf = (animethemesId: number | null, videoSlugs: Record<number, string
   animethemesSlug: animethemesId === null ? null : "bocchi_the_rock",
   byTitle: new Map(),
   videoSlugByThemeId: new Map(Object.entries(videoSlugs).map(([id, slug]) => [Number(id), slug])),
+  clipsByThemeId: new Map(),
 });
 
 function run(candidates: LinkCandidate[], indexes: Record<number, AnimeThemesMatchIndex>) {

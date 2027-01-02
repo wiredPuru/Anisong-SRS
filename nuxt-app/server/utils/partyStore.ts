@@ -22,7 +22,8 @@ import { findQuickTunnel, launchQuickTunnel, stopQuickTunnel } from "../lib/quic
 import { loadPartyDomain } from "./partyDomain.ts";
 import { createPartyTunnel } from "./partyTunnel.ts";
 import { findAlternateClip } from "./partySourceSwap.ts";
-import { isClipUrlAllowed } from "./clipSource.ts";
+import { clipProvider, isClipUrlAllowed } from "./clipSource.ts";
+import { isInsertSlot } from "./themeSlot.ts";
 import {
   isNameCategory,
   nameChoices,
@@ -178,16 +179,25 @@ function needsProviderSwitch(item: PartyQueueItem): boolean {
   return source.type === "remote" && !item.clipOverride && !isClipUrlAllowed(source.url, getClipSource());
 }
 
+// AnimeThemes preferred: both sites may play, so the song plays either way and
+// only swaps while it is still waiting.
+function prefersOtherSite(item: PartyQueueItem): boolean {
+  const { source } = item.clip;
+  return getClipSource() === "animethemesFirst" && source.type === "remote" && !item.clipOverride
+    && item.aniListId !== undefined && !isInsertSlot(item.answer.themeSlot) && clipProvider(source.url) === "anisongdb";
+}
+
 function prefetchAround(current: PartyGameState): void {
   if (getOfflineMode()) return;
   const from = Math.max(current.index, 0);
   current.queue.slice(from, current.index + 1 + PARTY_READY_AHEAD).forEach((item, offset) => {
     if (getOfflineMode()) return;
-    if (!needsProviderSwitch(item)) {
+    const onlyPreferred = from + offset > current.index && prefersOtherSite(item);
+    if (!needsProviderSwitch(item) && !onlyPreferred) {
       fetchClip(item);
     } else if (!autoSwitchTried.has(item.token)) {
       autoSwitchTried.add(item.token);
-      void swapQueueSource(from + offset, { keepOnMiss: true });
+      void swapQueueSource(from + offset, { keepOnMiss: true, optional: onlyPreferred });
     }
   });
 }
@@ -228,7 +238,7 @@ function retryQueueItem(index: number): void {
  * that clip instead. The host asked for it, so it plays even where the Clip
  * source setting would exclude that provider. Party only: no card changes.
  */
-async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } = {}): Promise<void> {
+async function swapQueueSource(index: number, options: { keepOnMiss?: boolean; optional?: boolean } = {}): Promise<void> {
   const item = state.queue[index];
   if (!item || getOfflineMode()) return;
   const { aniListId } = item;
@@ -244,15 +254,19 @@ async function swapQueueSource(index: number, options: { keepOnMiss?: boolean } 
   // The queue may have moved while this was out; the song is found by its token.
   const at = state.queue.findIndex((queued) => queued.token === token);
   if (at < 0) return;
+  // Already on screen: a clip that may play is not worth restarting the song for.
+  if (options.optional && at <= state.index) return fetchClip(state.queue[at]!);
   if (!clip || clip.source.type !== "remote") {
     // An automatic switch that finds nothing lets the song keep its own clip
     // rather than leave a hole in the game; the warning says why.
     if (options.keepOnMiss) commit(applyPartyCommand(state, { type: "queueClip", index: at }, { loaded: [{ ...state.queue[at]!, clipOverride: true }] }));
-    commit(withClipStatus(state, token, "noSource"));
+    if (options.optional) fetchClip(state.queue[at]!);
+    else commit(withClipStatus(state, token, "noSource"));
     return;
   }
   const { clipOverride: _previous, ...current } = state.queue[at]!;
-  const override = !isClipUrlAllowed(clip.source.url, getClipSource());
+  // Without the mark, a clip the host chose would be swapped straight back.
+  const override = needsProviderSwitch({ ...current, clip }) || prefersOtherSite({ ...current, clip });
   const replacement: PartyQueueItem = { ...current, clip, token: randomBytes(12).toString("hex"), ...(override ? { clipOverride: true } : {}) };
   commit(applyPartyCommand(state, { type: "queueClip", index: at }, { loaded: [replacement] }));
   fetchClip(replacement);

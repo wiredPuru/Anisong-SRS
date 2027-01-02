@@ -1736,6 +1736,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 186. **Import a whole list** - "Import list" on Cards and Decks: every show of an AniList or MyAnimeList Completed list starts ticked and Import all adds their songs, with openings, endings and inserts to choose from, and repeats and other versions of a song left out. It waits when a song site is busy, and can be stopped and carried on.
 - [x] 187. **Import a list as a deck** - The import window can put the whole list in a deck of its own, such as "Yui's AniList", and add it to My decks. Songs already in the library join with their progress. Importing the same list again tops up the same deck, even after a rename.
 - [x] 188. **Keep a song as audio** - Choosing Audio only on a slow or failed video keeps that song as audio until the page is refreshed, and asks whether to always play it as audio. The choice can be changed later from the card's edit options.
+- [x] 189. **AnimeThemes preferred** - A Clip source choice that plays a song from AnimeThemes when it has it and from AnisongDB when it doesn't, in the main app and in party mode. Move cards now works in both directions, so existing cards can switch too.
 
 ## Plan maintenance
 

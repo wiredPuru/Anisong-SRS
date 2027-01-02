@@ -77,8 +77,8 @@ describe("AnimeThemes theme titles by AniList id", () => {
   it("maps each anime back to the AniList id it was asked for", async () => {
     answer([anime(521, [1], [theme(9, "Tank!")]), anime(522, [2], [theme(10, "Blue")])]);
     expect(await fetchThemeTitlesByAniListIds([1, 2])).toEqual(new Map([
-      [1, { animethemesId: 521, animethemesSlug: null, themes: [{ animethemesThemeId: 9, songTitle: "Tank!", animethemesVideoSlug: null }] }],
-      [2, { animethemesId: 522, animethemesSlug: null, themes: [{ animethemesThemeId: 10, songTitle: "Blue", animethemesVideoSlug: null }] }],
+      [1, { animethemesId: 521, animethemesSlug: null, themes: [{ animethemesThemeId: 9, songTitle: "Tank!", animethemesVideoSlug: null, videoUrl: null, audioUrl: null }] }],
+      [2, { animethemesId: 522, animethemesSlug: null, themes: [{ animethemesThemeId: 10, songTitle: "Blue", animethemesVideoSlug: null, videoUrl: null, audioUrl: null }] }],
     ]));
   });
 
@@ -89,7 +89,7 @@ describe("AnimeThemes theme titles by AniList id", () => {
 
   it("falls back to the native title, and drops a theme with no song title", async () => {
     answer([anime(521, [1], [theme(9, null, "タンク!"), theme(10, null, null)])]);
-    expect((await fetchThemeTitlesByAniListIds([1])).get(1)!.themes).toEqual([{ animethemesThemeId: 9, songTitle: "タンク!", animethemesVideoSlug: null }]);
+    expect((await fetchThemeTitlesByAniListIds([1])).get(1)!.themes).toEqual([{ animethemesThemeId: 9, songTitle: "タンク!", animethemesVideoSlug: null, videoUrl: null, audioUrl: null }]);
   });
 
   it.each([null, -1, 0, 1.5, "1"])("skips an invalid mapping (%s) rather than guessing", async (id) => {
@@ -102,21 +102,21 @@ describe("AnimeThemes theme titles by AniList id", () => {
     expect((await fetchThemeTitlesByAniListIds([1])).size).toBe(0);
   });
 
-  it("carries the anime slug and each theme's video slug for linking", async () => {
+  it("carries the anime slug, and each theme's video slug and clip", async () => {
     answer([{
       ...anime(521, [1], [{
         ...theme(9, "Tank!"),
         type: "OP",
         sequence: 1,
         group: null,
-        entries: [{ version: 1, videos: { nodes: [{ tags: "NCBD1080" }] } }],
+        entries: [{ version: 1, videos: { nodes: [{ tags: "NCBD1080", link: "v.webm", audio: { link: "a.ogg" } }] } }],
       }]),
       slug: "cowboy_bebop",
     }]);
     expect((await fetchThemeTitlesByAniListIds([1])).get(1)).toEqual({
       animethemesId: 521,
       animethemesSlug: "cowboy_bebop",
-      themes: [{ animethemesThemeId: 9, songTitle: "Tank!", animethemesVideoSlug: "OP1-NCBD1080" }],
+      themes: [{ animethemesThemeId: 9, songTitle: "Tank!", animethemesVideoSlug: "OP1-NCBD1080", videoUrl: "v.webm", audioUrl: "a.ogg" }],
     });
     const { query } = JSON.parse(fetch.mock.calls[0]![1].body);
     for (const field of ["slug", "type", "sequence", "group { slug }", "version", "tags"]) expect(query).toContain(field);

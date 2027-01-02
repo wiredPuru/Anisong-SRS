@@ -19,6 +19,7 @@ const indexOf = (titles: Record<string, number>, videoSlugs: Record<number, stri
   animethemesSlug: "onegai_teacher",
   byTitle: new Map(Object.entries(titles)),
   videoSlugByThemeId: new Map(Object.entries(videoSlugs).map(([id, slug]) => [Number(id), slug])),
+  clipsByThemeId: new Map(),
 });
 const noVideo = { animethemesSlug: "onegai_teacher", animethemesVideoSlug: null };
 

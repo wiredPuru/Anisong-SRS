@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 const { data, pending, error, refresh } = await useFetch<{
   libraryPaths: string[];
   defaultDownloadFolder: string | null;
@@ -15,13 +16,13 @@ const { data, pending, error, refresh } = await useFetch<{
   playableOfflineOnly: boolean;
   themesOnly: boolean;
   includeInsertSongs: boolean;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
   missingCoverCount: number;
   coversNotLocalCount: number;
   missingAnimeDetailsCount: number;
   animethemesUncheckedCount: number;
   animethemesMissingLinkCount: number;
-  animethemesSourcedCardCount: number;
+  movableCardCount: number;
 }>("/api/media-library");
 
 type SettingsSection =
@@ -405,7 +406,7 @@ async function importDeck() {
               <SettingsAnimeThemesLinksControl :missing-count="data.animethemesMissingLinkCount" @saved="refresh" />
 
               <SettingsCardSourceControl
-                :count="data.animethemesSourcedCardCount"
+                :count="data.movableCardCount"
                 :clip-source="data.clipSource"
                 @saved="refresh"
               />
@@ -441,8 +442,10 @@ async function importDeck() {
               </p>
               <SettingsAmbientControl />
               <p class="section-hint">
-                Which sites clip files may stream and download from. Song and anime details are still looked up from
-                both.
+                Which sites clip files may stream and download from. A preferred site is used whenever it has the song,
+                and the other one fills in the rest. Song and anime details are still looked up from both. Cards you
+                already have keep their clip until you use Move cards in
+                <NuxtLink to="/settings?section=library">Media library</NuxtLink>.
               </p>
               <SettingsClipSourceControl :source="data.clipSource" @saved="refresh" />
               <p class="section-hint">

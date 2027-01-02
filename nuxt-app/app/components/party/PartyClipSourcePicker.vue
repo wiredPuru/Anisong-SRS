@@ -1,10 +1,10 @@
 <script setup lang="ts">
-type ClipSource = "anisongdb" | "both" | "animethemes";
-
+import type { ClipSource } from "~/utils/clipSource";
 const OPTIONS: { value: ClipSource; label: string }[] = [
-  { value: "anisongdb", label: "AnisongDB" },
-  { value: "both", label: "Both" },
-  { value: "animethemes", label: "AnimeThemes" },
+  { value: "anisongdb", label: "AnisongDB only" },
+  { value: "both", label: "AnisongDB preferred" },
+  { value: "animethemesFirst", label: "AnimeThemes preferred" },
+  { value: "animethemes", label: "AnimeThemes only" },
 ];
 
 const clipSource = ref<ClipSource | null>(null);
@@ -39,7 +39,7 @@ async function change(value: ClipSource) {
   <label
     v-if="clipSource"
     class="clip-source"
-    title="Where song clips play from. Songs about to play switch over; one with no match keeps its own clip and shows a warning. Same setting as the main app's Settings > Playback."
+    title="Where song clips play from. Preferred uses the other site when a song has no clip there. Songs about to play switch over, and one that has to keep another site's clip shows a warning. Same setting as the main app's Settings > Playback."
   >
     Source
     <select :value="clipSource" :disabled="saving" @change="change(($event.target as HTMLSelectElement).value as ClipSource)">

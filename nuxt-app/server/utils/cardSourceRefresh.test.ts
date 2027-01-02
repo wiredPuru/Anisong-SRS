@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { anime, artist, card, mediaLibrarySettings, song } from "../db/schema.ts";
 import type { AnisongTheme } from "../lib/anisongdb.ts";
@@ -15,6 +15,7 @@ import {
   type SourceRefreshDeps,
 } from "./cardSourceRefresh.ts";
 import { isAnimethemesUrl } from "./clipSource.ts";
+import type { AnimeThemesMatchIndex } from "./themeSource.ts";
 
 vi.mock("../db/client.ts", async () => {
   const { default: Database } = await import("better-sqlite3");
@@ -33,9 +34,9 @@ const AMQ_AUDIO = "https://naedist.animemusicquiz.com/qi299l.mp3";
 // Inserted directly rather than through createCard: that validates a local path
 // against the configured media library, which these rows only need to carry.
 function makeCard(
-  values: Partial<typeof card.$inferInsert> & { title?: string; themeSlot?: string; aniListId?: number } = {},
+  values: Partial<typeof card.$inferInsert> & { title?: string; themeSlot?: string; aniListId?: number; themeId?: number } = {},
 ) {
-  const { title = "Seishun Complex", themeSlot = "OP1", aniListId = 1, ...cardValues } = values;
+  const { title = "Seishun Complex", themeSlot = "OP1", aniListId = 1, themeId, ...cardValues } = values;
   const animeRow = db.select().from(anime).where(eq(anime.aniListId, aniListId)).get()
     ?? db
       .insert(anime)
@@ -51,7 +52,7 @@ function makeCard(
     ?? db.insert(artist).values({ name: "Kessoku Band" }).returning().get();
   const songRow = db
     .insert(song)
-    .values({ animeId: animeRow.id, artistId: artistRow.id, title, themeSlot })
+    .values({ animeId: animeRow.id, artistId: artistRow.id, title, themeSlot, animethemesThemeId: themeId })
     .returning()
     .get();
 
@@ -138,6 +139,7 @@ describe("listSourceRefreshCandidates", () => {
       aniListId: 1,
       songTitle: "Guitar to Kodoku to Aoi Hoshi",
       themeSlot: "ED3",
+      animethemesThemeId: null,
       swapVideo: true,
       swapAudio: false,
     });
@@ -145,12 +147,14 @@ describe("listSourceRefreshCandidates", () => {
 });
 
 describe("listSourceRefreshCandidates clip source gate", () => {
-  it("returns nothing under animethemes-only mode, even with real candidates present", () => {
+  it.each(["animethemesFirst", "animethemes"] as const)("offers the AnisongDB cards instead under %s, without inserts", (source) => {
     makeCard({ animethemesVideoUrl: VIDEO, animethemesAudioUrl: AUDIO });
-    db.insert(mediaLibrarySettings).values({ id: 1, clipSource: "animethemes" }).run();
+    const amq = makeCard({ animethemesVideoUrl: AMQ_VIDEO, animethemesAudioUrl: AMQ_AUDIO, themeSlot: "OP2", localAudioPath: "/library/op2.mp3" });
+    makeCard({ animethemesVideoUrl: AMQ_VIDEO, themeSlot: "IN-500" });
+    db.insert(mediaLibrarySettings).values({ id: 1, clipSource: source }).run();
 
-    expect(listSourceRefreshCandidates()).toEqual([]);
-    expect(countCardsToRefresh()).toBe(0);
+    expect(listSourceRefreshCandidates()).toEqual([expect.objectContaining({ cardId: amq.id, swapVideo: true, swapAudio: false })]);
+    expect(countCardsToRefresh()).toBe(1);
   });
 
   it.each(["anisongdb", "both"] as const)("still finds a candidate under %s mode (unchanged from today)", (source) => {
@@ -169,7 +173,7 @@ describe("listSourceRefreshCandidates clip source gate", () => {
 });
 
 function candidate(songTitle: string, themeSlot = "OP1"): SourceRefreshCandidate {
-  return { cardId: 1, animeId: 1, aniListId: 1, songTitle, themeSlot, swapVideo: true, swapAudio: true };
+  return { cardId: 1, animeId: 1, aniListId: 1, songTitle, themeSlot, animethemesThemeId: null, swapVideo: true, swapAudio: true };
 }
 
 function theme(
@@ -383,6 +387,49 @@ describe("refreshCardSources", () => {
       { label: "Re-resolving clip sources", completed: 0, total: 1, unavailable: 0 },
       { label: "Re-resolving clip sources", completed: 1, total: 1, unavailable: 0 },
     ]);
+  });
+});
+
+describe("refreshCardSources toward AnimeThemes", () => {
+  const index = (byTitle: Record<string, number>, clips: Record<number, { songTitle: string; videoUrl: string | null; audioUrl: string | null }>): AnimeThemesMatchIndex => ({
+    status: "ok", animethemesId: 1, animethemesSlug: null, byTitle: new Map(Object.entries(byTitle)), videoSlugByThemeId: new Map(),
+    clipsByThemeId: new Map(Object.entries(clips).map(([id, clip]) => [Number(id), clip])),
+  });
+  const move = (indexes: Record<number, AnimeThemesMatchIndex>) => {
+    const fetchAnime = vi.fn(async () => ({ malId: 999 }));
+    const loadIndexes = vi.fn((ids: number[]) => new Map(ids.map((id) => [id, Promise.resolve(indexes[id] ?? { status: "unavailable" as const })])));
+    return { fetchAnime, loadIndexes, run: () => refreshCardSources(deps({ fetchAnime, loadIndexes }), noReport) };
+  };
+  beforeEach(() => { db.insert(mediaLibrarySettings).values({ id: 1, clipSource: "animethemesFirst" }).run(); });
+
+  it("moves by the stored theme, else by title, asking once for every show", async () => {
+    const known = makeCard({ aniListId: 1, title: "Spelled Differently", themeId: 5, animethemesVideoUrl: AMQ_VIDEO, animethemesAudioUrl: AMQ_AUDIO });
+    const titled = makeCard({ aniListId: 2, animethemesVideoUrl: AMQ_VIDEO, animethemesAudioUrl: AMQ_AUDIO });
+    const { fetchAnime, loadIndexes, run } = move({
+      1: index({}, { 5: { songTitle: "Spelled Diferently", videoUrl: VIDEO, audioUrl: AUDIO } }),
+      2: index({ seishuncomplex: 6 }, { 6: { songTitle: "Seishun Complex", videoUrl: VIDEO, audioUrl: null } }),
+    });
+
+    expect(await run()).toEqual({ checked: 2, updated: 2, skipped: 0, animeUnavailable: 0 });
+    expect(storedUrls(known.id)).toEqual({ video: VIDEO, audio: AUDIO });
+    expect(storedUrls(titled.id)).toEqual({ video: VIDEO, audio: AMQ_AUDIO });
+    expect(loadIndexes.mock.calls).toEqual([[[1, 2]]]);
+    expect(fetchAnime).not.toHaveBeenCalled();
+  });
+
+  it("leaves a card alone when AnimeThemes lacks the song or did not answer", async () => {
+    const lacking = makeCard({ aniListId: 1, animethemesVideoUrl: AMQ_VIDEO });
+    const unanswered = makeCard({ aniListId: 2, animethemesVideoUrl: AMQ_VIDEO });
+    const moved = makeCard({ aniListId: 3, themeId: 5, animethemesVideoUrl: AMQ_VIDEO });
+    const { run } = move({ 1: index({}, {}), 3: index({}, { 5: { songTitle: "Seishun Complex", videoUrl: VIDEO, audioUrl: null } }) });
+
+    expect(await run()).toEqual({ checked: 3, updated: 1, skipped: 2, animeUnavailable: 1 });
+    expect([lacking, unanswered, moved].map((row) => storedUrls(row.id).video)).toEqual([AMQ_VIDEO, AMQ_VIDEO, VIDEO]);
+  });
+
+  it("reports an outage when nothing answered", async () => {
+    makeCard({ animethemesVideoUrl: AMQ_VIDEO });
+    await expect(move({}).run()).rejects.toThrow(ProviderUnavailableError);
   });
 });
 

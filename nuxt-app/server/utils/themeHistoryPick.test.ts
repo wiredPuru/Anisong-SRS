@@ -22,7 +22,7 @@ const clip = (videoUrl: string) => ({
   catalog: { annSongId: 1, themeSlot: "OP1", songTitle: "New", artistName: "A", animeEnglish: "Show", animeRomaji: "Show", videoUrl, audioUrl: null, aniListId: 7 },
 });
 const pick = (song: string, slot = "OP1") => ({ aniListId: 7, slot, song, version: null, exactSlot: false });
-const setClipSource = (clipSource: "anisongdb" | "both" | "animethemes") =>
+const setClipSource = (clipSource: "anisongdb" | "both" | "animethemesFirst" | "animethemes") =>
   db.insert(mediaLibrarySettings).values({ id: 1, libraryPaths: [], clipSource }).onConflictDoUpdate({ target: mediaLibrarySettings.id, set: { clipSource } }).run();
 
 const animeId = upsertAnime({ aniListId: 7, animethemesId: null, titleRomaji: "Show", titleEnglish: null, titleNative: null }).id;
@@ -65,6 +65,18 @@ it("asks only the sites the Clip source setting allows, and the second when the 
   anisong.mockResolvedValue(null);
   expect(await findThemeSong(pick("New"))).toEqual({ problem: expect.stringContaining("Clip source") });
   expect(animethemes).toHaveBeenCalledTimes(1);
+});
+
+it("asks the preferred site first", async () => {
+  anisong.mockResolvedValue(clip("https://naedist.animemusicquiz.com/a.webm"));
+  animethemes.mockResolvedValue(clip("https://v.animethemes.moe/a.webm"));
+  setClipSource("animethemesFirst");
+  expect(await findThemeSong(pick("New"))).toMatchObject({ song: { videoUrl: "https://v.animethemes.moe/a.webm" } });
+  expect(anisong).not.toHaveBeenCalled();
+  animethemes.mockResolvedValue(null);
+  expect(await findThemeSong(pick("New"))).toMatchObject({ song: { videoUrl: "https://naedist.animemusicquiz.com/a.webm" } });
+  setClipSource("animethemes");
+  expect(await findThemeSong(pick("New"))).toHaveProperty("problem");
 });
 
 it("checks the picked row", () => {

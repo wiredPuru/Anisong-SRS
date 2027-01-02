@@ -1,6 +1,6 @@
 import { isAbsolute, relative } from "node:path";
 import type { CardWithDetails } from "./cards.ts";
-import { isAnimethemesUrl, isClipUrlAllowed, type ClipSource } from "./clipSource.ts";
+import { isClipUrlAllowed, isOnOtherSite, type ClipSource } from "./clipSource.ts";
 
 export type LocalFileState = "ok" | "missing" | "outsideLibrary";
 export type MediaKind = "video" | "audio";
@@ -72,8 +72,7 @@ export function classifyCardHealth(input: CardHealthInput): CardHealth {
     redownload: input.hasDefaultDownloadFolder ? missing.filter((k) => allowed(k.remote)).map((k) => k.kind) : [],
     // The card must keep at least one source, which cards.ts enforces too.
     clear: sourceCount > 1 ? missing.map((k) => k.kind) : [],
-    resource: input.clipSource !== "animethemes"
-      && kinds.some((k) => isAnimethemesUrl(k.remote) && (!k.local || k.state === "missing")),
+    resource: kinds.some((k) => isOnOtherSite(k.remote, input.clipSource) && (!k.local || k.state === "missing")),
   };
 }
 

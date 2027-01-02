@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 
 interface CardWithDetails {
@@ -49,7 +50,7 @@ const props = defineProps<{
   hasDefaultDownloadFolder?: boolean;
   audioOnly?: boolean;
   autoDownload?: boolean;
-  clipSource?: "anisongdb" | "both" | "animethemes";
+  clipSource?: ClipSource;
 }>();
 const emit = defineEmits<{ close: []; updated: [card: CardWithDetails] }>();
 

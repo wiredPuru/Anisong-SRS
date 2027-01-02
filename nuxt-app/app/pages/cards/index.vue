@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import { AUDIO_FIRST_STYLE_OPTIONS, type AudioFirstStyle } from "~/utils/audioFirst";
 import { CARD_STATUSES, CARD_STATUS_LABELS, isCardStatus, type CardStatus } from "~/utils/cardStatus";
 import { describeLibraryFilter, EMPTY_LIBRARY_FILTER, libraryFilterActive, libraryQuery, type LibraryFilter } from "~/utils/libraryFilter";
@@ -247,7 +248,7 @@ const { data: mediaLibraryData } = await useFetch<{
   defaultDownloadFolder: string | null;
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
 }>("/api/media-library");
 const hasDefaultDownloadFolder = computed(() => Boolean(mediaLibraryData.value?.defaultDownloadFolder));
 const audioOnly = computed(() => mediaLibraryData.value?.playbackMode === "audioOnly");

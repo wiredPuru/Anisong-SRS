@@ -1,6 +1,6 @@
 import { applyCardSource } from "./cardSource.ts";
 import { type CardWithDetails, getCardWithDetails } from "./cards.ts";
-import { clipProvider } from "./clipSource.ts";
+import { allowsBothSites, clipProvider } from "./clipSource.ts";
 import { getClipSource } from "./mediaLibrary.ts";
 import { assertOnline } from "./networkMode.ts";
 import { fromAnimeThemes, fromAnisongDb } from "./partyHistoryAdd.ts";
@@ -34,7 +34,7 @@ export async function switchCardSource(cardId: number): Promise<SwitchResult> {
 
   const onAnimeThemes = clipProvider(card.animethemesVideoUrl ?? card.animethemesAudioUrl ?? "") === "animethemes";
   let problem = "Your Clip source setting only allows one site.";
-  if (getClipSource() === "both") {
+  if (allowsBothSites(getClipSource())) {
     const [site, name] = onAnimeThemes ? [fromAnisongDb, "AnisongDB"] as const : [fromAnimeThemes, "AnimeThemes.moe"] as const;
     try {
       const found = await site({ aniListId: card.animeAniListId, slot: card.themeSlot, song: card.songTitle, version: null, exactSlot: false });

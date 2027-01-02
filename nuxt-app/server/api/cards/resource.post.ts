@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     if (error instanceof OfflineModeError) throw error;
     if (error instanceof ProviderUnavailableError) {
-      throw createError({ statusCode: 503, statusMessage: "AniList or AnisongDB is unreachable right now. Try again later." });
+      throw createError({ statusCode: 503, statusMessage: "The clip sites are unreachable right now. Try again later." });
     }
     throw createError({ statusCode: 502, statusMessage: "Couldn't look up a new source for this card." });
   }

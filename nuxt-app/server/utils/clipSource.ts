@@ -1,12 +1,15 @@
-export const CLIP_SOURCES = ["anisongdb", "both", "animethemes"] as const;
+// "both" prefers AnisongDB; "animethemesFirst" allows the same two sites the other way round.
+export const CLIP_SOURCES = ["anisongdb", "both", "animethemesFirst", "animethemes"] as const;
 
 export type ClipSource = (typeof CLIP_SOURCES)[number];
 
+export type ClipProvider = "anisongdb" | "animethemes";
+
 // Which setting values let each provider's hosts serve clip files. AnisongDB's
 // clips live on AMQ's distribution hosts, not on anisongdb.com itself.
-const PROVIDER_HOSTS: { provider: "anisongdb" | "animethemes"; domain: string; allowedBy: readonly ClipSource[] }[] = [
-  { provider: "anisongdb", domain: "animemusicquiz.com", allowedBy: ["anisongdb", "both"] },
-  { provider: "animethemes", domain: "animethemes.moe", allowedBy: ["animethemes", "both"] },
+const PROVIDER_HOSTS: { provider: ClipProvider; domain: string; allowedBy: readonly ClipSource[] }[] = [
+  { provider: "anisongdb", domain: "animemusicquiz.com", allowedBy: ["anisongdb", "both", "animethemesFirst"] },
+  { provider: "animethemes", domain: "animethemes.moe", allowedBy: ["animethemes", "animethemesFirst", "both"] },
 ];
 
 export function isClipSource(value: unknown): value is ClipSource {
@@ -24,12 +27,27 @@ function clipHost(url: string) {
   return PROVIDER_HOSTS.find(({ domain }) => parsed.hostname === domain || parsed.hostname.endsWith(`.${domain}`));
 }
 
-export function clipProvider(url: string): "anisongdb" | "animethemes" | null {
+export function clipProvider(url: string): ClipProvider | null {
   return clipHost(url)?.provider ?? null;
 }
 
 export function isClipUrlAllowed(url: string, clipSource: ClipSource): boolean {
   return clipHost(url)?.allowedBy.includes(clipSource) ?? false;
+}
+
+/** The site a clip should come from when both have it. */
+export function preferredProvider(clipSource: ClipSource): ClipProvider {
+  return clipSource === "animethemes" || clipSource === "animethemesFirst" ? "animethemes" : "anisongdb";
+}
+
+export function allowsBothSites(clipSource: ClipSource): boolean {
+  return clipSource === "both" || clipSource === "animethemesFirst";
+}
+
+/** A stored clip that is not on the preferred site, so worth moving there. */
+export function isOnOtherSite(url: string | null, clipSource: ClipSource): boolean {
+  const provider = url === null ? null : clipProvider(url);
+  return provider !== null && provider !== preferredProvider(clipSource);
 }
 
 export interface FilteredClipUrls {
@@ -61,16 +79,6 @@ export function filterClipUrls(
   };
 }
 
-// Only an animethemes.moe URL is worth moving. An AMQ host is already the fast
-// one, and a card with a local file for that kind never streams at all.
 export function isAnimethemesUrl(url: string | null): boolean {
-  if (!url) return false;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  const { hostname } = parsed;
-  return parsed.protocol === "https:" && (hostname === "animethemes.moe" || hostname.endsWith(".animethemes.moe"));
+  return url !== null && clipProvider(url) === "animethemes";
 }

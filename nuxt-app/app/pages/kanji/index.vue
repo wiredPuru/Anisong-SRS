@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import { backKanji, formatKunReading, formatRtkFrame, formatStrokes, MAX_KANJI_STORY_LENGTH, openKanji, storyDraftState } from "~/utils/japaneseBreakdown";
 import { kanjiKeyAction, pickSourceClip, storyView } from "~/utils/kanjiStudy";
 
@@ -7,7 +8,7 @@ const { data: settings, pending: settingsPending } = await useFetch<{
   defaultDownloadFolder: string | null;
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
 }>("/api/media-library");
 const enabled = computed(() => settings.value?.japaneseBreakdown ?? false);
 const clipSource = computed(() => settings.value?.clipSource ?? "anisongdb");

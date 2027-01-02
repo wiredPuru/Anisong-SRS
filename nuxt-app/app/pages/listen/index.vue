@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import type { StudyFilters } from "~/utils/studyFilters";
 import type { CardWithDetails } from "~/composables/useStudySession";
 import { buildSourceLinks } from "~/utils/sourceLinks";
@@ -38,7 +39,7 @@ const { data: settings } = await useFetch<{
   playbackMode: "auto" | "audioOnly";
   autoDownload: boolean;
   japaneseBreakdown: boolean;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
 }>("/api/media-library");
 
 const hasDefaultDownloadFolder = computed(() => Boolean(settings.value?.defaultDownloadFolder));

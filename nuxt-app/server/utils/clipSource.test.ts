@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIP_SOURCES, filterClipUrls, isClipSource, isClipUrlAllowed } from "./clipSource.ts";
+import { allowsBothSites, CLIP_SOURCES, filterClipUrls, isClipSource, isClipUrlAllowed, isOnOtherSite, preferredProvider } from "./clipSource.ts";
 
 const AMQ_URLS = [
   "https://naedist.animemusicquiz.com/byvisp.webm",
@@ -11,15 +11,17 @@ const ANIMETHEMES_URLS = [
 ];
 
 describe("isClipUrlAllowed", () => {
-  it.each(AMQ_URLS)("allows AMQ host %s only in anisongdb and both", (url) => {
+  it.each(AMQ_URLS)("allows AMQ host %s everywhere but animethemes only", (url) => {
     expect(isClipUrlAllowed(url, "anisongdb")).toBe(true);
     expect(isClipUrlAllowed(url, "both")).toBe(true);
+    expect(isClipUrlAllowed(url, "animethemesFirst")).toBe(true);
     expect(isClipUrlAllowed(url, "animethemes")).toBe(false);
   });
 
-  it.each(ANIMETHEMES_URLS)("allows animethemes.moe host %s only in animethemes and both", (url) => {
+  it.each(ANIMETHEMES_URLS)("allows animethemes.moe host %s everywhere but anisongdb only", (url) => {
     expect(isClipUrlAllowed(url, "animethemes")).toBe(true);
     expect(isClipUrlAllowed(url, "both")).toBe(true);
+    expect(isClipUrlAllowed(url, "animethemesFirst")).toBe(true);
     expect(isClipUrlAllowed(url, "anisongdb")).toBe(false);
   });
 
@@ -106,5 +108,21 @@ describe("isClipSource", () => {
 
   it.each([["foo"], [""], ["Both"], [null], [undefined], [1]])("rejects %s", (value) => {
     expect(isClipSource(value)).toBe(false);
+  });
+});
+
+describe("site preference", () => {
+  it.each([
+    ["anisongdb", "anisongdb", false],
+    ["both", "anisongdb", true],
+    ["animethemesFirst", "animethemes", true],
+    ["animethemes", "animethemes", false],
+  ] as const)("%s prefers %s", (source, provider, both) => {
+    expect(preferredProvider(source)).toBe(provider);
+    expect(allowsBothSites(source)).toBe(both);
+    expect(isOnOtherSite(AMQ_URL, source)).toBe(provider === "animethemes");
+    expect(isOnOtherSite(ANIMETHEMES_URL, source)).toBe(provider === "anisongdb");
+    expect(isOnOtherSite("https://example.test/x.webm", source)).toBe(false);
+    expect(isOnOtherSite(null, source)).toBe(false);
   });
 });

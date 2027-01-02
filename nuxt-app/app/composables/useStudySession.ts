@@ -1,3 +1,4 @@
+import type { ClipSource } from "../utils/clipSource";
 import type { MyDeckPlayback } from "~/composables/useMyDecks";
 import type { AudioFirstStyle } from "~/utils/audioFirst";
 import type { GradingCategory, GradingCriterion, RoundResults } from "~/utils/criterionGrading";
@@ -74,7 +75,7 @@ function scopeQuery(scope: StudyScope): Record<string, string | number> {
 export function useStudySession(
   scope: ComputedRef<StudyScope | null>,
   audioOnly: ComputedRef<boolean>,
-  clipSource: ComputedRef<"anisongdb" | "both" | "animethemes">,
+  clipSource: ComputedRef<ClipSource>,
   filters: Ref<StudyFilters>,
   trackOverride: Readonly<Ref<GradingCriterion | null>> = ref(null),
 ) {

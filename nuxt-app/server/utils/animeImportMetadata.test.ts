@@ -43,7 +43,7 @@ describe("local-first metadata during theme imports", () => {
     const savedCard = db.insert(card).values({ songId: theme.id, localVideoPath: "/library/clip.webm", notes: "Keep this", box: 4, streak: 3 }).returning().get();
     await importAnimeThemes(1);
     expect(mocks.fetchAnime).toHaveBeenCalledWith(1);
-    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: 99, includeInserts: false, requireAll: false });
+    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: 99, includeInserts: false, requireAll: false, prefer: "anisongdb" });
     expect(findAnimeByAniListId(1)).toEqual(stored);
     expect(db.select().from(card).all()).toEqual([savedCard]);
     expect(db.select().from(song).all()).toEqual([theme]);
@@ -53,13 +53,13 @@ describe("local-first metadata during theme imports", () => {
     const stored = upsertAnime({ aniListId: 1, animethemesId: 501, titleRomaji: "Stored", titleEnglish: null, titleNative: null });
     mocks.fetchAnime.mockRejectedValue(new ProviderUnavailableError("AniList"));
     expect(await importAnimeThemes(1)).toMatchObject({ anime: { id: stored.id } });
-    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: null, includeInserts: false, requireAll: false });
+    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: null, includeInserts: false, requireAll: false, prefer: "anisongdb" });
   });
 
   it("does not acquire a mapping twice for a newly fetched anime", async () => {
     await importAnimeThemes(1);
     expect(mocks.fetchAnime).toHaveBeenCalledTimes(1);
-    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: 99, includeInserts: false, requireAll: false });
+    expect(mocks.resolveThemes).toHaveBeenCalledWith({ aniListId: 1, malId: 99, includeInserts: false, requireAll: false, prefer: "anisongdb" });
   });
 
   it("propagates invalid mapping queries rather than hiding them as missing sources", async () => {

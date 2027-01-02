@@ -31,8 +31,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   data and clip URLs come from AnisongDB first (the database behind Anime
   Music Quiz), falling back to animethemes.moe for
   anything it does not cover. AniList stays the source of anime titles and
-  cover art. A Clip source setting (AnisongDB only by default, Both, or
-  animethemes.moe only) decides which of the two providers clip files may be
+  cover art. A Clip source setting (AnisongDB only by default, both
+  with either one preferred, or animethemes.moe only) decides which of the two providers clip files may be
   streamed or downloaded from; animethemes.moe metadata is used in every
   mode.
 - **Flashcard CRUD** - create, read, update, delete cards at any time. A card
@@ -210,7 +210,7 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   and support byte ranges. Unofficial and undocumented for third-party use;
   the existing stream cache and local downloads mean each file is fetched
   about once. By default it is the only allowed clip host; animethemes.moe
-  clips are used only when the Clip source setting is Both or
+  clips are used only when the Clip source setting allows both or
   animethemes.moe only.
 - MyAnimeList's own public list endpoint
   (`myanimelist.net/animelist/<user>/load.json?status=2`) - used only to read

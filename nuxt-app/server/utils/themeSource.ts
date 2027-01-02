@@ -1,7 +1,9 @@
 import { fetchAnimeThemesByAniListId, fetchThemeTitlesByAniListIds } from "../lib/animethemes.ts";
 import { fetchThemesByMalId, type AnisongTheme } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
+import { type ClipProvider, type ClipSource, preferredProvider } from "./clipSource.ts";
 import { titleKey } from "./textMatch.ts";
+import { similarity } from "./partyVideoAnswers.ts";
 import { isInsertSlot } from "./themeSlot.ts";
 import { assertOnline } from "./networkMode.ts";
 
@@ -24,6 +26,11 @@ export interface ResolvedThemes {
   themes: ResolvedTheme[];
 }
 
+interface ClipUrls {
+  videoUrl: string | null;
+  audioUrl: string | null;
+}
+
 export type AnimeThemesMatchIndex =
   | {
       status: "ok";
@@ -31,13 +38,14 @@ export type AnimeThemesMatchIndex =
       animethemesSlug: string | null;
       byTitle: Map<string, number>;
       videoSlugByThemeId: Map<number, string>;
+      clipsByThemeId: Map<number, ClipUrls & { songTitle: string | null }>;
     }
   | { status: "unavailable" };
 
 interface MatchIndexSource {
   animethemesId: number;
   animethemesSlug: string | null;
-  themes: { animethemesThemeId: number; songTitle: string | null; animethemesVideoSlug: string | null }[];
+  themes: ({ animethemesThemeId: number; songTitle: string | null; animethemesVideoSlug: string | null } & ClipUrls)[];
 }
 
 // Titles are the identity here for the same reason resolveThemes pairs on them:
@@ -45,10 +53,12 @@ interface MatchIndexSource {
 function buildMatchIndex(source: MatchIndexSource | null): AnimeThemesMatchIndex {
   const byTitle = new Map<string, number>();
   const videoSlugByThemeId = new Map<number, string>();
+  const clipsByThemeId = new Map<number, ClipUrls & { songTitle: string | null }>();
   for (const theme of source?.themes ?? []) {
     const key = titleKey(theme.songTitle);
     if (key && !byTitle.has(key)) byTitle.set(key, theme.animethemesThemeId);
     if (theme.animethemesVideoSlug) videoSlugByThemeId.set(theme.animethemesThemeId, theme.animethemesVideoSlug);
+    clipsByThemeId.set(theme.animethemesThemeId, { songTitle: theme.songTitle, videoUrl: theme.videoUrl, audioUrl: theme.audioUrl });
   }
   return {
     status: "ok",
@@ -56,6 +66,7 @@ function buildMatchIndex(source: MatchIndexSource | null): AnimeThemesMatchIndex
     animethemesSlug: source?.animethemesSlug ?? null,
     byTitle,
     videoSlugByThemeId,
+    clipsByThemeId,
   };
 }
 
@@ -159,6 +170,39 @@ export function matchLinkSlugs(
   };
 }
 
+const ALIKE = 0.6;
+
+// A stored theme id can be stale, left on a song whose slot was later taken by
+// another one, so its title has to agree before the card plays that theme.
+function isSameSong(stored: string | null, theme: string | null): boolean {
+  const [a, b] = [titleKey(stored), titleKey(theme)];
+  if (!a || !b) return false;
+  return a.startsWith(b) || b.startsWith(a) || similarity(a, b) >= ALIKE;
+}
+
+/** AnimeThemes' clips for a song: by its stored theme when the titles agree, else by title. */
+export function findThemeClips(
+  index: AnimeThemesMatchIndex | undefined,
+  song: { animethemesThemeId: number | null; songTitle: string | null; themeSlot: string },
+): ClipUrls | null {
+  if (index?.status !== "ok") return null;
+  const stored = song.animethemesThemeId === null ? undefined : index.clipsByThemeId.get(song.animethemesThemeId);
+  if (stored && isSameSong(song.songTitle, stored.songTitle)) return stored;
+  const matched = findThemeMatch(index, song.songTitle, song.themeSlot);
+  return (matched === null ? undefined : index.clipsByThemeId.get(matched)) ?? null;
+}
+
+/** A song's clips from the preferred site, with the ones already found filling in a kind it lacks. */
+export function preferredClips(
+  index: AnimeThemesMatchIndex | undefined,
+  song: Parameters<typeof findThemeClips>[1],
+  found: ClipUrls,
+  clipSource: ClipSource,
+): ClipUrls {
+  const themes = preferredProvider(clipSource) === "animethemes" ? findThemeClips(index, song) : null;
+  return { videoUrl: themes?.videoUrl ?? found.videoUrl, audioUrl: themes?.audioUrl ?? found.audioUrl };
+}
+
 // Fails open: with AnimeThemes unreachable there is no telling "no match" from
 // "could not check", and refusing every add during an outage is worse than
 // admitting a few cards the /cards filter can clean up later.
@@ -175,12 +219,13 @@ function settledValue<T>(result: PromiseSettledResult<T>): T | null {
   throw result.reason;
 }
 
-export async function resolveThemes({ aniListId, malId, includeInserts = false, requireAll = false }: {
+export async function resolveThemes({ aniListId, malId, includeInserts = false, requireAll = false, prefer = "anisongdb" }: {
   aniListId: number;
   malId: number | null;
   includeInserts?: boolean;
   // Fail unless every site answered, for a caller that can wait and ask again.
   requireAll?: boolean;
+  prefer?: ClipProvider;
 }): Promise<ResolvedThemes> {
   const [animethemesResult, anisongResult] = await Promise.allSettled([
     fetchAnimeThemesByAniListId(aniListId),
@@ -221,12 +266,13 @@ export async function resolveThemes({ aniListId, malId, includeInserts = false, 
     if (!match) continue;
     // AnimeThemes keeps the metadata (it is the only source of a native song
     // title, and re-importing must not rewrite titles that are already stored),
-    // AnisongDB supplies the clip URLs, which is the whole point of preferring
-    // it. A kind AnisongDB does not have falls back rather than being lost.
+    // and the preferred site supplies the clip URLs. A kind it does not have
+    // falls back to the other rather than being lost.
+    const [first, second] = prefer === "animethemes" ? [known, match] : [match, known];
     bySlot.set(slot, {
       ...known,
-      videoUrl: match.videoUrl ?? known.videoUrl,
-      audioUrl: match.audioUrl ?? known.audioUrl,
+      videoUrl: first.videoUrl ?? second.videoUrl,
+      audioUrl: first.audioUrl ?? second.audioUrl,
       source: "merged",
     });
   }

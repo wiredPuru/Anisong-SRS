@@ -4,11 +4,12 @@ import { anime, card, song } from "../db/schema.ts";
 import type { AnisongTheme } from "../lib/anisongdb.ts";
 import { ProviderUnavailableError } from "../lib/graphql.ts";
 import { AnimeLookupUnavailableError } from "./animeMetadata.ts";
-import { isAnimethemesUrl } from "./clipSource.ts";
+import { isOnOtherSite, preferredProvider } from "./clipSource.ts";
 import type { ReportImportProgress } from "./importProgress.ts";
 import { getClipSource } from "./mediaLibrary.ts";
 import { titleKey } from "./textMatch.ts";
 import { isInsertSlot } from "./themeSlot.ts";
+import { type AnimeThemesMatchIndex, findThemeClips, startMatchIndexLoads } from "./themeSource.ts";
 import { assertOnline } from "./networkMode.ts";
 
 export interface SourceRefreshCandidate {
@@ -17,21 +18,20 @@ export interface SourceRefreshCandidate {
   aniListId: number;
   songTitle: string;
   themeSlot: string;
+  animethemesThemeId: number | null;
   swapVideo: boolean;
   swapAudio: boolean;
 }
 
 // The count the user is shown and the set that actually gets rewritten come
 // from this one query, so they cannot disagree (the countAnimeMissingCover
-// precedent). The SQL like() only narrows; isAnimethemesUrl below is what
-// decides, since a substring match would also accept another host serving a
-// path that happens to name animethemes.moe.
+// precedent). Cards move toward whichever site the Clip source setting prefers.
+// The SQL like() only narrows; isOnOtherSite below is what decides, since a
+// substring match would also accept another host naming that site in its path.
 export function listSourceRefreshCandidates(cardIds?: readonly number[]): SourceRefreshCandidate[] {
-  // This action's only write target is an AMQ host - under "animethemes"-only
-  // mode that host is excluded, so moving a card onto it would break a card
-  // that plays fine today rather than fix one that doesn't. Nothing to offer
-  // in that mode; "anisongdb" and "both" both allow it, unchanged from today.
-  if (getClipSource() === "animethemes") return [];
+  const clipSource = getClipSource();
+  const toAnimeThemes = preferredProvider(clipSource) === "animethemes";
+  const otherHost = toAnimeThemes ? "%animemusicquiz.com%" : "%animethemes.moe%";
 
   const rows = db
     .select({
@@ -42,6 +42,7 @@ export function listSourceRefreshCandidates(cardIds?: readonly number[]): Source
       animethemesAudioUrl: card.animethemesAudioUrl,
       songTitle: song.title,
       themeSlot: song.themeSlot,
+      animethemesThemeId: song.animethemesThemeId,
       animeId: anime.id,
       aniListId: anime.aniListId,
     })
@@ -51,8 +52,8 @@ export function listSourceRefreshCandidates(cardIds?: readonly number[]): Source
     .where(
       and(
         or(
-          and(isNull(card.localVideoPath), like(card.animethemesVideoUrl, "%animethemes.moe%")),
-          and(isNull(card.localAudioPath), like(card.animethemesAudioUrl, "%animethemes.moe%")),
+          and(isNull(card.localVideoPath), like(card.animethemesVideoUrl, otherHost)),
+          and(isNull(card.localAudioPath), like(card.animethemesAudioUrl, otherHost)),
         ),
         cardIds ? inArray(card.id, [...cardIds]) : undefined,
       ),
@@ -66,10 +67,12 @@ export function listSourceRefreshCandidates(cardIds?: readonly number[]): Source
       aniListId: row.aniListId,
       songTitle: row.songTitle,
       themeSlot: row.themeSlot,
-      swapVideo: row.localVideoPath === null && isAnimethemesUrl(row.animethemesVideoUrl),
-      swapAudio: row.localAudioPath === null && isAnimethemesUrl(row.animethemesAudioUrl),
+      animethemesThemeId: row.animethemesThemeId,
+      swapVideo: row.localVideoPath === null && isOnOtherSite(row.animethemesVideoUrl, clipSource),
+      swapAudio: row.localAudioPath === null && isOnOtherSite(row.animethemesAudioUrl, clipSource),
     }))
-    .filter((candidate) => candidate.swapVideo || candidate.swapAudio);
+    // AnimeThemes keeps no insert songs to move to.
+    .filter((candidate) => (candidate.swapVideo || candidate.swapAudio) && !(toAnimeThemes && isInsertSlot(candidate.themeSlot)));
 }
 
 export function countCardsToRefresh(): number {
@@ -120,6 +123,51 @@ export interface SourceRefreshResult {
 export interface SourceRefreshDeps {
   fetchAnime: (aniListId: number) => Promise<{ malId?: number | null } | null>;
   fetchThemes: (malId: number, aniListId: number) => Promise<AnisongTheme[]>;
+  loadIndexes?: (aniListIds: number[]) => Map<number, Promise<AnimeThemesMatchIndex>>;
+}
+
+/** Writes the kinds a candidate moves, leaving one the new site lacks; false when there was nothing to write. */
+function moveClips(candidate: SourceRefreshCandidate, clips: { videoUrl: string | null; audioUrl: string | null }): boolean {
+  const values: { animethemesVideoUrl?: string; animethemesAudioUrl?: string } = {};
+  if (candidate.swapVideo && clips.videoUrl) values.animethemesVideoUrl = clips.videoUrl;
+  if (candidate.swapAudio && clips.audioUrl) values.animethemesAudioUrl = clips.audioUrl;
+  if (!Object.keys(values).length) return false;
+  db.update(card).set(values).where(eq(card.id, candidate.cardId)).run();
+  return true;
+}
+
+// AnimeThemes answers for dozens of anime at once, so unlike the other way
+// round this needs no request per anime.
+async function moveToAnimeThemes(
+  candidates: SourceRefreshCandidate[],
+  loadIndexes: NonNullable<SourceRefreshDeps["loadIndexes"]>,
+  report: ReportImportProgress,
+): Promise<SourceRefreshResult> {
+  const byAnime = Map.groupBy(candidates, (candidate) => candidate.aniListId);
+  const loads = loadIndexes([...byAnime.keys()]);
+  let completed = 0;
+  let updated = 0;
+  let animeUnavailable = 0;
+  const reportProgress = () => report({ label: "Re-resolving clip sources", completed, total: byAnime.size, unavailable: animeUnavailable });
+  reportProgress();
+
+  for (const [aniListId, group] of byAnime) {
+    const index = await loads.get(aniListId);
+    assertOnline();
+    if (index?.status === "ok") {
+      for (const candidate of group) {
+        const clips = findThemeClips(index, candidate);
+        if (clips && moveClips(candidate, clips)) updated += 1;
+      }
+    } else {
+      animeUnavailable += 1;
+    }
+    completed += 1;
+    reportProgress();
+  }
+
+  if (!updated && animeUnavailable) throw new ProviderUnavailableError("AnimeThemes");
+  return { checked: candidates.length, updated, skipped: candidates.length - updated, animeUnavailable };
 }
 
 // cardIds narrows the run to those cards (the library health check's per-row
@@ -131,6 +179,9 @@ export async function refreshCardSources(
 ): Promise<SourceRefreshResult> {
   assertOnline();
   const candidates = listSourceRefreshCandidates(cardIds);
+  if (candidates.length && preferredProvider(getClipSource()) === "animethemes") {
+    return moveToAnimeThemes(candidates, deps.loadIndexes ?? startMatchIndexLoads, report);
+  }
 
   // One provider round trip per anime, not per card: every card under an anime
   // is answered by the same theme list.
@@ -197,15 +248,7 @@ export async function refreshCardSources(
 
       for (const candidate of group) {
         const match = matchTheme(candidate, themes);
-        if (!match) continue;
-
-        const values: { animethemesVideoUrl?: string; animethemesAudioUrl?: string } = {};
-        if (candidate.swapVideo && match.videoUrl) values.animethemesVideoUrl = match.videoUrl;
-        if (candidate.swapAudio && match.audioUrl) values.animethemesAudioUrl = match.audioUrl;
-        if (!Object.keys(values).length) continue;
-
-        db.update(card).set(values).where(eq(card.id, candidate.cardId)).run();
-        updated += 1;
+        if (match && moveClips(candidate, match)) updated += 1;
       }
     } finally {
       completed += 1;

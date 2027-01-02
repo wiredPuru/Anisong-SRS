@@ -46,6 +46,7 @@ function matchIndex(animethemesId: number | null, titles: Record<string, number>
     animethemesSlug: animethemesId === null ? null : "beastars",
     byTitle: new Map(Object.entries(titles)),
     videoSlugByThemeId: new Map(Object.entries(videoSlugs).map(([id, slug]) => [Number(id), slug])),
+    clipsByThemeId: new Map(Object.entries(titles).map(([songTitle, id]) => [id, { songTitle, videoUrl: "https://v.animethemes.moe/op1.webm", audioUrl: null }])),
   };
 }
 
@@ -119,11 +120,21 @@ describe("song import clip filtering", () => {
     // The client just echoes back a search result. If the Clip source setting
     // narrowed between search and click, the stale AMQ URL must not survive.
     mocks.getClipSource.mockReturnValue("animethemes");
+    mocks.loadMatchIndex.mockResolvedValue(matchIndex(1502));
     await expect(importSong(anisongBody)).resolves.toMatchObject({ videoUrl: null, audioUrl: null });
   });
 
   it("keeps a URL the current setting still allows", async () => {
     mocks.getClipSource.mockReturnValue("anisongdb");
+    await expect(importSong(anisongBody)).resolves.toMatchObject({ videoUrl: anisongBody.videoUrl });
+  });
+
+  it("takes the AnimeThemes clip when that site is preferred, and AnisongDB's when it has none or is down", async () => {
+    mocks.getClipSource.mockReturnValue("animethemesFirst");
+    await expect(importSong(anisongBody)).resolves.toMatchObject({ videoUrl: "https://v.animethemes.moe/op1.webm" });
+    mocks.loadMatchIndex.mockResolvedValue(matchIndex(1502));
+    await expect(importSong(anisongBody)).resolves.toMatchObject({ videoUrl: anisongBody.videoUrl });
+    mocks.loadMatchIndex.mockResolvedValue({ status: "unavailable" });
     await expect(importSong(anisongBody)).resolves.toMatchObject({ videoUrl: anisongBody.videoUrl });
   });
 });

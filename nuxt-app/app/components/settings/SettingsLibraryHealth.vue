@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ClipSource } from "~/utils/clipSource";
 import type { CardWithDetails } from "../../composables/useStudySession";
 
 type MediaKind = "video" | "audio";
@@ -19,7 +20,7 @@ interface CardHealthRow {
 
 interface LibraryHealthResponse {
   checked: number;
-  clipSource: "anisongdb" | "both" | "animethemes";
+  clipSource: ClipSource;
   hasDefaultDownloadFolder: boolean;
   issues: CardHealthRow[];
 }
@@ -134,7 +135,7 @@ function resource(row: CardHealthRow) {
       if (issue.problem === "missing" && remote) await clearPath(cardId, issue.kind);
     }
     const result = await $fetch<{ updated: boolean }>("/api/cards/resource", { method: "POST", body: { cardId } });
-    if (!result.updated) rowNote[cardId] = "No faster source found.";
+    if (!result.updated) rowNote[cardId] = "No other clip found.";
   });
 }
 

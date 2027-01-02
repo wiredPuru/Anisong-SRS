@@ -43,6 +43,7 @@ const matchIndex = (titles: Record<string, number>, videoSlugs: Record<number, s
     animethemesSlug: "beastars",
     byTitle: new Map(Object.entries(titles)),
     videoSlugByThemeId: new Map(Object.entries(videoSlugs).map(([id, slug]) => [Number(id), slug])),
+    clipsByThemeId: new Map(Object.entries(titles).map(([songTitle, id]) => [id, { songTitle, videoUrl: "https://v.animethemes.moe/op1.webm", audioUrl: null }])),
   });
 
 const anisongCandidate = { source: "anisongdb", id: 8355, name: "YOASOBI", slug: null };
@@ -120,6 +121,7 @@ describe("artist import request validation", () => {
 describe("artist import clip filtering", () => {
   it("drops a theme's URL and reports clipBlocked when the setting excludes its host", async () => {
     mocks.getClipSource.mockReturnValue("animethemes");
+    mocks.startLoads.mockImplementation((ids: number[]) => new Map(ids.map((id) => [id, matchIndex({})])));
     const result = await importArtist({ candidate: anisongCandidate }) as { animeGroups: { themes: unknown[] }[] };
     expect(result.animeGroups[0]!.themes).toEqual([expect.objectContaining({
       videoUrl: null,
@@ -135,6 +137,13 @@ describe("artist import clip filtering", () => {
       videoUrl: "https://naedist.animemusicquiz.com/fast.webm",
       clipBlocked: false,
     })]);
+  });
+
+  it.each(["animethemesFirst", "animethemes"])("takes the AnimeThemes clip of a song it has under %s", async (source) => {
+    mocks.getClipSource.mockReturnValue(source);
+    mocks.startLoads.mockImplementation((ids: number[]) => new Map(ids.map((id) => [id, matchIndex({ kaibutsu: 9139 })])));
+    const result = await importArtist({ candidate: anisongCandidate }) as { animeGroups: { themes: unknown[] }[] };
+    expect(result.animeGroups[0]!.themes).toEqual([expect.objectContaining({ videoUrl: "https://v.animethemes.moe/op1.webm", clipBlocked: false })]);
   });
 });
 

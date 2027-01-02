@@ -1,9 +1,9 @@
 import { createAnimeMetadataResolver } from "../../utils/animeMetadata.ts";
 import { getCardsBySongIds } from "../../utils/cards.ts";
-import { filterClipUrls } from "../../utils/clipSource.ts";
+import { filterClipUrls, preferredProvider } from "../../utils/clipSource.ts";
 import { getOrCreateArtist, setAnimeAnimethemesSlug, upsertAnime, upsertSong } from "../../utils/lookup.ts";
 import { getClipSource, getThemesOnly } from "../../utils/mediaLibrary.ts";
-import { findThemeMatch, isMissingAnimeThemesMatch, loadAnimeThemesMatchIndex, matchLinkSlugs } from "../../utils/themeSource.ts";
+import { findThemeMatch, isMissingAnimeThemesMatch, loadAnimeThemesMatchIndex, matchLinkSlugs, preferredClips } from "../../utils/themeSource.ts";
 import { saveAnimeCoverInBackground } from "../../utils/animeCoverSave.ts";
 import { slotTakenBy } from "../../utils/themeHistoryPick.ts";
 import { assertOnline } from "../../utils/networkMode.ts";
@@ -63,11 +63,15 @@ export default defineEventHandler(async (event) => {
   // A known match settles eligibility, but can still lack the page slugs.
   const needsMatch = !existingCard && songRow.animethemesThemeId === null;
   const needsLinks = !animeRow.animethemesSlug || !songRow.animethemesVideoSlug;
+  const clipSource = getClipSource();
+  const needsClips = !existingCard && preferredProvider(clipSource) === "animethemes";
+  let clips = { videoUrl: body.videoUrl ?? null, audioUrl: body.audioUrl ?? null };
   let noAnimethemesMatch = false;
-  if (needsMatch || needsLinks) {
+  if (needsMatch || needsLinks || needsClips) {
     const index = await loadAnimeThemesMatchIndex(animeRow.aniListId);
     const matchedThemeId = songRow.animethemesThemeId
       ?? findThemeMatch(index, body.songTitle ?? null, body.themeSlot) ?? findThemeMatch(index, songRow.title, body.themeSlot);
+    clips = preferredClips(index, { animethemesThemeId: matchedThemeId, songTitle: body.songTitle ?? songRow.title, themeSlot: body.themeSlot }, clips, clipSource);
     const slugs = matchLinkSlugs(index, matchedThemeId);
     setAnimeAnimethemesSlug(animeRow.id, slugs.animethemesSlug);
     if (matchedThemeId !== null && index.status === "ok") songRow = upsertWith(matchedThemeId, slugs.animethemesVideoSlug);
@@ -79,7 +83,7 @@ export default defineEventHandler(async (event) => {
 
   // Re-filter rather than trust the request body: the client just echoes back
   // a search result, and the setting can have changed since that search ran.
-  const { videoUrl, audioUrl } = filterClipUrls(body.videoUrl ?? null, body.audioUrl ?? null, getClipSource());
+  const { videoUrl, audioUrl } = filterClipUrls(clips.videoUrl, clips.audioUrl, clipSource);
 
   return {
     songId: songRow.id,

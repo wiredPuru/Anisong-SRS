@@ -4,7 +4,7 @@ import { pickSongs, type SongChoice } from "./songVersions.ts";
 import { db } from "../db/client.ts";
 import { card } from "../db/schema.ts";
 import { cardExistsForSong, createCard, getCardsBySongIds } from "./cards.ts";
-import { filterClipUrls } from "./clipSource.ts";
+import { filterClipUrls, preferredProvider } from "./clipSource.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { getClipSource, getIncludeInsertSongs, getThemesOnly } from "./mediaLibrary.ts";
 import { isMissingAnimeThemesMatch, resolveThemes } from "./themeSource.ts";
@@ -56,13 +56,14 @@ export async function importAnimeThemes(
     }
   }
 
+  const clipSource = getClipSource();
   const resolved = await resolveThemes({
     aniListId,
     malId,
     includeInserts,
     requireAll,
+    prefer: preferredProvider(clipSource),
   });
-  const clipSource = getClipSource();
   const themesOnly = getThemesOnly();
 
   const animeRow = upsertAnime({

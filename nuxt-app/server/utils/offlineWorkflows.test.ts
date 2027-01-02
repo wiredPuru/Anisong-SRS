@@ -49,7 +49,7 @@ function seed(aniListId: number, coverImageUrl?: string) {
 }
 
 const index: AnimeThemesMatchIndex = {
-  status: "ok", animethemesId: 1, animethemesSlug: "saved", byTitle: new Map(), videoSlugByThemeId: new Map(),
+  status: "ok", animethemesId: 1, animethemesSlug: "saved", byTitle: new Map(), videoSlugByThemeId: new Map(), clipsByThemeId: new Map(),
 };
 const candidates = [1, 2].map((id) => ({ animeId: id, aniListId: id, songId: id, songTitle: "Song", themeSlot: "OP1" }));
 
