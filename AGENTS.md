@@ -218,7 +218,7 @@ checks do not make the Blueprint unusable.
   needs `yt-dlp` and `ffmpeg`; videos go in `party-videos` beside the database.
   Starting the online join link from the host panel (feature 145) needs `cloudflared`.
   A `party-domain.json` beside the database (`{ "hostname": "example.online", "tunnel": "gaq-party" }`)
-  makes that link the host's own domain through a named Cloudflare tunnel, instead of a new address each time.
+  makes that link the host's own domain through a named Cloudflare tunnel, instead of a new address each time. "Temporary link" on the host panel still gives a new address when asked.
 - Party lab (after `bun run build`): `bun run party:lab` - a test party on one
   screen at `http://127.0.0.1:4200` (feature 155): the display, the host panel,
   and up to 20 phones or bots, each on its own port (4201-4229,

@@ -42,6 +42,15 @@ describe("createPartyTunnel", () => {
     expect(tunnel.status().status).toBe("on");
   });
 
+  it("asks for a temporary address only when told to", async () => {
+    const { tunnel, launch } = setup();
+    await tunnel.start();
+    expect(launch).toHaveBeenLastCalledWith(false);
+    await tunnel.stop();
+    await tunnel.start(true);
+    expect(launch).toHaveBeenLastCalledWith(true);
+  });
+
   it("stops its own tunnel at once, even with a check under way", async () => {
     const { world, tunnel, children, stopOutside } = setup();
     await tunnel.start();

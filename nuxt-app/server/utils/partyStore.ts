@@ -142,7 +142,7 @@ const playerPort = Number(process.env.GAQ_PARTY_PLAYER_PORT || 4003);
 const domain = loadPartyDomain();
 const tunnel = createPartyTunnel({
   find: () => findQuickTunnel(playerPort, domain),
-  launch: () => launchQuickTunnel(playerPort, domain),
+  launch: (temporary) => launchQuickTunnel(playerPort, temporary ? null : domain),
   stopOutside: stopQuickTunnel,
   watching: () => listeners.size > 0,
   onChange: () => listeners.forEach((listener) => listener(state)),
@@ -150,9 +150,9 @@ const tunnel = createPartyTunnel({
 // Players must not be able to join, or the link stay open, once the party is over.
 if (process.env.GAQ_PARTY === "1") process.on("exit", () => tunnel.kill());
 
-export function startPartyTunnel(): Promise<void> {
+export function startPartyTunnel(temporary = false): Promise<void> {
   assertOnline();
-  return tunnel.start();
+  return tunnel.start(temporary);
 }
 
 export function stopPartyTunnel(): Promise<void> {

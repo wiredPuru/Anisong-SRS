@@ -72,6 +72,7 @@ const SECTION_OF: Readonly<Record<string, MoreOptionsSectionId>> = {
   scoreboard: "scoreboard",
   joinInfo: "scoreboard",
   tunnel: "scoreboard",
+  temporaryTunnel: "scoreboard",
   "panel-scoreboard": "scoreboard",
   "panel-rules": "scoreboard",
   "panel-points": "scoreboard",

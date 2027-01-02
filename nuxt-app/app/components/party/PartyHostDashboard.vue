@@ -289,6 +289,7 @@ function runCommand(command: PartyPaletteCommand) {
   else if (command.local === "looting") lootingOpen.value = true;
   else if (command.local === "teamEvent") teamEventOpen.value = true;
   else if (command.local === "tunnel" && state.value) onlineLink.toggle(state.value);
+  else if (command.local === "temporaryTunnel") void onlineLink.start(true);
   else if (command.local === "exportSession") downloadSession();
   else if (command.local === "saveSession") void sessionSave.save();
   else if (command.run && state.value) {

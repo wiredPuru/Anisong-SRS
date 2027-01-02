@@ -3416,6 +3416,8 @@ amount that sets its share of the songs, in and outside the library. No
     since every start gives a new link, and closes at once. A link started here ends with the
     party server; one already running is found, shown, and can be stopped too, but is not
     closed on the way out. Never started on its own.
+    2027-01-01: with a domain set up, the control offers "Use my domain" and "Temporary link" (a new trycloudflare.com address, also in More
+    options and Shift+P); `POST .../tunnel` takes `{ temporary: true }`.
 
 146. **Party song popularity** - done 2026-12-26. Endless playlists have a Song popularity
     choice (`PartyEndless.popularity`, saved with a setup): Any, Liked (in 20+ AnimeThemes

@@ -1,9 +1,19 @@
 <script setup lang="ts">
 import type { PartyJoinInfo } from "~/composables/usePartyDisplay";
 import type { PartyHostCommand, PartyHostState } from "~/composables/usePartyHost";
+import { isTemporaryLink } from "~/utils/partyOnlineLink";
 
-defineProps<{ state: PartyHostState }>();
+const props = defineProps<{ state: PartyHostState }>();
 const emit = defineEmits<{ command: [command: PartyHostCommand] }>();
+
+const linkHint = computed(() => {
+  const { status, own, domain } = props.state.tunnel;
+  if (status === "on" && !own) return "This link was started outside the host panel, so it stays open until you stop it.";
+  const closes = "The online link works from anywhere. It closes when you stop it or when the party server stops";
+  if (!domain) return `${closes}, and each start gives a new link.`;
+  if (status === "off") return `${closes}. Your domain keeps the same address; a temporary link is a new one each time.`;
+  return isTemporaryLink(props.state.onlineUrl) ? `${closes}, and this address won't work again after that.` : `${closes}.`;
+});
 
 const info = ref<PartyJoinInfo | null>(null);
 const error = ref<string | null>(null);
@@ -22,9 +32,7 @@ onMounted(async () => {
     <h2 id="join-title" class="join-title">Players join at</h2>
     <PartyOnlineControl :state="state" class="join-online" />
     <p class="hint">
-      {{ state.tunnel.status === "on" && !state.tunnel.own
-        ? "This link was started outside the host panel, so it stays open until you stop it."
-        : "The online link works from anywhere. It closes when you stop it or when the party server stops" + (state.tunnel.domain ? "." : ", and each start gives a new link.") }}
+      {{ linkHint }}
     </p>
     <template v-if="info">
       <ul v-if="info.urls.length" class="urls">

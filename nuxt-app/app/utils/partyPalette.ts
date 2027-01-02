@@ -16,7 +16,7 @@ export type PaletteGroup = "Playback" | "Screen" | "Players" | "Round" | "Show" 
 export type PaletteKind = "toggle" | "action" | "jump";
 export type HostTab = "round" | "screen" | "players" | "game" | "themes" | "layout";
 /** Commands the dashboard handles itself, with no server command. */
-export type PaletteLocalId = "addToDeck" | "help" | "ambient" | "exportSession" | "saveSession" | "pastSessions" | "library" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "phone";
+export type PaletteLocalId = "addToDeck" | "help" | "ambient" | "exportSession" | "saveSession" | "pastSessions" | "library" | "videos" | "setLists" | "looting" | "teamEvent" | "tunnel" | "temporaryTunnel" | "phone";
 
 /** Page state the palette reads that is not in the party state. */
 export interface PaletteLocal {
@@ -281,6 +281,15 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
     kind: "toggle",
     local: "tunnel",
     state: (host) => Boolean(host) && host.tunnel.status !== "off",
+  },
+  {
+    id: "temporaryTunnel",
+    title: "Temporary online link",
+    group: "Players",
+    keywords: ["cloudflare", "tunnel", "trycloudflare", "without my domain", "quick"],
+    kind: "action",
+    local: "temporaryTunnel",
+    available: (host) => (host.tunnel.status !== "off" ? "Stop the online link first" : null),
   },
   {
     id: "addToDeck",

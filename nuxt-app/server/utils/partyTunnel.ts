@@ -21,7 +21,8 @@ export interface PartyTunnelStatus {
 
 interface PartyTunnelOptions {
   find(): Promise<QuickTunnel | null>;
-  launch(): ChildProcess;
+  /** `temporary` asks for a new address even when the host has a domain. */
+  launch(temporary: boolean): ChildProcess;
   /** Stops a tunnel this server did not start; false when it could not. */
   stopOutside(tunnel: QuickTunnel): Promise<boolean>;
   /** Whether anyone is looking, so there is a reason to keep checking. */
@@ -120,7 +121,7 @@ export function createPartyTunnel(options: PartyTunnelOptions) {
       if (!timer) timer = setTimeout(() => void check(), 0);
     },
     /** Does nothing when a link is already up or on its way. */
-    async start(): Promise<void> {
+    async start(temporary = false): Promise<void> {
       if (starting || found) return;
       starting = true;
       readyChecks = 0;
@@ -137,7 +138,7 @@ export function createPartyTunnel(options: PartyTunnelOptions) {
       }
       // One of ours that stopped answering would otherwise be left behind.
       killChild();
-      child = options.launch();
+      child = options.launch(temporary);
       follow(child);
       deadline = setTimeout(() => fail("Cloudflare did not answer. Check the internet connection and try again."), TUNNEL_START_TIMEOUT_MS);
       schedule();
