@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { importAnimeBatch, type ImportBatchProgress, type ImportBatchResult, type ImportOneResult } from "~/utils/importAnimeBatch";
-import { LIST_THEME_TYPES, startingSongChoice, summarizeListImport, toggleThemeType, type ListDeck, type ListSongChoice, type ShowState } from "~/utils/listImport";
+import { LIST_THEME_TYPES, startingSongChoice, summarizeListImport, toggleSongKind, type ListDeck, type ListSongChoice, type ShowState } from "~/utils/listImport";
 
 // Imports a user's Completed shows: all of them, the ticked ones, or songs
 // picked by hand from a single show. Opened from Cards and from Decks.
@@ -196,7 +196,7 @@ onUnmounted(() => {
                 class="kind"
                 :class="{ on: choice.themeTypes.includes(kind.type) }"
                 :aria-pressed="choice.themeTypes.includes(kind.type)"
-                @click="choice.themeTypes = toggleThemeType(choice.themeTypes, kind.type)"
+                @click="choice.themeTypes = toggleSongKind(choice.themeTypes, kind.type)"
               >
                 {{ kind.label }}
               </button>

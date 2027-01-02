@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ImportBatchResult } from "./importAnimeBatch";
-import { showNote, startingSongChoice, summarizeListImport, toggleThemeType } from "./listImport";
+import { showNote, startingSongChoice, summarizeListImport, toggleSongKind } from "./listImport";
 
 it("starts with inserts only when imports already include them", () => {
   expect(startingSongChoice(false).themeTypes).toEqual(["OP", "ED"]);
@@ -8,9 +8,9 @@ it("starts with inserts only when imports already include them", () => {
 });
 
 it("ticks and unticks a kind, keeping the usual order", () => {
-  expect(toggleThemeType(["ED"], "OP")).toEqual(["OP", "ED"]);
-  expect(toggleThemeType(["OP", "ED", "IN"], "ED")).toEqual(["OP", "IN"]);
-  expect(toggleThemeType(["OP"], "OP")).toEqual([]);
+  expect(toggleSongKind(["ED"], "OP")).toEqual(["OP", "ED"]);
+  expect(toggleSongKind(["OP", "ED", "IN"], "ED")).toEqual(["OP", "IN"]);
+  expect(toggleSongKind(["OP"], "OP")).toEqual([]);
 });
 
 describe("showNote", () => {

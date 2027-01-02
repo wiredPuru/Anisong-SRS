@@ -20,7 +20,7 @@ export function startingSongChoice(includeInsertSongs: boolean): ListSongChoice 
   return { themeTypes: includeInsertSongs ? ["OP", "ED", "IN"] : ["OP", "ED"], skipRepeats: true, skipVersions: true };
 }
 
-export function toggleThemeType(types: readonly ListThemeType[], type: ListThemeType): ListThemeType[] {
+export function toggleSongKind(types: readonly ListThemeType[], type: ListThemeType): ListThemeType[] {
   return LIST_THEME_TYPES.map((entry) => entry.type).filter((entry) => (entry === type ? !types.includes(entry) : types.includes(entry)));
 }
 
