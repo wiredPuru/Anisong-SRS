@@ -2568,11 +2568,18 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(320px, 80vw);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   transition: opacity 0.15s ease;
+  z-index: 5;
+}
+
+.state > .study-new-btn,
+.state > .history-actions {
+  margin-top: 10px;
 }
 
 .history-actions {
