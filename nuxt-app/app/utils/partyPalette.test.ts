@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PartyHostState } from "~/composables/usePartyHost";
 import { buildHostAction, hostActionById, type HostActionContext } from "./partyHostActions";
+import { FULL_PIXELATE } from "./partyEffectOptions";
 import { NEEDS_GAME, PARTY_PALETTE_COMMANDS, commandStatus, isPaletteShortcut, paletteCommandById, type PartyPaletteCommand } from "./partyPalette";
 import { sampleHostState } from "./testing/partyHostState";
 
@@ -162,7 +163,7 @@ describe("run", () => {
   it("sends the same command as the pixelate hotkey", () => {
     const state = sampleHostState();
     expect(command("pixelate").run?.(state, context())).toEqual(buildHostAction(hostActionById("pixelate"), state, context()));
-    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: 77 } });
+    expect(command("pixelate").run?.(state, context())).toMatchObject({ effects: { pixelate: FULL_PIXELATE } });
   });
 
   it("keeps the current effects for every song, and stops", () => {

@@ -772,7 +772,7 @@ const PICTURES: readonly PartyPicture[] = ["video", "bubbles", "music"];
 // The client keeps matching values in app/utils/partyEffectOptions.ts.
 export const BLUR_MAX = 100;
 const PIXELATE_MIN = 4;
-export const PIXELATE_MAX = 77;
+export const PIXELATE_MAX = 96;
 const FULL_EFFECTS = { blur: BLUR_MAX, pixelate: PIXELATE_MAX };
 const DECAY_MIN_S = 5;
 const DECAY_MAX_S = 120;

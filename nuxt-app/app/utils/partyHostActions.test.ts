@@ -131,7 +131,8 @@ describe("effect strength arrows", () => {
 
   it("steps whichever effect is on, stopping at full", () => {
     expect(run("effectsDown", withEffects({ pixelate: 64 }))).toMatchObject({ target: "current", effects: { pixelate: 48, blur: 0 } });
-    expect(run("effectsUp", withEffects({ pixelate: 77 }))).toMatchObject({ once: true, effects: { pixelate: 77 } });
+    expect(run("effectsUp", withEffects({ pixelate: 77 }))).toMatchObject({ once: true, effects: { pixelate: FULL_PIXELATE } });
+    expect(run("effectsUp", withEffects({ pixelate: FULL_PIXELATE }))).toMatchObject({ effects: { pixelate: FULL_PIXELATE } });
   });
 
   it("does nothing with no effect on, unless the arrows just took one to off", () => {

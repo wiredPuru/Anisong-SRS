@@ -3519,7 +3519,7 @@ amount that sets its share of the songs, in and outside the library. No
     - **Queue:** Clear queue removes every song still to come (`queueClear`), and endless builds new
       ones; changing endless settings mid-game replaces the endless songs still to come. "Downloaded
       clips only" sits in Endless filters.
-    - **Also:** pixelate's top level is 77 (was 64); a quiet live connection reconnects after 15
+    - **Also:** pixelate's top level is 96 (64 at first, then 77); a quiet live connection reconnects after 15
       seconds and covers are keyed by song, against stuck song info; Rules moved into Settings >
       Screen, with a text size for the display (`rulesSize`, 40 to 150%); the header's Display and Player page links, the phone's "Song x of y" and the
       15-second timer action are gone (Settings keeps its timer).
