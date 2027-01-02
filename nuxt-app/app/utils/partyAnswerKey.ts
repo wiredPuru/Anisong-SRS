@@ -27,6 +27,9 @@ export function currentAnswer(answers: readonly VideoKeyAnswer[], seconds: numbe
   return answers.findIndex((answer) => seconds < answer.end);
 }
 
+/** Where the question an answer belongs to starts: once the answer before it is off the screen. */
+export const questionStart = (answers: readonly VideoKeyAnswer[], index: number): number => answers[index - 1]?.end ?? 0;
+
 export const answerTitle = ({ anime, song }: VideoKeyAnswer): string => anime ?? song ?? "";
 
 /** The line under the title: which theme, the song and the artist, as far as the video shows them. */

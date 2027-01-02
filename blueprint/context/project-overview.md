@@ -3491,6 +3491,8 @@ amount that sets its share of the songs, in and outside the library. No
     good to about 2 seconds. A new video is read once it is saved, one video at a time; "Make an
     answer key" reads one saved earlier. Kept in `<id>.answers`; a reading without times still
     makes set lists. `GET`/`POST /api/party/host/videos/answers`.
+    2027-01-02: "To display" on a row moves the display to the start of that question, and "Move display here" on the host's copy moves it to the exact
+    spot the copy is at, after which the copy follows the display again. Both are the ordinary `seek` command.
     The host's copy can also stay a set number of seconds ahead of the display (0-120, kept in that
     browser, `usePartyCopyAhead`), following its play, pause and jumps, for a quiz without a key.
     Same day: on a video, everyone who just answered waits before buzzing again (`points.other.cooldown`,

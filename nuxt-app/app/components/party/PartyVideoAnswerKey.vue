@@ -5,7 +5,7 @@ import type { VideoKeyAnswer, VideoReadProgress } from "~/utils/partyAnswerKey";
 // The answers a YouTube video is about to show, for the host alone. It follows
 // the display, not the host's own copy.
 const props = defineProps<{ state: PartyHostState; token: string }>();
-const emit = defineEmits<{ peek: [seconds: number] }>();
+const emit = defineEmits<{ peek: [seconds: number]; move: [seconds: number] }>();
 
 const TICK_MS = 200;
 const POLL_MS = 2000;
@@ -99,13 +99,23 @@ onBeforeUnmount(() => {
         <p v-else class="key-soft">No more answers in this video.</p>
       </div>
       <ol ref="list" class="key-list" tabindex="0" aria-label="All answers">
-        <li v-for="(answer, i) in answers" :key="i">
-          <button type="button" class="key-row" :class="{ on: i === at, past: at < 0 || i < at }" :aria-current="i === at" title="Show this in your copy" @click="emit('peek', answer.start)">
+        <li v-for="(answer, i) in answers" :key="i" class="key-item" :class="{ on: i === at, past: at < 0 || i < at }">
+          <button type="button" class="key-row" :aria-current="i === at" title="Show this in your copy" @click="emit('peek', answer.start)">
             <span class="key-time">{{ clockLabel(answer.start) }}</span>
             <span class="key-text">
               <span class="key-anime">{{ answerTitle(answer) }}</span>
               <span class="key-soft">{{ answerDetails(answer) }}</span>
             </span>
+          </button>
+          <button
+            type="button"
+            class="key-move"
+            :disabled="!report"
+            title="Move everyone's screen to the start of this question"
+            :aria-label="`Move the display to the question for ${answerTitle(answer)}`"
+            @click="emit('move', questionStart(answers, i))"
+          >
+            To display
           </button>
         </li>
       </ol>
@@ -184,10 +194,17 @@ onBeforeUnmount(() => {
   list-style: none;
 }
 
+.key-item {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+
 .key-row {
   display: flex;
+  flex: 1;
   gap: 10px;
-  width: 100%;
+  min-width: 0;
   padding: 6px 12px;
   border: 0;
   background: transparent;
@@ -197,16 +214,38 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.key-row:hover {
+.key-item:hover {
   background: var(--surface-raised);
 }
 
-.key-row.on {
+.key-item.on {
   background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
-.key-row.past:not(:hover) {
+.key-item.past:not(:hover) {
   opacity: 0.6;
+}
+
+.key-move {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.key-move:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.key-move:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .key-time {

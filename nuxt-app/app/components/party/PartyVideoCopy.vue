@@ -3,9 +3,9 @@ import type { PartyHostState } from "~/composables/usePartyHost";
 
 // The host's private copy of a YouTube video. It follows the display, or stays a
 // set number of seconds ahead of it, until one of its own controls is used, then
-// runs on its own until Sync. Nothing here
-// is sent to the display.
+// runs on its own until Sync. Only "Move display here" reaches the display.
 const props = defineProps<{ state: PartyHostState; token: string }>();
+const emit = defineEmits<{ move: [seconds: number] }>();
 
 const JUMPS = [-10, -5, 5, 10];
 const TICK_MS = 200;
@@ -82,6 +82,13 @@ function sync() {
   follow();
 }
 
+// It keeps showing this spot until the display reports from there.
+function moveDisplay() {
+  emit("move", Math.round(time.value * 10) / 10);
+  fast.value = false;
+  synced.value = true;
+}
+
 function stayAhead(seconds: number) {
   setAhead(seconds);
   sync();
@@ -132,6 +139,16 @@ onBeforeUnmount(() => {
         Your copy
         <span v-if="shown && !failed" class="copy-status" :class="{ off: !synced }" role="status">{{ status }}</span>
       </p>
+      <button
+        v-if="shown && !failed && !synced"
+        type="button"
+        class="copy-btn copy-sync"
+        :disabled="!report || gap === 0"
+        title="Move everyone's screen to where your copy is"
+        @click="moveDisplay"
+      >
+        Move display here
+      </button>
       <button v-if="shown && !failed" type="button" class="copy-btn copy-sync" :disabled="synced || !report" @click="sync">Sync</button>
       <button type="button" class="copy-btn" :aria-expanded="shown" @click="toggle">{{ shown ? "Hide" : "Show" }}</button>
     </div>
@@ -203,6 +220,10 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.copy-head {
+  flex-wrap: wrap;
 }
 
 .copy-title {
