@@ -16,7 +16,7 @@ export function teamSizes(players: number, perTeam: number): number[] {
   return sizes.length > 1 ? sizes : [Math.ceil(players / 2), Math.floor(players / 2)];
 }
 
-function shuffled<T>(items: readonly T[], random: () => number): T[] {
+export function shuffled<T>(items: readonly T[], random: () => number): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));

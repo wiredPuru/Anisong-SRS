@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { forLibrary } from "~/utils/endlessDifficulties";
 import { describePreset, toPresetSettings, type EndlessPreset, type EndlessPresetSettings } from "~/utils/endlessPresets";
-import { lootCollected, lootHeadline, lootSettings } from "~/utils/partyLootHeadline";
+import { lootCollected, lootHeadline, lootSettings, quizShareNote, quizShares } from "~/utils/partyLootHeadline";
 import { clockLabel } from "~/utils/partyVideoCopy";
 import { countActiveFilters, readStoredFilters, type StudyFilters } from "~/utils/studyFilters";
 import type { PartyLootRound } from "~/composables/usePartyLootRound";
@@ -29,7 +29,7 @@ const FIELDS = [
   { key: "bonus", label: "Bonus for your own card", min: 0, max: 100 },
 ] as const;
 
-const numbers = reactive({ titles: 60, towers: 3, carry: 5, seconds: 90, bonus: 1 });
+const numbers = reactive({ titles: 60, towers: 3, carry: 5, seconds: 90, bonus: 1, quiz: 0 });
 const source = ref<Source>("all");
 const deck = ref<PartyNewGameDeck | null>(null);
 const difficulties = ref<EndlessPresetSettings["difficulties"]>(null);
@@ -78,7 +78,7 @@ async function load() {
   loadError.value = false;
   try {
     const { setup, deck: savedDeck } = await props.loot.loadSetup();
-    for (const { key } of FIELDS) numbers[key] = setup[key];
+    for (const key of Object.keys(numbers) as (keyof typeof numbers)[]) numbers[key] = setup[key];
     showSongs(setup.songs, savedDeck);
     loaded.value = true;
   } catch {
@@ -89,7 +89,7 @@ watch(() => props.open, (open) => {
   if (open && !loaded.value) void load();
 }, { immediate: true });
 
-function setNumber(key: keyof typeof numbers, input: HTMLInputElement) {
+function setNumber(key: (typeof FIELDS)[number]["key"], input: HTMLInputElement) {
   const { min, max } = FIELDS.find((field) => field.key === key)!;
   const value = Math.round(Number(input.value));
   if (input.value.trim() && Number.isFinite(value)) numbers[key] = Math.min(max, Math.max(min, value));
@@ -123,11 +123,13 @@ watch(() => props.status === null, (none) => {
 });
 
 async function startQuiz() {
-  if (await send({ op: "quiz" })) emit("close");
+  if (await send({ op: "quiz", size: numbers.quiz })) emit("close");
 }
 
 const players = computed(() => [...(round.value?.players ?? [])].sort((a, b) => b.bag.length - a.bag.length || a.name.localeCompare(b.name)));
 const collected = computed(() => lootCollected(round.value));
+/** Everyone's bag if they all fill up, as far as the songs on the map go. */
+const fullBags = computed(() => quizShares(numbers.titles, Array.from({ length: props.playerCount }, () => numbers.carry)));
 </script>
 
 <template>
@@ -147,6 +149,8 @@ const collected = computed(() => lootCollected(round.value));
         </div>
         <p class="note">Each card is a whole series, and its song can come from any season. More songs make a bigger map.</p>
         <p class="note">{{ towerNote }}</p>
+        <PartyLootQuizSize v-model="numbers.quiz" />
+        <p v-if="numbers.quiz && fullBags.length" class="note">If everyone fills their bag: {{ quizShareNote(numbers.quiz, fullBags) }}</p>
         <p v-if="playerCount > 0" class="note">
           {{ playerCount }} player{{ playerCount === 1 ? "" : "s" }} can collect up to {{ Math.min(numbers.titles, playerCount * numbers.carry) }} songs in all.
         </p>
@@ -209,8 +213,12 @@ const collected = computed(() => lootCollected(round.value));
       </div>
       <p v-if="loaded" class="note">{{ lootSettings(numbers) }}</p>
 
+      <template v-if="status.phase === 'over' && collected">
+        <PartyLootQuizSize v-model="numbers.quiz" />
+        <p class="note">{{ quizShareNote(numbers.quiz, players.map(({ bag }) => bag.length)) }}</p>
+      </template>
       <p v-if="status.phase === 'over'" class="note">
-        {{ collected ? "The collected songs play next, in random order. Any song still waiting in the queue is removed, and an endless playlist carries on afterwards." : "Nobody collected a song, so there is no quiz to play." }}
+        {{ collected ? "They play next, in random order. Any song still waiting in the queue is removed, and an endless playlist carries on afterwards." : "Nobody collected a song, so there is no quiz to play." }}
       </p>
       <p v-if="!players.length" class="note">Nobody is in the box yet. Phones drop in by themselves.</p>
       <ul v-else class="players">

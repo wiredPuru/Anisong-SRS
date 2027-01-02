@@ -1,6 +1,7 @@
 import { terrainLook, type LootTerrain } from "../../shared/lootTerrain.ts";
 import type { PartyLootPhase, PartyLootStatus, PartyQueueItem } from "./partyGame.ts";
 import type { LootSetup } from "./partyLootSetup.ts";
+import { evenShare } from "./partyLootPick.ts";
 import { findLootSongs } from "./partyLootSongs.ts";
 import {
   bagOf, cardsAround, cardsLeft, createLootWorld, dropCard, keepWalkers, listWalkers, LOOT_SPEED, scatterCards, takeCard, walkTo,
@@ -153,8 +154,8 @@ export function closeLoot(): void {
   if (getPartyState().loot) setPartyLoot(null);
 }
 
-/** Turns what everyone collected into the queue and plays it; false while there is nothing to play. */
-export function startLootQuiz(): boolean {
+/** Turns what everyone collected into the queue and plays it, or an even share of it when the quiz has a size; false while there is nothing to play. */
+export function startLootQuiz(quiz?: number): boolean {
   const open = openBox();
   if (open?.status.phase !== "over") return false;
   const { world, songs, setup } = open.box;
@@ -162,8 +163,11 @@ export function startLootQuiz(): boolean {
     holder === null ? [] : [{ ...songs[id]!, loot: { playerId: holder, bonus: setup.bonus } }],
   );
   if (!collected.length) return false;
+  const limit = quiz ?? setup.quiz;
+  if (limit !== setup.quiz) storeLootSetup({ ...setup, quiz: limit });
+  const bags = [...new Set(collected.map(({ loot }) => loot.playerId))].map((id) => collected.filter(({ loot }) => loot.playerId === id));
   box = null;
-  playLootedSongs(collected);
+  playLootedSongs(limit > 0 && limit < collected.length ? evenShare(bags, limit) : collected);
   return true;
 }
 

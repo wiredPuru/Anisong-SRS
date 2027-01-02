@@ -1,9 +1,9 @@
 import { closeLoot, finishLoot, openLoot, startLoot, startLootQuiz } from "../../../utils/partyLoot.ts";
-import { parseLootSetup } from "../../../utils/partyLootSetup.ts";
+import { parseLootSetup, parseQuizSize } from "../../../utils/partyLootSetup.ts";
 
-/** Runs a looting round. `open` takes the setup to use, or repeats the last one. */
+/** Runs a looting round. `open` takes the setup to use, or repeats the last one; `quiz` can take a size of its own. */
 export default defineEventHandler(async (event) => {
-  const { op, setup } = ((await readBody(event)) ?? {}) as { op?: unknown; setup?: unknown };
+  const { op, setup, size } = ((await readBody(event)) ?? {}) as { op?: unknown; setup?: unknown; size?: unknown };
   switch (op) {
     case "open": {
       const parsed = setup === undefined ? undefined : parseLootSetup(setup);
@@ -17,9 +17,12 @@ export default defineEventHandler(async (event) => {
     case "finish":
       finishLoot();
       break;
-    case "quiz":
-      if (!startLootQuiz()) throw createError({ statusCode: 409, statusMessage: "Nobody has collected a song to play yet." });
+    case "quiz": {
+      const quiz = size === undefined ? undefined : parseQuizSize(size);
+      if (quiz === null) throw createError({ statusCode: 400, statusMessage: "size must be a number" });
+      if (!startLootQuiz(quiz)) throw createError({ statusCode: 409, statusMessage: "Nobody has collected a song to play yet." });
       break;
+    }
     case "end":
       closeLoot();
       break;

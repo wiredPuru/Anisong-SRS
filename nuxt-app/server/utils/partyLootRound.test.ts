@@ -7,11 +7,12 @@ const game = vi.hoisted(() => ({
   loot: null as unknown,
   scoreboard: { players: [{ id: 1, name: "Mika" }, { id: 2, name: "Ren" }] },
 }));
+const stored = vi.hoisted(() => [] as LootSetup[]);
 const quizzes = vi.hoisted(() => [] as PartyQueueItem[][]);
 const finds = vi.hoisted(() => [] as { found: (total: number) => boolean; give: (found: ReturnType<typeof songs>) => void; fail: (error: Error) => void }[]);
 
 vi.mock("./partyStore.ts", () => ({ getPartyState: () => game, setPartyLoot: (status: unknown) => (game.loot = status), playLootedSongs: (songs: PartyQueueItem[]) => quizzes.push(songs) }));
-vi.mock("./partySettingsStore.ts", () => ({ loadLootSetup: () => DEFAULT_LOOT_SETUP, storeLootSetup: () => {} }));
+vi.mock("./partySettingsStore.ts", () => ({ loadLootSetup: () => DEFAULT_LOOT_SETUP, storeLootSetup: (setup: LootSetup) => stored.push(setup) }));
 vi.mock("./partyLootSongs.ts", () => ({
   findLootSongs: (_setup: LootSetup, found: (total: number) => boolean) => new Promise((give, fail) => finds.push({ found, give, fail })),
 }));
@@ -149,6 +150,21 @@ describe("a looting round", () => {
     expect(startLootQuiz()).toBe(true);
     expect(quizzes.at(-1)).toMatchObject([{ cardId: 0, loot: { playerId: 1, bonus: 1 } }, { cardId: 2, loot: { playerId: 2, bonus: 1 } }]);
     expect([lootBags(), startLootQuiz()]).toEqual([null, false]);
+  });
+
+  it("plays only as many as asked, one from each player first, and remembers the size", async () => {
+    await filled("Alpha", "Beta", "Gamma");
+    startLoot();
+    await reach(1, 0);
+    step(1, { take: 0 });
+    await reach(1, 1);
+    step(1, { take: 1 });
+    await reach(2, 2);
+    step(2, { take: 2 });
+    finishLoot();
+    expect(startLootQuiz(2)).toBe(true);
+    expect(quizzes.at(-1)!.map((item) => item.loot!.playerId).sort()).toEqual([1, 2]);
+    expect(stored.at(-1)).toMatchObject({ quiz: 2 });
   });
 
   it("has no quiz when nobody collected anything, and keeps the box open", async () => {

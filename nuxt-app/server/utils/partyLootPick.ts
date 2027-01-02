@@ -1,6 +1,7 @@
 import { tickedTiers, type DifficultyWeights } from "./difficultyMix.ts";
 import { inBand, libraryTier, pickEndlessSongs, type EndlessCandidate, type PopularityCutoffs } from "./partyEndless.ts";
 import type { PartyQueueItem } from "./partyGame.ts";
+import { shuffled } from "./partyTeamDraw.ts";
 import type { ThemeMix } from "./themeMix.ts";
 
 type Song = Pick<PartyQueueItem, "cardId" | "aniListId" | "answer">;
@@ -79,4 +80,12 @@ export async function pickCatalogShows<T extends Song>(
     if (!onFound(picked.length) || done) break;
   }
   return picked;
+}
+
+/** At most `limit` songs, one from each bag in turn, so a small bag gives all it has and the rest share what is left. Which songs, and who gives the odd ones, is random. */
+export function evenShare<T>(bags: readonly (readonly T[])[], limit: number, random: () => number = Math.random): T[] {
+  const turns = shuffled(bags, random).map((bag) => shuffled(bag, random));
+  const longest = Math.max(0, ...turns.map((bag) => bag.length));
+  const inTurn = Array.from({ length: longest }, (_, at) => turns.flatMap((bag) => bag.slice(at, at + 1))).flat();
+  return inTurn.slice(0, limit);
 }

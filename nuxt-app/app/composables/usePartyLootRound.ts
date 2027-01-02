@@ -8,6 +8,7 @@ export interface LootSetup {
   carry: number;
   seconds: number;
   bonus: number;
+  quiz: number;
   songs: EndlessPresetSettings;
 }
 export interface LootBags {
@@ -59,7 +60,7 @@ export function usePartyLootRound(isOpen: () => boolean) {
     return { setup, deck };
   };
 
-  type LootRequest = { op: "open"; setup?: LootSetup } | { op: "start" | "finish" | "quiz" | "end" };
+  type LootRequest = { op: "open"; setup?: LootSetup } | { op: "quiz"; size: number } | { op: "start" | "finish" | "end" };
 
   /** Whether it went through. */
   async function send(body: LootRequest): Promise<boolean> {

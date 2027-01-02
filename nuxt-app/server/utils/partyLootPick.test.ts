@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_CUTOFFS, type EndlessCandidate } from "./partyEndless.ts";
-import { pickCatalogShows, pickLibraryShows } from "./partyLootPick.ts";
-import { DEFAULT_LOOT_SETUP, parseLootSetup } from "./partyLootSetup.ts";
+import { evenShare, pickCatalogShows, pickLibraryShows } from "./partyLootPick.ts";
+import { DEFAULT_LOOT_SETUP, parseLootSetup, parseQuizSize } from "./partyLootSetup.ts";
 import { EMPTY_ANSWER_FACTS } from "./partyAnswerFacts.ts";
 
 const POPULAR = 200_000;
@@ -101,12 +101,44 @@ describe("pickCatalogShows", () => {
   });
 });
 
+describe("evenShare", () => {
+  const bag = (owner: string, size: number) => Array.from({ length: size }, (_, n) => `${owner}${n}`);
+  const perOwner = (songs: string[]) => songs.reduce<Record<string, number>>((sums, song) => ({ ...sums, [song[0]!]: (sums[song[0]!] ?? 0) + 1 }), {});
+
+  it("takes the same number from everyone when it can", () => {
+    const picked = evenShare(["a", "b", "c", "d", "e"].map((owner) => bag(owner, 10)), 30);
+    expect(perOwner(picked)).toEqual({ a: 6, b: 6, c: 6, d: 6, e: 6 });
+    expect(new Set(picked).size).toBe(30);
+  });
+
+  it("plays all of a small bag and shares the rest between the others", () => {
+    expect(perOwner(evenShare([bag("a", 1), bag("b", 10), bag("c", 10)], 11))).toEqual({ a: 1, b: 5, c: 5 });
+  });
+
+  it("gives the odd songs to different players, and different songs, from one quiz to the next", () => {
+    const quizzes = Array.from({ length: 60 }, () => evenShare([bag("a", 4), bag("b", 4), bag("c", 4)], 4));
+    for (const picked of quizzes) expect(Object.values(perOwner(picked)).sort()).toEqual([1, 1, 2]);
+    expect(new Set(quizzes.map((picked) => Object.entries(perOwner(picked)).find(([, count]) => count === 2)![0])).size).toBe(3);
+    expect(new Set(quizzes.flat()).size).toBe(12);
+  });
+
+  it("gives what there is when more is asked for", () => {
+    expect(evenShare([bag("a", 2), []], 9)).toHaveLength(2);
+    expect(evenShare([], 5)).toEqual([]);
+  });
+});
+
 describe("parseLootSetup", () => {
   it("keeps a good setup and clamps its numbers", () => {
     expect(parseLootSetup(DEFAULT_LOOT_SETUP)).toEqual(DEFAULT_LOOT_SETUP);
     expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, towers: 99 })).toMatchObject({ towers: 40 });
     expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, towers: undefined })).toMatchObject({ towers: DEFAULT_LOOT_SETUP.towers });
     expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, titles: 9999, carry: 0, seconds: 1, bonus: -3 })).toMatchObject({ titles: 200, carry: 1, seconds: 15, bonus: 0 });
+  });
+
+  it("plays everything for a setup saved before the quiz had a size", () => {
+    expect(parseLootSetup({ ...DEFAULT_LOOT_SETUP, quiz: undefined })).toMatchObject({ quiz: 0 });
+    expect([parseQuizSize(30), parseQuizSize(-4), parseQuizSize(999), parseQuizSize("30"), parseQuizSize(NaN)]).toEqual([30, 0, 200, null, null]);
   });
 
   it("still reads a setup saved when looting had its own music player choice", () => {

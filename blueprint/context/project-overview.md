@@ -3617,6 +3617,8 @@ amount that sets its share of the songs, in and outside the library. No
     - **158f. Terrain** - done 2026-12-28. Every box has rivers crossed only on bridges, plus ponds and rocks. `shared/lootTerrain.ts` draws the map from a seed (one to three rivers by size, every side reachable) and holds the walking rules the phone, the server and the lab bots share; a phone gets the map once, by id. The display shows the map with its cards and towers but never where players are; each phone has a small map with only its own player.
       Same day: eight layouts (winding, side by side, crossing, corners, fork, lake, island, ponds) in five colour themes
       (night, meadow, desert, snow, volcano), never the same layout or theme twice in a row (`terrainLook`, `newMapSeed`).
+    2027-01-02: `LootSetup.quiz` (0 plays everything) limits how many collected songs the quiz plays, in the setup and again beside
+    Start the quiz. `evenShare` takes one random song from each bag in turn, so 30 songs from 5 players is 6 each.
     The movable Game modes panel holds Looting and Team event. It starts below Add songs.
     Both modes are also available in More options and Shift+P.
 
