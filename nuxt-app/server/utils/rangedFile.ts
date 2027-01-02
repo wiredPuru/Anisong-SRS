@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname } from "node:path";
-import type { H3Event } from "h3";
+import { finished } from "node:stream";
+import { createError, getRequestHeader, sendStream, setResponseHeader, setResponseStatus, type H3Event } from "h3";
 
 const MIME_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -20,6 +21,14 @@ export function getMimeType(filePath: string): string {
   return MIME_TYPES[extname(filePath).toLowerCase()] ?? "application/octet-stream";
 }
 
+// h3 leaves the file open when the browser drops the request. finished() also fires when the
+// request was already gone before the file was opened, which a "close" listener would miss.
+function sendFile(event: H3Event, path: string, range?: { start: number; end: number }) {
+  const stream = createReadStream(path, range);
+  finished(event.node.res, () => stream.destroy());
+  return sendStream(event, stream);
+}
+
 export function serveRangedFile(event: H3Event, path: string, mimeType: string) {
   if (!existsSync(path) || !statSync(path).isFile()) {
     throw createError({ statusCode: 404, statusMessage: "File not found" });
@@ -33,7 +42,7 @@ export function serveRangedFile(event: H3Event, path: string, mimeType: string) 
 
   if (!rangeHeader) {
     setResponseHeader(event, "content-length", fileSize);
-    return sendStream(event, createReadStream(path));
+    return sendFile(event, path);
   }
 
   const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
@@ -64,5 +73,5 @@ export function serveRangedFile(event: H3Event, path: string, mimeType: string) 
   setResponseHeader(event, "content-range", `bytes ${start}-${end}/${fileSize}`);
   setResponseHeader(event, "content-length", end - start + 1);
 
-  return sendStream(event, createReadStream(path, { start, end }));
+  return sendFile(event, path, { start, end });
 }
