@@ -7,6 +7,7 @@ import type { PartyDifficulties } from "../utils/endlessDifficulties";
 import { useDiscoverQueue } from "./useDiscoverQueue";
 import { filtersQueryValue, type StudyFilters } from "../utils/studyFilters";
 import { isPlayableCard } from "../utils/listenQueue";
+import { playsAsAudio } from "../utils/audioCards";
 import { resolveRemotePrefetchUrl } from "../utils/mediaSource";
 import { libraryListenTrack, listenCard, listenTrackUnavailableReason, type ListenTrack } from "../utils/listenRequests";
 import { clearListenRequests, createListenRequestQueue, currentListenEntry, listenDeckProgress,
@@ -144,7 +145,8 @@ export function useListenSession(
     if (!canUseRemote.value || queue.value.finished) return;
     const upcoming = queue.value.entries.slice(queue.value.index + 1, queue.value.index + 1 + PREFETCH_AHEAD);
     for (const entry of upcoming) {
-      const url = resolveRemotePrefetchUrl(listenCard(entry), audioOnly.value, clipSource.value);
+      const card = listenCard(entry);
+      const url = resolveRemotePrefetchUrl(card, audioOnly.value || playsAsAudio(card), clipSource.value);
       if (url) $fetch("/api/media/prefetch", { method: "POST", body: { url } }).catch(() => {});
     }
   });

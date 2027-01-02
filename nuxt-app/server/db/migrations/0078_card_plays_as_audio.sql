@@ -1,0 +1,1 @@
+ALTER TABLE `card` ADD `plays_as_audio` integer DEFAULT false NOT NULL;

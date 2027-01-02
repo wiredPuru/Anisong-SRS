@@ -12,6 +12,7 @@ interface CardWithDetails {
   // Optional: /stats opens this modal with a card copy that does not carry it.
   audioFirst?: boolean;
   audioFirstStyle?: AudioFirstStyle;
+  playsAsAudio?: boolean;
   box: number;
   nextReviewAt: string;
   createdAt: string;
@@ -327,6 +328,7 @@ watch(
         @local-path-cleared="onLocalPathCleared"
         can-switch-source
         @source-switched="onSourceSwitched"
+        @always-audio="emit('updated', { ...card, playsAsAudio: true })"
       />
 
       <form v-if="editing" class="edit-form" @submit.prevent="saveEdit">
@@ -416,6 +418,9 @@ watch(
             :disabled="togglingAudioFirst || editSaving"
             @changed="emit('updated', { ...card, audioFirstStyle: $event })"
           />
+        </div>
+        <div v-if="card.playsAsAudio !== undefined" class="audio-first-row">
+          <CardPlaysAsAudioButton :card="card" :disabled="editSaving" @changed="emit('updated', { ...card, playsAsAudio: $event })" />
         </div>
         <p v-if="editOnly" class="decks-note">Deck changes save immediately. Save applies the fields above.</p>
         <p v-if="loadingDecks" class="decks-note" role="status">Loading decks...</p>

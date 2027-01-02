@@ -28,6 +28,7 @@ export interface CardWithDetails {
   known: boolean;
   audioFirst: boolean;
   audioFirstStyle: AudioFirstStyle;
+  playsAsAudio: boolean;
   status: "new" | "learning" | "known" | "suspended";
   box: number;
   streak: number;
@@ -192,7 +193,7 @@ export function useStudySession(
       // StudyMediaPlayer's job, triggered separately on mount).
       for (const upcomingCard of result.upcoming) {
         if (!canUseRemote.value) break;
-        const url = resolveRemotePrefetchUrl(upcomingCard, audioOnly.value, clipSource.value);
+        const url = resolveRemotePrefetchUrl(upcomingCard, audioOnly.value || playsAsAudio(upcomingCard), clipSource.value);
         if (url) $fetch("/api/media/prefetch", { method: "POST", body: { url } }).catch(() => {});
       }
       return true;

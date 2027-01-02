@@ -1861,6 +1861,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             @local-path-updated="onLocalPathUpdated"
             @local-path-cleared="onLocalPathCleared"
             can-switch-source
+            @always-audio="onCardEdited({ id: currentCard.id, playsAsAudio: true })"
             @source-switched="onSourceFound({ id: currentCard.id, animethemesVideoUrl: $event.videoUrl, animethemesAudioUrl: $event.audioUrl })"
             @update:media-kind="currentMediaKind = $event"
           >

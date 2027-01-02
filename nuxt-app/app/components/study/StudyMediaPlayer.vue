@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { mediaLibraryCardId, type ListenMediaCard } from "~/utils/listenRequests";
+import { keepAsAudio, playsAsAudio } from "~/utils/audioCards";
 import { createMediaGain, type GainCurve } from "~/utils/mediaGain";
 import { peepholeCenter, PEEPHOLE_RADIUS, type AudioFirstObscure } from "~/utils/audioFirst";
 import type { HotkeyScope } from "~/utils/hotkeys";
@@ -65,6 +66,7 @@ const emit = defineEmits<{
   "local-path-updated": [{ kind: "video" | "audio"; localPath: string }];
   "local-path-cleared": [{ kind: "video" | "audio" }];
   "source-switched": [{ videoUrl: string | null; audioUrl: string | null }];
+  "always-audio": [];
   "managed-state": [ManagedPlaybackSnapshot];
   "update:master-volume": [number];
 }>();
@@ -121,22 +123,26 @@ const hasAudioSource = computed(() => Boolean(localAudioPath.value) || remoteAud
 // overlapping audio, which is exactly what that constraint avoids. A card
 // with no audio source at all still falls back to video even when audioOnly
 // is on. audioFallbackChosen is the one other after-mount trigger, and only
-// an explicit "Use audio" click sets it: a failed video is
+// an explicit "Audio only" click sets it: a failed video is
 // reported rather than silently swapped, so this fires on a deliberate click
 // against a video that never played, and watch(mediaKind, ...) below pauses
 // and resets both elements before the DOM swaps anyway. Both refs are
-// per-card (reset below), so the choice never carries to the next card -
-// only the Audio Only setting switches playback for a whole session.
+// per-card (reset below), so the choice never carries to the next card. It
+// starts out set for a card that plays as audio (feature 188), and is read only
+// then, so marking a card never swaps the clip already playing.
 const failedKind = ref<"video" | "audio" | null>(null);
 // The failure is a stream the cache cannot serve offline, so downloading cannot help.
 const failedOffline = ref(false);
-const audioFallbackChosen = ref(false);
+const startsAsAudio = () => writableCard.value && playsAsAudio(props.card);
+const audioFallbackChosen = ref(startsAsAudio());
+const audioQuestion = ref<"asking" | "saving" | "failed" | null>(null);
 watch(
   () => props.card.id,
   () => {
     if (props.managed) stopPlayback();
     failedKind.value = null;
-    audioFallbackChosen.value = false;
+    audioFallbackChosen.value = startsAsAudio();
+    audioQuestion.value = null;
     loadedSrc.value = null;
   },
 );
@@ -274,7 +280,7 @@ watch(showCoverArt, (active) => {
 // Client-only: onMounted never runs during SSR, and the watch below has no
 // `immediate` so it only reacts to a genuine later change, not the initial value.
 const prefetchUrl = computed(() =>
-  resolveRemotePrefetchUrl(props.card, props.audioOnly, props.clipSource ?? "anisongdb"));
+  resolveRemotePrefetchUrl(props.card, props.audioOnly || audioFallbackChosen.value, props.clipSource ?? "anisongdb"));
 
 function triggerPrefetch(url: string | null) {
   if (!url || !canUseRemote.value || disposed) return;
@@ -587,9 +593,28 @@ watch(() => props.card.id, () => { switchError.value = switchNote.value = null; 
 function useAudio() {
   const wasSaving = savingForAutoplay.value !== null;
   audioFallbackChosen.value = true;
+  if (writableCard.value) {
+    keepAsAudio(props.card.id);
+    if (!props.card.playsAsAudio) audioQuestion.value = "asking";
+  }
   cancelDownload(props.card.id, "video");
   // A download being waited on plays the clip itself once it stops.
   if (!wasSaving) void nextTick(playIfPaused);
+}
+
+// Asked after Audio only: whether the song should play as audio for good. Left
+// alone or answered No, it stays audio until the page is refreshed.
+async function alwaysPlayAsAudio() {
+  const cardId = props.card.id;
+  audioQuestion.value = "saving";
+  try {
+    await $fetch("/api/cards/plays-as-audio", { method: "POST", body: { ids: [cardId], playsAsAudio: true } });
+    if (disposed || props.card.id !== cardId) return;
+    audioQuestion.value = null;
+    emit("always-audio");
+  } catch {
+    if (!disposed && props.card.id === cardId) audioQuestion.value = "failed";
+  }
 }
 
 async function switchSource() {
@@ -1759,6 +1784,13 @@ onUnmounted(() => stopDrag?.());
         </template>
       </div>
 
+      <!-- Keeps the caret in an answer box being typed in. -->
+      <div v-if="audioQuestion && foreground" class="audio-question" role="group" aria-label="Play as audio" @mousedown.prevent>
+        <span>{{ audioQuestion === "failed" ? "Couldn't save that. Try again?" : "Always play this song as audio?" }}</span>
+        <button type="button" class="download-btn" :disabled="audioQuestion === 'saving'" @click.stop="alwaysPlayAsAudio">Yes, always</button>
+        <button type="button" class="download-btn" :disabled="audioQuestion === 'saving'" @click.stop="audioQuestion = null">No, just for now</button>
+      </div>
+
       <div class="mini-progress" aria-hidden="true">
         <span :style="{ width: progressPercent + '%' }" />
       </div>
@@ -2172,6 +2204,40 @@ onUnmounted(() => stopDrag?.());
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+
+.audio-question {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+@media (max-width: 820px) {
+  .audio-question {
+    gap: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .audio-question .download-btn {
+    font-size: 12px;
+  }
 }
 
 .download-btn {

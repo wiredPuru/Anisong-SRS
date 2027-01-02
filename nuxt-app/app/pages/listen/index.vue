@@ -852,6 +852,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
             @report="playback.report"
             @local-path-updated="onLocalPathUpdated"
             @local-path-cleared="onLocalPathCleared"
+            @always-audio="patchCard($event, { playsAsAudio: true })"
             @source-switched="patchCard($event.cardId, { animethemesVideoUrl: $event.videoUrl, animethemesAudioUrl: $event.audioUrl })"
             @update:media-kind="currentMediaKind = $event"
           >

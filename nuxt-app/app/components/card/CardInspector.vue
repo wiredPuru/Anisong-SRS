@@ -13,6 +13,7 @@ interface CardWithDetails {
   known: boolean;
   audioFirst: boolean;
   audioFirstStyle: AudioFirstStyle;
+  playsAsAudio: boolean;
   status: "new" | "learning" | "known" | "suspended";
   box: number;
   nextReviewAt: string;
@@ -332,6 +333,7 @@ async function toggleAudioFirst(target: CardWithDetails) {
         @local-path-cleared="onLocalPathCleared"
         can-switch-source
         @source-switched="onSourceSwitched"
+        @always-audio="emit('updated', { ...card, playsAsAudio: true })"
       />
       <div v-else class="inspector-cover">
         <CoverArt :src="card.animeCoverImageUrl" :label="card.animeTitleRomaji" :seed="card.animeId" class="inspector-cover-art" />
@@ -508,6 +510,7 @@ async function toggleAudioFirst(target: CardWithDetails) {
             :disabled="suspending"
             @changed="emit('updated', { ...card, audioFirstStyle: $event })"
           />
+          <CardPlaysAsAudioButton :card="card" :disabled="suspending" @changed="emit('updated', { ...card, playsAsAudio: $event })" />
           <button type="button" class="remove-btn" @click="confirmingRemoveId = card.id">Delete</button>
         </div>
         <p v-if="card.suspended" class="suspended-note">Suspended: kept out of Study until you unsuspend it.</p>

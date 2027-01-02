@@ -547,6 +547,13 @@
       "when": 1798864571658,
       "tag": "0077_deck_list_key",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1798865647727,
+      "tag": "0078_card_plays_as_audio",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ const emit = defineEmits<{
   "local-path-updated": [{ cardId: number; kind: "video" | "audio"; localPath: string }];
   "local-path-cleared": [{ cardId: number; kind: "video" | "audio" }];
   "source-switched": [{ cardId: number; videoUrl: string | null; audioUrl: string | null }];
+  "always-audio": [cardId: number];
   "update:media-kind": ["video" | "audio"];
   "playback-started": [key: number];
   "playback-paused": [key: number];
@@ -104,6 +105,7 @@ function adopt(slot: ListenSlot) {
     @local-path-cleared="emit('local-path-cleared', { cardId: card.id, ...$event })"
     can-switch-source
     @source-switched="emit('source-switched', { cardId: card.id, ...$event })"
+    @always-audio="emit('always-audio', card.id)"
     @update:media-kind="emit('update:media-kind', $event)"
   >
     <template #error-actions><slot name="error-actions" /></template>
@@ -140,6 +142,7 @@ function adopt(slot: ListenSlot) {
       @local-path-cleared="emit('local-path-cleared', { cardId: slot.card.id, ...$event })"
       can-switch-source
       @source-switched="emit('source-switched', { cardId: slot.card.id, ...$event })"
+      @always-audio="emit('always-audio', slot.card.id)"
       @update:media-kind="adopt(slot) && emit('update:media-kind', $event)"
     >
       <template #error-actions><slot name="error-actions" /></template>

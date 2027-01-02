@@ -14,6 +14,7 @@ interface CardWithDetails {
   known: boolean;
   audioFirst: boolean;
   audioFirstStyle: AudioFirstStyle;
+  playsAsAudio: boolean;
   status: "new" | "learning" | "known" | "suspended";
   box: number;
   nextReviewAt: string;

@@ -30,7 +30,7 @@ export interface ListenQueueEntry {
 export type ListenMediaCard = Pick<CardWithDetails,
   "id" | "localVideoPath" | "localAudioPath" | "animethemesVideoUrl" |
   "animethemesAudioUrl" | "themeSlot" | "animeCoverImageUrl"
-> & { libraryCardId?: number | null };
+> & { libraryCardId?: number | null; playsAsAudio?: boolean };
 
 export type ListenCard = Omit<CardWithDetails,
   "songId" | "artistId" | "animeId" | "suspended" | "known" | "status" |
@@ -57,6 +57,7 @@ export function listenCard(entry: ListenQueueEntry): ListenCard {
     animethemesVideoUrl: song.videoUrl,
     animethemesAudioUrl: song.audioUrl,
     notes: null,
+    playsAsAudio: false,
     songTitle: song.songTitle || "Unknown song",
     songTitleNative: song.songTitleNative || "",
     themeSlot: song.themeSlot,

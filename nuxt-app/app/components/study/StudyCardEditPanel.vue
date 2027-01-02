@@ -10,6 +10,7 @@ interface CardWithDetails {
 	notes: string | null
 	audioFirst: boolean
 	audioFirstStyle: AudioFirstStyle
+	playsAsAudio: boolean
 }
 
 interface ManualDeck {
@@ -298,6 +299,11 @@ async function downloadLocalPath(kind: 'video' | 'audio') {
 					:disabled="saving || deleting || suspending || markingKnown || togglingAudioFirst"
 					@changed="emit('updated', { ...card, audioFirstStyle: $event })"
 				/>
+				<CardPlaysAsAudioButton
+					:card="card"
+					:disabled="saving || deleting || suspending || markingKnown"
+					@changed="emit('updated', { ...card, playsAsAudio: $event })"
+				/>
 				<button
 					v-if="!confirmingDelete"
 					type="button"
@@ -324,7 +330,7 @@ async function downloadLocalPath(kind: 'video' | 'audio') {
 				>
 					Remove from {{ deckName }}
 				</button>
-				<p class="skip-hint">Bury skips this card until you leave Study. Suspend keeps it out until you unsuspend it on Cards. Mark known does the same for a song you already know, and Cards can undo it. Audio first keeps the picture hidden until the answer is revealed, every time the card comes up. Removing from a deck leaves the card in your library.</p>
+				<p class="skip-hint">Bury skips this card until you leave Study. Suspend keeps it out until you unsuspend it on Cards. Mark known does the same for a song you already know, and Cards can undo it. Audio first keeps the picture hidden until the answer is revealed, every time the card comes up. Always play as audio skips the video, starting the next time it comes up. Removing from a deck leaves the card in your library.</p>
 			</div>
 			<div
 				v-if="confirmingDelete"

@@ -36,6 +36,7 @@ export interface CardWithDetails {
   known: boolean;
   audioFirst: boolean;
   audioFirstStyle: AudioFirstStyle;
+  playsAsAudio: boolean;
   status: CardStatus;
   box: number;
   streak: number;
@@ -79,6 +80,7 @@ const cardSelection = (criterion: GradingCriterion, schedule: ScheduleKey) => ({
   known: card.known,
   audioFirst: card.audioFirst,
   audioFirstStyle: card.audioFirstStyle,
+  playsAsAudio: card.playsAsAudio,
   status: cardStatusExpr,
   box: trackBoxExpr(criterion, schedule),
   streak: trackStreakExpr(criterion, schedule),

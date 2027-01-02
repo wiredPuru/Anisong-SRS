@@ -3819,6 +3819,12 @@ amount that sets its share of the songs, in and outside the library. No
     named after it ("Yui's AniList") that joins My decks at 5 new a day. `deck.listKey` (migration `0077`) remembers which list made it, so importing
     that list again tops up the same deck even after a rename (`listDeck.ts`, `/api/decks/from-list`). A deck taken out of My decks since stays out.
 
+188. **Keep a song as audio** - built 2027-01-01. Audio only on a slow or failed video (172) now holds for that song until the page is refreshed
+    (`audioCards.ts`, in memory) and asks "Always play this song as audio?". Yes sets `Card.playsAsAudio` (migration `0078`, `POST
+    /api/cards/plays-as-audio`); No or no answer keeps it for now only. Covers Study, Listen, Preview and the `/cards` player, including what is
+    fetched ahead. "Always play as audio" / "Play as video again" is in every card edit surface, for a song with both clips, and never swaps the
+    clip already playing. Unlike Audio first (124), the video is not loaded at all. Party mode ignores it.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -3922,6 +3928,7 @@ stored: video if any video source is present, audio-only otherwise.
   "blur" | "pixelate" | "peephole" | "random"`) - feature 125 (migration `0045`). How
   Study hides an audio-first card's picture; ignored when `audioFirst` is off
   and on Listen.
+- `playsAsAudio` (boolean, not null, default `false`) - feature 188 (migration `0078`). Plays the audio clip even when there is a video.
 - `createdAt` (datetime)
 
 > A card must have at least one non-null source across the four

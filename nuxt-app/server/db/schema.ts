@@ -84,6 +84,8 @@ export const card = sqliteTable("card", {
   audioFirstStyle: text("audio_first_style", { enum: ["blind", "blur", "pixelate", "peephole", "random"] })
     .notNull()
     .default("blind"),
+  // Plays its audio clip even when it has a video (feature 188).
+  playsAsAudio: integer("plays_as_audio", { mode: "boolean" }).notNull().default(false),
   box: integer("box").notNull().default(1),
   streak: integer("streak").notNull().default(0),
   nextReviewAt: integer("next_review_at", { mode: "timestamp" })

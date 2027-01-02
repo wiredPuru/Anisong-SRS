@@ -1735,6 +1735,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 185. **Cleaner party host panel** - A second panel style, Focused, chosen in Settings > Layout; the usual one (Classic) stays the default. Playback sits in one bar along the bottom with a large button for the next step, the queue starts at the next song, and the scoreboard opens with Shift+S. Any panel can be kept on screen or taken off.
 - [x] 186. **Import a whole list** - "Import list" on Cards and Decks: every show of an AniList or MyAnimeList Completed list starts ticked and Import all adds their songs, with openings, endings and inserts to choose from, and repeats and other versions of a song left out. It waits when a song site is busy, and can be stopped and carried on.
 - [x] 187. **Import a list as a deck** - The import window can put the whole list in a deck of its own, such as "Yui's AniList", and add it to My decks. Songs already in the library join with their progress. Importing the same list again tops up the same deck, even after a rename.
+- [x] 188. **Keep a song as audio** - Choosing Audio only on a slow or failed video keeps that song as audio until the page is refreshed, and asks whether to always play it as audio. The choice can be changed later from the card's edit options.
 
 ## Plan maintenance
 
