@@ -3835,6 +3835,14 @@ amount that sets its share of the songs, in and outside the library. No
     id is trusted only while the two titles agree (`findThemeClips`), since an old one can belong to another song. In party mode songs still waiting
     switch over, never the one on screen, and a clip the host switched by hand stays. Discover and song previews still play AnisongDB's clips.
 
+190. **Movie credits standings** - built 2027-01-02. "Thanks for playing" (184) no longer covers the clip: no panels, the scores sit bottom left with a
+    large winner's name (`winnerSize`, smaller for long names or a tie) and two columns past 10 players, and every fun stat rolls up the right side
+    like film credits, in a new random order each time, on a loop without a seam (`PartyCredits.vue`; pieces `finalScores` and `credits`, so places saved
+    for the older pieces are dropped). A saved picture, and reduced motion, show all the stats at once. 15 new player stats (`partyPlayerStats.ts`): best comeback,
+    the only one who knew, older and newer songs, endings, inserts, song names, full answers, wrong buzzes, buzz accuracy, strong start and finish,
+    biggest song, closest places and fastest right buzz. The session log now keeps `rightBuzzes` and `buzzedAt`, so the fastest buzz counts only from
+    games played since; the exported web page shows the new stats too.
+
 ## Data model
 
 ### Listen request queue (session-only)

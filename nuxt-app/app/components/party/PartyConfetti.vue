@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One burst from the middle of whatever holds it, `at` milliseconds after it appears. */
+/** One burst from the middle of the screen, `at` milliseconds after it appears. */
 defineProps<{ at: number }>();
 
 const COLORS = ["--star", "--mark-anime", "--mark-slot", "--mark-artist", "--mark-choice", "--mark-song"];

@@ -95,7 +95,7 @@ describe("session log", () => {
 });
 
 describe("fun stats", () => {
-  const all = { anime: true, artist: true };
+  const all = { anime: true, artist: true, song: true };
   const statsOf = (state: PartyGameState, shown = all) => Object.fromEntries(funStats(currentSession(state), shown).map((stat) => [stat.id, stat]));
 
   it("finds the longest run of scoring songs, broken by a miss", () => {
@@ -118,7 +118,7 @@ describe("fun stats", () => {
     const state = run(twice, { type: "playerConnection", id: 2, connected: true }, reveal, mark(1), next, reveal, mark(1));
     expect(funStats(currentSession(state), all).map((stat) => stat.title)).toEqual(["Longest streak", "Most played artist", "Most played anime", "Longest drought"]);
     expect(statsOf(state).anime).toMatchObject({ winner: "Show 1", detail: "2 songs" });
-    expect(Object.keys(statsOf(state, { anime: false, artist: false }))).toEqual(["streak", "drought"]);
+    expect(Object.keys(statsOf(state, { anime: false, artist: false, song: false }))).toEqual(["streak", "drought"]);
   });
 
   it("names whoever got the most artists, and no anime played only once", () => {

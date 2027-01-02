@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finaleTimes } from "./partyFinale";
+import { finaleTimes, winnerSize } from "./partyFinale";
 
 const standings = (...scores: number[]) => scores.map((score) => ({ score, rank: scores.indexOf(score) + 1 }));
 
@@ -24,5 +24,19 @@ describe("finaleTimes", () => {
   it("has no winner without a point", () => {
     expect(finaleTimes(standings(0, 0))).toMatchObject({ at: { 1: 700 }, winnerAt: null });
     expect(finaleTimes([])).toEqual({ at: {}, winnerAt: null, done: 700 });
+  });
+});
+
+describe("winnerSize", () => {
+  it("gives a short name the full size and shrinks long or wide ones to fit", () => {
+    const short = winnerSize(["Mika"]);
+    expect(winnerSize([])).toBe(short);
+    expect(winnerSize(["A name as long as allowed"])).toBeLessThan(short / 2);
+    expect(winnerSize(["みかんのうたひめさま"])).toBeLessThan(winnerSize(["abcdefghij"]));
+  });
+
+  it("makes room for a shared first place, down to a readable size", () => {
+    expect(winnerSize(["Mika", "Sora", "Ren", "Yui"])).toBeCloseTo(4.17, 1);
+    expect(winnerSize(Array.from({ length: 20 }, () => "Mika"))).toBe(2.4);
   });
 });

@@ -10,9 +10,8 @@ export const PARTY_PIECES = [
   "buzz",
   "banner",
   "skip",
-  "thanks",
-  "finale",
-  "funTicker",
+  "finalScores",
+  "credits",
 ] as const;
 export type PartyPieceId = (typeof PARTY_PIECES)[number];
 
@@ -53,9 +52,8 @@ export const PIECE_ANCHORS: Record<PartyPieceId, PartyAnchor> = {
   buzz: { ax: 0.5, ay: 0.5 },
   banner: { ax: 0.5, ay: 0.5 },
   skip: { ax: 0.5, ay: 0.5 },
-  thanks: { ax: 0.5, ay: 0 },
-  finale: { ax: 0.5, ay: 0 },
-  funTicker: { ax: 0.5, ay: 1 },
+  finalScores: { ax: 0, ay: 1 },
+  credits: { ax: 1, ay: 0.5 },
 };
 
 // Approximates the fixed spots each piece had before it could move.
@@ -70,9 +68,8 @@ export const DEFAULT_LAYOUT: PartyLayout = {
   buzz: { x: 0.5, y: 0.5, scale: 1 },
   banner: { x: 0.5, y: 0.5, scale: 1 },
   skip: { x: 0.5, y: 0.5, scale: 1 },
-  thanks: { x: 0.5, y: 0.03, scale: 1 },
-  finale: { x: 0.5, y: 0.17, scale: 1 },
-  funTicker: { x: 0.5, y: 0.98, scale: 1 },
+  finalScores: { x: 0.03, y: 0.955, scale: 1 },
+  credits: { x: 0.97, y: 0.5, scale: 1 },
 };
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -114,7 +111,7 @@ export const PIECE_CATEGORIES = [
   { id: "main", label: "Main", pieces: ["reveal", "showList", "scoreboard"] },
   { id: "game", label: "Game", pieces: ["stake", "hints", "join", "buzz", "banner", "skip"] },
   { id: "choices", label: "Multiple choice", pieces: ["choices"] },
-  { id: "results", label: "Results", pieces: ["thanks", "finale", "funTicker"] },
+  { id: "results", label: "Results", pieces: ["finalScores", "credits"] },
 ] as const satisfies readonly { id: string; label: string; pieces: readonly PartyPieceId[] }[];
 export type PartyCategoryId = (typeof PIECE_CATEGORIES)[number]["id"];
 
@@ -129,9 +126,8 @@ export const PIECE_LABELS: Record<PartyPieceId, string> = {
   buzz: "Buzz-in name",
   banner: "Host banner",
   skip: "Skipping label",
-  thanks: "Thanks for playing",
-  finale: "Final scores",
-  funTicker: "Fun stats",
+  finalScores: "Final scores",
+  credits: "Fun stats",
 };
 
 export function categoryOf(piece: PartyPieceId): PartyCategoryId {

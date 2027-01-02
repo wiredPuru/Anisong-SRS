@@ -367,6 +367,8 @@ export interface PartyGameState {
   /** Players the host locked until the host unlocks them, whatever song is on. */
   heldLocks: number[];
   /** Who got this song right from a buzz; with a song-long lock they are done too. */
+  /** Seconds of the song each player had heard when they buzzed. */
+  buzzedAt: Record<number, number>;
   buzzedRight: number[];
   skipGrants: number[];
   /** AMQ mode: phones type their answers instead of buzzing. */
@@ -510,7 +512,7 @@ export type PartyCommand =
 export type PartyInternalCommand =
   | { type: "playerJoin"; name: string; claimId: number | null }
   | { type: "playerConnection"; id: number; connected: boolean }
-  | { type: "buzz"; playerId: number }
+  | { type: "buzz"; playerId: number; heard?: number }
   | { type: "cooldownOver"; now: number }
   | { type: "choicePick"; playerId: number; pick: number }
   // The song's number as the phone showed it, so a late answer never lands on the next song.
@@ -886,6 +888,7 @@ export function initialPartyState(
     lockAll: false,
     manualLocks: {},
     buzzedRight: [],
+    buzzedAt: {},
     skipGrants: [],
     awards: {},
     marks: {},
@@ -1810,8 +1813,9 @@ function applyInternal(state: PartyGameState, command: Exclude<PartyInternalComm
     if (!canBuzz(state, command.playerId)) return state;
     // Someone already got this question of the video, so this buzz is for the one after it.
     if (currentPartyItem(state)?.video && state.buzz.winnerId !== null) return applyInternal(newRound(state), command);
+    const buzzedAt = command.heard === undefined ? state.buzzedAt : { ...state.buzzedAt, [command.playerId]: command.heard };
     return state.buzz.playerId === null
-      ? { ...state, playing: false, buzz: { ...state.buzz, playerId: command.playerId, lockedOut: rebuzzSeconds(state) === null ? state.buzz.lockedOut : [] } }
+      ? { ...state, playing: false, buzzedAt, buzz: { ...state.buzz, playerId: command.playerId, lockedOut: rebuzzSeconds(state) === null ? state.buzz.lockedOut : [] } }
       : { ...state, buzz: { ...state.buzz, waiting: [...state.buzz.waiting, command.playerId] } };
   }
   if (command.type === "choicePick") {
@@ -1967,6 +1971,7 @@ function atItem(state: PartyGameState, index: number, random: () => number): Par
     lockAll: false,
     manualLocks: {},
     buzzedRight: [],
+    buzzedAt: {},
     skipGrants: [],
     typed: {},
     typedReady: [],
@@ -2767,7 +2772,7 @@ export function buildSummary(state: PartyGameState, allTime: PartyAllTime | null
   }));
   const session = currentSession(state);
   const played = session.songs.filter((song) => song.game === session.game).length;
-  return { standings, stats: [...funStats(session, state.revealFields), ...(allTime?.stats ?? [])], played };
+  return { standings, stats: [...funStats(session, state.revealFields, standings), ...(allTime?.stats ?? [])], played };
 }
 
 const MARK_ORDER: readonly PartyMark[] = ["anime", "slot", "song", "artist", "choice", "own"];

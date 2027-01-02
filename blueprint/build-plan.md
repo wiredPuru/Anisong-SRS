@@ -1737,6 +1737,7 @@ cleaned-up checkbox version before generating the project overview.
 - [x] 187. **Import a list as a deck** - The import window can put the whole list in a deck of its own, such as "Yui's AniList", and add it to My decks. Songs already in the library join with their progress. Importing the same list again tops up the same deck, even after a rename.
 - [x] 188. **Keep a song as audio** - Choosing Audio only on a slow or failed video keeps that song as audio until the page is refreshed, and asks whether to always play it as audio. The choice can be changed later from the card's edit options.
 - [x] 189. **AnimeThemes preferred** - A Clip source choice that plays a song from AnimeThemes when it has it and from AnisongDB when it doesn't, in the main app and in party mode. Move cards now works in both directions, so existing cards can switch too.
+- [x] 190. **Movie credits standings** - The final standings leave the clip in view: scores at the bottom left with a large winner's name, and every fun stat rolling up the right side like film credits, in random order on a loop. Adds 15 new stats about the players.
 
 ## Plan maintenance
 

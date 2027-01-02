@@ -29,3 +29,16 @@ export function finaleTimes(standings: readonly Pick<PartySummary["standings"][n
   });
   return { at, winnerAt: won ? at[1]! : null, done: Math.round(time) };
 }
+
+const WINNER_SIZE = 6.1;
+const SMALLEST_WINNER = 2.4;
+/** What the winners may take of the screen, in the finale's own units of about a hundredth of its width. */
+const WINNERS_WIDE = 38;
+const WINNERS_TALL = 20;
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u;
+
+/** The winners' text size: smaller for a long name, or when several share first place. */
+export function winnerSize(names: readonly string[]): number {
+  const widest = Math.max(1, ...names.map((name) => [...name].reduce((sum, char) => sum + (WIDE.test(char) ? 1 : 0.62), 0)));
+  return Math.max(SMALLEST_WINNER, Math.min(WINNER_SIZE, WINNERS_WIDE / widest, WINNERS_TALL / Math.max(1, names.length) / 1.2));
+}

@@ -1474,7 +1474,10 @@ export function partyJoinInfo(): PartyJoinInfo {
 
 /** A phone's buzz; true when that player is now answering or in line to. */
 export function buzzParty(playerId: number): boolean {
-  commit(applyPartyCommand(state, { type: "buzz", playerId }));
+  const { position } = state;
+  // The display reports once a second; the song has played on since.
+  const heard = state.playing && position?.playing ? Math.round((position.elapsed + (Date.now() - positionAt) / 1000) * 10) / 10 : undefined;
+  commit(applyPartyCommand(state, { type: "buzz", playerId, heard }));
   return state.buzz.playerId === playerId || state.buzz.waiting.includes(playerId);
 }
 
@@ -1543,12 +1546,14 @@ export function findPartyItemByToken(token: string): PartyQueueItem | null {
 // is dropped. No version bump: the display view is unchanged, so its stream
 // stays quiet while the host's stream carries the new position.
 let displayLead: DisplayLead | null = null;
+let positionAt = 0;
 
 export function reportPartyPosition(position: PartyPosition, from: DisplayReporter): boolean {
   if (currentPartyItem(state)?.token !== position.token) return false;
   const next = nextDisplayLead(displayLead, from, Date.now());
   displayLead = next.lead;
   if (!next.accepted) return false;
+  positionAt = Date.now();
   commit({ ...state, position });
   if (position.failed) commit(withClipStatus(state, position.token, "failed"));
   else if (position.playing && position.elapsed > 0 && state.clipStatus[position.token] === "failed") {

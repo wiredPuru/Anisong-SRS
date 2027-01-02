@@ -1,3 +1,4 @@
+import { playerStats, type PlayerScore } from "./partyPlayerStats.ts";
 import type { PartySession, PartySessionSong } from "./partySessionLog.ts";
 
 export interface PartyFunStat {
@@ -62,7 +63,7 @@ function listed(names: string[]): string {
 }
 
 /** Fun facts about the game being scored. Only songs already revealed count, so nothing is given away. */
-export function funStats(session: PartySession, shown: { anime: boolean; artist: boolean }): PartyFunStat[] {
+export function funStats(session: PartySession, shown: { anime: boolean; artist: boolean; song: boolean }, standings: readonly PlayerScore[] = []): PartyFunStat[] {
   const songs = session.songs.filter((song) => song.game === session.game && song.revealed);
   const known = songs.filter((song) => !song.video);
   const who = (ids: number[]) => listed(ids.map((id) => session.names[id] ?? "Player"));
@@ -84,5 +85,5 @@ export function funStats(session: PartySession, shown: { anime: boolean; artist:
   const drought = songs.some((song) => scorersOf(song).length) ? top(longestDroughts(songs), 2) : null;
   if (drought) stats.push({ id: "drought", title: "Longest drought", winner: who(drought.keys), detail: `${drought.count} songs in a row without a point` });
 
-  return stats;
+  return [...stats, ...playerStats(songs, standings, who, shown.song)];
 }

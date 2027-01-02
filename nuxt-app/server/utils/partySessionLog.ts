@@ -33,6 +33,9 @@ export interface PartySessionSong {
   picks: Record<number, number>;
   buzzWinner: number | null;
   wrongBuzzes: number[];
+  /** Everyone who buzzed right, and how many seconds of the song each had heard. Absent on sessions saved before they were kept. */
+  rightBuzzes?: number[];
+  buzzedAt?: Record<number, number>;
   replay: PartySongReplay;
 }
 
@@ -147,6 +150,8 @@ function withSong(state: PartyGameState, from: PartyGameState, changes: [number,
     picks: from.choices && from.choices.question !== held?.question?.question ? from.choicePicks : { ...held?.picks, ...from.choicePicks },
     buzzWinner: from.buzz.winnerId ?? (heldWinner !== null && marks[heldWinner]?.anime !== undefined ? heldWinner : null),
     wrongBuzzes: [...new Set([...(held?.wrongBuzzes ?? []), ...from.buzz.lockedOut])],
+    rightBuzzes: [...new Set([...(held?.rightBuzzes ?? []), ...from.buzzedRight, ...(from.buzz.winnerId === null ? [] : [from.buzz.winnerId])])],
+    buzzedAt: { ...held?.buzzedAt, ...from.buzzedAt },
     replay: {
       aniListId: item.aniListId ?? null,
       kind: item.clip.kind,

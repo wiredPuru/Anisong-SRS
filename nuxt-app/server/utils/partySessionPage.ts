@@ -85,8 +85,8 @@ function scoreTable(game: SavedSessionData): string {
   return `<div class="scroll"><table><thead><tr>${heads.map((head) => `<th scope="col">${text(head)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 
-function highlights({ songs }: SavedSessionData, names: Record<number, string>): string {
-  const stats = funStats({ game: songs[0]?.game ?? 1, songs, names }, { anime: true, artist: true });
+function highlights({ songs, players }: SavedSessionData, names: Record<number, string>): string {
+  const stats = funStats({ game: songs[0]?.game ?? 1, songs, names }, { anime: true, artist: true, song: true }, players);
   return stats.length ? `<h3>Highlights</h3><dl class="facts">${stats.map(({ title, winner, detail }) => `<div><dt>${text(title)}</dt><dd><b>${text(winner)}</b>${text(detail)}</dd></div>`).join("")}</dl>` : "";
 }
 
