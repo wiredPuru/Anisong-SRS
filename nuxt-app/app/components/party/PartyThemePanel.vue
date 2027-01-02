@@ -45,6 +45,19 @@ const groups = computed(() => {
         Falling snow
       </label>
     </div>
+    <label class="themes-shadow" data-palette-target="option-text-shadow">
+      <span>Text shadow</span>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        :value="state.options.textShadow"
+        @input="emit('command', { type: 'options', options: { ...state.options, textShadow: Number(($event.target as HTMLInputElement).value) } })"
+      />
+      <span class="themes-shadow-value">{{ state.options.textShadow ? `${state.options.textShadow}%` : "Off" }}</span>
+    </label>
+    <p class="themes-hint">Behind the text on the scoreboard, rules, answer and other panels, colored text included. More helps when a bright clip shows through.</p>
   </section>
 </template>
 
@@ -66,6 +79,25 @@ const groups = computed(() => {
   margin: 0;
   color: var(--muted);
   font-size: 13px;
+}
+
+.themes-shadow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.themes-shadow input {
+  flex: 1;
+  min-width: 80px;
+}
+
+.themes-shadow-value {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .themes-group {

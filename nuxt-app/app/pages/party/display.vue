@@ -179,6 +179,7 @@ onBeforeUnmount(() => {
 <template>
   <main
     class="display"
+    :style="{ '--panel-shadow': (state?.textShadow ?? 0) / 100 }"
     :class="[theme.rootClass, { 'song-artist-colors': state?.songArtistColors, 'is-started': started, 'is-lobby': !started || !state?.item, 'is-idle': started && !pointerActive && !arranging }]"
     @mousemove="onPointerMove"
     @pointerdown="onPointerDown"

@@ -3520,6 +3520,8 @@ amount that sets its share of the songs, in and outside the library. No
       default), which anything the host sets for a song beats; bubble speed, size, count and
       pulse, changed live in Effects, and still while the song is stopped (a buzz or a pause); song and artist colors on the display and host panel (off by
       default).
+    - **Text shadow** (2027-01-02): Settings > Themes sets how strong the shadow behind the display's panel text is, colored rules
+      included (`PartyOptions.textShadow`, 0 to 100, off by default; `--panel-shadow`). Study's answer card keeps its own.
     - **Queue:** Clear queue removes every song still to come (`queueClear`), and endless builds new
       ones; changing endless settings mid-game replaces the endless songs still to come. "Downloaded
       clips only" sits in Endless filters.

@@ -164,6 +164,7 @@ export interface PartyDisplayState {
   songArtistColors: boolean;
   snow: boolean;
   rulesSize: number;
+  textShadow: number;
   /** Seconds into the song that "Clear over" counts from. */
   clearFrom: number;
   bubbles: PartyBubbles;

@@ -460,7 +460,7 @@ export const PARTY_PALETTE_COMMANDS: readonly PartyPaletteCommand[] = [
   jump("connect", "Connect a display or phone", ["display link", "host link", "url"], { tab: "players" }),
   jump("new-game", "New game", ["build game", "load", "deck"], { tab: "game" }),
   jump("endless", "Endless playlist", ["endless", "infinite"], { tab: "game" }),
-  jump("themes", "Display theme", ["theme", "look", "christmas", "holiday", "style"], { tab: "themes" }),
+  jump("themes", "Display theme", ["theme", "look", "christmas", "holiday", "style", "text shadow", "outline"], { tab: "themes" }),
 ];
 
 export const PALETTE_SHORTCUT_LABEL = "Shift+P";

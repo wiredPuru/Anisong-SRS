@@ -90,7 +90,7 @@
   border: 4px solid var(--xmas-green);
   background: var(--xmas-panel);
   color: var(--xmas-ink);
-  text-shadow: 0 0 4px #fffaf0, 0 0 10px #fffaf0;
+  text-shadow: 0 0 4px rgb(255 250 240 / var(--panel-shadow, 1)), 0 0 10px rgb(255 250 240 / var(--panel-shadow, 1));
   box-shadow: 0 0 0 4px #ffffff, 0 8px 0 4px var(--xmas-green-deep);
 }
 
@@ -162,7 +162,7 @@
   --kai-banner-fill: var(--xmas-panel);
   --kai-banner-ink: var(--xmas-ink);
   --mark-ground: rgba(255, 255, 255, 0.7);
-  text-shadow: 0 0 4px #fffaf0, 0 0 10px #fffaf0;
+  text-shadow: 0 0 4px rgb(255 250 240 / var(--panel-shadow, 1)), 0 0 10px rgb(255 250 240 / var(--panel-shadow, 1));
 }
 
 .display.theme-christmas .score-pop-points {

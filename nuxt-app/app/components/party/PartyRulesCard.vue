@@ -3,13 +3,13 @@ import { ruleRuns, sliceColors, type RuleColor } from "#shared/partyRules";
 
 const props = defineProps<{ text: string; colors: RuleColor[]; size: number; divided?: boolean }>();
 
-// A theme's default glow can wash out a host-picked color over bright video.
+// The theme's own glow can wash out a host-picked color, so it gets a contrasting edge, as strong as the host sets it.
 function colorStyle(color?: string) {
   if (!color) return;
   const rgb = parseInt(color.slice(1), 16);
   const brightness = (rgb >> 16) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114;
-  const shadow = brightness > 140 ? "#000c" : "#fffc";
-  return { color, textShadow: "0 0 2px " + shadow + ", 0 1px 3px " + shadow };
+  const shadow = `rgb(${brightness > 140 ? "0 0 0" : "255 255 255"} / calc(0.8 * var(--panel-shadow, 1)))`;
+  return { color, textShadow: `0 0 2px ${shadow}, 0 1px 3px ${shadow}` };
 }
 
 const lines = computed(() => Array.from(props.text.matchAll(/[^\r\n]+/g), (match) => {

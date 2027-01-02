@@ -19,6 +19,8 @@ export interface PartyOptions {
   snow: boolean;
   /** The rules' text on the display, as a percentage of its usual size. */
   rulesSize: number;
+  /** How strong the shadow around text on the display's panels is, as a percentage; 0 is none. */
+  textShadow: number;
   /** Each song plays only a random part of itself, this many seconds long. */
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
@@ -45,6 +47,7 @@ export const DEFAULT_PARTY_OPTIONS: PartyOptions = {
   songArtistColors: false,
   snow: true,
   rulesSize: 100,
+  textShadow: 0,
   songPart: { enabled: false, seconds: 30 },
   bubbles: { speed: 100, size: 100, count: 100, pulse: 0 },
   buzzLock: { mode: "song", seconds: 7 },
@@ -71,10 +74,11 @@ export function parseBubbles(raw: unknown): PartyBubbles | { error: string } {
 /** Numbers are clamped into range; anything of the wrong type is an error. */
 export function parsePartyOptions(raw: unknown): PartyOptions | { error: string } {
   if (!isRecord(raw)) return { error: "options must be an object" };
-  const { songArtistColors, snow, rulesSize, songPart, bubbles, buzzLock, randomBubbles, autoEffects } = raw;
+  const { songArtistColors, snow, rulesSize, textShadow, songPart, bubbles, buzzLock, randomBubbles, autoEffects } = raw;
   if (typeof songArtistColors !== "boolean") return { error: "songArtistColors must be a boolean" };
   if (typeof snow !== "boolean") return { error: "snow must be a boolean" };
   if (!isNumber(rulesSize)) return { error: "rulesSize must be a number" };
+  if (!isNumber(textShadow)) return { error: "textShadow must be a number" };
   if (!isRecord(songPart) || typeof songPart.enabled !== "boolean" || !isNumber(songPart.seconds)) return { error: "songPart needs enabled and seconds" };
   const parsedBubbles = parseBubbles(bubbles);
   if ("error" in parsedBubbles) return parsedBubbles;
@@ -92,6 +96,7 @@ export function parsePartyOptions(raw: unknown): PartyOptions | { error: string 
     songArtistColors,
     snow,
     rulesSize: within(rulesSize, RULES_SIZE_RANGE.min, RULES_SIZE_RANGE.max),
+    textShadow: within(textShadow, 0, 100),
     songPart: { enabled: songPart.enabled, seconds: within(songPart.seconds, SONG_PART_RANGE.min, SONG_PART_RANGE.max) },
     bubbles: parsedBubbles,
     buzzLock: { mode: buzzLock.mode, seconds: within(buzzLock.seconds, BUZZ_LOCK_RANGE.min, BUZZ_LOCK_RANGE.max) },

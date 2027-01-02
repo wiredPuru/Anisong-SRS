@@ -576,6 +576,7 @@ export interface PartyDisplayState {
   songArtistColors: boolean;
   snow: boolean;
   rulesSize: number;
+  textShadow: number;
   clearFrom: number;
   bubbles: PartyBubbles;
   /** Other places the revealed song was used, e.g. as a later opening of the same show. */
@@ -2713,6 +2714,7 @@ export function toDisplayState(state: PartyGameState, join: PartyJoinInfo | null
     songArtistColors: state.options.songArtistColors,
     snow: state.options.snow,
     rulesSize: state.options.rulesSize,
+    textShadow: state.options.textShadow,
     clearFrom: state.clearFrom,
     bubbles: bubbleLook(state),
     alsoUsed: otherUses(revealedHistory(state)),

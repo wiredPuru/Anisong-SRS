@@ -11,6 +11,7 @@ export interface PartyOptions {
   songArtistColors: boolean;
   snow: boolean;
   rulesSize: number;
+  textShadow: number;
   songPart: { enabled: boolean; seconds: number };
   bubbles: PartyBubbles;
   buzzLock: { mode: "song" | "time"; seconds: number };

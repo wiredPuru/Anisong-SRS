@@ -70,10 +70,10 @@
   --kai-banner-ink: #ffffff;
 }
 
-/* Text over a see-through panel needs its own edge on bright frames. */
+/* Text over a see-through panel can get its own edge, as strong as the host sets it. */
 .display.theme-neutral :is(.reveal, .show-list, .scoreboard, .choice, .hints-card, .display-join),
 .display.moe-theme :is(.reveal, .show-list, .scoreboard, .choice, .hints-card, .display-join) {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 3px rgb(0 0 0 / calc(0.85 * var(--panel-shadow, 1))), 0 0 8px rgb(0 0 0 / calc(0.45 * var(--panel-shadow, 1)));
 }
 
 /* These themes give every banner the same ink, so a loss needs its own. */
@@ -81,8 +81,8 @@
   color: var(--fail);
 }
 
-/* Glass panels frost what is behind them; text gets a light shadow to hold up
-   over bright frames. */
+/* Glass panels frost what is behind them; text gets the shadow the host
+   set. */
 .display.theme-glass .kai-banner,
 .display.theme-glass .reveal,
 .display.theme-glass .show-list,
@@ -96,7 +96,7 @@
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border-color: var(--glass-border);
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  text-shadow: 0 1px 3px rgb(0 0 0 / calc(0.7 * var(--panel-shadow, 1)));
 }
 
 /* The decorated themes pad each score row, so names need a little less size to

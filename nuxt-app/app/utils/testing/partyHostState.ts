@@ -57,6 +57,7 @@ export function sampleHostState(overrides: Partial<PartyHostState> = {}): PartyH
       songArtistColors: false,
       snow: true,
       rulesSize: 100,
+      textShadow: 0,
       songPart: { enabled: false, seconds: 30 },
       bubbles: { speed: 100, size: 100, count: 100, pulse: 0 },
       buzzLock: { mode: "song", seconds: 7 }, randomBubbles: false,
