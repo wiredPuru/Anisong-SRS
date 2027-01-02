@@ -780,7 +780,7 @@ function backToDecks() {
 
 <template>
   <main class="decks">
-    <CardListImportModal :open="listImportOpen" @close="listImportOpen = false" @imported="onListImported" />
+    <CardListImportModal :open="listImportOpen" as-deck @close="listImportOpen = false" @imported="onListImported" />
     <template v-if="selectedId === null">
       <header class="decks-header decks-header-grid">
         <h1>Decks</h1>

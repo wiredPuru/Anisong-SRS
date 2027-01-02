@@ -162,6 +162,8 @@ export const deck = sqliteTable("deck", {
   imagePath: text("image_path"),
   // Unused since My decks holds the number (myDeck.newCardsPerDay).
   newCardsPerDay: integer("new_cards_per_day").notNull().default(0),
+  // The AniList or MyAnimeList list it was made from, such as "anilist:name", so importing that list again finds it.
+  listKey: text("list_key").unique(),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),

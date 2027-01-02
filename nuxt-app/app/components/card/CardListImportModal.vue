@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { importAnimeBatch, type ImportBatchProgress, type ImportBatchResult, type ImportOneResult } from "~/utils/importAnimeBatch";
-import { LIST_THEME_TYPES, startingSongChoice, summarizeListImport, toggleThemeType, type ListSongChoice, type ShowState } from "~/utils/listImport";
+import { LIST_THEME_TYPES, startingSongChoice, summarizeListImport, toggleThemeType, type ListDeck, type ListSongChoice, type ShowState } from "~/utils/listImport";
 
 // Imports a user's Completed shows: all of them, the ticked ones, or songs
 // picked by hand from a single show. Opened from Cards and from Decks.
-const props = defineProps<{ open: boolean }>();
+const props = defineProps<{ open: boolean; asDeck?: boolean }>();
 const emit = defineEmits<{ close: []; imported: [] }>();
 
 const { offlineMode } = useNetworkMode();
@@ -16,6 +16,12 @@ const shows = computed(() => results.value ?? []);
 const choice = ref<ListSongChoice>(startingSongChoice(false));
 const hasDefaultDownloadFolder = ref(false);
 const settingsLoaded = ref(false);
+
+const intoDeck = ref(props.asDeck);
+const listOwner = ref<{ aniList?: string; mal?: string }>({});
+const listDeck = ref<ListDeck | null>(null);
+const usedDeck = ref<{ deckId: number; name: string; created: boolean } | null>(null);
+const problem = ref<string | null>(null);
 
 const unticked = ref(new Set<number>());
 const states = ref(new Map<number, ShowState>());
@@ -60,7 +66,22 @@ async function load() {
   unticked.value = new Set();
   states.value = new Map();
   summary.value = null;
-  await list.run({ ...usernames });
+  problem.value = null;
+  listDeck.value = null;
+  const names = { ...usernames };
+  await list.run(names);
+  // A list that is only down for now still counts, so its deck is found again later.
+  const owner = (["aniList", "mal"] as const).filter((site) => list.sources[site].status === "done" || list.sources[site].unavailable);
+  listOwner.value = Object.fromEntries(owner.map((site) => [site, names[site].trim()]));
+  await findDeck();
+}
+
+async function findDeck() {
+  try {
+    listDeck.value = shows.value.length ? await $fetch<ListDeck>("/api/decks/from-list", { query: listOwner.value }) : null;
+  } catch {
+    listDeck.value = null;
+  }
 }
 
 function setTick(aniListId: number, on: boolean) {
@@ -76,7 +97,7 @@ const untickWhere = (test: (show: (typeof shows.value)[number]) => boolean) => {
 
 // A finished show is unticked, so importing again only takes what is left.
 function onShow(aniListId: number, result: ImportOneResult | null) {
-  states.value = new Map(states.value).set(aniListId, result ? { added: result.added, cards: result.added + result.alreadyAdded } : "failed");
+  states.value = new Map(states.value).set(aniListId, result ? { added: result.added, cards: result.added + result.alreadyAdded, toDeck: result.addedToDeck ?? 0 } : "failed");
   if (result) setTick(aniListId, false);
 }
 
@@ -85,12 +106,15 @@ async function importTicked() {
   running.value = true;
   stopping.value = false;
   summary.value = null;
+  problem.value = null;
+  usedDeck.value = null;
   runIds.value = ticked.value;
   const songs = { ...choice.value };
   try {
+    if (intoDeck.value && listDeck.value) usedDeck.value = await $fetch("/api/decks/from-list", { method: "POST", body: listOwner.value });
     summary.value = await importAnimeBatch(
       runIds.value,
-      (aniListId, lastTry) => $fetch<ImportOneResult>("/api/lookup/import-cards", { method: "POST", body: { aniListId, ...songs, requireAll: !lastTry } }),
+      (aniListId, lastTry) => $fetch<ImportOneResult>("/api/lookup/import-cards", { method: "POST", body: { aniListId, ...songs, deckId: usedDeck.value?.deckId, requireAll: !lastTry } }),
       {
         shouldStop: () => stopping.value,
         onProgress: (value) => (progress.value = value),
@@ -100,7 +124,11 @@ async function importTicked() {
         onWait: (value) => (waiting.value = value),
       },
     );
+    if (usedDeck.value?.created && !summary.value.addedToDeck) await $fetch("/api/decks", { method: "DELETE", body: { id: usedDeck.value.deckId } });
+  } catch {
+    problem.value = "The deck could not be made. Please try again.";
   } finally {
+    await findDeck();
     running.value = false;
     progress.value = null;
     emit("imported");
@@ -159,7 +187,7 @@ onUnmounted(() => {
 
         <template v-if="shows.length">
           <fieldset class="choices" :disabled="running">
-            <legend>Songs to add</legend>
+            <legend>What to import</legend>
             <div class="kinds" role="group" aria-label="Kinds of songs">
               <button
                 v-for="kind in LIST_THEME_TYPES"
@@ -180,6 +208,11 @@ onUnmounted(() => {
             <label class="check">
               <input v-model="choice.skipVersions" type="checkbox" />
               <span>Skip other versions <small>TV ver., remixes and the like, when the show has the normal one</small></span>
+            </label>
+            <label v-if="listDeck" class="check">
+              <input v-model="intoDeck" type="checkbox" />
+              <span v-if="listDeck.deckId === null">Import as a deck <small>makes "{{ listDeck.name }}" and adds it to My decks</small></span>
+              <span v-else>Add to your deck <small>"{{ listDeck.name }}", made from this list, {{ listDeck.cardCount }} {{ listDeck.cardCount === 1 ? "card" : "cards" }} so far</small></span>
             </label>
           </fieldset>
 
@@ -212,7 +245,11 @@ onUnmounted(() => {
             <progress class="bar" :value="progress.done" :max="progress.total" />
             <button type="button" class="plain-btn" :disabled="stopping" @click="stopping = true">{{ stopping ? "Stopping..." : "Stop" }}</button>
           </div>
-          <p v-if="summary" class="summary" role="status">{{ summarizeListImport(summary) }}</p>
+          <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+          <p v-if="summary" class="summary" role="status">
+            {{ summarizeListImport(summary, usedDeck) }}
+            <NuxtLink v-if="usedDeck && listDeck?.deckId === usedDeck.deckId" :to="`/decks?type=created&id=${usedDeck.deckId}`" class="deck-link" @click="emit('close')">Open the deck</NuxtLink>
+          </p>
           <p v-if="shows.length && !choice.themeTypes.length" class="note">Pick at least one kind of song.</p>
           <div v-if="shows.length" class="actions">
             <button type="button" class="plain-btn" :disabled="running" @click="close">{{ summary ? "Done" : "Cancel" }}</button>
@@ -424,6 +461,11 @@ legend {
   border-radius: var(--radius-sm);
   color: var(--text);
   font-size: 14px;
+}
+
+.deck-link {
+  color: var(--accent-secondary);
+  font-weight: 700;
 }
 
 .footer {

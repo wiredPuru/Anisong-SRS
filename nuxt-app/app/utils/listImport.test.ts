@@ -23,9 +23,10 @@ describe("showNote", () => {
   });
 
   it("says how its import went", () => {
-    expect(showNote(show, { added: 3, cards: 3 })).toBe("Added 3 cards");
-    expect(showNote(show, { added: 0, cards: 2 })).toBe("Nothing new to add");
-    expect(showNote(show, { added: 0, cards: 0 })).toBe("No songs to add");
+    expect(showNote(show, { added: 3, cards: 3, toDeck: 3 })).toBe("Added 3 cards");
+    expect(showNote(show, { added: 0, cards: 2, toDeck: 0 })).toBe("Nothing new to add");
+    expect(showNote(show, { added: 0, cards: 2, toDeck: 1 })).toBe("Put 1 card in the deck");
+    expect(showNote(show, { added: 0, cards: 0, toDeck: 0 })).toBe("No songs to add");
     expect(showNote(show, "failed")).toBe("Could not be imported, try again");
   });
 });
@@ -35,6 +36,14 @@ describe("summarizeListImport", () => {
 
   it("keeps a clean run to one sentence", () => {
     expect(summarizeListImport(result)).toBe("Added 5 cards from 3 shows.");
+  });
+
+  it("says what happened to the deck", () => {
+    const made = { name: "Yui's AniList", created: true };
+    expect(summarizeListImport({ ...result, addedToDeck: 7 }, made)).toBe('Added 5 cards from 3 shows. Made the deck "Yui\'s AniList" with 7 cards and added it to My decks.');
+    expect(summarizeListImport({ ...result, added: 0 }, made)).toBe("Added 0 cards from 3 shows.");
+    expect(summarizeListImport({ ...result, addedToDeck: 1 }, { ...made, created: false })).toBe('Added 5 cards from 3 shows. Put 1 more card in "Yui\'s AniList".');
+    expect(summarizeListImport({ ...result, added: 0 }, { ...made, created: false })).toBe('Added 0 cards from 3 shows. "Yui\'s AniList" already had them all.');
   });
 
   it("names what was left out, empty, failed or not reached", () => {

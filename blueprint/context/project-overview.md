@@ -3815,6 +3815,10 @@ amount that sets its share of the songs, in and outside the library. No
     a stopped run carries on. Shows are looked up 50 at a time (`/api/lookup/import-prepare`), and when a site is busy the run waits and tries the
     same show again (`retryWaits` in `importAnimeBatch.ts`; `requireAll` makes `import-cards` fail rather than lose a site's songs).
 
+187. **Import a list as a deck** - built 2027-01-01. A choice in 186's window, on when opened from Decks: the list's songs also go into a created deck
+    named after it ("Yui's AniList") that joins My decks at 5 new a day. `deck.listKey` (migration `0077`) remembers which list made it, so importing
+    that list again tops up the same deck even after a rename (`listDeck.ts`, `/api/decks/from-list`). A deck taken out of My decks since stays out.
+
 ## Data model
 
 ### Listen request queue (session-only)
@@ -4123,6 +4127,7 @@ Feature 13a. A user-created, flat (no parent/child) named deck.
   only the grading a manual deck starts with when added to My decks;
   `MyDeck.gradingCriterion` decides.
 - `newCardsPerDay` (integer, not null, default `0`) - feature 137 (migration `0053`).
+- `listKey` (text, unique, nullable) - feature 187 (migration `0077`). The AniList or MyAnimeList list it was made from, such as `anilist:yui`.
 - `imagePath` (text, nullable) - feature 92a (migration `0027`). File name of the
   deck's custom picture inside `deck-images/` beside the database; null means
   the existing tinted placeholder. Manual decks only.

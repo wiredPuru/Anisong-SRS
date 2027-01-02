@@ -540,6 +540,13 @@
       "when": 1798790083721,
       "tag": "0076_party_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1798864571658,
+      "tag": "0077_deck_list_key",
+      "breakpoints": true
     }
   ]
 }
