@@ -1166,7 +1166,7 @@ const pictureVeiled = computed(
 const coverVeiled = computed(
   () =>
     (typedAnswers.value && !quizResult.value) ||
-    (audioFirstHidden.value && !currentCard.value?.audioFirst) ||
+    (audioFirstHidden.value && pictureStyle.value !== null) ||
     ((hideCover.value || autoRevealTargetsVisual.value) && !autoRevealedThisCard.value && !quizResult.value),
 );
 // Party mode's bars play wherever the picture is hidden, instead of a blank screen.
@@ -1210,7 +1210,10 @@ async function markRandomAudioFirst() {
   try {
     await $fetch("/api/cards/audio-first", { method: "POST", body: { ids: [cardNow.id], ...body } });
     onCardEdited({ id: cardNow.id, audioFirst: body.audioFirst, ...(body.audioFirst ? { audioFirstStyle: body.style } : {}) });
-    showAudioFirstNote(note, "neutral");
+    let unused = "";
+    if (body.audioFirst && pictureStyle.value) unused = " (this deck uses its own picture setting)";
+    else if (body.audioFirst && !requiredAnswers.value.anime) unused = " (used when the anime is asked)";
+    showAudioFirstNote(note + unused, "neutral");
   } catch (err) {
     showAudioFirstNote(extractErrorMessage(err, "Couldn't update Audio first."), "fail");
   } finally {

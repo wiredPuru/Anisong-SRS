@@ -86,6 +86,8 @@ with just a name, then buzz in for the host to judge, or type or pick answers.
   audio first, so Study and Listen hide its picture until the answer is
   revealed or the user shows it. On Study the card can instead blur,
   pixelate, or show its picture through a peephole, or pick one at random.
+  The mark counts on Study only when the anime is asked, and a deck that hides
+  its own pictures always uses its own setting instead.
   After an answer, Settings chooses between the full details, a see-through
   answer card over the video in party mode's looks, or just the bar (feature 175).
 - **Listen mode** - plays the songs of a deck, or of all cards, in order or

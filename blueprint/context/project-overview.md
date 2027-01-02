@@ -3677,7 +3677,7 @@ amount that sets its share of the songs, in and outside the library. No
 166. **Hidden picture per deck** - done 2026-12-29. Each My decks entry can hide its picture while studying (hidden, blur,
     pixelate, peephole, random: 125's styles) without marking a card; set under the gear on each deck in My decks
     (`StudyDeckSettings.vue`, which also holds its grading, new cards a day and Remove) or beside its name in Study. A deck that learns the anime title hides it only on songs asking for that; any other hides it on
-    every song (`pictureStyleFor`). Cover art hides too. A card's own Audio first mark wins, 124's reveal rules apply, and
+    every song (`pictureStyleFor`). Cover art hides too. The deck's setting wins over a card's own Audio first mark, which only counts when the anime is asked (`deck-picture-wins` fix, 2027-01-01), 124's reveal rules apply, and
     Study all is unaffected. Migration `0066`. Also: the deck's name in Study's header opens its deck page in a new tab.
 
 167. **Music player on Listen** - done 2026-12-29. A remembered toggle in Listen's Display menu (`gaqSrs:listenMusicPlayer`)

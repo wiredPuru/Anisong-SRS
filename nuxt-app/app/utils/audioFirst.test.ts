@@ -48,11 +48,22 @@ describe("pictureStyleFor", () => {
     expect(pictureStyleFor(plain, { style: "blur", learnsTitle: false, asksTitle: false })).toBe("blur");
   });
 
-  it("shows it with no setting, and keeps a card's own mark either way", () => {
+  it("shows it with no setting", () => {
     expect(pictureStyleFor(plain, { style: null, learnsTitle: true, asksTitle: true })).toBeNull();
-    const marked = { audioFirst: true, audioFirstStyle: "peephole" as const };
-    expect(pictureStyleFor(marked, { style: "blur", learnsTitle: true, asksTitle: true })).toBe("peephole");
-    expect(pictureStyleFor(marked, { style: null, learnsTitle: true, asksTitle: false })).toBe("peephole");
+  });
+
+  const marked = { audioFirst: true, audioFirstStyle: "random" as const };
+
+  it("uses the deck's setting over a card's own mark", () => {
+    expect(pictureStyleFor(marked, { style: "blind", learnsTitle: true, asksTitle: true })).toBe("blind");
+    expect(pictureStyleFor(marked, { style: "blind", learnsTitle: false, asksTitle: false })).toBe("blind");
+    expect(pictureStyleFor(marked, { style: "blind", learnsTitle: true, asksTitle: false })).toBeNull();
+  });
+
+  it("uses a card's own mark when the deck shows its pictures and the card asks for the anime", () => {
+    expect(pictureStyleFor(marked, { style: null, learnsTitle: true, asksTitle: true })).toBe("random");
+    expect(pictureStyleFor(marked, { style: null, learnsTitle: true, asksTitle: false })).toBeNull();
+    expect(pictureStyleFor(marked, { style: null, learnsTitle: false, asksTitle: false })).toBeNull();
   });
 });
 

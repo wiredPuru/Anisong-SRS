@@ -6,7 +6,7 @@ const styleLabel = computed(() => (props.hideStyle ? audioFirstStyleLabel(props.
 </script>
 
 <template>
-  <span class="audio-first-badge" title="Audio first: the picture stays hidden in Study and Listen until the answer is revealed">
+  <span class="audio-first-badge" title="Audio first: the picture stays hidden until the answer is revealed, in Listen and when Study asks for the anime. A deck that hides its own pictures uses its own setting instead.">
     Audio first<template v-if="styleLabel"> · {{ styleLabel }}</template>
   </span>
 </template>
