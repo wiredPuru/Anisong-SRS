@@ -16,48 +16,62 @@ const TRIES = 4;
 const TRY_AGAIN_MS = 3000;
 
 const QUERY = `
-  query ($page: Int, $first: Int!, $min: Mixed) {
-    animethemeentryPagination(first: $first, page: $page, sort: [TRACKS_COUNT_DESC], where: { column: TRACKS_COUNT, operator: GTE, value: $min }) {
-      paginatorInfo { lastPage }
-      data { animetheme { id anime { resources(site: ANILIST) { nodes { externalId } } } song { title { romaji native } } } }
+  query ($after: String, $first: Int!) {
+    mostPopularEntries(pagination: { first: $first, after: $after }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { tracksCount theme { id type anime { resources { nodes { externalId site } } } song { title { romaji native } } } }
     }
   }
 `;
 
-export function parsePlaylistPage(data: unknown): { themes: PlaylistTheme[]; lastPage: number } {
-  const page = isRecord(data) ? data.animethemeentryPagination : null;
-  if (!isRecord(page) || !Array.isArray(page.data) || !isRecord(page.paginatorInfo) || typeof page.paginatorInfo.lastPage !== "number") {
-    throw new ProviderUnavailableError("AnimeThemes");
-  }
-  return { themes: page.data.flatMap((entry) => toTheme(entry) ?? []), lastPage: page.paginatorInfo.lastPage };
+interface PlaylistPage {
+  themes: PlaylistTheme[];
+  next: string | null;
+}
+
+/** One page of entries, most saved first; `next` is null once the entries fall below `min`. */
+export function parsePlaylistPage(data: unknown, min: number): PlaylistPage {
+  const page = isRecord(data) ? data.mostPopularEntries : null;
+  if (!isRecord(page) || !Array.isArray(page.nodes) || !isRecord(page.pageInfo)) throw new ProviderUnavailableError("AnimeThemes");
+  const { hasNextPage, endCursor } = page.pageInfo;
+  const wanted = page.nodes.filter((entry) => isRecord(entry) && typeof entry.tracksCount === "number" && entry.tracksCount >= min);
+  return {
+    themes: wanted.flatMap((entry) => toTheme(entry) ?? []),
+    next: wanted.length === page.nodes.length && hasNextPage === true && typeof endCursor === "string" ? endCursor : null,
+  };
 }
 
 function toTheme(entry: unknown): PlaylistTheme | null {
-  const theme = isRecord(entry) ? entry.animetheme : null;
-  if (!isRecord(theme) || typeof theme.id !== "number") return null;
+  const theme = isRecord(entry) ? entry.theme : null;
+  if (!isRecord(theme) || typeof theme.id !== "number" || theme.type === "IN") return null;
   const resources = isRecord(theme.anime) && isRecord(theme.anime.resources) ? theme.anime.resources.nodes : null;
   const title = isRecord(theme.song) && isRecord(theme.song.title) ? theme.song.title : {};
   return {
     themeId: theme.id,
-    aniListIds: Array.isArray(resources) ? resources.flatMap((node) => (isRecord(node) && typeof node.externalId === "number" ? [node.externalId] : [])) : [],
+    aniListIds: Array.isArray(resources) ? resources.flatMap((node) => (isRecord(node) && node.site === "ANILIST" && typeof node.externalId === "number" ? [node.externalId] : [])) : [],
     titles: [title.romaji, title.native].filter((text): text is string => typeof text === "string" && text !== ""),
   };
 }
 
-async function loadPage(min: number, page: number, tries = TRIES): Promise<{ themes: PlaylistTheme[]; lastPage: number }> {
+async function loadPage(min: number, after: string | null, tries = TRIES): Promise<PlaylistPage> {
   try {
-    return parsePlaylistPage(await postGraphQL(ENDPOINT, "AnimeThemes", QUERY, { page, first: PER_PAGE, min }));
+    return parsePlaylistPage(await postGraphQL(ENDPOINT, "AnimeThemes", QUERY, { after, first: PER_PAGE }), min);
   } catch (error) {
     if (!(error instanceof ProviderUnavailableError) || tries <= 1) throw error;
     await new Promise((resolve) => setTimeout(resolve, Math.max(error.retryAfterMs, TRY_AGAIN_MS)));
-    return loadPage(min, page, tries - 1);
+    return loadPage(min, after, tries - 1);
   }
 }
 
 // One after another, so other AnimeThemes lookups still get through beside it.
 async function loadAll(min: number): Promise<PlaylistTheme[]> {
-  const { themes, lastPage } = await loadPage(min, 1);
-  for (let page = 2; page <= lastPage; page++) themes.push(...(await loadPage(min, page)).themes);
+  const themes: PlaylistTheme[] = [];
+  let after: string | null = null;
+  do {
+    const page = await loadPage(min, after);
+    themes.push(...page.themes);
+    after = page.next;
+  } while (after);
   // Each version of an opening is an entry of its own.
   return [...new Map(themes.map((theme) => [theme.themeId, theme])).values()];
 }

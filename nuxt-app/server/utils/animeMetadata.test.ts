@@ -12,7 +12,7 @@ vi.mock("../db/client.ts", async () => {
   return { db };
 });
 
-const raw = (id: number) => ({ id: 500 + id, title: { romaji: `Anime ${id}`, english: null, native: null }, resources: { nodes: [{ externalId: id }] } });
+const raw = (id: number) => ({ id: 500 + id, title: { romaji: `Anime ${id}`, english: null, native: null }, resources: { nodes: [{ externalId: id, site: "ANILIST" }] } });
 const fetch = vi.fn();
 let createResolver: typeof import("./animeMetadata.ts").createAnimeMetadataResolver;
 beforeEach(async () => {
@@ -24,7 +24,7 @@ beforeEach(async () => {
   fetch.mockImplementation(async (url: string, init: RequestInit) => {
     if (url.includes("anilist.co")) return new Response("outage", { status: 403 });
     const { variables } = JSON.parse(String(init.body));
-    return Response.json({ data: { findAnimeByExternalSite: [raw(variables.id[0])] } });
+    return Response.json({ data: { filterAnimeByExternalSite: [raw(variables.id[0])] } });
   });
 });
 afterEach(() => {
@@ -161,7 +161,7 @@ describe("fallback anime search", () => {
   it("returns only candidate fields, with richer stored metadata where available", async () => {
     upsertAnime({ aniListId: 1, animethemesId: 501, titleRomaji: "Stored", titleEnglish: "English", titleNative: "日本語", coverImageUrl: "cover.jpg" });
     fetch.mockResolvedValueOnce(new Response("", { status: 403 }))
-      .mockResolvedValueOnce(Response.json({ data: { animePagination: { data: [raw(1), raw(2), raw(2)] } } }));
+      .mockResolvedValueOnce(Response.json({ data: { search: { anime: { data: [raw(1), raw(2), raw(2)] } } } }));
     expect(await createResolver().search("anime")).toEqual([
       { aniListId: 1, malId: null, titleRomaji: "Stored", titleEnglish: "English", titleNative: "日本語", coverImageUrl: "cover.jpg" },
       { aniListId: 2, malId: null, titleRomaji: "Anime 2", titleEnglish: null, titleNative: null, coverImageUrl: null },
@@ -170,7 +170,7 @@ describe("fallback anime search", () => {
 
   it("distinguishes an empty fallback search from a dual outage", async () => {
     fetch.mockResolvedValueOnce(new Response("", { status: 403 }))
-      .mockResolvedValueOnce(Response.json({ data: { animePagination: { data: [] } } }))
+      .mockResolvedValueOnce(Response.json({ data: { search: { anime: { data: [] } } } }))
       .mockResolvedValueOnce(new Response("", { status: 503 }));
     expect(await createResolver().search("missing")).toEqual([]);
     await expect(createResolver().search("outage")).rejects.toMatchObject({ statusCode: 503, statusMessage: expect.stringContaining("try again") });

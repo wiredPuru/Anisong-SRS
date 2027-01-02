@@ -41,7 +41,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-10-12T13:00:00Z"));
   fetchMock.mockReset().mockImplementation(async (url: string) => {
     if (url.includes("anilist.co")) return Response.json({ data: { Media: media, Page: { media: [media] } } });
-    if (url.includes("animethemes.moe")) return Response.json({ data: { animePagination: { data: [] } } });
+    if (url.includes("animethemes.moe")) return Response.json({ data: { search: { anime: { data: [] } } } });
     return Response.json([]);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -199,7 +199,7 @@ describe("offline metadata provider enforcement", () => {
     const { createAnimeMetadataResolver } = await import("../utils/animeMetadata.ts");
     const resolver = createAnimeMetadataResolver();
     fetchMock.mockImplementation(async (url: string) => url.includes("anilist.co")
-      ? new Response("down", { status: 503 }) : Response.json({ data: { findAnimeByExternalSite: [] } }));
+      ? new Response("down", { status: 503 }) : Response.json({ data: { filterAnimeByExternalSite: [] } }));
     await expect(resolver.byAniListId(1)).resolves.toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     settings.setOfflineMode(true);

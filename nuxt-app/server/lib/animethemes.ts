@@ -33,7 +33,8 @@ interface RawArtistName {
   native: string | null;
 }
 
-interface RawPerformance {
+interface RawStaff {
+  role?: unknown;
   artist: { name: RawArtistName };
 }
 
@@ -51,9 +52,9 @@ interface RawAnimeTheme {
   group?: unknown;
   song: {
     title: RawSongTitle;
-    performances: RawPerformance[];
+    staff: RawStaff[];
   } | null;
-  animethemeentries: {
+  entries: {
     version?: unknown;
     videos: { nodes: RawVideoNode[] };
   }[];
@@ -62,7 +63,21 @@ interface RawAnimeTheme {
 interface RawAnime {
   id: number;
   slug?: unknown;
-  animethemes: RawAnimeTheme[];
+  themes: RawAnimeTheme[];
+}
+
+const nodesOf = (value: unknown): unknown[] => (isRecord(value) && Array.isArray(value.nodes) ? value.nodes : []);
+
+// AnimeThemes lists insert songs too, all under the one slot "IN". Inserts come
+// from AnisongDB here, which can tell them apart.
+const isOpOrEd = (theme: unknown) => !isRecord(theme) || theme.type !== "IN";
+
+const performersOf = (staff: unknown): RawStaff[] =>
+  Array.isArray(staff) ? (staff as RawStaff[]).filter((credit) => credit?.role === "Performance") : [];
+
+// Every site a show is listed on comes back together.
+function aniListLinks(resources: unknown): unknown[] {
+  return nodesOf(resources).flatMap((node) => (isRecord(node) && node.site === "ANILIST" ? [node.externalId] : []));
 }
 
 async function requestAnimeThemes<T>(query: string, variables: Record<string, unknown>): Promise<T> {
@@ -74,10 +89,10 @@ async function requestAnimeThemes<T>(query: string, variables: Record<string, un
 
 const FIND_BY_ANILIST_QUERY = `
   query ($anilistId: [Int!]) {
-    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+    filterAnimeByExternalSite(site: ANILIST, id: $anilistId) {
       id
       slug
-      animethemes(first: 50) {
+      themes {
         id
         slug
         type
@@ -85,13 +100,11 @@ const FIND_BY_ANILIST_QUERY = `
         group { slug }
         song {
           title { romaji native }
-          performances {
-            artist { name { main native } }
-          }
+          staff { role artist { name { main native } } }
         }
-        animethemeentries(first: 1) {
+        entries {
           version
-          videos(first: 1) {
+          videos {
             nodes {
               link
               tags
@@ -115,7 +128,7 @@ function optionalInt(value: unknown): number | null {
 // Names the page for the same entry and video the card's clip comes from. No
 // video means no page, so the link falls back to the show.
 function themeVideoSlug(theme: RawAnimeTheme): string | null {
-  const entry = theme.animethemeentries?.[0];
+  const entry = theme.entries?.[0];
   const video = entry?.videos?.nodes?.[0];
   if (!video) return null;
   return animethemesVideoSlug({
@@ -134,8 +147,8 @@ function toThemeLookup(theme: RawAnimeTheme): AnimeThemeLookup | null {
   }
 
   const songTitleNative = theme.song?.title.native ?? null;
-  const artistName = theme.song?.performances[0]?.artist.name.main ?? null;
-  const video = theme.animethemeentries[0]?.videos.nodes[0] ?? null;
+  const artistName = performersOf(theme.song?.staff)[0]?.artist.name.main ?? null;
+  const video = theme.entries[0]?.videos.nodes[0] ?? null;
 
   return {
     animethemesThemeId: theme.id,
@@ -151,18 +164,19 @@ function toThemeLookup(theme: RawAnimeTheme): AnimeThemeLookup | null {
 
 const THEME_VERSIONS_QUERY = `
   query ($anilistId: [Int!]) {
-    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+    filterAnimeByExternalSite(site: ANILIST, id: $anilistId) {
       title { romaji english }
-      animethemes(first: 100) {
+      themes {
         id
         slug
+        type
         song {
           title { romaji native }
-          performances { artist { name { main } } }
+          staff { role artist { name { main } } }
         }
-        animethemeentries(first: 10) {
+        entries {
           version
-          videos(first: 1) { nodes { link audio { link } } }
+          videos { nodes { link audio { link } } }
         }
       }
     }
@@ -184,22 +198,22 @@ export interface AnimeThemeVersion {
 export async function fetchThemeVersionsByAniListId(
   aniListId: number,
 ): Promise<{ titleRomaji: string | null; titleEnglish: string | null; themes: AnimeThemeVersion[] } | null> {
-  const data = await requestAnimeThemes<{ findAnimeByExternalSite: (RawAnime & { title?: unknown })[] }>(THEME_VERSIONS_QUERY, { anilistId: [aniListId] });
-  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
-  const match = data.findAnimeByExternalSite[0];
+  const data = await requestAnimeThemes<{ filterAnimeByExternalSite: (RawAnime & { title?: unknown })[] }>(THEME_VERSIONS_QUERY, { anilistId: [aniListId] });
+  if (!Array.isArray(data.filterAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const match = data.filterAnimeByExternalSite[0];
   if (!match) return null;
   const title = isRecord(match.title) ? match.title : {};
   return {
     titleRomaji: optionalString(title.romaji),
     titleEnglish: optionalString(title.english),
-    themes: match.animethemes.flatMap((theme) =>
-      theme.animethemeentries.map((entry, i) => {
+    themes: match.themes.filter(isOpOrEd).flatMap((theme) =>
+      theme.entries.map((entry, i) => {
         const video = entry.videos.nodes[0];
         return {
           animethemesThemeId: theme.id,
           themeSlot: theme.slug,
           titles: [theme.song?.title.romaji ?? null, theme.song?.title.native ?? null],
-          artistName: creditLine(theme.song?.performances ?? []) || null,
+          artistName: creditLine(theme.song?.staff) || null,
           version: optionalInt(entry.version) ?? i + 1,
           videoUrl: video?.link ?? null,
           audioUrl: video?.audio?.link ?? null,
@@ -221,19 +235,19 @@ export interface AnimeThemeTitles {
 // lookup takes.
 const TITLES_BY_ANILIST_QUERY = `
   query ($anilistId: [Int!]) {
-    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+    filterAnimeByExternalSite(site: ANILIST, id: $anilistId) {
       id
       slug
-      resources(site: ANILIST) { nodes { externalId } }
-      animethemes(first: 50) {
+      resources { nodes { externalId site } }
+      themes {
         id
         type
         sequence
         group { slug }
         song { title { romaji native } }
-        animethemeentries(first: 1) {
+        entries {
           version
-          videos(first: 1) { nodes { tags } }
+          videos { nodes { tags } }
         }
       }
     }
@@ -243,22 +257,21 @@ const TITLES_BY_ANILIST_QUERY = `
 // An id AnimeThemes has no entry for is simply absent from the result.
 export async function fetchThemeTitlesByAniListIds(aniListIds: number[]): Promise<Map<number, AnimeThemeTitles>> {
   const wanted = new Set(aniListIds);
-  const data = await requestAnimeThemes<{ findAnimeByExternalSite: unknown }>(TITLES_BY_ANILIST_QUERY, { anilistId: aniListIds });
-  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const data = await requestAnimeThemes<{ filterAnimeByExternalSite: unknown }>(TITLES_BY_ANILIST_QUERY, { anilistId: aniListIds });
+  if (!Array.isArray(data.filterAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
 
   const found = new Map<number, AnimeThemeTitles>();
-  for (const record of data.findAnimeByExternalSite) {
+  for (const record of data.filterAnimeByExternalSite) {
     if (!isRecord(record) || !isPositiveId(record.id) || !isRecord(record.resources) ||
-      !Array.isArray(record.resources.nodes) || !Array.isArray(record.animethemes)) continue;
+      !Array.isArray(record.resources.nodes) || !Array.isArray(record.themes)) continue;
 
-    const themes = (record.animethemes as RawAnimeTheme[]).flatMap((theme) => {
+    const themes = (record.themes as RawAnimeTheme[]).filter(isOpOrEd).flatMap((theme) => {
       const songTitle = theme.song?.title.romaji ?? theme.song?.title.native ?? null;
       return songTitle ? [{ animethemesThemeId: theme.id, songTitle, animethemesVideoSlug: themeVideoSlug(theme) }] : [];
     });
     const animethemesSlug = optionalString(record.slug);
 
-    for (const node of record.resources.nodes) {
-      const externalId = isRecord(node) ? node.externalId : undefined;
+    for (const externalId of aniListLinks(record.resources)) {
       if (isPositiveId(externalId) && wanted.has(externalId)) {
         found.set(externalId, { animethemesId: record.id, animethemesSlug, themes });
       }
@@ -271,36 +284,35 @@ const SERIES_THEME_FIELDS = `
   id
   title { romaji }
   year
-  resources(site: ANILIST) { nodes { externalId } }
-  animethemes(first: 100) {
+  resources { nodes { externalId site } }
+  themes {
     slug
+    type
     song {
       title { romaji native }
-      performances { artist { name { main } } }
+      staff { role artist { name { main } } }
     }
-    animethemeentries(first: 10) { version episodes }
+    entries { version episodes }
   }
 `;
 const SERIES_BY_ANILIST_QUERY = `
   query ($anilistId: [Int!]) {
-    findAnimeByExternalSite(site: ANILIST, id: $anilistId) {
+    filterAnimeByExternalSite(site: ANILIST, id: $anilistId) {
       ${SERIES_THEME_FIELDS}
-      series(first: 3) { nodes { anime(first: 60) { nodes { ${SERIES_THEME_FIELDS} } } } }
+      series { nodes { anime { nodes { ${SERIES_THEME_FIELDS} } } } }
     }
   }
 `;
 
-const nodesOf = (value: unknown): unknown[] => (isRecord(value) && Array.isArray(value.nodes) ? value.nodes : []);
-
 /** AnimeThemes credits a group once per member singing in it, so each name is kept once. */
-function creditLine(performances: RawPerformance[]): string {
-  return [...new Set(performances.map((performance) => performance?.artist?.name?.main).filter(Boolean))].join(", ");
+function creditLine(staff: unknown): string {
+  return [...new Set(performersOf(staff).map((credit) => credit.artist?.name?.main).filter(Boolean))].join(", ");
 }
 
 function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
-  const themes = Array.isArray(raw.animethemes) ? raw.animethemes.filter(isRecord) : [];
+  const themes = Array.isArray(raw.themes) ? raw.themes.filter(isRecord).filter(isOpOrEd) : [];
   return {
-    aniListIds: nodesOf(raw.resources).flatMap((node) => (isRecord(node) && isPositiveId(node.externalId) ? [node.externalId] : [])),
+    aniListIds: aniListLinks(raw.resources).filter(isPositiveId),
     title: (isRecord(raw.title) ? optionalString(raw.title.romaji) : null) ?? "",
     year: optionalInt(raw.year),
     themes: themes.flatMap((theme) => {
@@ -309,12 +321,11 @@ function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
       const title = song && isRecord(song.title) ? song.title : null;
       const titles = [optionalString(title?.romaji), optionalString(title?.native)].filter((value) => value !== null);
       if (!slot || !titles.length) return [];
-      const performances = song && Array.isArray(song.performances) ? (song.performances as RawPerformance[]) : [];
-      const entries = Array.isArray(theme.animethemeentries) ? theme.animethemeentries.filter(isRecord) : [];
+      const entries = Array.isArray(theme.entries) ? theme.entries.filter(isRecord) : [];
       return [{
         slot,
         titles,
-        artist: creditLine(performances),
+        artist: creditLine(song?.staff),
         versions: entries.map((entry) => ({ version: optionalInt(entry.version), episodes: optionalString(entry.episodes) })),
       }];
     }),
@@ -323,10 +334,10 @@ function toSeriesShow(raw: Record<string, unknown>): SeriesShow {
 
 /** The shows and every other season and film AnimeThemes groups with them, each with its themes; empty when it has none of them. */
 export async function fetchSeriesThemesByAniListIds(aniListIds: number[]): Promise<SeriesShow[]> {
-  const data = await requestAnimeThemes<{ findAnimeByExternalSite: unknown }>(SERIES_BY_ANILIST_QUERY, { anilistId: aniListIds });
-  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const data = await requestAnimeThemes<{ filterAnimeByExternalSite: unknown }>(SERIES_BY_ANILIST_QUERY, { anilistId: aniListIds });
+  if (!Array.isArray(data.filterAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
   const shows = new Map<unknown, SeriesShow>();
-  for (const found of data.findAnimeByExternalSite.filter(isRecord)) {
+  for (const found of data.filterAnimeByExternalSite.filter(isRecord)) {
     const related = nodesOf(found.series).flatMap((series) => (isRecord(series) ? nodesOf(series.anime) : []));
     for (const raw of [found, ...related]) if (isRecord(raw) && !shows.has(raw.id)) shows.set(raw.id, toSeriesShow(raw));
   }
@@ -346,21 +357,23 @@ interface RawArtistCandidate {
 }
 
 const ARTIST_SEARCH_QUERY = `
-  query ($search: String, $first: Int) {
-    artistPagination(search: $search, first: $first) {
-      data {
-        id
-        name { main }
-        slug
+  query ($search: String!, $first: Int!) {
+    search(search: $search, first: $first, page: 1) {
+      artists {
+        data {
+          id
+          name { main }
+          slug
+        }
       }
     }
   }
 `;
 
 export async function searchArtistsOnAnimeThemes(query: string): Promise<AnimeThemesArtistCandidate[]> {
-  const data = await requestAnimeThemes<{ artistPagination: { data: RawArtistCandidate[] } }>(ARTIST_SEARCH_QUERY, { search: query, first: 10 });
+  const data = await requestAnimeThemes<{ search: { artists: { data: RawArtistCandidate[] } } }>(ARTIST_SEARCH_QUERY, { search: query, first: 10 });
 
-  return data.artistPagination.data.map((artist) => ({
+  return data.search.artists.data.map((artist) => ({
     id: artist.id,
     name: artist.name.main,
     slug: artist.slug,
@@ -387,49 +400,53 @@ export interface ArtistThemesResult {
 interface RawArtistThemesAnime {
   id: number;
   title: { romaji: string };
-  resources: { nodes: { externalId: number | null }[] };
+  resources: { nodes: { externalId: number | null; site: string }[] };
 }
 
 interface RawArtistThemesTheme {
   id: number;
   slug: string;
+  type?: unknown;
   anime: RawArtistThemesAnime;
-  animethemeentries: {
+  entries: {
     videos: { nodes: RawVideoNode[] };
   }[];
 }
 
 interface RawArtistThemesSong {
   title: RawSongTitle;
-  animethemes: RawArtistThemesTheme[];
+  themes: RawArtistThemesTheme[];
 }
 
-interface RawArtistThemesPerformance {
+interface RawArtistThemesCredit {
+  role?: unknown;
   song: RawArtistThemesSong;
 }
 
 interface RawArtistThemes {
   name: { main: string };
-  performances: RawArtistThemesPerformance[];
+  songStaff: RawArtistThemesCredit[];
 }
 
 const ARTIST_THEMES_QUERY = `
   query ($slug: String!) {
     artist(slug: $slug) {
       name { main }
-      performances {
+      songStaff {
+        role
         song {
           title { romaji native }
-          animethemes {
+          themes {
             id
             slug
+            type
             anime {
               id
               title { romaji }
-              resources(site: ANILIST, first: 1) { nodes { externalId } }
+              resources { nodes { externalId site } }
             }
-            animethemeentries(first: 1) {
-              videos(first: 1) {
+            entries {
+              videos {
                 nodes {
                   link
                   audio { link }
@@ -448,24 +465,27 @@ export async function fetchArtistThemesBySlug(slug: string): Promise<ArtistTheme
 
   const artist = data.artist;
   if (artist === null) return null;
-  if (!artist || !Array.isArray(artist.performances)) throw new ProviderUnavailableError("AnimeThemes");
+  if (!artist || !Array.isArray(artist.songStaff)) throw new ProviderUnavailableError("AnimeThemes");
 
   const entries: ArtistThemeEntry[] = [];
+  // A group is credited once per member singing, so its songs repeat.
+  const seen = new Set<number>();
 
-  for (const performance of artist.performances) {
-    for (const theme of performance.song.animethemes) {
-      const aniListId = theme.anime.resources.nodes[0]?.externalId;
-      if (!isPositiveId(aniListId)) {
+  for (const credit of artist.songStaff.filter((staff) => staff.role === "Performance")) {
+    for (const theme of credit.song.themes.filter(isOpOrEd)) {
+      const aniListId = aniListLinks(theme.anime.resources)[0];
+      if (!isPositiveId(aniListId) || seen.has(theme.id)) {
         continue;
       }
+      seen.add(theme.id);
 
-      const video = theme.animethemeentries[0]?.videos.nodes[0] ?? null;
+      const video = theme.entries[0]?.videos.nodes[0] ?? null;
 
       entries.push({
         animethemesThemeId: theme.id,
         themeSlot: theme.slug,
-        songTitle: performance.song.title.romaji,
-        songTitleNative: performance.song.title.native,
+        songTitle: credit.song.title.romaji,
+        songTitleNative: credit.song.title.native,
         animeAniListId: aniListId,
         animeAnimethemesId: theme.anime.id,
         animeTitleRomaji: theme.anime.title.romaji,
@@ -496,33 +516,27 @@ export interface SongSearchEntry {
 
 interface RawSongSearchSong {
   title: RawSongTitle;
-  performances: RawPerformance[];
-  animethemes: RawArtistThemesTheme[];
+  staff: RawStaff[];
+  themes: RawArtistThemesTheme[];
 }
 
 const SONG_SEARCH_QUERY = `
-  query ($search: String!, $first: Int) {
-    search(search: $search, first: $first) {
+  query ($search: String!, $first: Int!) {
+    search(search: $search, first: $first, page: 1) {
       songs {
-        title { romaji native }
-        performances {
-          artist { name { main native } }
-        }
-        animethemes {
-          id
-          slug
-          anime {
+        data {
+          title { romaji native }
+          staff { role artist { name { main native } } }
+          themes {
             id
-            title { romaji }
-            resources(site: ANILIST, first: 1) { nodes { externalId } }
-          }
-          animethemeentries(first: 1) {
-            videos(first: 1) {
-              nodes {
-                link
-                audio { link }
-              }
+            slug
+            type
+            anime {
+              id
+              title { romaji }
+              resources { nodes { externalId site } }
             }
+            entries { videos { nodes { link audio { link } } } }
           }
         }
       }
@@ -531,20 +545,20 @@ const SONG_SEARCH_QUERY = `
 `;
 
 export async function searchSongsOnAnimeThemes(query: string): Promise<SongSearchEntry[]> {
-  const data = await requestAnimeThemes<{ search: { songs: RawSongSearchSong[] } }>(SONG_SEARCH_QUERY, { search: query, first: 10 });
+  const data = await requestAnimeThemes<{ search: { songs: { data: RawSongSearchSong[] } } }>(SONG_SEARCH_QUERY, { search: query, first: 10 });
 
   const entries: SongSearchEntry[] = [];
 
-  for (const songResult of data.search.songs) {
-    const artistName = songResult.performances[0]?.artist.name.main ?? null;
+  for (const songResult of data.search.songs.data) {
+    const artistName = performersOf(songResult.staff)[0]?.artist.name.main ?? null;
 
-    for (const theme of songResult.animethemes) {
-      const aniListId = theme.anime.resources.nodes[0]?.externalId;
+    for (const theme of songResult.themes.filter(isOpOrEd)) {
+      const aniListId = aniListLinks(theme.anime.resources)[0];
       if (!isPositiveId(aniListId)) {
         continue;
       }
 
-      const video = theme.animethemeentries[0]?.videos.nodes[0] ?? null;
+      const video = theme.entries[0]?.videos.nodes[0] ?? null;
 
       entries.push({
         resultKey: `at:${theme.id}`,
@@ -566,15 +580,16 @@ export async function searchSongsOnAnimeThemes(query: string): Promise<SongSearc
 }
 
 export async function fetchAnimeThemesByAniListId(aniListId: number): Promise<AnimeThemesResult | null> {
-  const data = await requestAnimeThemes<{ findAnimeByExternalSite: RawAnime[] }>(FIND_BY_ANILIST_QUERY, { anilistId: [aniListId] });
+  const data = await requestAnimeThemes<{ filterAnimeByExternalSite: RawAnime[] }>(FIND_BY_ANILIST_QUERY, { anilistId: [aniListId] });
 
-  if (!Array.isArray(data.findAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
-  const match = data.findAnimeByExternalSite[0];
+  if (!Array.isArray(data.filterAnimeByExternalSite)) throw new ProviderUnavailableError("AnimeThemes");
+  const match = data.filterAnimeByExternalSite[0];
   if (!match) {
     return null;
   }
 
-  const themes = match.animethemes
+  const themes = match.themes
+    .filter(isOpOrEd)
     .map(toThemeLookup)
     .filter((theme): theme is AnimeThemeLookup => theme !== null);
 
@@ -596,19 +611,19 @@ function isPositiveId(value: unknown): value is number {
 const METADATA_FIELDS = `
   id
   title { romaji english native }
-  resources(site: ANILIST, first: 1) { nodes { externalId } }
+  resources { nodes { externalId site } }
 `;
 
 function mapMetadata(value: unknown): AnimeThemesMetadata | null {
   if (!isRecord(value) || !isPositiveId(value.id) || !isRecord(value.title) ||
     !isRecord(value.resources) || !Array.isArray(value.resources.nodes)) return null;
-  const ids = value.resources.nodes.map((node: unknown) => isRecord(node) ? node.externalId : undefined);
-  if (!ids.length || !ids.every(isPositiveId) || new Set(ids).size !== 1) return null;
+  const aniListId = aniListLinks(value.resources)[0];
+  if (!isPositiveId(aniListId)) return null;
   const title = value.title;
   const romaji = [title.romaji, title.english, title.native].find((text) => typeof text === "string" && text.trim());
   if (typeof romaji !== "string") return null;
   return {
-    aniListId: ids[0]!,
+    aniListId,
     animethemesId: value.id,
     titleRomaji: romaji,
     titleEnglish: typeof title.english === "string" && title.english.trim() ? title.english : null,
@@ -625,21 +640,22 @@ function distinctMetadata(records: unknown[]): AnimeThemesMetadata[] {
 
 export async function searchAnimeOnAnimeThemes(search: string): Promise<AnimeThemesMetadata[]> {
   const data = await requestAnimeThemes<Record<string, unknown>>(`
-    query ($search: String, $first: Int) {
-      animePagination(search: $search, first: $first) { data { ${METADATA_FIELDS} } }
+    query ($search: String!, $first: Int!) {
+      search(search: $search, first: $first, page: 1) { anime { data { ${METADATA_FIELDS} } } }
     }
   `, { search, first: 10 });
-  if (!isRecord(data.animePagination) || !Array.isArray(data.animePagination.data)) throw new ProviderUnavailableError("AnimeThemes");
-  return distinctMetadata(data.animePagination.data).slice(0, 10);
+  const found = isRecord(data.search) ? data.search.anime : null;
+  if (!isRecord(found) || !Array.isArray(found.data)) throw new ProviderUnavailableError("AnimeThemes");
+  return distinctMetadata(found.data).slice(0, 10);
 }
 
 export async function fetchAnimeMetadataFromAnimeThemes(id: number, site: "ANILIST" | "MAL"): Promise<AnimeThemesMetadata | null> {
   const data = await requestAnimeThemes<Record<string, unknown>>(`
     query ($id: [Int!]) {
-      findAnimeByExternalSite(site: ${site}, id: $id) { ${METADATA_FIELDS} }
+      filterAnimeByExternalSite(site: ${site}, id: $id) { ${METADATA_FIELDS} }
     }
   `, { id: [id] });
-  const records = data.findAnimeByExternalSite;
+  const records = data.filterAnimeByExternalSite;
   if (!Array.isArray(records)) throw new ProviderUnavailableError("AnimeThemes");
   if (!records.length) return null;
   const mapped = records.map(mapMetadata);
