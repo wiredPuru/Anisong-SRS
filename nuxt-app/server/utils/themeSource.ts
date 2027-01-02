@@ -175,10 +175,12 @@ function settledValue<T>(result: PromiseSettledResult<T>): T | null {
   throw result.reason;
 }
 
-export async function resolveThemes({ aniListId, malId, includeInserts = false }: {
+export async function resolveThemes({ aniListId, malId, includeInserts = false, requireAll = false }: {
   aniListId: number;
   malId: number | null;
   includeInserts?: boolean;
+  // Fail unless every site answered, for a caller that can wait and ask again.
+  requireAll?: boolean;
 }): Promise<ResolvedThemes> {
   const [animethemesResult, anisongResult] = await Promise.allSettled([
     fetchAnimeThemesByAniListId(aniListId),
@@ -186,9 +188,10 @@ export async function resolveThemes({ aniListId, malId, includeInserts = false }
     malId === null ? Promise.resolve([]) : fetchThemesByMalId(malId, aniListId, { includeInserts }),
   ]);
 
-  if (animethemesResult.status === "rejected" && anisongResult.status === "rejected") {
+  if (animethemesResult.status === "rejected" && (requireAll || anisongResult.status === "rejected")) {
     throw animethemesResult.reason;
   }
+  if (anisongResult.status === "rejected" && requireAll) throw anisongResult.reason;
 
   const animethemes = settledValue(animethemesResult);
   const anisong = settledValue(anisongResult) ?? [];

@@ -5,6 +5,7 @@ import { assertOnline } from "../utils/networkMode.ts";
 import type { SeriesShow } from "../utils/partyThemeHistory.ts";
 
 const ANIMETHEMES_ENDPOINT = "https://graphql.animethemes.moe";
+const SHOWS_PER_REQUEST = 25;
 
 export interface AnimeThemeLookup {
   animethemesThemeId: number;
@@ -92,6 +93,7 @@ const FIND_BY_ANILIST_QUERY = `
     filterAnimeByExternalSite(site: ANILIST, id: $anilistId) {
       id
       slug
+      resources { nodes { externalId site } }
       themes {
         id
         slug
@@ -577,6 +579,23 @@ export async function searchSongsOnAnimeThemes(query: string): Promise<SongSearc
   }
 
   return entries;
+}
+
+/** Looks many shows' openings and endings up together and keeps them for the lookup below. */
+export async function rememberAnimeThemes(aniListIds: number[]): Promise<void> {
+  const keyOf = (aniListId: number) => ({ query: FIND_BY_ANILIST_QUERY, variables: { anilistId: [aniListId] } });
+  const wanted = [...new Set(aniListIds)].filter((id) => !apiResponseCache.isFresh("animethemes", keyOf(id)));
+  for (let start = 0; start < wanted.length; start += SHOWS_PER_REQUEST) {
+    const batch = wanted.slice(start, start + SHOWS_PER_REQUEST);
+    assertOnline();
+    const data = await postGraphQL(ANIMETHEMES_ENDPOINT, "AnimeThemes", FIND_BY_ANILIST_QUERY, { anilistId: batch });
+    const shows = data?.filterAnimeByExternalSite;
+    if (!Array.isArray(shows)) throw new ProviderUnavailableError("AnimeThemes");
+    for (const id of batch) {
+      const own = shows.filter((show) => isRecord(show) && aniListLinks(show.resources).includes(id));
+      apiResponseCache.remember("animethemes", keyOf(id), 3 * DAY_MS, { filterAnimeByExternalSite: own });
+    }
+  }
 }
 
 export async function fetchAnimeThemesByAniListId(aniListId: number): Promise<AnimeThemesResult | null> {

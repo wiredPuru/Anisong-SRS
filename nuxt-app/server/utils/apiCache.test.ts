@@ -63,3 +63,16 @@ describe("createApiCache.through", () => {
     await expect(cache.through("p", "q", 100, async () => { throw new Error("bad query"); })).rejects.toThrow("bad query");
   });
 });
+
+it("answers from a value that came with another request, until it expires", async () => {
+  let now = 0;
+  const cache = createApiCache(memoryStore(), () => now);
+  const run = vi.fn().mockResolvedValue("asked");
+  expect(cache.isFresh("p", "q")).toBe(false);
+  cache.remember("p", "q", 500, "given");
+  expect(cache.isFresh("p", "q")).toBe(true);
+  expect(await cache.through("p", "q", 500, run)).toBe("given");
+  now = 600;
+  expect(cache.isFresh("p", "q")).toBe(false);
+  expect(await cache.through("p", "q", 500, run)).toBe("asked");
+});

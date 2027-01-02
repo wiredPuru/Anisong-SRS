@@ -4,10 +4,12 @@ import {
   fetchAnimeThemesByAniListId,
   fetchArtistThemesBySlug,
   fetchSeriesThemesByAniListIds, fetchThemeTitlesByAniListIds, fetchThemeVersionsByAniListId,
+  rememberAnimeThemes,
   searchAnimeOnAnimeThemes,
   searchArtistsOnAnimeThemes,
   searchSongsOnAnimeThemes,
 } from "./animethemes.ts";
+import { apiResponseCache } from "../utils/apiCache.ts";
 
 const record = (id = 521, aniListId: unknown = 1) => ({ id, title: { romaji: "Cowboy Bebop", english: null, native: null }, resources: { nodes: [{ externalId: aniListId, site: "ANILIST" }] } });
 const fetch = vi.fn();
@@ -256,5 +258,37 @@ describe("AnimeThemes artist and song searches", () => {
     fetch.mockResolvedValue(Response.json({ data: { search: { songs: { data: [song] } } } }));
     const found = await searchSongsOnAnimeThemes("song");
     expect(found.map(({ themeSlot, artistName, animeAniListId }) => [themeSlot, artistName, animeAniListId])).toEqual([["OP1", "Band", 1]]);
+  });
+});
+
+describe("rememberAnimeThemes", () => {
+  const kept = new Map<string, unknown>();
+  const key = (parts: unknown) => JSON.stringify(parts);
+  beforeEach(() => {
+    kept.clear();
+    Object.assign(apiResponseCache, {
+      isFresh: (_provider: string, parts: unknown) => kept.has(key(parts)),
+      remember: (_provider: string, parts: unknown, _ttl: number, value: unknown) => void kept.set(key(parts), value),
+    });
+    vi.spyOn(apiResponseCache, "through").mockImplementation(async (_provider, parts, _ttl, run) => (kept.has(key(parts)) ? kept.get(key(parts)) : run()) as never);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("looks shows up together, then answers each one's own lookup without asking again", async () => {
+    const show = (id: number, aniListId: number) => ({ id, slug: `show_${id}`, resources: { nodes: [{ externalId: 2, site: "MAL" }, { externalId: aniListId, site: "ANILIST" }] }, themes: [] });
+    fetch.mockResolvedValueOnce(Response.json({ data: { filterAnimeByExternalSite: [show(51, 1), show(53, 3)] } }));
+    await rememberAnimeThemes([1, 2, 3]);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body).variables).toEqual({ anilistId: [1, 2, 3] });
+    expect(await fetchAnimeThemesByAniListId(1)).toMatchObject({ animethemesId: 51 });
+    expect(await fetchAnimeThemesByAniListId(2)).toBeNull();
+    expect(await fetchAnimeThemesByAniListId(3)).toMatchObject({ animethemesId: 53 });
+    await rememberAnimeThemes([1, 2, 3]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps nothing when the site is busy", async () => {
+    fetch.mockResolvedValueOnce(new Response("", { status: 429 }));
+    await expect(rememberAnimeThemes([1])).rejects.toMatchObject({ statusCode: 503 });
+    expect(kept.size).toBe(0);
   });
 });

@@ -1733,6 +1733,7 @@ cleaned-up checkbox version before generating the project overview.
   - [x] 183c. **Stats sheet** - A spreadsheet-like tab with editable values: sessions and average points per player, songs played, and how often each song has played. Players are matched by name, and two names can be merged.
 - [x] 184. **New "Thanks for playing" screen** - One large scoreboard fills in from last place to first, confetti bursts when the winner lands, and the fun stats rotate along the bottom, with all-time stats from 183.
 - [x] 185. **Cleaner party host panel** - A second panel style, Focused, chosen in Settings > Layout; the usual one (Classic) stays the default. Playback sits in one bar along the bottom with a large button for the next step, the queue starts at the next song, and the scoreboard opens with Shift+S. Any panel can be kept on screen or taken off.
+- [x] 186. **Import a whole list** - "Import list" on Cards and Decks: every show of an AniList or MyAnimeList Completed list starts ticked and Import all adds their songs, with openings, endings and inserts to choose from, and repeats and other versions of a song left out. It waits when a song site is busy, and can be stopped and carried on.
 
 ## Plan maintenance
 

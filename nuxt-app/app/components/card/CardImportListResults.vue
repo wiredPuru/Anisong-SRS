@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import type { BulkStep } from "../../composables/useBulkMediaProgress";
-
-interface AniListResult {
-  aniListId: number;
-  titleRomaji: string;
-  titleEnglish: string | null;
-  titleNative: string | null;
-}
+import type { AniListResult } from "~/utils/importCandidates";
+import type { ShowState } from "~/utils/listImport";
 
 interface ThemeResult {
   songId: number;
@@ -56,9 +51,14 @@ interface CardWithDetails {
 const props = defineProps<{
   results: AniListResult[];
   hasDefaultDownloadFolder: boolean;
+  unticked: Set<number>;
+  /** How each show went in this window's imports so far. */
+  states: Map<number, ShowState>;
+  disabled: boolean;
 }>();
 
 const emit = defineEmits<{
+  toggle: [aniListId: number];
   refresh: [];
   preview: [card: CardWithDetails];
   updated: [card: CardWithDetails];
@@ -239,13 +239,34 @@ async function removeCard(songId: number) {
 </script>
 
 <template>
-  <div class="add-anime-group">
-    <ul v-if="props.results.length" class="result-list">
+  <div>
+    <ul class="result-list">
       <li v-for="result in props.results" :key="result.aniListId" class="result-row">
-        <button type="button" class="result-toggle" @click="toggleExpand(result)">
-          <span class="result-title">{{ result.titleRomaji }}</span>
-          <span v-if="result.titleEnglish" class="result-meta">{{ result.titleEnglish }}</span>
-        </button>
+        <div class="result-head" :class="{ unticked: props.unticked.has(result.aniListId) }">
+          <label class="result-pick">
+            <input
+              type="checkbox"
+              :checked="!props.unticked.has(result.aniListId)"
+              :disabled="props.disabled"
+              @change="emit('toggle', result.aniListId)"
+            />
+            <CoverArt :src="result.coverImageUrl" :label="result.titleRomaji" :seed="result.aniListId" class="result-cover" />
+            <span class="result-text">
+              <span class="result-title">{{ result.titleRomaji }}</span>
+              <span class="result-meta">{{ showNote(result, props.states.get(result.aniListId)) }}</span>
+            </span>
+          </label>
+          <button
+            type="button"
+            class="songs-btn"
+            :aria-expanded="expandedAniListId === result.aniListId"
+            :aria-label="`Songs of ${result.titleRomaji}`"
+            :disabled="props.disabled"
+            @click="toggleExpand(result)"
+          >
+            {{ expandedAniListId === result.aniListId ? "Close" : "Songs" }}
+          </button>
+        </div>
 
         <div v-if="expandedAniListId === result.aniListId" class="theme-picker">
           <div v-if="importing" class="state">
@@ -371,15 +392,10 @@ async function removeCard(songId: number) {
         </div>
       </li>
     </ul>
-    <p v-else class="state">No matching anime found.</p>
   </div>
 </template>
 
 <style scoped>
-.add-anime-group {
-  margin-top: 24px;
-}
-
 .state {
   padding: 16px;
   border-radius: var(--radius-sm);
@@ -400,7 +416,7 @@ async function removeCard(songId: number) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .result-row {
@@ -410,19 +426,60 @@ async function removeCard(songId: number) {
   overflow: hidden;
 }
 
-.result-toggle {
-  width: 100%;
+.result-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 10px;
+}
+
+.result-head.unticked .result-pick {
+  opacity: 0.55;
+}
+
+.result-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 0 6px 10px;
+  cursor: pointer;
+}
+
+.result-cover {
+  flex: none;
+  width: 34px;
+  height: 48px;
+  border-radius: var(--radius-xs);
+}
+
+.result-text {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 12px 16px;
-  border: none;
+  min-width: 0;
+}
+
+.result-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.songs-btn {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text);
-  font-family: var(--font-sans);
-  text-align: left;
+  font: 700 13px var(--font-sans);
   cursor: pointer;
+}
+
+.songs-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .result-title {

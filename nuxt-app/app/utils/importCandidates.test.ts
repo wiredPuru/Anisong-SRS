@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mergeImportCandidates, type AniListResult } from "./importCandidates.ts";
 
 function candidate(aniListId: number, titleRomaji = `Anime ${aniListId}`): AniListResult {
-  return { aniListId, titleRomaji, titleEnglish: null, titleNative: null };
+  return { aniListId, titleRomaji, titleEnglish: null, titleNative: null, coverImageUrl: null, cardCount: 0 };
 }
 
 describe("mergeImportCandidates", () => {

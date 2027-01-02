@@ -66,7 +66,15 @@ export function createApiCache(store: CacheStore, now: () => number = Date.now) 
     }
   }
 
-  return { through };
+  const isFresh = (provider: string, parts: unknown) => (store.get(cacheKey(provider, parts))?.expiresAt ?? 0) > now();
+
+  /** Stores an answer that came with another request. */
+  function remember(provider: string, parts: unknown, ttlMs: number, value: unknown) {
+    const at = now();
+    store.set(cacheKey(provider, parts), provider, { body: JSON.stringify(value), fetchedAt: at, expiresAt: at + ttlMs });
+  }
+
+  return { through, isFresh, remember };
 }
 
 const dbStore: CacheStore = {

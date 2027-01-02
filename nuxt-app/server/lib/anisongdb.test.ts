@@ -7,11 +7,13 @@ import {
   fetchThemesByMalId,
   parseUnknownLabels,
   relevance,
+  rememberThemes,
   searchArtists,
   searchSongs,
   searchSongsByAnime,
   toThemeSlot,
 } from "./anisongdb.ts";
+import { apiResponseCache } from "../utils/apiCache.ts";
 
 const HOST = "https://naedist.animemusicquiz.com";
 
@@ -517,5 +519,30 @@ describe("AnisongDB anime search", () => {
       filters: { song_types: ["opening", "ending"] },
       ignore_duplicate: true,
     });
+  });
+});
+
+describe("rememberThemes", () => {
+  const kept = new Map<string, unknown>();
+  const key = (parts: unknown) => JSON.stringify(parts);
+  beforeEach(() => {
+    kept.clear();
+    Object.assign(apiResponseCache, {
+      isFresh: (_provider: string, parts: unknown) => kept.has(key(parts)),
+      remember: (_provider: string, parts: unknown, _ttl: number, value: unknown) => void kept.set(key(parts), value),
+    });
+    vi.spyOn(apiResponseCache, "through").mockImplementation(async (_provider, parts, _ttl, run) => (kept.has(key(parts)) ? kept.get(key(parts)) : run()) as never);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("looks shows up together, then answers each one's own lookup without asking again", async () => {
+    respond([entry(), entry({ annSongId: 26, songName: "Other", linked_ids: { myanimelist: 3, anilist: 3 } })]);
+    await rememberThemes([1, 2, 3, 1]);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ mal_ids: [1, 2, 3], ignore_duplicate: true });
+    expect((await fetchThemesByMalId(1, 1)).map((theme) => theme.songTitle)).toEqual(["Tank!"]);
+    expect(await fetchThemesByMalId(2, 2)).toEqual([]);
+    expect((await fetchThemesByMalId(3, 3)).map((theme) => theme.songTitle)).toEqual(["Other"]);
+    await rememberThemes([1, 2, 3]);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

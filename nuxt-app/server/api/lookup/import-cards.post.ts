@@ -1,4 +1,4 @@
-import { addCardsForThemes, importAnimeThemes } from "../../utils/animeImport.ts";
+import { addCardsForThemes, chooseThemes, importAnimeThemes } from "../../utils/animeImport.ts";
 import { getManualDeckLabel, linkCardsToDeck } from "../../utils/decks.ts";
 import { filterByThemeTypes, parseThemeTypes } from "../../utils/themeSlot.ts";
 
@@ -22,16 +22,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Deck not found" });
   }
 
-  const imported = await importAnimeThemes(body.aniListId);
+  // Asking for inserts by name gets them whatever Settings says about imports.
+  const imported = await importAnimeThemes(body.aniListId, themeTypes.length ? themeTypes.includes("IN") : undefined, { requireAll: body.requireAll === true });
   if (!imported) {
     throw createError({ statusCode: 404, statusMessage: "Anime has no matching metadata" });
   }
 
-  const { cardIds, ...counts } = addCardsForThemes(filterByThemeTypes(imported.themes, themeTypes));
+  const wanted = filterByThemeTypes(imported.themes, themeTypes);
+  const themes = chooseThemes(wanted, { skipRepeats: body.skipRepeats === true, skipVersions: body.skipVersions === true });
+  const { cardIds, ...counts } = addCardsForThemes(themes);
   return {
     aniListId: imported.anime.aniListId,
     title: imported.anime.titleEnglish,
     ...counts,
+    leftOut: wanted.length - themes.length,
     ...(hasDeck ? linkCardsToDeck(body.deckId, cardIds) : {}),
   };
 });

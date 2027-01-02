@@ -1,8 +1,9 @@
 import { createAnimeMetadataResolver } from "./animeMetadata.ts";
 import { inArray } from "drizzle-orm";
+import { pickSongs, type SongChoice } from "./songVersions.ts";
 import { db } from "../db/client.ts";
 import { card } from "../db/schema.ts";
-import { cardExistsForSong, createCard } from "./cards.ts";
+import { cardExistsForSong, createCard, getCardsBySongIds } from "./cards.ts";
 import { filterClipUrls } from "./clipSource.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 import { getClipSource, getIncludeInsertSongs, getThemesOnly } from "./mediaLibrary.ts";
@@ -36,7 +37,11 @@ export interface ImportedAnime {
 }
 
 /** Looks one anime up and stores it with its themes; null when no provider knows it. */
-export async function importAnimeThemes(aniListId: number): Promise<ImportedAnime | null> {
+export async function importAnimeThemes(
+  aniListId: number,
+  includeInserts = getIncludeInsertSongs(),
+  { requireAll = false }: { requireAll?: boolean } = {},
+): Promise<ImportedAnime | null> {
   assertOnline();
   const metadata = createAnimeMetadataResolver();
   const aniListAnime = await metadata.byAniListId(aniListId);
@@ -54,7 +59,8 @@ export async function importAnimeThemes(aniListId: number): Promise<ImportedAnim
   const resolved = await resolveThemes({
     aniListId,
     malId,
-    includeInserts: getIncludeInsertSongs(),
+    includeInserts,
+    requireAll,
   });
   const clipSource = getClipSource();
   const themesOnly = getThemesOnly();
@@ -114,6 +120,15 @@ export async function importAnimeThemes(aniListId: number): Promise<ImportedAnim
     },
     themes,
   };
+}
+
+const canAdd = (theme: ImportedTheme) => !theme.clipBlocked && !theme.noAnimethemesMatch && (theme.videoUrl !== null || theme.audioUrl !== null);
+
+/** The songs of a show worth a card each, without its repeats or other versions when those are unwanted. */
+export function chooseThemes(themes: ImportedTheme[], choice: SongChoice): ImportedTheme[] {
+  const existing = new Set(getCardsBySongIds(themes.map((theme) => theme.songId)).map((row) => row.songId));
+  const inLibrary = (theme: ImportedTheme) => existing.has(theme.songId);
+  return pickSongs(themes, choice, { inLibrary, playable: (theme) => inLibrary(theme) || canAdd(theme) });
 }
 
 export interface AddCardsResult {

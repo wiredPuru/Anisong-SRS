@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReportImportProgress } from "../../utils/importProgress";
 import { ProviderUnavailableError } from "../../lib/graphql";
 
-const mocks = vi.hoisted(() => ({ report: vi.fn(), byAniListId: vi.fn(), byMalId: vi.fn(), upsertAnime: vi.fn(), upsertSong: vi.fn(), getClipSource: vi.fn(), getThemesOnly: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rememberAnime: vi.fn(), report: vi.fn(), byAniListId: vi.fn(), byMalId: vi.fn(), upsertAnime: vi.fn(), upsertSong: vi.fn(), getClipSource: vi.fn(), getThemesOnly: vi.fn() }));
 vi.mock("../../utils/importProgress.ts", () => ({
   respondWithImportProgress: (_event: unknown, run: (report: ReportImportProgress) => Promise<unknown>) => run(mocks.report),
 }));
@@ -22,6 +22,11 @@ vi.mock("../../lib/animethemes.ts", () => ({
     videoUrl: null, audioUrl: null,
   })) }),
 }));
+vi.mock("../../lib/anilist.ts", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/anilist.ts")>(),
+  rememberAnime: mocks.rememberAnime,
+}));
+vi.mock("../../utils/anilistBrowseLibrary.ts", () => ({ countCardsByAniListId: () => new Map([[10, 4]]) }));
 vi.mock("../../lib/mal.ts", () => ({
   MalUserNotFoundError: class extends Error {},
   fetchMalCompletedList: async (_username: string, onPage: (page: number, count: number) => void) => {
@@ -40,6 +45,7 @@ beforeEach(() => {
   vi.stubGlobal("createError", (input: { statusMessage: string }) => Object.assign(new Error(input.statusMessage), input));
   mocks.upsertAnime.mockImplementation((anime) => ({ id: anime.aniListId, ...anime }));
   mocks.upsertSong.mockImplementation((song) => ({ id: song.animethemesThemeId, ...song }));
+  mocks.rememberAnime.mockResolvedValue(undefined);
   mocks.getClipSource.mockReturnValue("both");
   mocks.getThemesOnly.mockReturnValue(true);
 });
@@ -63,9 +69,17 @@ describe("actual import loop progress", () => {
   it("reports list-page completion and counts missing or duplicate MAL mappings as skipped", async () => {
     mocks.byMalId.mockImplementation(async (id) => id === 2 ? null : { aniListId: 10, titleRomaji: "Same anime" });
     const route = (await import("./mal-list.get")).default;
-    expect(await route({} as Parameters<typeof route>[0])).toMatchObject({ results: [{ aniListId: 10 }] });
+    expect(await route({} as Parameters<typeof route>[0])).toMatchObject({ results: [{ aniListId: 10, cardCount: 4 }] });
+    expect(mocks.rememberAnime).toHaveBeenCalledWith([1, 2, 3], "idMal");
     expect(mocks.report).toHaveBeenCalledWith({ label: "Fetched MyAnimeList page 1 (3 anime)" });
     expect(mocks.report).toHaveBeenLastCalledWith(expect.objectContaining({ completed: 3, total: 3, skipped: 2 }));
+  });
+
+  it("still resolves a MAL list one show at a time when looking them up together fails", async () => {
+    mocks.rememberAnime.mockRejectedValue(new ProviderUnavailableError("AniList"));
+    mocks.byMalId.mockImplementation(async (id) => ({ aniListId: id, titleRomaji: "Show" }));
+    const route = (await import("./mal-list.get")).default;
+    expect(((await route({} as Parameters<typeof route>[0])) as { results: unknown[] }).results).toHaveLength(3);
   });
 
   it("does not turn a MAL provider failure into a successful empty list", async () => {

@@ -217,7 +217,7 @@ export async function fetchThemesByMalId(malId: number, aniListId: number, optio
 
   const groups = new Map<string, ThemeGroup>();
 
-  for (const raw of await postJson("mal_ids_request", { mal_ids: [malId], ignore_duplicate: true })) {
+  for (const raw of await postJson("mal_ids_request", themesPayload(malId))) {
     if (!isRecord(raw) || raw.isDub === true || !isForAnime(raw, malId, aniListId)) continue;
     const grouping = themeGrouping(raw, options);
     if (grouping) addToGroup(groups, grouping.key, raw, grouping.themeSlot);
@@ -226,6 +226,20 @@ export async function fetchThemesByMalId(malId: number, aniListId: number, optio
   return [...groups.values()]
     .map((group) => toTheme(group.entry, groupSlot(group)))
     .filter((theme): theme is AnisongTheme => theme !== null);
+}
+
+const themesPayload = (malId: number) => ({ mal_ids: [malId], ignore_duplicate: true });
+
+/** Looks many shows' songs up in one request and keeps them for fetchThemesByMalId. */
+export async function rememberThemes(malIds: number[]): Promise<void> {
+  const keyOf = (malId: number) => ({ path: "mal_ids_request", payload: themesPayload(malId) });
+  const wanted = [...new Set(malIds)].filter((malId) => !apiResponseCache.isFresh("anisongdb", keyOf(malId)));
+  if (!wanted.length) return;
+  const entries = await fetchJson("mal_ids_request", { mal_ids: wanted, ignore_duplicate: true });
+  for (const malId of wanted) {
+    const own = entries.filter((entry) => isRecord(entry) && linkedId(entry, "myanimelist") === malId);
+    apiResponseCache.remember("anisongdb", keyOf(malId), 3 * DAY_MS, own);
+  }
 }
 
 export interface AnisongSongResult {

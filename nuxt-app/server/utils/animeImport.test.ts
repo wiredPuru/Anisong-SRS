@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db/client.ts";
 import { anime, card, song } from "../db/schema.ts";
-import { addCardsForThemes, type ImportedTheme } from "./animeImport.ts";
+import { addCardsForThemes, chooseThemes, type ImportedTheme } from "./animeImport.ts";
 import { getOrCreateArtist, upsertAnime, upsertSong } from "./lookup.ts";
 
 vi.mock("../db/client.ts", async () => {
@@ -72,5 +72,23 @@ describe("addCardsForThemes", () => {
 
   it("reports no ids for an empty theme list", () => {
     expect(addCardsForThemes([]).cardIds).toEqual([]);
+  });
+});
+
+describe("chooseThemes", () => {
+  const choice = { skipRepeats: true, skipVersions: true };
+  const slots = (themes: ImportedTheme[]) => chooseThemes(themes, choice).map((row) => row.themeSlot);
+
+  it("leaves out a repeat, keeping the song that already has a card", () => {
+    const themes = [theme("ED1", { songTitle: "Song" }), theme("ED2", { songTitle: "Song" }), theme("OP1")];
+    expect(slots(themes)).toEqual(["ED1", "OP1"]);
+    addCardsForThemes([themes[1]!]);
+    expect(slots(themes)).toEqual(["ED2", "OP1"]);
+  });
+
+  it("does not keep a song that cannot be added over one that can", () => {
+    const blocked = { songTitle: "Song", clipBlocked: true, videoUrl: null };
+    expect(slots([theme("OP1", blocked), theme("ED1", { songTitle: "Song" })])).toEqual(["ED1"]);
+    expect(slots([theme("OP1", { songTitle: "Song", videoUrl: null }), theme("ED1", { songTitle: "Song" })])).toEqual(["ED1"]);
   });
 });

@@ -172,6 +172,11 @@ describe("theme source resolution", () => {
     await expect(resolve()).rejects.toMatchObject({ statusCode: 503 });
   });
 
+  it.each([["AnimeThemes", fromAnimeThemes], ["AnisongDB", fromAnisong]])("fails on %s alone when every site must answer", async (site, provider) => {
+    provider.mockRejectedValue(new ProviderUnavailableError(site));
+    await expect(resolveThemes({ aniListId: 1, malId: 1, requireAll: true })).rejects.toMatchObject({ statusCode: 503, message: expect.stringContaining(site) });
+  });
+
   it("does not swallow a non-availability fault behind a degraded import", async () => {
     fromAnisong.mockRejectedValue(new ProviderRequestError("AnisongDB rejected the request (422)."));
     await expect(resolve()).rejects.toThrow("rejected the request");

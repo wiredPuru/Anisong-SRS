@@ -3808,6 +3808,13 @@ amount that sets its share of the songs, in and outside the library. No
     the next song, quick controls are grouped with every pin visible, and rare actions sit in the header Menu, "Song options", a player's options and
     Settings > Screen. Classic keeps 127's transport panel; older saved pins and hidden panels carry over (`partyHostPins.ts`, `partyHostLayout.ts`).
 
+186. **Import a whole list** - built 2027-01-01. "Import list" on Cards and Decks opens one window (`CardListImportModal.vue`, replacing 58's panel on
+    `/cards`): a loaded AniList or MyAnimeList Completed list comes up with every show ticked, and Import all adds the songs. Openings, Endings and
+    Inserts in any mix, whatever Settings says about inserts. Skip repeats keeps one card per song in each show and Skip other versions leaves out
+    TV ver., remixes and the like when the normal one is there, both on (`pickSongs`, `server/utils/songVersions.ts`). A finished show is unticked, so
+    a stopped run carries on. Shows are looked up 50 at a time (`/api/lookup/import-prepare`), and when a site is busy the run waits and tries the
+    same show again (`retryWaits` in `importAnimeBatch.ts`; `requireAll` makes `import-cards` fail rather than lose a site's songs).
+
 ## Data model
 
 ### Listen request queue (session-only)

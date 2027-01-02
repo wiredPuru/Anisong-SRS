@@ -294,3 +294,35 @@ it("lists the seasons and films related to each show, leaving manga and crossove
   expect([...(await client.fetchRelatedAnime([1, 9]))]).toEqual([[1, [2]]]);
   expect(cached).toHaveBeenCalledTimes(1);
 });
+
+describe("rememberAnime", () => {
+  const kept = new Map<string, unknown>();
+  const key = (parts: unknown) => JSON.stringify(parts);
+  beforeEach(() => {
+    kept.clear();
+    Object.assign(apiResponseCache, {
+      isFresh: (_provider: string, parts: unknown) => kept.has(key(parts)),
+      remember: (_provider: string, parts: unknown, _ttl: number, value: unknown) => void kept.set(key(parts), value),
+    });
+    vi.spyOn(apiResponseCache, "through").mockImplementation(async (_provider, parts, _ttl, run) => (kept.has(key(parts)) ? kept.get(key(parts)) : run()) as never);
+  });
+  const show = (id: number, idMal: number | null) => ({ ...media, id, idMal, genres: [], tags: [] });
+
+  it("looks shows up together, then answers each one's own lookup without asking again", async () => {
+    fetch.mockResolvedValueOnce(Response.json({ data: { Page: { media: [show(9101, 9201), show(9102, null)] } } }));
+    await client.rememberAnime([9101, 9102, 9101], "id");
+    expect(JSON.parse(fetch.mock.calls[0]![1].body).variables.ids).toEqual([9101, 9102]);
+    expect(await client.fetchAnimeFromAniList(9101)).toMatchObject({ aniListId: 9101, malId: 9201, details: { genres: [] } });
+    expect(await client.fetchAnimeFromAniListByMalId(9201)).toMatchObject({ aniListId: 9101 });
+    expect(await client.fetchAnimeFromAniList(9102)).toMatchObject({ malId: null });
+    await client.rememberAnime([9101, 9102], "id");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks by MAL id, 50 at a time", async () => {
+    fetch.mockImplementation(async () => Response.json({ data: { Page: { media: [] } } }));
+    await client.rememberAnime(Array.from({ length: 51 }, (_, i) => 9300 + i), "idMal");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[0]![1].body).query).toContain("idMal_in");
+  });
+});

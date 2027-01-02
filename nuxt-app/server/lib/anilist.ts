@@ -266,6 +266,38 @@ export async function fetchAnimeFromAniListByMalId(malId: number): Promise<AniLi
 // AniList's Page caps perPage at 50.
 export const ANILIST_DETAILS_BATCH_SIZE = 50;
 
+const MEDIA_FIELDS = `
+        id
+        idMal
+        title { romaji english native }
+        coverImage { large }
+        ${DETAILS_FIELDS}
+`;
+const MANY_QUERIES = {
+  id: `query ($ids: [Int], $perPage: Int) { Page(perPage: $perPage) { media(id_in: $ids, type: ANIME) { ${MEDIA_FIELDS} } } }`,
+  idMal: `query ($ids: [Int], $perPage: Int) { Page(perPage: $perPage) { media(idMal_in: $ids, type: ANIME) { ${MEDIA_FIELDS} } } }`,
+};
+const lookupParts = { id: (id: number) => ({ query: BY_ID_QUERY, variables: { id }, allowNotFound: true }), idMal: (idMal: number) => ({ query: BY_MAL_ID_QUERY, variables: { idMal }, allowNotFound: true }) };
+
+/**
+ * Looks many shows up at once and keeps the answers for the lookups above, so a
+ * long list does not run into AniList's rate limit one show at a time.
+ */
+export async function rememberAnime(ids: number[], by: "id" | "idMal"): Promise<void> {
+  const wanted = [...new Set(ids)].filter((id) => !apiResponseCache.isFresh("anilist", lookupParts[by](id)));
+  for (let start = 0; start < wanted.length; start += ANILIST_DETAILS_BATCH_SIZE) {
+    const batch = wanted.slice(start, start + ANILIST_DETAILS_BATCH_SIZE);
+    const data = await rawRequestAniList(MANY_QUERIES[by], { ids: batch, perPage: ANILIST_DETAILS_BATCH_SIZE }, false, (reply) => {
+      if (!isRecord(reply?.Page) || !Array.isArray(reply.Page.media)) throw new ProviderUnavailableError("AniList");
+      reply.Page.media.forEach(toAniListAnime);
+    });
+    for (const media of (data!.Page as { media: { id: number; idMal: number | null }[] }).media) {
+      apiResponseCache.remember("anilist", lookupParts.id(media.id), ANILIST_CACHE_TTL_MS, { Media: media });
+      if (media.idMal) apiResponseCache.remember("anilist", lookupParts.idMal(media.idMal), ANILIST_CACHE_TTL_MS, { Media: media });
+    }
+  }
+}
+
 const DETAILS_BATCH_QUERY = `
   query ($ids: [Int], $perPage: Int) {
     Page(perPage: $perPage) {

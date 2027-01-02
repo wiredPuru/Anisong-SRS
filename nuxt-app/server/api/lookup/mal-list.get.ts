@@ -1,6 +1,7 @@
+import { toListShows } from "../../utils/listShows.ts";
 import { respondWithImportProgress } from "../../utils/importProgress.ts";
 import { createAnimeMetadataResolver } from "../../utils/animeMetadata.ts";
-import type { AniListAnime } from "../../lib/anilist.ts";
+import { rememberAnime, type AniListAnime } from "../../lib/anilist.ts";
 import { fetchMalCompletedList, MalUserNotFoundError } from "../../lib/mal.ts";
 import { assertOnline } from "../../utils/networkMode.ts";
 
@@ -34,6 +35,8 @@ export default defineEventHandler(async (event) => {
       label: "Matching MyAnimeList anime", completed, total: malEntries.length, skipped,
     });
     reportResolution();
+    // Only saves requests: without it each show is looked up by itself below.
+    await rememberAnime(malEntries.map((entry) => entry.malId), "idMal").catch(() => {});
     for (const entry of malEntries) {
       assertOnline();
       // Resolve sequentially to avoid flooding either metadata provider.
@@ -53,6 +56,6 @@ export default defineEventHandler(async (event) => {
       // degrade-gracefully precedent as feature 37a's anime-import loop.
     }
 
-    return { results };
+    return { results: toListShows(results) };
   });
 });

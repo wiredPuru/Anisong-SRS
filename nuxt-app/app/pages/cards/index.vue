@@ -39,58 +39,7 @@ interface ManualDeck {
   cardCount: number;
 }
 
-const importPanelOpen = ref(false);
-const importAniListUsername = ref("");
-const importMalUsername = ref("");
-const { offlineMode } = useNetworkMode();
-const listImport = useCompletedListImport();
-const { loading: importLoading, results: importResults } = listImport;
-const importBlankHint = ref(false);
-const importAniListError = computed(() => listImport.sources.aniList.error);
-const importMalError = computed(() => listImport.sources.mal.error);
-// An upstream outage gets its own line: the provider's own message ("... is
-// temporarily unavailable") reads like an app fault and leaves the user with
-// nothing to do next.
-const importAniListOutage = computed(() => listImport.sources.aniList.unavailable);
-const importMalOutage = computed(() => listImport.sources.mal.unavailable);
-// Results and errors outlive the form, so the panel stays while any are showing.
-const showImportPanel = computed(
-  () =>
-    importPanelOpen.value ||
-    importBlankHint.value ||
-    importResults.value !== null ||
-    Object.values(listImport.sources).some((source) => source.status !== "idle"),
-);
-const importSummary = computed(() => {
-  if (importResults.value === null) return null;
-  return {
-    aniList: listImport.sources.aniList.status === "done" ? listImport.sources.aniList.results.length : null,
-    mal: listImport.sources.mal.status === "done" ? listImport.sources.mal.results.length : null,
-    total: importResults.value.length,
-  };
-});
-
-async function runImport() {
-  if (offlineMode.value === true) return;
-  const aniList = importAniListUsername.value.trim();
-  const mal = importMalUsername.value.trim();
-  importBlankHint.value = !aniList && !mal;
-  if (importBlankHint.value) return;
-  await listImport.run({ aniList, mal });
-}
-
-const importSummaryText = computed(() => {
-  const summary = importSummary.value;
-  if (!summary) return "";
-
-  const parts: string[] = [];
-  if (summary.aniList !== null) parts.push(`${summary.aniList} from AniList`);
-  if (summary.mal !== null) parts.push(`${summary.mal} from MyAnimeList`);
-
-  const perSource = parts.length ? ` (${parts.join(", ")})` : "";
-  const deduped = parts.length > 1 ? " Duplicates across both lists are shown once." : "";
-  return `Found ${summary.total} anime${perSource}.${deduped}`;
-});
+const listImportOpen = ref(false);
 
 const searchInput = ref("");
 const searchQuery = ref("");
@@ -640,6 +589,7 @@ watch(
       @imported="onBrowseImported"
       @show-library="applyLibraryFilter"
     />
+    <CardListImportModal :open="listImportOpen" @close="listImportOpen = false" @imported="onBrowseImported" />
     <header class="cards-header">
       <div class="header-title">
         <h1>Cards</h1>
@@ -677,62 +627,11 @@ watch(
       <button
         type="button"
         class="import-toggle"
-        :class="{ active: importPanelOpen }"
-        :aria-expanded="importPanelOpen"
-        @click="importPanelOpen = !importPanelOpen"
+        @click="listImportOpen = true"
       >
         Import list
       </button>
     </header>
-
-    <div v-if="showImportPanel" class="import-panel">
-      <OfflineNotice v-if="importPanelOpen && offlineMode === true" message="Importing a list needs online mode." />
-      <div v-else-if="importPanelOpen" class="import-form">
-        <input v-model="importAniListUsername" type="text" placeholder="AniList username" class="import-input" />
-        <input v-model="importMalUsername" type="text" placeholder="MyAnimeList username" class="import-input" />
-        <button type="button" class="import-btn" :disabled="importLoading" @click="runImport">
-          {{ importLoading ? "Importing..." : "Import" }}
-        </button>
-      </div>
-      <p v-if="importBlankHint" class="import-status">Enter an AniList or MyAnimeList username first.</p>
-      <template v-for="(source, provider) in listImport.sources" :key="provider">
-        <p v-if="source.status === 'pending'" class="import-status">
-          <ActivityStatus
-            :label="`Fetching your ${source.label} Completed list`"
-            :request-key="provider"
-            :progress="listImport.activities[provider].progress.value"
-            :revision="listImport.activities[provider].revision.value"
-          />
-        </p>
-        <p v-else-if="source.status === 'done'" class="import-status" role="status">
-          {{ source.label }} complete: {{ source.results.length }} anime found.
-        </p>
-      </template>
-      <p v-if="importAniListOutage" class="inline-error">
-        AniList's API is down at their end, so Completed lists can't be fetched right now.
-        Import from MyAnimeList instead - searching and adding anime are unaffected.
-      </p>
-      <p v-else-if="importAniListError" class="inline-error">AniList: {{ importAniListError }}</p>
-      <p v-if="importMalOutage" class="inline-error">
-        MyAnimeList isn't responding right now, so Completed lists can't be fetched.
-        Searching and adding anime are unaffected.
-      </p>
-      <p v-else-if="importMalError" class="inline-error">MyAnimeList: {{ importMalError }}</p>
-      <template v-if="importResults !== null">
-        <p v-if="importResults.length" class="import-status">{{ importSummaryText }}</p>
-        <p v-else-if="!importLoading && !importAniListError && !importMalError" class="import-status">
-          No completed anime found. That list may be empty, or set to private.
-        </p>
-        <CardImportListResults
-          v-if="importResults.length"
-          :results="importResults"
-          :has-default-download-folder="hasDefaultDownloadFolder"
-          @refresh="loadFirstPage"
-          @preview="previewInInspector"
-          @updated="replaceCard"
-        />
-      </template>
-    </div>
 
     <div
       ref="cardsBodyRef"
@@ -1181,10 +1080,6 @@ h1 {
   border-left: 1px solid var(--border);
 }
 
-.import-panel {
-  margin: 16px 24px;
-}
-
 .import-toggle {
   justify-self: end;
   padding: 8px 16px;
@@ -1200,65 +1095,9 @@ h1 {
 }
 
 .import-toggle:hover,
-.import-toggle:focus-visible,
-.import-toggle.active {
+.import-toggle:focus-visible {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.import-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.import-input {
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 14px;
-}
-
-.import-input:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: var(--shadow-accent);
-}
-
-.import-btn {
-  padding: 8px 18px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--accent);
-  background: transparent;
-  color: var(--accent);
-  font-family: var(--font-sans);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.import-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.inline-error {
-  margin: 8px 0 0;
-  color: var(--fail);
-  font-size: 13px;
-}
-
-.import-status {
-  margin: 10px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.import-status-hint {
-  color: var(--faint);
 }
 
 .search-area {
@@ -1561,10 +1400,6 @@ h1 {
   .library-chip {
     max-width: 100%;
     white-space: normal;
-  }
-
-  .import-panel {
-    margin: 12px;
   }
 
   .cards-body {

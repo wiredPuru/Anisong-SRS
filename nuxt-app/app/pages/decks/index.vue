@@ -557,6 +557,12 @@ function cancelNewDeck() {
   createDeckError.value = null;
 }
 
+const listImportOpen = ref(false);
+
+async function onListImported() {
+  await Promise.all([loadFirstPage(), refreshManualDecks(), refreshMemberships()]);
+}
+
 async function onDeckRenamed(name: string) {
   deckLabel.value = name;
   await Promise.all([loadFirstPage(), refreshManualDecks()]);
@@ -774,6 +780,7 @@ function backToDecks() {
 
 <template>
   <main class="decks">
+    <CardListImportModal :open="listImportOpen" @close="listImportOpen = false" @imported="onListImported" />
     <template v-if="selectedId === null">
       <header class="decks-header decks-header-grid">
         <h1>Decks</h1>
@@ -814,6 +821,7 @@ function backToDecks() {
             </div>
             <NuxtLink to="/study" class="study-all-btn">My decks</NuxtLink>
             <NuxtLink to="/listen?type=all" class="study-theme-btn">Listen all</NuxtLink>
+            <button type="button" class="study-theme-btn" @click="listImportOpen = true">Import list</button>
           </div>
         </div>
         <span class="header-spacer" aria-hidden="true" />
@@ -1348,12 +1356,14 @@ function backToDecks() {
   padding: 7px 14px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--accent);
+  background: transparent;
   color: var(--accent);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .decks-body {
@@ -1964,10 +1974,11 @@ h2 {
     max-width: none;
   }
 
-  /* The list: the title shares its row with Study all and Listen all, then
-     the search, then the three tabs across the full width. */
+  /* The list: the title shares its row with My decks, Listen all and Import
+     list, then the search, then the three tabs across the full width. */
   .decks-header-grid {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 10px 6px;
   }
 
   .decks-header-grid .header-center,
@@ -1981,7 +1992,7 @@ h2 {
 
   .decks-header-grid .study-all-btn,
   .decks-header-grid .study-theme-btn {
-    padding: 6px 14px;
+    padding: 6px 10px;
     font-size: 12px;
   }
 
@@ -1990,7 +2001,7 @@ h2 {
   }
 
   .decks-header-grid .study-theme-btn {
-    grid-area: 1 / 3;
+    grid-row: 1;
   }
 
   .decks-header-grid .search-input {

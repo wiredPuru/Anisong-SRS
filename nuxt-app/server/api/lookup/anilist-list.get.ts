@@ -1,3 +1,4 @@
+import { toListShows } from "../../utils/listShows.ts";
 import { respondWithImportProgress } from "../../utils/importProgress.ts";
 import { AniListUserNotFoundError, fetchAniListCompletedList } from "../../lib/anilist.ts";
 
@@ -12,7 +13,7 @@ export default defineEventHandler(async (event) => {
   return respondWithImportProgress(event, async (report) => {
     report({ label: "Fetching your AniList Completed list" });
     try {
-      const results = await fetchAniListCompletedList(username);
+      const results = toListShows(await fetchAniListCompletedList(username));
       report({ label: "Fetched AniList Completed list", completed: results.length, total: results.length });
       return { results };
     } catch (err) {
